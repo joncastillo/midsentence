@@ -1,10 +1,54 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../Icons'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
-import { practiceApi, type AttemptResult, type Group, type Question, type Section } from './practiceApi'
+import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section } from './practiceApi'
+import { speak, stopSpeaking } from './speak'
 import { useFaceSignals } from './useFaceSignals'
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
+
+// Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
+const END_AFTER_SILENCE_S = 2.5 // long enough to breathe and think mid-answer
+const MIN_SPEECH_S = 1.0 // what counts as having started to answer
+const GIVE_UP_AFTER_S = 25 // nothing heard at all
+const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
+let micAllowed = false // browsers open the microphone only after one tap; after that the drill can listen by itself
+const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds * 1000))
+
+const JOBS: [keyof ModelsInfo, string][] = [
+  ['coach', 'Coach (scoring and advice)'],
+  ['transcription', 'Hearing your answer'],
+  ['speech', "Interviewer's voice"],
+  ['interviewer', "Interviewer's face"],
+]
+
+/** A small (i): which model does each job. Opens on hover, on keyboard focus and on tap. */
+function ModelInfo() {
+  const [info, setInfo] = useState<ModelsInfo | null>(null)
+  useEffect(() => {
+    practiceApi.models().then(setInfo).catch(() => {})
+  }, [])
+  return (
+    <span className="model-info">
+      <button type="button" className="info-dot" aria-label="Which models are used">
+        i
+      </button>
+      <span className="info-pop" role="tooltip">
+        {info
+          ? JOBS.map(([key, label]) => (
+              <span key={key} className="info-row">
+                <span className="k">{label}</span>
+                <span className="v">
+                  {info[key]?.model ?? '—'}
+                  {info[key]?.where ? ` · ${info[key].where}` : ''}
+                </span>
+              </span>
+            ))
+          : 'Loading…'}
+      </span>
+    </span>
+  )
+}
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -18,10 +62,10 @@ export function Drill({
   onBack,
   onScored,
   interviewerOn,
-  canAnswer,
+  browserVoice,
 }: {
   interviewerOn: boolean
-  canAnswer: boolean
+  browserVoice: boolean // the hosted address: a still picture, and this device speaks for the interviewer
   section: Section
   group: Group
   question: Question
@@ -39,6 +83,29 @@ export function Drill({
   const [showTranscript, setShowTranscript] = useState(false)
   const face = useFaceSignals()
   const recorder = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null)
+  const [handsFree, setHandsFree] = useState(() => localStorage.getItem('ms.handsfree') !== 'off')
+  const [quiet, setQuiet] = useState(0) // seconds of silence since you last spoke, once you have started
+  const turn = useRef(0) // goes up whenever the question or the attempt changes, so a late callback knows it is stale
+  const auto = useRef({ handsFree, finish: () => {} })
+
+  /** She says it aloud. Resolves when she has finished, as nearly as can be known. */
+  const say = async (text: string): Promise<void> => {
+    if (browserVoice) return speak(text)
+    try {
+      const r = await practiceApi.say(text)
+      if (interviewerOn) await wait(r.seconds + 2.5) // her picture and voice reach the page a little after the request returns
+    } catch {
+      /* no voice: the question is on the page */
+    }
+  }
+
+  /** Asks the question; in hands-free mode the microphone then opens by itself. */
+  const ask = () => {
+    const mine = ++turn.current
+    void say(question.text).then(() => {
+      if (mine === turn.current && auto.current.handsFree && micAllowed) void startAnswer()
+    })
+  }
 
   // A new question starts clean, and the interviewer asks it aloud.
   useEffect(() => {
@@ -46,12 +113,20 @@ export function Drill({
     setResult(null)
     setHistory([])
     setError(null)
-    practiceApi.say(question.text).catch(() => {})
-    return () => recorder.current?.cancel()
+    ask()
+    return () => {
+      turn.current++
+      recorder.current?.cancel()
+      stopSpeaking()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per question
   }, [question.id, question.text])
 
   const startAnswer = async () => {
+    if (recorder.current) return
+    const mine = ++turn.current
     setError(null)
+    stopSpeaking() // or the microphone records her
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -59,6 +134,11 @@ export function Drill({
       })
     } catch {
       setError('The microphone is blocked. Allow it for this page in the browser, then press Answer again.')
+      return
+    }
+    micAllowed = true
+    if (mine !== turn.current) {
+      stream.getTracks().forEach((t) => t.stop()) // the question changed while the browser was asking for the microphone
       return
     }
     const media = new MediaRecorder(stream)
@@ -70,12 +150,27 @@ export function Drill({
     audio.createMediaStreamSource(stream).connect(analyser)
     const samples = new Uint8Array(analyser.fftSize)
     const began = performance.now()
+    let spoke = 0 // seconds of speech heard so far
+    let silent = 0 // seconds of silence since the last speech
     const tick = setInterval(() => {
       analyser.getByteTimeDomainData(samples)
       let peak = 0
       for (const v of samples) peak = Math.max(peak, Math.abs(v - 128) / 128)
       setLevel(peak)
-      setElapsed((performance.now() - began) / 1000)
+      const seconds = (performance.now() - began) / 1000
+      setElapsed(seconds)
+      if (!auto.current.handsFree) return
+      if (peak >= SPEECH_LEVEL) {
+        spoke += 0.1
+        silent = 0
+      } else silent += 0.1
+      setQuiet(spoke >= MIN_SPEECH_S ? silent : 0)
+      if (spoke >= MIN_SPEECH_S && silent >= END_AFTER_SILENCE_S) auto.current.finish()
+      else if (spoke < MIN_SPEECH_S && seconds >= GIVE_UP_AFTER_S) {
+        recorder.current?.cancel()
+        setPhase('ready')
+        setError("I didn't hear anything. Press Answer when you're ready.")
+      }
     }, 100)
     const release = () => {
       clearInterval(tick)
@@ -101,12 +196,15 @@ export function Drill({
     media.start(1000)
     face.beginAnswer()
     setElapsed(0)
+    setQuiet(0)
     setPhase('recording')
   }
 
   const finishAnswer = async () => {
-    if (!recorder.current) return
-    const blob = await recorder.current.stop()
+    const active = recorder.current
+    if (!active) return
+    recorder.current = null // a second call (the Done button and the silence timer together) does nothing
+    const blob = await active.stop()
     const summary = face.endAnswer()
     setPhase('scoring')
     try {
@@ -116,11 +214,25 @@ export function Drill({
       setShowTranscript(false)
       setPhase('feedback')
       onScored()
-      if (r.spoken) practiceApi.say(r.spoken).catch(() => {})
+      if (r.spoken) void say(r.spoken)
     } catch (e) {
       setError((e as Error).message)
       setPhase('ready')
     }
+  }
+  useEffect(() => {
+    auto.current = { handsFree, finish: () => void finishAnswer() } // what the microphone timer should call now
+  })
+
+  const toggleHandsFree = (on: boolean) => {
+    setHandsFree(on)
+    localStorage.setItem('ms.handsfree', on ? 'on' : 'off')
+  }
+  /** Another go at the same question: in hands-free mode the microphone opens straight away. */
+  const tryAgain = () => {
+    stopSpeaking()
+    setPhase('ready')
+    if (handsFree) void startAnswer()
   }
 
   const [lo, hi] = question.target_seconds
@@ -134,11 +246,19 @@ export function Drill({
       </button>
       <div className="drill-top">
         <div className="drill-stage">
-          <NeuralInterviewer autoStart off={!interviewerOn} />
+          {browserVoice ? (
+            <div className="stream neural">
+              <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+            </div>
+          ) : (
+            <NeuralInterviewer autoStart off={!interviewerOn} />
+          )}
           {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
         </div>
         <div className="drill-question">
-          <p className="eyebrow">Your question</p>
+          <p className="eyebrow">
+            Your question <ModelInfo />
+          </p>
           <h3 className="question-text">{question.text}</h3>
           {question.tip && (
             <p className="tip">
@@ -156,14 +276,18 @@ export function Drill({
             <div className="drill-actions">
               {phase === 'ready' && (
                 <>
-                  <button className="primary big" onClick={() => void startAnswer()} disabled={!canAnswer} title={canAnswer ? undefined : "Answers can't be scored at this address yet"}>
+                  <button className="primary big" onClick={() => void startAnswer()}>
                     <Icon name="mic" />
                     {history.length ? 'Try again' : 'Answer'}
                   </button>
-                  <button onClick={() => practiceApi.say(question.text).catch((e: Error) => setError(e.message))}>
+                  <button onClick={ask}>
                     <Icon name="sound" />
                     Hear the question
                   </button>
+                  <label className="handsfree">
+                    <input type="checkbox" checked={handsFree} onChange={(e) => toggleHandsFree(e.target.checked)} />
+                    <span>Listen automatically: start when she has asked, finish when I stop talking</span>
+                  </label>
                 </>
               )}
               {phase === 'recording' && (
@@ -175,7 +299,7 @@ export function Drill({
                   <div className="rec-status">
                     <span className="rec-pill">
                       <i className="rec-dot" aria-hidden="true" />
-                      Recording
+                      {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}…` : 'Listening') : 'Recording'}
                     </span>
                     <span className="timer" aria-live="off">
                       {clock(elapsed)}
@@ -322,7 +446,7 @@ export function Drill({
           {showTranscript && <p className="transcript">{result.transcript}</p>}
           <div className="feedback-actions">
             {!result.passed && result.attempt < result.max_attempts && (
-              <button className="primary big" onClick={() => setPhase('ready')}>
+              <button className="primary big" onClick={tryAgain}>
                 <Icon name="retry" />
                 Try again
               </button>
@@ -334,7 +458,7 @@ export function Drill({
               </button>
             )}
             {!result.passed && result.attempt >= result.max_attempts && (
-              <button onClick={() => setPhase('ready')}>One more try</button>
+              <button onClick={tryAgain}>One more try</button>
             )}
           </div>
         </section>

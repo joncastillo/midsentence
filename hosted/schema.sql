@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS midsentence_attempts (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS midsentence_attempts_question ON midsentence_attempts (user_id, section_id, group_id, question_id, attempt_no);
+-- Model use per day (Cloudflare "neurons"), so the Worker can stop before the free daily allowance runs out.
+CREATE TABLE IF NOT EXISTS midsentence_usage (
+    day TEXT PRIMARY KEY,
+    neurons REAL NOT NULL DEFAULT 0,
+    calls INTEGER NOT NULL DEFAULT 0
+);

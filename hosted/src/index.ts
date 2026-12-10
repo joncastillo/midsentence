@@ -1,10 +1,14 @@
 // MidSentence, hosted: sign-in, the course, each person's resume, job description and progress, on Cloudflare.
-// The models (coach, transcription, voice, face) are not here: they run on a rented GPU, started per session.
-// Until that part exists, the routes that need them answer 503 with a plain message.
+// The practice drill runs here too: Cloudflare Workers AI transcribes and scores each answer (coach.ts), within a daily
+// ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
+// is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
+import { analyse, presenceScore, type FaceSummary } from './delivery'
 
 export interface Env {
   DB: D1Database
+  AI: Ai
   ASSETS: Fetcher
   INVITE_CODE?: string // secret; without it nobody can create an account
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
@@ -183,7 +187,29 @@ async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
     .run()
 }
 
-const NEEDS_SESSION = 'Your coach is not running yet. Practice sessions on this address are still being set up.'
+const NEEDS_SESSION = 'The live conversation and the animated interviewer are not available at this address yet.'
+// Workers AI gives 10,000 neurons a day free and bills beyond that on a paid plan. This ceiling is checked before every
+// model call, so the site stops scoring for the day instead of costing money. Resets at 00:00 UTC, as Cloudflare's does.
+const DAILY_NEURONS = 9000
+const MAX_AUDIO_BYTES = 8_000_000
+const today = () => new Date().toISOString().slice(0, 10)
+async function allowanceLeft(env: Env): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT neurons FROM midsentence_usage WHERE day = ?').bind(today()).first<{ neurons: number }>()
+  return (row?.neurons ?? 0) < DAILY_NEURONS
+}
+const spend = (env: Env, neurons: number) =>
+  env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, ?, 1) ON CONFLICT(day) DO UPDATE SET neurons = neurons + excluded.neurons, calls = calls + 1')
+    .bind(today(), neurons)
+    .run()
+const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
+
+type CourseData = {
+  pass_average: number
+  max_attempts: number
+  rubrics: Record<string, { criteria: Criterion[] }>
+  sections: { id: string; title: string; kind: string; rubric: string; groups: { id: string; title: string; guidance: string; count: number | null; questions: Question[] }[] }[]
+}
+const COURSE = course as unknown as CourseData
 const BOM = String.fromCharCode(65279)
 
 async function practice(path: string, request: Request, env: Env, user: User): Promise<Response> {
@@ -223,9 +249,14 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const kind = form?.get('kind')
     const file = form?.get('file') as unknown
     if ((kind !== 'resume' && kind !== 'job_description') || !(file instanceof File)) return fail(422, 'Choose a file.')
-    if (!/\.(txt|md|text)$/i.test(file.name)) return fail(422, 'Only plain text files can be read here for now. Paste the text into the box instead.')
-    if (file.size > 1_000_000) return fail(422, 'That file is too large.')
-    let text = await file.text()
+    if (file.size > 4_000_000) return fail(422, 'That file is too large.')
+    let text: string
+    if (/\.(txt|md|text)$/i.test(file.name)) text = await file.text()
+    else if (/\.(pdf|docx)$/i.test(file.name)) {
+      // Only the extracted text is kept, not the file.
+      const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }) }])
+      text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '') // the converter puts the file name first as a heading
+    } else return fail(422, 'Use a PDF, a Word .docx or a plain text file, or paste the text into the box.')
     if (text.startsWith(BOM)) text = text.slice(1)
     text = text.trim().slice(0, MAX_TEXT)
     if (!text) return fail(422, 'No text was found in that file.')
@@ -233,9 +264,145 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     await saveProfile(env, user.id, next)
     return json(publicProfile(next))
   }
-  if (path === 'models' && request.method === 'GET') return json({})
-  if (path === 'attempt' || path === 'say' || path.startsWith('generate/')) return fail(503, NEEDS_SESSION)
+  if (path === 'models' && request.method === 'GET') {
+    const cf = 'Cloudflare'
+    return json({
+      coach: { model: COACH_MODEL, where: cf },
+      transcription: { model: TRANSCRIBE_MODEL, where: cf },
+      interviewer: { model: 'Still picture', where: 'not animated here' },
+      speech: { model: 'Built-in speech', where: 'your device' },
+      voice: { model: null, where: 'not available here' },
+    })
+  }
+  // The visitor's own device speaks (see frontend/src/practice/speak.ts); nothing to do here.
+  if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
+  if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user)
+  if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
   return fail(404, 'Not found')
+}
+
+type Generated = Record<string, unknown> & { _serial?: number }
+
+function findQuestion(generated: Generated, sectionId: string, groupId: string, questionId: string) {
+  const section = COURSE.sections.find((s) => s.id === sectionId)
+  const group = section?.groups.find((g) => g.id === groupId)
+  if (!section || !group) return null
+  const list = section.kind === 'generated' ? ((generated[`${sectionId}/${groupId}`] as Question[] | undefined) ?? []) : group.questions
+  const question = list.find((q) => q.id === questionId)
+  return question ? { section, group, question } : null
+}
+
+/** Writes this group's questions from the resume and the job description. Replaces the group's previous questions. */
+async function generate(where: string, env: Env, user: User): Promise<Response> {
+  const [sectionId, groupId] = where.split('/')
+  const section = COURSE.sections.find((s) => s.id === sectionId)
+  const group = section?.groups.find((g) => g.id === groupId)
+  if (!section || section.kind !== 'generated' || !group) return fail(404, 'This group is not generated')
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const profile = await loadProfile(env, user.id)
+  const generated = JSON.parse(profile.generated_json) as Generated
+  const avoid = Object.entries(generated).flatMap(([name, qs]) => (name === '_serial' ? [] : (qs as Question[]).map((q) => q.text)))
+  const serial = Number(generated._serial ?? 0) + 1 // new ids, so progress on replaced questions is not inherited
+  let made: Awaited<ReturnType<typeof generateQuestions>>
+  try {
+    made = await generateQuestions(env.AI as never, group, profile, avoid)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  const questions = made.questions.map((q) => ({ ...q, id: `${q.id}_v${serial}` }))
+  generated[`${sectionId}/${groupId}`] = questions
+  generated._serial = serial
+  await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
+  return json({ questions })
+}
+
+/** One spoken answer: transcribe, measure delivery, score against the rubric, store, and return the feedback. */
+async function attempt(request: Request, env: Env, user: User): Promise<Response> {
+  const form = await request.formData().catch(() => null)
+  const text = (k: string) => (typeof form?.get(k) === 'string' ? (form.get(k) as string) : '')
+  const audio = form?.get('audio') as unknown
+  const profile = await loadProfile(env, user.id)
+  const found = findQuestion(JSON.parse(profile.generated_json) as Generated, text('section_id'), text('group_id'), text('question_id'))
+  if (!found) return fail(404, 'Unknown question')
+  if (!(audio instanceof File) || audio.size < 2000) return fail(422, 'No audio was recorded. Check the microphone and try again.')
+  if (audio.size > MAX_AUDIO_BYTES) return fail(422, 'That recording is too long. Keep an answer under about five minutes.')
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const { section, question } = found
+  const ids = [user.id, section.id, found.group.id, question.id]
+
+  let heard: Awaited<ReturnType<typeof transcribe>>
+  try {
+    heard = await transcribe(env.AI as never, new Uint8Array(await audio.arrayBuffer()), 'en')
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, heard.neurons)
+  const spoken = analyse(heard.words, question.target_seconds)
+  if (spoken.words < 5) return fail(422, 'I could not hear an answer. Speak after pressing Answer, then press Done.')
+
+  const last = await env.DB.prepare(
+    'SELECT attempt_no, feedback_json, average FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? ORDER BY attempt_no DESC LIMIT 1',
+  )
+    .bind(...ids)
+    .first<{ attempt_no: number; feedback_json: string; average: number }>()
+  const attemptNo = (last?.attempt_no ?? 0) + 1
+  const criteria = COURSE.rubrics[section.rubric].criteria
+  let judged: Awaited<ReturnType<typeof evaluate>>
+  try {
+    judged = await evaluate(env.AI as never, {
+      sectionTitle: section.title,
+      question,
+      criteria,
+      transcript: heard.text,
+      delivery: spoken,
+      attempt: attemptNo,
+      passAverage: COURSE.pass_average,
+      previous: last ? (JSON.parse(last.feedback_json) as { scores?: unknown; improvements?: unknown }) : null,
+      profile,
+    })
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, judged.neurons)
+  const feedback = judged.feedback
+
+  let face: FaceSummary | null = null
+  try {
+    face = text('face') ? (JSON.parse(text('face')) as FaceSummary) : null
+  } catch {
+    face = null
+  }
+  const presence = presenceScore(face)
+  const scores = criteria.map((c) => ({ id: c.id, title: c.title, score: feedback.scores[c.id] }))
+  scores.push({ id: 'delivery', title: 'Delivery', score: spoken.score })
+  if (presence) scores.push({ id: 'presence', title: 'Eye contact and presence', score: presence[0] })
+  const average = Math.round((scores.reduce((a, s) => a + s.score, 0) / scores.length) * 100) / 100
+  const passed = average >= COURSE.pass_average
+  await env.DB.prepare(
+    'INSERT INTO midsentence_attempts (user_id, section_id, group_id, question_id, question_text, attempt_no, transcript, seconds, scores_json, average, passed, delivery_json, face_json, feedback_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  )
+    .bind(...ids, question.text, attemptNo, heard.text, spoken.seconds, JSON.stringify(scores), average, passed ? 1 : 0, JSON.stringify(spoken), JSON.stringify(face), JSON.stringify(feedback))
+    .run()
+  return json({
+    attempt: attemptNo,
+    max_attempts: COURSE.max_attempts,
+    pass_average: COURSE.pass_average,
+    transcript: heard.text,
+    scores,
+    average,
+    passed,
+    previous_average: last?.average ?? null,
+    strengths: feedback.strengths,
+    improvements: feedback.improvements,
+    example: feedback.example,
+    spoken: feedback.spoken,
+    delivery: spoken,
+    presence_notes: presence ? presence[1] : [],
+  })
 }
 
 export default {
@@ -265,7 +432,7 @@ export default {
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
       if (path.startsWith('/api/practice/')) return await practice(path.slice(14), request, env, user)
-      if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, neural: { connected: false, worker_running: false, error: null } })
+      if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, voice: 'browser', neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)
       return fail(user.is_admin ? 404 : 403, user.is_admin ? 'Not available on the hosted address yet.' : 'Only the administrator can do this.')
     } catch (e) {

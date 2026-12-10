@@ -42,19 +42,15 @@ export function PracticeScreen() {
   const section = where && course.sections.find((s) => s.id === where.section)
   const group = section && where?.group ? section.groups.find((g) => g.id === where.group) : undefined
   const qIndex = group && where?.question ? group.questions.findIndex((q) => q.id === where.question) : -1
-  const interviewerOff = avatar && !avatar.neural.connected
-  const hosted = !!(avatar as { hosted?: boolean } | null)?.hosted // the public address: no coach or interviewer connected yet
+  // The public address has no animated interviewer: a still picture, and the visitor's device speaks for her.
+  const hosted = !!(avatar as { hosted?: boolean } | null)?.hosted
+  const interviewerOff = avatar && !avatar.neural.connected && !hosted
 
   const startInterviewer = () => api.avatarStart().then(() => api.avatarStatus().then(setAvatar)).catch((e: Error) => setError(e.message))
 
   const banner = interviewerOff && (
     <div className="notice" role="status">
-      {hosted ? (
-        <span>
-          Practice sessions aren't switched on at this address yet, so answers can't be scored here. You can browse the questions and save
-          your resume and job description.
-        </span>
-      ) : avatar!.neural.worker_running ? (
+      {avatar!.neural.worker_running ? (
         <>
           <span className="spinner" aria-hidden="true" />
           <span>Your interviewer is getting ready. This takes about a minute.</span>
@@ -82,7 +78,7 @@ export function PracticeScreen() {
           onBack={() => setWhere({ section: section.id })}
           onScored={() => void load()}
           interviewerOn={!!avatar?.neural.connected}
-          canAnswer={!hosted}
+          browserVoice={hosted}
         />
       </>
     )

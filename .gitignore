@@ -55,3 +55,6 @@ docs/metahuman_presets.png
 hosted/node_modules/
 hosted/.wrangler/
 hosted/.dev.vars
+
+# the interviewer's portrait is generated locally (data/avatar); the copy served by the hosted site is not committed
+frontend/public/interviewer.jpg

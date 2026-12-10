@@ -22,6 +22,7 @@ Rules:
 - Score every criterion from 1 to 5 using the anchors. Be fair, not generous: a 4 or 5 must be earned by evidence in the answer.
 - Advice must be concrete and doable in the next attempt: quote or point at the exact part to change, and say what to put there.
 - Always start with something real that was good. Never shame. Never comment on accent, voice or appearance.
+- Speak to the candidate directly as "you" in every field; never write "the candidate".
 - "spoken" is said aloud by the interviewer: plain conversational sentences, no lists, no markdown, at most 70 words.
 Reply with one JSON object and nothing else."""
 

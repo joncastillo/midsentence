@@ -1750,3 +1750,59 @@ dd input[type='number'] {
     padding-top: var(--space-5);
   }
 }
+
+/* The (i) beside "Your question": which model does each job. Opens on hover, focus and tap. */
+.model-info {
+  position: relative;
+  display: inline-block;
+  margin-left: 0.375rem;
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.info-dot {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font: italic 600 0.875rem/1 Georgia, serif;
+}
+.info-pop {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  width: min(22rem, 80vw);
+  padding: var(--space-3);
+  color: var(--text, inherit);
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, rgb(0 0 0 / 0.15));
+  border-radius: var(--radius, 0.5rem);
+  box-shadow: var(--shadow-2);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.model-info:hover .info-pop,
+.model-info:focus-within .info-pop {
+  display: grid;
+  gap: var(--space-2);
+}
+.info-row {
+  display: grid;
+}
+.info-row .k {
+  font-weight: 600;
+}
+.info-row .v {
+  overflow-wrap: anywhere;
+  opacity: 0.8;
+}
+.handsfree {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+}

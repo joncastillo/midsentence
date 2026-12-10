@@ -269,12 +269,33 @@ in everything a person sees (user, same day); code, package and folder names sta
   `pnpm --dir hosted run deploy` after `pnpm --dir frontend run build`. `hosted/src/index.ts` is one file, no framework; tables in
   `hosted/schema.sql` (`wrangler d1 execute utility-forge --remote --file schema.sql`). `pnpm --dir hosted run course` regenerates
   `hosted/src/course.json` from `config/curriculum.yaml`: **rerun and redeploy after editing the curriculum.**
-- Works there now: sign-in, sign-up with the invite code, the course, resume/job description as pasted text or .txt, progress display.
-  **Not there yet:** everything that needs a model (`/attempt`, `/say`, `/generate`, the interviewer, `/ws/*`) answers 503 with a plain
-  message; PDF/Word upload (text only); Models/Settings screens (hidden when `/api/health` says `hosted`).
+- **The practice drill works there without any GPU (2026-12-11, user: "do whats needed for midsentence.joncastillo.dev to work").**
+  Cloudflare Workers AI does the model work from the Worker (`ai` binding): `@cf/openai/whisper-large-v3-turbo` transcribes
+  (base64 audio in; word times are in `segments[].words`; webm/opus and mp4/aac both accepted; the disfluent `initial_prompt` kept
+  every "um" in the test clip), `@cf/meta/llama-3.3-70b-instruct-fp8-fast` scores and writes questions. `hosted/src/coach.ts` holds
+  the prompts (same text as `practice/coach.py`: change both), `hosted/src/delivery.ts` is a port of `practice/delivery.py`;
+  `pnpm --dir hosted run test` replays 300 cases exported by `scripts/export_delivery_cases.py` and must match exactly (rerun the
+  export after changing the Python). The voice is the visitor's device (`frontend/src/practice/speak.ts`, Web Speech), the face is
+  a still (`frontend/public/interviewer.jpg`, git-ignored: made from `data/avatar/interviewer.png`, so **build on this PC before
+  deploying** or the picture is missing). PDF and .docx go through `env.AI.toMarkdown`.
+  - **Cost ceiling:** Workers AI is free to 10,000 neurons a day and billed beyond on a paid plan. `DAILY_NEURONS = 9000` in
+    `index.ts` is checked before every model call (table `midsentence_usage`, one row per UTC day); past it the site answers 429
+    until midnight UTC. Measured: an answer of 33 s costs ~105 neurons (whisper ~25, coach ~89 per call), so roughly 80 answers a day.
+  - Llama quirks: the reply comes in chat-completions shape (`choices[0].message.content`), not `response`; plain `json_object`
+    mode returned a broken fragment or an empty list for question writing, so both calls pass a `json_schema` (with `minItems`).
+  - Measured through `wrangler dev` (the AI calls are remote even in dev and count against the allowance): whisper 2.4-9.5 s,
+    coach ~7 s, a whole answer 9.5-19 s. The same clip scored 3.0 then 3.57: scores wobble between runs.
+  - **Never tried in a real browser or on a phone**, and never run signed-in on the live address (I do not create accounts in the
+    shared database): hands-free listening, device speech (phones need one tap first) and the live `ai` binding are unproven there.
+  - Still not there: the live conversation and the animated face (`/ws/*`, `/api/avatar/*` answer 503); Models/Settings screens.
+- **Drill is hands-free by default (user, 2026-12-11: "it should be listening continuously and respond immediately").** After she
+  has asked, the microphone opens; 2.5 s of silence after at least 1 s of speech ends the answer (`Drill.tsx` constants; level
+  threshold 0.07 is a guess). The first answer of a visit still needs one tap (browsers require it for the microphone). A checkbox
+  turns it off (`localStorage ms.handsfree`). The (i) beside "Your question" lists the model doing each job (`/api/practice/models`).
 - Accounts are separate from the PC's database (the PC uses scrypt). The first account to join MidSentence is its administrator.
   Worker secrets: `INVITE_CODE`, `VAST_API_KEY` (stored with the user's approval 2026-12-10; nothing reads it yet). Invite code: Worker secret `INVITE_CODE`, local copy in
   `data/keys/hosted_invite_code.txt` (git-ignored). Five failures per address or name lock sign-in for 15 minutes (`auth_failures`).
+  Audio and text of answers pass through Cloudflare's AI service (model pages say zero data retention); transcripts are stored in D1.
   http is redirected to https; cookie is Secure, HttpOnly, SameSite=Strict; non-GET requests from another origin are refused.
 - **Next, needs the user's go-ahead (money and secrets):** a model server on Vast (the Python practice engine + FlashHead on Linux),
   reached from the Worker through a Cloudflare Tunnel started on the instance with a tunnel token, never a public port; the Worker
