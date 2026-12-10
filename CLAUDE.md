@@ -214,9 +214,25 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
   duplex screen. Sign-in gate in `App.tsx`.
 - **Stale backend:** `uvicorn --reload` under `make dev` again failed to pick up config/model changes (Settings save failed with
   `extra_forbidden practice`). Restart `make dev` after backend edits.
-- Sophon 4B-Flash (`sophon.local_model`) is installed in WSL Ubuntu (`~/sophon/sophon-realtime/flash`, weights in
-  `D:\ai_models\sophon\4B-Flash`, ~9 GB) for a first real-protocol test. **Not started yet**; needs ~21 GB VRAM, so nothing else
-  can be on the GPU.
+- **Sophon 4B-Flash runs locally in WSL and our client works against it (first real-protocol run, 2026-12-10).**
+  Start: `wsl -d Ubuntu -- bash /mnt/d/ai_models/sophon/start_4b.sh` (ready in ~4.5 min: `Application startup complete`; the
+  script returns, the server stays up; stop with `pkill -f bin/vllm` inside WSL). It uses 22.7 of 24.5 GB, so nothing else fits.
+  Measured with `SophonRealtime`: first audio **0.41 s** after speech ends (server-side 0.2 s after it decides to reply), PCM16
+  24 kHz in growing chunks (0.16 → 0.96 s), input pcm_f32le 16 kHz accepted, `session.created` at once.
+  - **Barge-in is `overlap.decision` with `action: "barge_in"`** (~0.25 s after speech starts), not `audio.cancelled`, which this
+    build never sent; `realtime.py` maps both to `cancelled`. A stream of `overlap.decision action=listen` arrives every ~80 ms.
+  - Other events seen: `input_audio_buffer.speech_started|stopped` (with ms offsets: usable for the candidate's turn timing),
+    `response.created`, `response.speak`, `response.done` (`status: completed`), `rate_limits.updated`.
+  - The first request after start is slow (the server runs its own warm-ups; wait for them).
+  - Install fixes needed under WSL, all in `start_4b.sh` or the venv: (1) `nvidia-cuda-nvcc`, `nvidia-cuda-crt`, `nvidia-nvvm`
+    pinned to `13.0.*` (the install pulled 13.5 against 13.0 headers: FlashInfer's start-up build fails with "CUDA compiler and
+    CUDA toolkit headers are incompatible"); (2) `CUDA_HOME` = the venv's `nvidia/cu13`, its `bin` on PATH and made executable;
+    (3) `lib64/libcudart.so` and `lib64/libcuda.so` links (pip CUDA has no lib64); (4) **cumulative memory shares**
+    (`config/sophon_realtime_flash_4b_wsl.yaml`: 0.55 / 0.46 / 0.60 instead of 0.55 / 0.2 / 0.07), because WSL reports only
+    whole-device memory, so each stage's share is measured against the card. With shares too generous (0.76 / 0.84) the card
+    filled to 24 GB and first audio took 9-18 s.
+  - Not checked: whether it holds the interviewer persona (the only clip used was an interviewer's greeting, and it answered as
+    the candidate), a real microphone, long sessions, and the live path through the interviewer face (no VRAM left for it).
 - Not built yet: Progress screen, phone access (needs HTTPS for the microphone: user decision pending), spoken-feedback
   barge-in, recording of attempts, per-question rubric overrides.
 
