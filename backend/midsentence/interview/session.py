@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import socket
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -32,6 +33,17 @@ def _port_open(port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.3)
         return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def check_voice(voice: str, language: str, voices_dir: str) -> None:
+    """Sophon answers an unknown voice in its default one ("chelsie") with only a log warning, so refuse here instead."""
+    if voice.strip().lower().startswith("chelsie") or not voice.strip():
+        raise RuntimeError("The interviewer's voice is not set to one you chose. Pick a voice in Settings.")
+    if voices_dir:
+        folder = Path(voices_dir)
+        names = {f"{voice}{ext}" for ext in (".wav", ".flac", ".pt")} | {f"{voice}_{language}{ext}" for ext in (".wav", ".flac", ".pt")}
+        if folder.is_dir() and not any((folder / n).is_file() for n in names):
+            raise RuntimeError(f"The voice '{voice}' is not in the model's voices folder, so the model would use a different one.")
 
 
 class InterviewSession:
@@ -53,6 +65,8 @@ class InterviewSession:
             self._stand_in = StandInSophon(self.cfg.paths.resolve(self.cfg.avatar.test_clip))
             await self._stand_in.start()
             url = self._stand_in.url
+        if self._stand_in is None:
+            check_voice(s.voice, s.language, s.local_voices_dir if s.source == "local" else "")
         await self.send({"type": "state", "value": "connecting", "stand_in": self._stand_in is not None})
         prompt = (PROMPTS_DIR / "behavioral_default.md").read_text(encoding="utf-8")
         self.sophon = SophonRealtime(url, voice=s.voice, language=s.language, instructions=prompt,

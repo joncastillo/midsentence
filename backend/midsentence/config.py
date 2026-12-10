@@ -89,7 +89,8 @@ class SophonCfg(_Strict):
     local_port: int = 8000
     use_trt: bool = True
     mps: bool = True
-    voice: str = "chelsie"
+    voice: str = "emma"       # never "chelsie": the user dislikes it
+    local_voices_dir: str = ""   # the local model's voices folder; when set, the voice must exist there
     language: str = "en"
     input_sample_rate: int = 16000
     output_sample_rate: int = 24000
@@ -105,7 +106,7 @@ class CoachCfg(_Strict):
 class PracticeCfg(_Strict):
     transcribe_model: str = "large-v3-turbo"                  # faster-whisper model name or local folder
     transcribe_device: Literal["auto", "cuda", "cpu"] = "auto"
-    tts_voice: str = "af_heart"                               # Kokoro voice for the interviewer in the drill
+    tts_voice: str = "bf_emma"                               # Kokoro voice for the interviewer in the drill
     tts_speed: float = Field(1.0, ge=0.6, le=1.5)
     tts_dir: str = "data/models/kokoro"
 

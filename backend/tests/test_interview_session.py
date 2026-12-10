@@ -96,3 +96,20 @@ def test_interview_loop_greets_is_interrupted_and_replies():
         assert avatar.interrupts == 2                                       # closing always silences the interviewer
 
     asyncio.run(scenario())
+
+
+def test_a_session_refuses_a_voice_the_model_would_replace(tmp_path):
+    import pytest
+
+    from midsentence.interview.session import check_voice
+
+    (tmp_path / "emma.wav").write_bytes(b"x")
+    (tmp_path / "brand_en.pt").write_bytes(b"x")
+    check_voice("emma", "en", str(tmp_path))
+    check_voice("brand", "en", str(tmp_path))          # found as brand_en
+    check_voice("anything", "en", "")                  # no folder to check (rented model)
+    with pytest.raises(RuntimeError, match="voices folder"):
+        check_voice("ryan_en", "en", str(tmp_path))    # the model would answer in its default voice
+    for disliked in ("chelsie", "Chelsie_en", ""):
+        with pytest.raises(RuntimeError):
+            check_voice(disliked, "en", str(tmp_path))

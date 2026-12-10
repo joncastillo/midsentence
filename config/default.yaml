@@ -58,7 +58,8 @@ sophon:
   local_port: 8000               # local end of the SSH tunnel
   use_trt: true
   mps: true                      # start.sh MPS=1; nothing else uses the rented GPU
-  voice: chelsie                 # stock: chelsie, vivian_zh, ryan_en, brand_zh, brand_en
+  voice: emma                    # user's choice 2026-12-10: cloned from data/voices/emma.wav. Never chelsie (user dislikes it).
+  local_voices_dir: D:/ai_models/sophon/4B-Flash/voices   # checked before a local session: a missing voice would silently become chelsie
   language: en
   input_sample_rate: 16000       # pcm_f32le mono, confirmed in repo source
   output_sample_rate: 24000      # pcm16 mono
@@ -72,7 +73,7 @@ coach:                           # scores answers and writes the feedback
 practice:
   transcribe_model: large-v3-turbo   # faster-whisper; downloaded once (about 1.6 GB) into the Hugging Face cache
   transcribe_device: auto            # auto | cuda | cpu
-  tts_voice: af_heart                # Kokoro voice the interviewer uses in the drill (local, Apache-2.0)
+  tts_voice: bf_emma                 # Kokoro voice the interviewer uses in the drill (local, Apache-2.0)
   tts_speed: 1.0
   tts_dir: data/models/kokoro        # model files, about 350 MB, fetched once
 

@@ -231,6 +231,20 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
     (`config/sophon_realtime_flash_4b_wsl.yaml`: 0.55 / 0.46 / 0.60 instead of 0.55 / 0.2 / 0.07), because WSL reports only
     whole-device memory, so each stage's share is measured against the card. With shares too generous (0.76 / 0.84) the card
     filled to 24 GB and first audio took 9-18 s.
+  - **Voices.** The interviewer's voice is **`emma`** (user's choice 2026-12-10 after hearing eight), a zero-shot clone: a 3-10 s
+    clip in the model's `voices/` folder becomes a voice of that name, no training or restart ("cloned voice from ..." in the log).
+    Reference clips are kept in `data/voices/` (git-ignored): `emma`, `george`, `sienna` are Kokoro `bf_emma`, `bm_george`,
+    `af_heart` (open licence; made with `tts.synthesise`); `katkat`, `glinda`, `uk_female`, `uk_male` come from Fish Audio
+    (personal testing only: see `docs/LICENSES.md`). The drill's Kokoro voice is `bf_emma` so both modes sound alike.
+    **The user hates the default voice `chelsie`, and the model falls back to it silently for any unknown voice** (this build
+    ships only `chelsie` and `brand`; `ryan_en` does not exist here). `interview/session.py:check_voice` refuses to start a
+    session with `chelsie`, an empty voice, or a voice missing from `sophon.local_voices_dir`. Copy `data/voices/emma.wav` to any
+    new install (Vast included) before the first session. **Never clone a real person who has not agreed** (the user asked for
+    David Attenborough; refused).
+  - Fish Audio API: `POST https://api.fish.audio/v1/tts`, header `model: s3-pro-free` ($0, fair use), JSON `{text, reference_id,
+    format}` → audio bytes; `GET /model/{id}` describes a voice. Without the `model` header it bills as `s3-pro`.
+  - With a clearly candidate-style clip it held the interviewer role and asked a relevant follow-up, first audio 0.7-0.9 s after
+    the candidate stopped (measured from the end of the clip, which includes its trailing silence).
   - Not checked: whether it holds the interviewer persona (the only clip used was an interviewer's greeting, and it answered as
     the candidate), a real microphone, long sessions, and the live path through the interviewer face (no VRAM left for it).
 - Not built yet: Progress screen, phone access (needs HTTPS for the microphone: user decision pending), spoken-feedback

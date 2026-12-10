@@ -34,3 +34,13 @@ Animation, clothing and set assets are added to this table when they are brought
 
 Licences in this table come from the projects' own repositories or model cards as read on 2026-12-10, except Qwen3/Ollama,
 pypdf and python-docx, which are from memory and should be confirmed.
+
+## Voices (2026-12-10)
+
+| Voice | Source | Terms |
+| --- | --- | --- |
+| `emma` (the interviewer), `george`, `sienna` | Reference clips synthesised locally with Kokoro 82M (`bf_emma`, `bm_george`, `af_heart`), then zero-shot cloned by Sophon-Realtime | Kokoro: Apache-2.0. Synthetic voices, no real person. |
+| `katkat`, `glinda` | Clips generated with Fish Audio's free API model from public community voices "Women KatKat" and "Glinda" | Fish terms (read 2026-12-10): personal, non-commercial use; output must not be used "to develop models that compete with Fish.Audio"; reuse in another system is not addressed. **Personal testing only; not for other users of the hosted site.** |
+| `uk_female`, `uk_male` | Fish Audio generations supplied by the user as mp3; originating voice unknown | As above, and unusable if the source voice turns out to be a real person who has not agreed. |
+
+No real person's voice is cloned without their agreement.
