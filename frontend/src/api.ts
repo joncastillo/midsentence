@@ -97,6 +97,17 @@ export type AvatarStatus = {
   last_stop_ms: number | null
   stats: { fps?: number; gpu_ms?: number; buffered_ms?: number; underruns?: number; chunk_age_ms?: number; level?: number }
   signalling_url: string | null
+  engine: 'neural' | 'unreal'
+  neural: {
+    worker_running: boolean
+    connected: boolean
+    starting_for_s: number | null
+    hello: { fps: number; slice_frames: number; sample_rate: number; width: number; height: number } | null
+    slices: number
+    last_gen_ms: number | null
+    last_stop_ms: number | null
+    error: string | null
+  }
 }
 
 export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
@@ -139,6 +150,10 @@ export const api = {
   orphans: () => json<Orphan[]>('/api/vast/orphans'),
   destroyOrphan: (id: number) => post<{ ok: boolean }>(`/api/vast/orphans/${id}/destroy`),
   avatarStatus: () => json<AvatarStatus>('/api/avatar/status'),
+  avatarStart: () => post<unknown>('/api/avatar/start'),
+  avatarStop: () => post<unknown>('/api/avatar/stop'),
+  avatarTestSpeech: () => post<unknown>('/api/avatar/test-speech'),
+  avatarInterrupt: () => post<unknown>('/api/avatar/interrupt'),
   blocklist: () => json<Blocked[]>('/api/vast/blocklist'),
   unblock: (machine_id: number) => json<{ ok: boolean }>(`/api/vast/blocklist/${machine_id}`, { method: 'DELETE' }),
 }

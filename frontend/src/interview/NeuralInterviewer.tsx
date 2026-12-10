@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from 'react'
+
+type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
+type SliceHeader = { slice: number; frames: number[]; audio_bytes: number; gen_ms: number; speech: boolean; epoch?: number }
+type Frame = { at: number; image: ImageBitmap }
+
+export type PlayerStats = { slices: number; bufferedMs: number; lateMs: number; genMs: number | null }
+
+const LEAD_S = 0.12 // slack between a slice arriving and its first frame, absorbs render-time jitter
+
+/**
+ * The neural interviewer. Each message from the backend is one slice: its audio and its frames. They are scheduled
+ * together on the audio clock, so lips and voice stay in sync whatever the network or render time does.
+ * The voice plays here, in the browser, so echo cancellation can remove it from the microphone.
+ */
+export function NeuralInterviewer({ onStats }: { onStats?: (s: PlayerStats) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [phase, setPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const [started, setStarted] = useState(false)
+  const statsCb = useRef(onStats)
+  statsCb.current = onStats
+
+  useEffect(() => {
+    if (!started) return
+    const audio = new AudioContext({ latencyHint: 'interactive' })
+    const gain = audio.createGain()
+    gain.connect(audio.destination)
+    const frames: Frame[] = []
+    const sources = new Set<AudioBufferSourceNode>()
+    let hello: Hello | null = null
+    let nextAt = 0
+    let epoch = 0
+    let slices = 0
+    let lateMs = 0
+    let genMs: number | null = null
+    let closed = false
+    let raf = 0
+    let ws: WebSocket | null = null
+    let retry: ReturnType<typeof setTimeout> | undefined
+
+    const flush = (newEpoch: number) => {
+      epoch = newEpoch
+      const now = audio.currentTime
+      gain.gain.cancelScheduledValues(now)
+      gain.gain.setValueAtTime(gain.gain.value, now)
+      gain.gain.linearRampToValueAtTime(0, now + 0.015) // 15 ms fade: instant to the ear, no click
+      for (const s of sources) s.stop(now + 0.02)
+      sources.clear()
+      gain.gain.setValueAtTime(1, now + 0.03)
+    }
+
+    const onSlice = async (data: ArrayBuffer) => {
+      if (!hello) return
+      const view = new DataView(data)
+      const headerLen = view.getUint32(0, true)
+      const header = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headerLen))) as SliceHeader
+      let pos = 4 + headerLen
+      const pcm = new Int16Array(data.slice(pos, pos + header.audio_bytes))
+      pos += header.audio_bytes
+      const images = await Promise.all(
+        header.frames.map((size) => {
+          const blob = new Blob([new Uint8Array(data, pos, size)], { type: 'image/jpeg' })
+          pos += size
+          return createImageBitmap(blob)
+        }),
+      )
+      if (closed) return images.forEach((i) => i.close())
+
+      const now = audio.currentTime
+      if (nextAt < now + 0.02) {
+        if (nextAt > 0) lateMs = (now - nextAt) * 1000 // the previous slice ran out before this one arrived
+        nextAt = now + LEAD_S
+      }
+      const at = nextAt
+      nextAt += images.length / hello.fps
+      images.forEach((image, i) => frames.push({ at: at + i / hello!.fps, image }))
+
+      // A slice cut before an interruption still shows its frames, but its voice was already stopped.
+      if (header.speech && (header.epoch ?? 0) >= epoch && pcm.length) {
+        const buffer = audio.createBuffer(1, pcm.length, hello.sample_rate)
+        const channel = buffer.getChannelData(0)
+        for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768
+        const source = audio.createBufferSource()
+        source.buffer = buffer
+        source.connect(gain)
+        source.onended = () => sources.delete(source)
+        sources.add(source)
+        source.start(at)
+      }
+      slices += 1
+      genMs = header.gen_ms
+    }
+
+    const connect = () => {
+      if (closed) return
+      setPhase('connecting')
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/avatar`)
+      ws.binaryType = 'arraybuffer'
+      let chain = Promise.resolve() // decode in arrival order
+      ws.onmessage = (e) => {
+        if (typeof e.data === 'string') {
+          const m = JSON.parse(e.data)
+          if (m.type === 'hello') {
+            hello = m as Hello
+            setPhase('live')
+          } else if (m.type === 'flush') flush(m.epoch)
+          return
+        }
+        chain = chain.then(() => onSlice(e.data as ArrayBuffer)).catch(() => {})
+      }
+      ws.onclose = () => {
+        hello = null
+        if (!closed) retry = setTimeout(connect, 1500)
+      }
+    }
+    connect()
+
+    const draw = () => {
+      raf = requestAnimationFrame(draw)
+      const now = audio.currentTime
+      let current: Frame | null = null
+      while (frames.length && frames[0].at <= now) {
+        current?.image.close()
+        current = frames.shift()!
+      }
+      const c = canvas.current
+      if (current && c) {
+        if (c.width !== current.image.width) {
+          c.width = current.image.width
+          c.height = current.image.height
+        }
+        c.getContext('2d')!.drawImage(current.image, 0, 0)
+        current.image.close()
+      }
+    }
+    raf = requestAnimationFrame(draw)
+    const report = setInterval(
+      () => statsCb.current?.({ slices, bufferedMs: Math.max(0, (nextAt - audio.currentTime) * 1000), lateMs, genMs }),
+      500,
+    )
+
+    return () => {
+      closed = true
+      clearTimeout(retry)
+      clearInterval(report)
+      cancelAnimationFrame(raf)
+      ws?.close()
+      frames.forEach((f) => f.image.close())
+      void audio.close()
+    }
+  }, [started])
+
+  return (
+    <div className="stream neural">
+      <canvas ref={canvas} className="stream-canvas" aria-label="Interviewer" />
+      {!started && (
+        <button className="stream-overlay primary" onClick={() => setStarted(true)}>
+          Show the interviewer
+        </button>
+      )}
+      {started && phase !== 'live' && <div className="stream-overlay">Waiting for the interviewer…</div>}
+    </div>
+  )
+}

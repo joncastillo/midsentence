@@ -74,3 +74,9 @@ avatar:
   width: 1920
   height: 1080
   fps: 30
+  engine: neural                 # neural = SoulX-FlashHead worker; unreal = MetaHuman fallback
+  worker_port: 18791             # avatar_worker/flashhead_worker.py (127.0.0.1 only)
+  worker_python: D:/ai_models/flashhead/.venv/Scripts/python.exe
+  worker_dir: D:/ai_models/flashhead/SoulX-FlashHead
+  portrait: data/avatar/interviewer.png
+  test_clip: data/avatar/test_speech.wav

@@ -107,6 +107,13 @@ class AvatarCfg(_Strict):
     width: int = 1920
     height: int = 1080
     fps: int = Field(30, ge=15, le=60)
+    # Neural interviewer (the default). The Unreal fields above belong to the MetaHuman fallback.
+    engine: Literal["neural", "unreal"] = "neural"
+    worker_port: int = Field(18791, ge=1, le=65535)          # avatar_worker/flashhead_worker.py, 127.0.0.1 only
+    worker_python: str = ""                                   # python.exe of the FlashHead environment
+    worker_dir: str = ""                                      # FlashHead checkout (the worker's working directory)
+    portrait: str = "data/avatar/interviewer.png"
+    test_clip: str = "data/avatar/test_speech.wav"            # played by "Test speech" on the Interview screen
 
 
 class AppConfig(_Strict):

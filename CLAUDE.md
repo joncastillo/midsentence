@@ -197,7 +197,20 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
     about **230–310 ms** of delay; render 59 ms per 2 frames, ~10 GB VRAM with the loop cached. Env `D:\ai_models\musetalk`
     (Python 3.10, torch 2.7.1+cu128, diffusers 0.30.2, transformers 4.39.2, numpy<2, no mmpose/tensorflow: the mouth box comes
     from MediaPipe `face_landmarker.task`; `torch.load` is patched to `weights_only=False` for the old weight files).
-    Not tried yet: Ditto, LAM (single-image Gaussian-splat head). Not yet connected to the backend or the browser.
+    **Rejected by the user: "looks like a robot with only lips moving".** The worker stays in the repo but is not used.
+  - **Working decision (user, 2026-12-10): FlashHead at ~1.4 s for now, wire the rest of the app, fix the face later.**
+    Lower-delay candidates continue in the background, not on the main thread: Ditto (`D:\ai_models\ditto`, offline mode runs,
+    streaming delay unmeasured), LAM, and a Gaussian-splat head trained on FlashHead-generated video of the portrait.
+  - **Wiring (2026-12-10):** `backend/midsentence/avatar/neural.py` (`NeuralAvatar`) starts/stops the worker process
+    (`POST /api/avatar/start|stop`, log in `data/logs/avatar_worker.log`), keeps the one WebSocket to it, resamples speech to
+    16 kHz (`speak(pcm16, rate)`) and fans the worker's slice messages out unchanged on `/ws/avatar`. Browser player:
+    `frontend/src/interview/NeuralInterviewer.tsx` schedules each slice's audio and frames together on the AudioContext clock.
+    Interruption: `interrupt()` sends `{"type":"flush","epoch"}` to browsers (audio fades in 15 ms) and `stop` to the worker;
+    the worker counts interruptions in `epoch`, and a speech slice with an older epoch is shown without sound.
+    `POST /api/avatar/test-speech` streams `avatar.test_clip` in real time, `POST /api/avatar/interrupt` cuts it.
+    `avatar.engine: neural|unreal` picks the screen. Checked through the backend with a script client: ready 12 s after start,
+    first speech slice 0.86 s after speech begins, flush reaches the socket in ~10 ms. **Browser playback itself not yet
+    watched by anyone.** The voice the browser plays is the worker's 16 kHz copy; switch to the original 24 kHz later.
   - Portrait: `data/avatar/interviewer.png` (git-ignored), generated with the user's local Krea 2 model through their ComfyUI
     install started headless (`D:\Tools\ComfyUI\ComfyUI`, `.venv\Scripts\python.exe -s ComfyUI\main.py --port 8189` with the
     Comfy Desktop model-paths yaml). Source must be photoreal, facing the camera, eyes on the lens: a turned, illustrated

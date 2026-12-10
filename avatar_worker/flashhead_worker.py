@@ -16,7 +16,7 @@ Client -> worker
 Worker -> client
     text     {"type": "hello", "fps", "slice_frames", "sample_rate", "width", "height"}
              {"type": "pong", "t": <echo>}
-             {"type": "stopped", "dropped_ms"}
+             {"type": "stopped", "dropped_ms", "epoch"}   slices with a lower "epoch" were cut before the interruption
     binary   one message per slice: uint32 LE header length, JSON header, PCM16 audio of the slice, JPEG frames
              header = {"slice", "first_frame", "frames": [jpeg sizes], "audio_bytes", "gen_ms", "speech", "queued_ms"}
 
@@ -98,6 +98,7 @@ class Session:
         self.write_pos = 0                           # timeline position after the last speech sample
         self.slice_index = 0
         self.speech_until = 0
+        self.epoch = 0                               # counts interruptions; a slice cut before one is stale
 
     def now_samples(self) -> int:
         return int((time.perf_counter() - self.t0) * self.r.sample_rate)
@@ -121,6 +122,7 @@ class Session:
         self.buffer = np.zeros(0, dtype=np.int16)
         self.write_pos = self.buffer_start
         self.speech_until = self.buffer_start
+        self.epoch += 1
         return dropped * 1000.0 / self.r.sample_rate
 
     def due(self) -> bool:
@@ -157,7 +159,8 @@ async def serve_client(ws, renderer: Renderer, quality: int, lock: asyncio.Lock)
                     continue
                 data = json.loads(message)
                 if data.get("type") == "stop":
-                    await ws.send(json.dumps({"type": "stopped", "dropped_ms": round(session.stop(), 1)}))
+                    await ws.send(json.dumps({"type": "stopped", "dropped_ms": round(session.stop(), 1),
+                                              "epoch": session.epoch}))
                 elif data.get("type") == "ping":
                     await ws.send(json.dumps({"type": "pong", "t": data.get("t")}))
 
@@ -168,12 +171,13 @@ async def serve_client(ws, renderer: Renderer, quality: int, lock: asyncio.Lock)
                     await asyncio.sleep(min(0.01, session.seconds_until_due()) or 0.001)
                     continue
                 pcm, speech, queued_ms = session.take_slice()
+                epoch = session.epoch
                 floats = pcm.astype(np.float32) / 32768.0
                 jpegs, gen_ms = await loop.run_in_executor(None, renderer.render, floats, quality)
                 header = json.dumps({
                     "slice": session.slice_index, "first_frame": session.slice_index * renderer.slice_frames,
                     "frames": [len(j) for j in jpegs], "audio_bytes": pcm.nbytes, "gen_ms": round(gen_ms, 1),
-                    "speech": speech, "queued_ms": round(queued_ms, 1),
+                    "speech": speech, "queued_ms": round(queued_ms, 1), "epoch": epoch,
                 }).encode()
                 session.slice_index += 1
                 await ws.send(struct.pack("<I", len(header)) + header + pcm.tobytes() + b"".join(jpegs))
