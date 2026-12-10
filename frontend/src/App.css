@@ -1960,3 +1960,12 @@ dd input[type='number'] {
 .doc-versions button { min-height: 2.75rem; }
 .doc-versions button.danger { color: #c0392b; border-color: #c0392b; }
 
+
+.talk-model { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.talk-model { min-width: 0; }
+.talk-model select { min-height: 44px; padding: 0 10px; border-radius: 10px; font: inherit; width: 100%; min-width: 0; text-overflow: ellipsis; }
+.talk-settings > * { min-width: 0; }
+
+.talk-settings { display: grid; gap: 14px; }
+.talk-settings input[type=range] { width: 100%; min-height: 32px; }
+

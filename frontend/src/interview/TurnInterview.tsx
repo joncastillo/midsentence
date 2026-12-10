@@ -1,0 +1,291 @@
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../Icons'
+import { practiceApi } from '../practice/practiceApi'
+import { speak, stopSpeaking } from '../practice/speak'
+
+// The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
+// next line and the device says it. Nothing here needs a GPU.
+
+type Turn = { role: 'candidate' | 'interviewer'; text: string }
+type ModelChoice = { id: string; label: string; provider: string; available: boolean }
+type Phase = 'idle' | 'thinking' | 'speaking' | 'listening' | 'transcribing'
+
+const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to her
+const MIN_SPEECH_S = 0.5
+const SPEECH_LEVEL = 0.07 // same guess as the practice drill
+const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
+const KEY = 'ms.talk.model'
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!r.ok) {
+    let detail = await r.text()
+    try {
+      detail = JSON.parse(detail).detail ?? detail
+    } catch {
+      /* keep raw text */
+    }
+    throw new Error(detail)
+  }
+  return r.json() as Promise<T>
+}
+
+/** Her next line from a model on this computer. The instructions come from the site; the conversation never leaves the machine. */
+async function localReply(model: string, history: Turn[]): Promise<string> {
+  const setup = await call<{ instructions: string }>('/api/interview/setup')
+  const messages = [
+    { role: 'system', content: setup.instructions },
+    ...(history.length ? [] : [{ role: 'user', content: '(The candidate has just joined the call. Greet them in one sentence and ask your first question.)' }]),
+    ...history.map((t) => ({ role: t.role === 'candidate' ? 'user' : 'assistant', content: t.text })),
+  ]
+  const r = await fetch(`${LOCAL}/api/chat`, { method: 'POST', body: JSON.stringify({ model, messages, stream: false, think: false }) })
+  if (!r.ok) throw new Error(`The model on this computer answered with an error (${r.status}).`)
+  const d = (await r.json()) as { message?: { content?: string } }
+  return (d.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+}
+
+export function TurnInterview() {
+  const [models, setModels] = useState<ModelChoice[]>([])
+  const [model, setModel] = useState('')
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [level, setLevel] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [pause, setPause] = useState(() => Math.min(4, Math.max(1, Number(localStorage.getItem(PAUSE_KEY)) || 1.8)))
+  const pauseNow = useRef(pause)
+  pauseNow.current = pause
+  const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
+  const mic = useRef<MediaStream | null>(null)
+  const endTurn = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    call<{ models: ModelChoice[]; default: string }>('/api/interview/models')
+      .then((d) => {
+        if (!alive) return
+        setModels(d.models)
+        const saved = localStorage.getItem(KEY)
+        setModel((m) => m || (d.models.some((x) => x.id === saved && x.available) ? saved! : d.default))
+      })
+      .catch((e: Error) => alive && setError(e.message))
+    // Models on this computer, if Ollama is running and lets this page ask. Silence is the normal answer on a phone.
+    fetch(`${LOCAL}/api/tags`, { signal: AbortSignal.timeout(1500) })
+      .then((r) => r.json())
+      .then((d: { models?: { name: string }[] }) => {
+        if (!alive || !d.models?.length) return
+        const local = d.models.filter((m) => !/embed|asr|whisper|tts/i.test(m.name)).map((m) => ({ id: `local:${m.name}`, label: m.name, provider: 'local', available: true }))
+        setModels((list) => [...list.filter((m) => m.provider !== 'local'), ...local])
+        const saved = localStorage.getItem(KEY)
+        if (saved && local.some((m) => m.id === saved)) setModel(saved)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      run.current++
+      stopSpeaking()
+      mic.current?.getTracks().forEach((t) => t.stop())
+    }
+  }, [])
+
+  /** Records until you pause (or press Done); resolves with the recording, or null when nothing was said. */
+  const listen = (stream: MediaStream, mine: number) =>
+    new Promise<Blob | null>((resolve) => {
+      const media = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      media.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      const audio = new AudioContext()
+      void audio.resume()
+      const analyser = audio.createAnalyser()
+      analyser.fftSize = 512
+      audio.createMediaStreamSource(stream).connect(analyser)
+      const samples = new Uint8Array(analyser.fftSize)
+      let spoke = 0
+      let silent = 0
+      const finish = () => {
+        if (media.state !== 'inactive') media.stop()
+      }
+      const tick = setInterval(() => {
+        if (mine !== run.current) return finish()
+        analyser.getByteTimeDomainData(samples)
+        let peak = 0
+        for (const v of samples) peak = Math.max(peak, Math.abs(v - 128) / 128)
+        setLevel(peak)
+        if (peak >= SPEECH_LEVEL) {
+          spoke += 0.1
+          silent = 0
+        } else silent += 0.1
+        if (spoke >= MIN_SPEECH_S && silent >= pauseNow.current) finish()
+      }, 100)
+      endTurn.current = finish
+      media.onstop = () => {
+        clearInterval(tick)
+        void audio.close()
+        setLevel(0)
+        endTurn.current = null
+        resolve(mine === run.current && spoke >= MIN_SPEECH_S ? new Blob(chunks, { type: media.mimeType }) : null)
+      }
+      media.start(1000)
+    })
+
+  const start = async () => {
+    const mine = ++run.current
+    setError(null)
+    setTurns([])
+    void speak(' ') // phones allow speech only after a tap: this is the tap
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    } catch {
+      setError('The microphone is blocked. Allow it for this page in the browser, then start again.')
+      return
+    }
+    mic.current = stream
+    const history: Turn[] = []
+    const add = (t: Turn) => {
+      history.push(t)
+      setTurns([...history])
+    }
+    try {
+      while (mine === run.current) {
+        setPhase('thinking')
+        const text = model.startsWith('local:')
+          ? await localReply(model.slice(6), history)
+          : (await call<{ reply: string }>('/api/interview/turn', { model, history })).reply
+        if (mine !== run.current) break
+        add({ role: 'interviewer', text })
+        setPhase('speaking')
+        await speak(text)
+        if (mine !== run.current) break
+        let said = ''
+        while (!said && mine === run.current) {
+          setPhase('listening')
+          const blob = await listen(stream, mine)
+          if (!blob) continue
+          setPhase('transcribing')
+          said = (await practiceApi.transcribe(blob)).text.trim()
+        }
+        if (said) add({ role: 'candidate', text: said })
+      }
+    } catch (e) {
+      if (mine === run.current) setError(e instanceof Error ? e.message : 'Something went wrong.')
+    }
+    if (mine === run.current) stop()
+  }
+
+  const stop = () => {
+    run.current++
+    stopSpeaking()
+    endTurn.current?.()
+    mic.current?.getTracks().forEach((t) => t.stop())
+    mic.current = null
+    setPhase('idle')
+    setLevel(0)
+  }
+
+  const live = phase !== 'idle'
+  const status: Record<Phase, string> = {
+    idle: '',
+    thinking: 'She is thinking…',
+    speaking: 'She is speaking. Tap Interrupt to cut in.',
+    listening: 'Listening. Pause when you have finished.',
+    transcribing: 'Got it…',
+  }
+  const groups = [
+    ['anthropic', 'Claude'],
+    ['openai', 'OpenAI'],
+    ['cloudflare', 'Free'],
+    ['local', 'On this computer'],
+  ] as const
+  return (
+    <div className="interview">
+      <p className="lede">A mock interview, one turn at a time. She asks, you answer aloud, and a pause hands the turn back to her.</p>
+      <div className="stream neural">
+        <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions interview-actions">
+        {!live && (
+          <>
+            <button className="primary big" disabled={!model} onClick={() => void start()}>
+              <Icon name="mic" />
+              Start the interview
+            </button>
+          </>
+        )}
+        {live && (
+          <>
+            <span className="mic" aria-label="Microphone level">
+              <span style={{ width: `${Math.min(100, level * 140)}%` }} />
+            </span>
+            {phase === 'speaking' && <button onClick={stopSpeaking}>Interrupt</button>}
+            {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
+            <button onClick={stop}>End the interview</button>
+          </>
+        )}
+      </div>
+      {!live && (
+        <details className="panel disclosure">
+          <summary>Settings</summary>
+          <div className="disclosure-body talk-settings">
+            <label className="talk-model">
+              <span>Conversation</span>
+              <select defaultValue="turns">
+                <option value="turns">Turn by turn (she waits for your pause)</option>
+                <option value="fish" disabled>Live, talk over each other (Fish Audio): not connected yet</option>
+              </select>
+            </label>
+            <label className="talk-model">
+              <span>Her replies come from</span>
+              <select
+                value={model}
+                onChange={(e) => {
+                  setModel(e.target.value)
+                  localStorage.setItem(KEY, e.target.value)
+                }}
+              >
+                {groups.map(([provider, title]) => {
+                  const list = models.filter((m) => m.provider === provider)
+                  return list.length ? (
+                    <optgroup key={provider} label={title}>
+                      {list.map((m) => (
+                        <option key={m.id} value={m.id} disabled={!m.available}>
+                          {m.label}
+                          {m.available ? '' : ' (no key)'}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null
+                })}
+              </select>
+            </label>
+            <label className="talk-model">
+              <span>She answers after a pause of {pause.toFixed(1)} s</span>
+              <input
+                type="range"
+                min={1}
+                max={4}
+                step={0.1}
+                value={pause}
+                onChange={(e) => {
+                  setPause(Number(e.target.value))
+                  localStorage.setItem(PAUSE_KEY, e.target.value)
+                }}
+              />
+            </label>
+            <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama is running and allows this site.</p>
+          </div>
+        </details>
+      )}      {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
+      {turns.length > 0 && (
+        <section className="panel captions" aria-label="Conversation" aria-live="polite">
+          {turns.map((t, i) => (
+            <p key={i} className={t.role === 'candidate' ? 'muted' : undefined}>
+              {t.role === 'candidate' ? 'You: ' : ''}
+              {t.text}
+            </p>
+          ))}
+        </section>
+      )}
+    </div>
+  )
+}

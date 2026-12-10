@@ -405,6 +405,22 @@ in everything a person sees (user, same day); code, package and folder names sta
   from OpenAI / Claude / local Ollama, models without a key disabled). Asked for: replies from the ChatGPT and Claude APIs, and
   the local abliterated Qwen "if all needed models still fit". "we will rarely use this app": no Docker image, no R2 bucket.
   Fish Audio's Duplex API (`live-3`, $1.00 per session hour, 30 min cap) was priced and not chosen.
+- **Turn-based interview on the site (2026-12-11, deployed).** With no GPU rented, the Interview tab shows
+  `frontend/src/interview/TurnInterview.tsx`: she asks → you answer → a pause (Settings: 1-4 s, default 1.8) ends the turn →
+  `/api/practice/transcribe` → `POST /api/interview/turn {model, history}` → the device says her line (Interrupt and Done buttons).
+  `hosted/src/talk.ts`: Claude (Opus/Sonnet/Haiku 5.5 through `@anthropic-ai/sdk`, effort low, refusal fallback on), OpenAI
+  (`gpt-6.1-sol`, `gpt-6-luna` through `/v1/responses`), Workers AI Llama (free allowance); a model without its key is greyed
+  ("no key"); paid replies capped at `DAILY_PAID_REPLIES` = 400 a day (row `paid:<day>` in `midsentence_usage`).
+  Worker secrets `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` are **not set on the live Worker yet** (only in `hosted/.dev.vars`, from
+  the user's env `APIKEY_ANTHROPIC` / `APIKEY_OPENAI`), so live offers only Llama. "On this computer": the page asks Ollama at
+  `http://127.0.0.1:11434` directly (models listed; a reply from one never run: the 4090 was off limits; from the live https
+  origin Ollama must allow it with `OLLAMA_ORIGINS`). Settings also shows a disabled "Live (Fish Audio)" choice: placeholder.
+  - Checked on the local copy: OpenAI first turn 4-6 s, follow-up ~2 s; Llama 1-2 s; refusals 422/502; phone-size WebKit layout.
+    **`APIKEY_ANTHROPIC` is refused by Anthropic (401 invalid x-api-key, 2026-12-11)**: Claude replies are unproven.
+    The listen/speak loop itself has not run in a browser with a microphone.
+  - The user's local abliterated Qwen is `hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ4_XS` in Ollama.
+- Fish Audio (user, 2026-12-11): considering the paid Duplex API with "our gaussian splatted avatar" (not in this repo: ask where
+  it lives). Key `APIKEY_FISH_AUDIO` is valid; API credit 1, no top-up. Testing waits until the 4090 is free.
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 

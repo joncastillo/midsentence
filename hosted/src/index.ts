@@ -7,6 +7,7 @@ import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions,
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
+import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply } from './talk'
 
 export interface Env {
   DB: D1Database
@@ -16,6 +17,8 @@ export interface Env {
   GPU: Fetcher // the rented machine's gate, through the private tunnel
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
+  ANTHROPIC_API_KEY?: string // secret; Claude as the interviewer's language model (billed to the owner)
+  OPENAI_API_KEY?: string // secret; OpenAI likewise
   TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
 }
@@ -547,6 +550,30 @@ export default {
         if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+      }
+      if (path === '/api/interview/models') return json(modelList(env))
+      if (path === '/api/interview/turn' && request.method === 'POST') {
+        const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown } | null
+        const turns = parseTurns(body?.history)
+        if (!turns || typeof body?.model !== 'string') return fail(422, 'The conversation could not be read.')
+        const paidDay = 'paid:' + today()
+        const used = await env.DB.prepare('SELECT calls FROM midsentence_usage WHERE day = ?').bind(paidDay).first<{ calls: number }>()
+        const free = body.model === 'llama'
+        if (free ? !(await allowanceLeft(env)) : (used?.calls ?? 0) >= DAILY_PAID_REPLIES)
+          return fail(429, free ? USED_UP : "Today's limit for this model is reached. Pick the free one, or come back tomorrow.")
+        const profile = await loadProfile(env, user.id)
+        let context = ''
+        if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
+        if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
+        try {
+          const made = await reply(env, body.model, INTERVIEWER + context, turns)
+          if (made.paid) await env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET calls = calls + 1').bind(paidDay).run()
+          else await spend(env, made.neurons)
+          return json({ reply: made.text })
+        } catch (e) {
+          if (e instanceof TalkError) return fail(502, e.message)
+          throw e
+        }
       }
       if (path === '/api/interview/setup') {
         const profile = await loadProfile(env, user.id)

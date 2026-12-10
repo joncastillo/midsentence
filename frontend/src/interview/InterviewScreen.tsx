@@ -3,6 +3,7 @@ import { api, type AvatarStatus, type SophonStatus } from '../api'
 import { Icon } from '../Icons'
 import { InterviewerStream } from './InterviewerStream'
 import { NeuralInterviewer, type PlayerStats } from './NeuralInterviewer'
+import { TurnInterview } from './TurnInterview'
 import { useInterview } from './useInterview'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -39,6 +40,8 @@ export function InterviewScreen() {
   }
 
   if (status && status.engine === 'unreal') return <UnrealInterviewer status={status} />
+  // On the site, with no GPU rented, the interview is turn-based: her replies come from a language model of your choice.
+  if (hosted && model && !model.running && !inCall) return <TurnInterview />
 
   const n = status?.neural
   const starting = !!n?.worker_running && !n.connected
