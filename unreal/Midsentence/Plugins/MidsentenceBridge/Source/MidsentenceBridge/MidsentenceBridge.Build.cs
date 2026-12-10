@@ -16,7 +16,7 @@ public class MidsentenceBridge : ModuleRules
 		PublicDefinitions.Add("WITH_ACE=" + (bHasAce ? "1" : "0"));
 		if (bHasAce)
 		{
-			PrivateDependencyModuleNames.Add("ACERuntime");
+			PrivateDependencyModuleNames.AddRange(new[] { "ACERuntime", "ACECore" });
 		}
 	}
 }

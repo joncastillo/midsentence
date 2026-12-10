@@ -5,6 +5,8 @@
 #include "EngineUtils.h"
 #include "Misc/ConfigCacheIni.h"
 #include "UnrealClient.h"
+#include "Animation/AnimationAsset.h"
+#include "InterviewerFaceLife.h"
 #include "InterviewerVoiceComponent.h"
 #include "MidsentenceBridgeSubsystem.h"
 
@@ -48,7 +50,14 @@ void AInterviewerDirector::BeginPlay()
 		if (It->ActorHasTag(TEXT("Interviewer")))
 		{
 			UClass* FaceAnimClass = LoadClass<UAnimInstance>(nullptr, *FaceAnimPath);
-			const bool bAttached = Voice->AttachToCharacter(*It, FaceAnimClass);
+			FString IdlePath = TEXT("/MetaHumanCharacter/Optional/Animation/TemplateAnimations/Technical_Loops/Idle/mhc_mh001_fmn_f_idle.mhc_mh001_fmn_f_idle");
+			GConfig->GetString(TEXT("Midsentence"), TEXT("BodyIdleAnimation"), IdlePath, GGameIni);
+			UAnimationAsset* BodyIdle = LoadObject<UAnimationAsset>(nullptr, *IdlePath);
+			if (!BodyIdle)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Midsentence: body idle animation %s not found; the body stays in its reference pose"), *IdlePath);
+			}
+			const bool bAttached = Voice->AttachToCharacter(*It, FaceAnimClass, BodyIdle);
 			UE_LOG(LogTemp, Display, TEXT("Midsentence: interviewer %s, Audio2Face attached=%d, face anim class=%s"),
 				*It->GetName(), bAttached, *GetNameSafe(FaceAnimClass));
 			break;
@@ -229,6 +238,14 @@ void AInterviewerDirector::Tick(float Dt)
 	LeanIn = SmoothTo(LeanIn, State == EInterviewerState::Listening ? 3.f : 0.f, Dt, 1.2f);
 	Smile = SmoothTo(Smile, SmileTarget, Dt, 1.5f);
 	Breath = 0.5f + 0.5f * FMath::Sin(C * (2.f * PI / 4.2f));   // about 14 breaths a minute
+
+	if (UInterviewerFaceLifeComponent* Life = Voice ? Voice->FaceLife.Get() : nullptr)
+	{
+		Life->Blink = BlinkAlpha;
+		Life->EyeAngles = EyeAngles;
+		Life->Smile = Smile;
+		Life->BrowRaise = State == EInterviewerState::Listening ? 0.35f : 0.f;
+	}
 }
 
 void AMidsentenceGameMode::BeginPlay()

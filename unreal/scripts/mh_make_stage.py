@@ -45,8 +45,8 @@ def rect(loc, yaw, pitch, intensity, w, h, temp):
     c.set_editor_property("temperature", temp)
 
 
-rect((110, 140, HEAD_Z + 50), -128, -20, 300, 110, 110, 5000)    # key: soft, from her left and above, for shape
-rect((-150, 110, HEAD_Z), -36, 0, 45, 160, 160, 6500)             # fill: weak, so the key still models the face
+rect((55, 170, HEAD_Z + 40), -108, -14, 260, 170, 170, 5200)     # key: large and nearly frontal (beauty light); a side key carves lines into the face
+rect((-130, 130, HEAD_Z - 5), -45, 0, 90, 180, 180, 6200)         # fill: strong enough to lift the shadows under eyes and nose
 rect((-70, -150, HEAD_Z + 75), 65, -26, 300, 40, 90, 7200)        # rim: separates hair and shoulders from the backdrop
 sky = spawn(unreal.SkyLight).light_component
 sky.set_mobility(unreal.ComponentMobility.MOVABLE)

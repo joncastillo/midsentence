@@ -20,6 +20,8 @@ tools = unreal.MidsentenceAnimGraphTools
 lines = []
 
 if MODE == "wire":
+    if params.get("Rebuild") and unreal.EditorAssetLibrary.does_asset_exist(ACE_ABP):
+        unreal.EditorAssetLibrary.delete_asset(ACE_ABP)      # start again from a fresh copy of ABP_Face
     if not unreal.EditorAssetLibrary.does_asset_exist(ACE_ABP):
         unreal.EditorAssetLibrary.duplicate_asset(FACE_ABP, ACE_ABP)
     abp = unreal.load_asset(ACE_ABP)

@@ -234,8 +234,20 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   - Stage: `mh_make_stage.py` builds `/Game/Maps/Interview` (character, three rect lights, backdrop, manual exposure, camera at
     eye height 168 cm) and it is `GameDefaultMap`. `scripts/avatar_send_wav.py --shots <dir>` saves frames during speech via the
     bridge's `screenshot` message (development aid).
-  - Still open: the body is in the default A-pose (no body animation yet), director values (blink, nod, gaze) are not wired to
-    the character, Pixel Streaming video untested, local audio muting unsolved.
+  - **Aliveness (verified 2026-12-10):** `UInterviewerFaceLifeComponent` on the character carries blink, eye angles, smile and brow
+    values written by the director each tick; the `Interviewer Life` anim node (`FAnimNode_InterviewerLife`, inserted after the ACE
+    node by `insert_ace_nodes`) adds them as ARKit curves. Audio2Face runs with LowerFaceStrength 1.6, UpperFaceStrength 1.4,
+    SkinStrength 1.2 and emotion strength 0.9. The body loops `mhc_mh001_fmn_f_idle` from MetaHuman optional content
+    (`[Midsentence] BodyIdleAnimation` overrides).
+  - **Graph-node modules must be `UncookedOnly`, not `Editor`.** Under `-game` an `Editor` module is not loaded, the anim blueprint
+    loses that node on load ("Failed to find script package ... MidsentenceEditorTools") and the whole face graph silently outputs
+    nothing: no lip-sync at all. `MidsentenceEditorTools` is `UncookedOnly` / `PreDefault`, like NVIDIA's `ACEGraphNode`.
+  - **Face likeness is unsolved.** Hand-moving sculpt landmarks made her look older twice (user feedback); stop doing that. Skin
+    `face_texture_index` 58 adds eye bags. Preset Tuya with the same look was rejected too. Route in progress: picture → 3D head
+    with Hunyuan3D-2 (`scripts/head_from_image.py`, env in `D:\ai_models\hunyuan3d2`, needs `diffusers==0.32.2`,
+    `transformers==4.48.3`, `numpy<2`; crop to head and shoulders: the full figure gives a tiny face, a tight face crop gives a blob)
+    → conform with `conform_to_target_meshes` / `fit_state_to_target_vertices` (Epic examples `example_conform_*.py`). Not fitted yet.
+  - Still open: head nod/lean from the director are not applied to the body, Pixel Streaming video untested, local audio muting unsolved.
 - **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
   HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
 - Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):

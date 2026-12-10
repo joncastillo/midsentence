@@ -3,13 +3,16 @@
 #include "AudioDefines.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimationAsset.h"
 #include "GameFramework/Actor.h"
+#include "InterviewerFaceLife.h"
 #include "Sound/SoundWaveProcedural.h"
 
 #if WITH_ACE
 #include "ACEAudioCurveSourceComponent.h"
 #include "ACERuntimeModule.h"
 #include "ACETypes.h"
+#include "Audio2FaceParameters.h"
 #endif
 
 UInterviewerVoiceComponent::UInterviewerVoiceComponent()
@@ -28,7 +31,7 @@ void UInterviewerVoiceComponent::BeginPlay()
 	EnsureWave(Rate);
 }
 
-bool UInterviewerVoiceComponent::AttachToCharacter(AActor* Character, UClass* FaceAnimClass)
+bool UInterviewerVoiceComponent::AttachToCharacter(AActor* Character, UClass* FaceAnimClass, UAnimationAsset* BodyIdle)
 {
 #if WITH_ACE
 	if (!Character)
@@ -36,13 +39,17 @@ bool UInterviewerVoiceComponent::AttachToCharacter(AActor* Character, UClass* Fa
 		return false;
 	}
 	USkeletalMeshComponent* Face = nullptr;
+	USkeletalMeshComponent* Body = nullptr;
 	for (UActorComponent* Component : Character->GetComponents())
 	{
 		USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Component);
 		if (Mesh && Mesh->GetFName() == FName(TEXT("Face")))
 		{
 			Face = Mesh;
-			break;
+		}
+		else if (Mesh && Mesh->GetFName() == FName(TEXT("Body")))
+		{
+			Body = Mesh;
 		}
 	}
 	if (!Face)
@@ -58,6 +65,25 @@ bool UInterviewerVoiceComponent::AttachToCharacter(AActor* Character, UClass* Fa
 		Face->SetAnimInstanceClass(FaceAnimClass);
 	}
 	AceConsumer = Source;
+
+	FaceLife = NewObject<UInterviewerFaceLifeComponent>(Character, TEXT("InterviewerFaceLife"));
+	Character->AddInstanceComponent(FaceLife);
+	FaceLife->RegisterComponent();
+
+	// The face copies its pose from the body, so a looping body idle also moves the head and shoulders.
+	if (Body && BodyIdle)
+	{
+		Body->PlayAnimation(BodyIdle, /*bLooping*/ true);
+	}
+
+	UAudio2FaceParameters* Params = NewObject<UAudio2FaceParameters>(this);
+	FAudio2FaceParameterHelper Helper;
+	Helper.LowerFaceStrength = LowerFaceStrength;
+	Helper.UpperFaceStrength = UpperFaceStrength;
+	Helper.SkinStrength = SkinStrength;
+	Params->SetParametersFromStruct(Helper, /*bReplaceCurrentParams*/ true);
+	AceParams = Params;
+
 	// Load the model now (a few seconds) so the first words of the interview are not delayed.
 	FACERuntimeModule::Get().AllocateA2F3DResources(AceProvider);
 	return true;
@@ -107,8 +133,11 @@ void UInterviewerVoiceComponent::PushAudio(TArrayView<const int16> Samples, int3
 	if (IACEAnimDataConsumer* Consumer = Cast<UACEAudioCurveSourceComponent>(AceConsumer))
 	{
 		// ACE resamples, animates the face and plays the audio in sync. Blocks until the samples are handed over.
+		FAudio2FaceEmotion Emotion;
+		Emotion.OverallEmotionStrength = EmotionStrength;
+		Emotion.DetectedEmotionContrast = 1.3f;
 		FACERuntimeModule::Get().AnimateFromAudioSamples(Consumer, Samples, 1, SampleRate, false,
-			TOptional<FAudio2FaceEmotion>(), nullptr, AceProvider);
+			TOptional<FAudio2FaceEmotion>(Emotion), Cast<UAudio2FaceParameters>(AceParams), AceProvider);
 		bAceSessionOpen = true;
 		return;
 	}

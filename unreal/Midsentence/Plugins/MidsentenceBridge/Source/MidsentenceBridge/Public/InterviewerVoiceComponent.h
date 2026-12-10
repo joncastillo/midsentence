@@ -49,7 +49,24 @@ public:
 	 * Animations" node) on its "Face" skeletal mesh and adds the ACE curve-source component, which also plays the audio.
 	 * Returns false without ACE, or if the actor has no "Face" skeletal mesh component.
 	 */
-	bool AttachToCharacter(AActor* Character, UClass* FaceAnimClass);
+	bool AttachToCharacter(AActor* Character, UClass* FaceAnimClass, class UAnimationAsset* BodyIdle = nullptr);
+
+	/** Blink, eye, smile and brow values for the attached character; the director writes them every tick. Null until attached. */
+	UPROPERTY()
+	TObjectPtr<class UInterviewerFaceLifeComponent> FaceLife;
+
+	/**
+	 * Audio2Face strengths (plugin neutral is 1.0, range 0..2). At 1.0 the mouth barely opens on a MetaHuman, so the
+	 * lower face is pushed and the upper face and skin follow. EmotionStrength scales the emotion detected in the voice.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	float LowerFaceStrength = 1.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	float UpperFaceStrength = 1.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	float SkinStrength = 1.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	float EmotionStrength = 0.9f;
 
 	/**
 	 * Which Audio2Face model animates the face. The plugin default is the *cloud* provider ("RemoteA2F"), which fails
@@ -71,6 +88,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USoundWaveProcedural> Wave;
+
+	/** A UAudio2FaceParameters when ACE is present (typed as UObject so this header compiles without the plugin). */
+	UPROPERTY()
+	TObjectPtr<UObject> AceParams;
 
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> Audio;

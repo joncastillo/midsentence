@@ -1,8 +1,8 @@
 {
   "body": { "Masculine/Feminine": 0.88, "Fat": 0.42, "Muscularity": 0.30, "Height": 168 },
   "skin": {
-    "skin": { "u": 0.20, "v": 0.68 },
-    "freckles": { "density": 0.35, "strength": 0.35, "saturation": 0.6, "tone_shift": 0.5 }
+    "skin": { "u": 0.20, "v": 0.68, "face_texture_index": 17 },
+    "freckles": { "density": 0.0, "strength": 0.0 }
   },
   "eyes": { "primary_color_u": 0.15, "primary_color_v": 0.62, "secondary_color_u": 0.2, "secondary_color_v": 0.5 },
   "makeup": {
@@ -11,7 +11,7 @@
   },
   "grooms": [
     { "slot": "Hair", "folder": "Hair", "item": "WI_Hair_L_Straight", "params": { "Melanin": 0.42, "Redness": 0.38, "bUseOmbre": true, "OmbreU": 0.12, "OmbreV": 0.38, "OmbreShift": 0.38, "OmbreContrast": 0.35, "OmbreIntensity": 1.0 } },
-    { "slot": "Eyebrows", "folder": "Eyebrows", "item": "WI_Eyebrows_M_Natural", "params": { "Melanin": 0.45 } },
+    { "slot": "Eyebrows", "folder": "Eyebrows", "item": "WI_Eyebrows_M_Thick", "params": { "Melanin": 0.62, "Redness": 0.3 } },
     { "slot": "Eyelashes", "folder": "Eyelashes", "item": "WI_Eyelashes_L_Curl", "params": {} }
   ]
 }

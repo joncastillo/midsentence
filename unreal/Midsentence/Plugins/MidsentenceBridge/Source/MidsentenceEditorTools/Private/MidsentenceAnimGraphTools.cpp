@@ -3,6 +3,7 @@
 #include "Animation/AnimBlueprint.h"
 #include "Animation/PoseAsset.h"
 #include "AnimGraphNode_Base.h"
+#include "AnimGraphNode_InterviewerLife.h"
 #include "AnimGraphNode_PoseBlendNode.h"
 #include "AnimGraphNode_Root.h"
 #include "EdGraph/EdGraph.h"
@@ -118,7 +119,36 @@ FString UMidsentenceAnimGraphTools::InsertAceNodes(UAnimBlueprint* AnimBlueprint
 		{
 			if (Node && Node->IsA(AceClass))
 			{
-				return TEXT("ok: already has an ACE node, nothing changed");
+				// Wired by an earlier version of this tool: add the life node after the ACE node if it is not there yet.
+				for (UEdGraphNode* Other : Graph->Nodes)
+				{
+					if (Other && Other->IsA<UAnimGraphNode_InterviewerLife>())
+					{
+						return TEXT("ok: already has the ACE and life nodes, nothing changed");
+					}
+				}
+				UEdGraphPin* ExistingOut = FirstPin(Node, EGPD_Output, TEXT("Pose"));
+				UEdGraphPin* Downstream = ExistingOut && ExistingOut->LinkedTo.Num() > 0 ? ExistingOut->LinkedTo[0] : nullptr;
+				if (!Downstream)
+				{
+					return TEXT("error: existing ACE node has no output link");
+				}
+				AnimBlueprint->Modify();
+				Graph->Modify();
+				UEdGraphNode* Added = AddNode(Graph, UAnimGraphNode_InterviewerLife::StaticClass(), Node->NodePosX + 200, Node->NodePosY + 120, [](UEdGraphNode*) {});
+				UEdGraphPin* In = FirstPin(Added, EGPD_Input, TEXT("Source"));
+				UEdGraphPin* Out = FirstPin(Added, EGPD_Output, TEXT("Pose"));
+				if (!In || !Out)
+				{
+					return TEXT("error: life node pins missing");
+				}
+				ExistingOut->BreakAllPinLinks();
+				ExistingOut->MakeLinkTo(In);
+				Out->MakeLinkTo(Downstream);
+				FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBlueprint);
+				FKismetEditorUtilities::CompileBlueprint(AnimBlueprint);
+				AnimBlueprint->MarkPackageDirty();
+				return FString::Printf(TEXT("ok: life node added after the existing ACE node, status=%d"), (int32)AnimBlueprint->Status);
 			}
 			if (!Root && Graph->GetFName() == FName(TEXT("AnimGraph")))
 			{
@@ -140,7 +170,8 @@ FString UMidsentenceAnimGraphTools::InsertAceNodes(UAnimBlueprint* AnimBlueprint
 
 	AnimBlueprint->Modify();
 	Graph->Modify();
-	UEdGraphNode* Ace = AddNode(Graph, AceClass, Root->NodePosX - 560, Root->NodePosY, [](UEdGraphNode*) {});
+	UEdGraphNode* Ace = AddNode(Graph, AceClass, Root->NodePosX - 700, Root->NodePosY, [](UEdGraphNode*) {});
+	UEdGraphNode* LifeNode = AddNode(Graph, UAnimGraphNode_InterviewerLife::StaticClass(), Root->NodePosX - 420, Root->NodePosY, [](UEdGraphNode*) {});
 	UEdGraphNode* Pose = AddNode(Graph, UAnimGraphNode_PoseBlendNode::StaticClass(), Root->NodePosX - 280, Root->NodePosY,
 		[ArkitMappingPose](UEdGraphNode* Node) { CastChecked<UAnimGraphNode_PoseBlendNode>(Node)->Node.PoseAsset = ArkitMappingPose; });
 
@@ -148,7 +179,9 @@ FString UMidsentenceAnimGraphTools::InsertAceNodes(UAnimBlueprint* AnimBlueprint
 	UEdGraphPin* AceOut = FirstPin(Ace, EGPD_Output, TEXT("Pose"));
 	UEdGraphPin* PoseIn = FirstPin(Pose, EGPD_Input, TEXT("SourcePose"));
 	UEdGraphPin* PoseOut = FirstPin(Pose, EGPD_Output, TEXT("Pose"));
-	if (!AceIn || !AceOut || !PoseIn || !PoseOut)
+	UEdGraphPin* LifeIn = FirstPin(LifeNode, EGPD_Input, TEXT("Source"));
+	UEdGraphPin* LifeOut = FirstPin(LifeNode, EGPD_Output, TEXT("Pose"));
+	if (!AceIn || !AceOut || !PoseIn || !PoseOut || !LifeIn || !LifeOut)
 	{
 		return FString::Printf(TEXT("error: pins missing (ace in=%d out=%d, pose in=%d out=%d)"), AceIn != nullptr, AceOut != nullptr, PoseIn != nullptr, PoseOut != nullptr);
 	}
@@ -157,7 +190,8 @@ FString UMidsentenceAnimGraphTools::InsertAceNodes(UAnimBlueprint* AnimBlueprint
 	{
 		Upstream->MakeLinkTo(AceIn);
 	}
-	AceOut->MakeLinkTo(PoseIn);
+	AceOut->MakeLinkTo(LifeIn);
+	LifeOut->MakeLinkTo(PoseIn);
 	PoseOut->MakeLinkTo(RootIn);
 
 	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBlueprint);

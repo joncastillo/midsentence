@@ -19,7 +19,7 @@ public:
 	static FString DumpAnimGraphs(UAnimBlueprint* AnimBlueprint);
 
 	/**
-	 * Puts "Apply ACE Face Animations" followed by a pose-asset node (ARKit curves -> MetaHuman curves) directly before the
+	 * Puts "Apply ACE Face Animations", then "Interviewer Life" (blink, eyes, smile), then a pose-asset node (ARKit curves -> MetaHuman curves) directly before the
 	 * Output Pose of the main AnimGraph, then compiles. Does nothing if an ACE node is already there.
 	 * Returns a text report starting with "ok" or "error".
 	 */
