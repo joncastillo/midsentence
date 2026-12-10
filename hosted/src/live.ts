@@ -50,10 +50,10 @@ export const costSoFar = (r: Runtime) => ((now() - r.started_at) / 3600) * r.dph
 export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   if (!r) return { running: false, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const alive = now() - r.heartbeat_at < 180
-  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number }
+  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
-  const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 ? 'in conversation' : 'idle'
+  const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
   return {
     running: ready,
     activity,

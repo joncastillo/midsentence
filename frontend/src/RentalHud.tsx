@@ -152,6 +152,7 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
   const [, setTick] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false) // a tap shows the details: a phone has no hover, and focus on a tap is unreliable there
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(t)
@@ -174,7 +175,12 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
   const ending = r.idleDestroyInS !== null && !working && r.activity !== 'in conversation' && r.idleDestroyInS <= 600
   const state = r.activity + (r.percent !== null ? ` ${Math.round(r.percent)}%` : '')
   return (
-    <div className={ending ? 'rental-box ending' : 'rental-box'} tabIndex={0} role="group" aria-label={`Rented GPU: ${state}, ${timer}, $${cost.toFixed(2)} so far${ending ? ', about to be destroyed' : ''}`}>
+    <div
+      className={'rental-box' + (ending ? ' ending' : '') + (open ? ' open' : '')}
+      onClick={(e) => (e.target as HTMLElement).closest('button') || setOpen((o) => !o)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+      tabIndex={0}
+      role="group" aria-label={`Rented GPU: ${state}, ${timer}, $${cost.toFixed(2)} so far${ending ? ', about to be destroyed' : ''}`}>
       {ending && <span className="rental-ending">off in {Math.max(1, Math.ceil(r.idleDestroyInS! / 60))} min</span>}
       <span className={`rental-dot ${tone}`} aria-hidden="true" />
       <span className="rental-timer">{timer}</span>

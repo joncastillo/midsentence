@@ -144,7 +144,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
             </div>
           </>
         ) : (
-          <p className="muted">No offer satisfies the configured limits right now. Adjust them in Settings or try again later.</p>
+          <p className="muted">No offer satisfies the configured limits right now. Change the limits above, tick "Show excluded offers and why" to see what rules each machine out, or try again later.</p>
         )}
       </section>
 

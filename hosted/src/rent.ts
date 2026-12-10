@@ -253,6 +253,7 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
+  if (stage === 'ready' && d.ready_at === undefined) d.ready_at = t // set-up reports count as use; a conversation is anything after this
   d.stage = stage
   d.percent = null
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {

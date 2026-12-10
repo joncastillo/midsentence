@@ -1913,8 +1913,11 @@ dd input[type='number'] {
 }
 .rental-box:hover .rental-pop,
 .rental-box:focus .rental-pop,
-.rental-box:focus-within .rental-pop { display: block; }
-.rental-state { display: flex; align-items: center; gap: var(--space-2); text-transform: capitalize; }
+.rental-box:focus-within .rental-pop, .rental-box.open .rental-pop { display: block; }
+.rental-box { cursor: pointer; }
+.rental-state { display: flex; align-items: center; gap: var(--space-2); }
+.rental-state strong::first-letter { text-transform: uppercase; }
+.rental-chip { white-space: nowrap; }
 .rental-chip {
   margin-left: auto;
   padding: 0.05rem 0.5rem;
@@ -1950,5 +1953,5 @@ dd input[type='number'] {
 .rent-limit-input em { font-style: normal; }
 @media (max-width: 720px) { .rental-rent { font-size: 0; padding: 0 0.6rem; } .rental-rent::after { content: 'Rent GPU'; font-size: var(--fs-sm); } }
 .rent-check { display: flex !important; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
-.rent-limits select { min-height: 2.4rem; }
+.rent-limits select { min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--line, #c9c3b6); border-radius: 0.6rem; background: #fff; color: inherit; }
 

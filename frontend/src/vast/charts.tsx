@@ -69,8 +69,8 @@ export function OfferChart(props: {
   const xMax = Math.max(maxRate * 1.6, ...offers.map((o) => o.rate)) * 1.02
   const option: echarts.EChartsCoreOption = {
     animationDuration: 300,
-    grid: { left: 64, right: 24, top: 36, bottom: 48 },
-    legend: { top: 0, right: 0, textStyle: { color: C.axis }, itemStyle: { color: C.axis } },
+    grid: { left: 64, right: 24, top: 58, bottom: 78 },
+    legend: { bottom: 0, left: 'center', textStyle: { color: C.axis }, itemStyle: { color: C.axis } }, // below the plot: at the top it covered the axis title on a phone
     tooltip: {
       backgroundColor: 'rgba(20,24,32,0.95)',
       borderColor: C.grid,
@@ -103,7 +103,7 @@ export function OfferChart(props: {
           label: { color: C.limit, fontSize: 11 },
           data: [
             { xAxis: maxRate, label: { formatter: `max $${maxRate}/h` } },
-            { xAxis: maxBid, label: { formatter: `max bid $${maxBid}`, position: 'insideEndTop' }, lineStyle: { opacity: 0.5 } },
+            { xAxis: maxBid, label: { formatter: `max bid $${maxBid}`, position: 'end', distance: 18 }, lineStyle: { opacity: 0.5 } },
             { yAxis: minDown, label: { formatter: `min ${minDown} Mb/s`, position: 'insideStartTop' } },
           ],
         },
