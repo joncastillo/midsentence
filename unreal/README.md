@@ -13,8 +13,8 @@
 
 ## Toolchain
 
-UE 5.8.4's build tool refuses MSVC 14.40–14.43. MSVC 14.38 is enough for the editor target; the standalone game target
-(packaging) needs 14.44 or later, which means Visual Studio 2022 17.14. Close every Unreal 5.8 editor before building:
+UE 5.8.4's build tool refuses MSVC 14.40–14.43. MSVC 14.38 is accepted by the build tool but
+fails on an engine header (C7539), so both the editor and game targets need 14.44 or later: update Visual Studio 2022 to 17.14. Close every Unreal 5.8 editor before building:
 Live Coding blocks editor builds.
 
 Signalling server: `.\unreal\signalling.ps1` (first run builds it under `vendor/`).

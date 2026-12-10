@@ -185,7 +185,9 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 - Latency measurement: backend pings every second; the pong carries Unreal's clock, the backend derives the clock offset and
   sends it back, so Unreal can report each chunk's age (`chunk_age_ms`) and the barge-in cut time (`stopped.ms`).
 - **Not compiled yet.** Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
-  - MSVC 14.40–14.43 are banned; 14.38.33130 is installed and **accepted for the Editor target**.
+  - MSVC 14.40–14.43 are banned. 14.38.33130 is installed and UBT accepts it, **but it cannot compile the engine's own
+    headers** (`Core/Public/Containers/ContainerAllocationPolicies.h(843)`: error C7539, inheriting-constructor bug in that
+    compiler). So 14.38 is useless here despite being UBT's stated minimum. **Real requirement: MSVC ≥ 14.44** (VS 2022 17.14).
   - The **Game target needs MSVC ≥ 14.44** ("Module PakFile was precompiled with MSVC toolchain 14.44.35229"), so packaging
     needs VS 2022 updated to 17.14 (or the 14.50 toolset UBT prefers). Until then use the editor binary with `-game` (`unreal/run.ps1`).
   - Editor-target builds fail with "Unable to build while Live Coding is active" whenever *any* UE 5.8 editor is open on this
