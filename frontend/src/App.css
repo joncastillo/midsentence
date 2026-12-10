@@ -1969,3 +1969,8 @@ dd input[type='number'] {
 .talk-settings { display: grid; gap: 14px; }
 .talk-settings input[type=range] { width: 100%; min-height: 32px; }
 
+.stream.splat { position: relative; aspect-ratio: 1; overflow: hidden; }
+.splat-canvas { position: absolute; inset: 0; }
+.splat-canvas canvas { width: 100% !important; height: 100% !important; display: block; }
+.splat-note { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; margin: 0; }
+

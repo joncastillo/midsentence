@@ -44,3 +44,14 @@ pypdf and python-docx, which are from memory and should be confirmed.
 | `uk_female`, `uk_male` | Fish Audio generations supplied by the user as mp3; originating voice unknown | As above, and unusable if the source voice turns out to be a real person who has not agreed. |
 
 No real person's voice is cloned without their agreement.
+
+## Splat interviewer (trial, 2026-12-11)
+
+| What | Licence | Notes |
+| --- | --- | --- |
+| `@myned-ai/gsplat-flame-avatar-renderer` 1.4.0 | MIT | WebGL renderer for LAM-format splat heads (npm dependency of the page) |
+| `gsplat-talkinghead` source files in `frontend/src/splat/vendor/` | MIT | Avatar controller and wav2arkit lip-sync, copied with its LICENSE |
+| `myned-ai/wav2arkit_cpu` (ONNX, fetched by the browser from Hugging Face) | Apache-2.0 | Audio to 52 ARKit blendshapes |
+| `onnxruntime-web` 1.29.0, `three` | MIT | |
+| Sample head `Jane.zip` from the gsplat-talkinghead repo | repo is MIT; origin of the face not stated | **Bench only, kept outside the repo (`D:\ai_models\splat_trial`), never deployed** |
+| LAM (`aigc3d/LAM`) for building her own head | code Apache-2.0; **weights licence not read yet**; FLAME is non-commercial | Not installed yet |
