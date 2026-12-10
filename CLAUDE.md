@@ -190,6 +190,14 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
     one message per slice out carrying that slice's audio and JPEG frames, silence slices while listening, `stop` drops speech
     not yet rendered. `scripts/avatar_stream_test.py` streams a WAV in real time, prints the delays and saves an mp4.
     Not yet connected to the backend or the browser.
+  - **FlashHead's 1.4 s is too slow for duplex (user, 2026-12-10). Live path is now a hybrid:** FlashHead renders a 24 s
+    listening loop offline from near-silence (`data/avatar/idle_base.mp4`), and **MuseTalk 1.5** redraws only the mouth on it
+    live. `avatar_worker/musetalk_worker.py` (port 18792, same wire protocol): 2-frame slices, 80 ms look-ahead, Whisper-tiny on a
+    rolling 4 s window. Measured: frames arrive a median 149 ms after a slice's last sample (max 230), so the voice needs
+    about **230–310 ms** of delay; render 59 ms per 2 frames, ~10 GB VRAM with the loop cached. Env `D:\ai_models\musetalk`
+    (Python 3.10, torch 2.7.1+cu128, diffusers 0.30.2, transformers 4.39.2, numpy<2, no mmpose/tensorflow: the mouth box comes
+    from MediaPipe `face_landmarker.task`; `torch.load` is patched to `weights_only=False` for the old weight files).
+    Not tried yet: Ditto, LAM (single-image Gaussian-splat head). Not yet connected to the backend or the browser.
   - Portrait: `data/avatar/interviewer.png` (git-ignored), generated with the user's local Krea 2 model through their ComfyUI
     install started headless (`D:\Tools\ComfyUI\ComfyUI`, `.venv\Scripts\python.exe -s ComfyUI\main.py --port 8189` with the
     Comfy Desktop model-paths yaml). Source must be photoreal, facing the camera, eyes on the lens: a turned, illustrated
