@@ -312,6 +312,9 @@ in everything a person sees (user, same day); code, package and folder names sta
     therefore **never carried a conversation**. The dependable route is a named tunnel on the user's account with a fixed
     hostname, run on the machine with that tunnel's token: needs the user's approval (new account resource; a token on a rented host).
   - Popen pitfall: reading cloudflared's stderr pipe and then stopping stalls it (4 KB pipe on Windows); use `--logfile`.
+- **Where models run on the hosted address (user, 2026-12-11):** on the rented Vast server, except when the visitor's own computer
+  has a free GPU able to run them; a device that cannot (an iPhone) does everything on Vast. Today the scored drill there still uses
+  Workers AI and the device's voice; moving it to the rented server when one is up is not built.
 - **Header rental box (user, 2026-12-11)** beside the signed-in name (`RentalHud.tsx`: `RentalBox`, `HostedRentalBox`,
   `PcRentalBox`): state dot, timer and Destroy always; hover/focus shows what it is doing (with percent), GPU, location, total
   price per hour, download/upload price per GB, interruptible or on demand, cost against the cap. Red in the last 10 minutes
