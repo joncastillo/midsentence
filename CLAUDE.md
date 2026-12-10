@@ -73,7 +73,36 @@ Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realt
 | 32B Tag is the recommended build | Repo headline is now **v2 (29B)**, `session.update` instructions, ~0.5 s. 32B Tag is the v1 family. Open question for the user. |
 | RTX PRO 6000 unmentioned | Only mentioned as a bench machine for **4B** builds, and "E2E voice stages run about 2× slower on an RTX PRO 6000". Nothing on 32B Tag or sm_120. Smoke test in Phase 3 still required. |
 
+### Sophon-Realtime v2 (29B) — the default build (user decision 2026-12-10: "latest duplex model")
+
+Released 2026-12-08, updated 12-09. From the repo README:
+
+- Weights + serving scripts live in the HF repo `adventists-ai/Sophon-Realtime-v2-29B` (`serve.sh`, `client_example.py`); they are
+  **not** in the GitHub repo. Read those files on the instance in Phase 3 before writing the relay.
+- Install (Linux, Python 3.12): `uv pip install vllm==0.30.0 --torch-backend=auto`, `vllm-omni==0.30.0`,
+  `duplexjev-vllm==0.6.0 aiohttp numpy`. Launch `bash serve.sh --gpu 0 --port 8000` (`--live` adds Live mode on 8003).
+  Ready line: `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime`. Start-up 3–5 min. No `[trt]` step is mentioned.
+- One 80 GB GPU, first audio ~0.5 s (as fast as 0.25 s on an H100). A 4-bit build fits 32 GB (~27 GB used, ~1 s).
+- Same `/v1/realtime` (OpenAI Realtime events); persona via `session.update` → `instructions`. Extra: `extra_body.thought_events`
+  gives `thought.delta` / `thought.done`; image input via `input_image_buffer.append`. Voice cloning and tool calling since 12-09.
+- Much better turn-taking than v1: takes over on a bare "mm-hm" 0% (v1 34.5%), on a pause 3.2% (v1 35.2%), stops on interruption 100%.
+  It sometimes says a short filler before a conclusion, and can start early on long questions with pauses.
+- **Unverified for v2 (check in Phase 3):** input audio format (assume v1's pcm_f32le 16 kHz until read), stock voice names,
+  whether sound tags (`[laughter]` etc.) exist — those are documented for the Tag build only — weights size, and RTX PRO 6000 / sm_120 support.
+  The v1 details above stay valid for `build: tag`.
+
 ### Vast.ai — docs.vast.ai
+
+Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST_API_KEY`):
+
+- Exact names confirmed: `RTX PRO 6000 S`, `RTX PRO 6000 WS`, `RTX PRO 6000 Max-Q`, all 96 GB (`gpu_ram` ≈ 97–98k MB).
+  Cheapest on-demand at probe time: Max-Q $0.66/h, WS $0.87/h, S $1.20/h. Bids from $0.22/h.
+- Other ≥ 90 GB single-GPU offers exist (`H100 NVL` 94 GB from $1.94, `H200 NVL`, `GB10` — a DGX Spark-class device, too slow, never match it).
+- `GET /api/v0/instances/` is **deprecated (410)**: use `GET /api/v1/instances/`. `GET /api/v0/users/current/` gives `credit`.
+  `GET /api/v0/ssh/` lists SSH keys (none registered yet).
+- Offers also carry `compute_cap`, `gpu_arch`, `driver_version`, `direct_port_count`, `geolocode`, `reliability2`, `discounted_dph_total`.
+- Fixtures for dry-run: `backend/tests/fixtures/vast/offers_{ondemand,bid}.json` (re-record with `scripts/vast_probe.py`).
+
 
 - Base `https://console.vast.ai/api/v0`, header `Authorization: Bearer <key>`.
 - Search: `POST /bundles/`, JSON filters `{field: {op: value}}`, ops `eq neq gt lt gte lte in notin`; `type`: `ondemand` | `bid` | `reserved`.
@@ -112,9 +141,42 @@ Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realt
   `@epicgames-ps/lib-pixelstreamingfrontend-ue5.6` (+ `-ui-ue5.6`).
 - **MetaHuman licence: not verified.** metahuman.com/license redirects to an Epic login. User must confirm in a browser; see `docs/LICENSES.md`.
 
+## Vast manager (Phase 2)
+
+- Code: `backend/midsentence/vast/` — `client.py` (REST), `offers.py` (pure limit/cost/rank logic), `speedtest.py` (pure verdict),
+  `manager.py` (lifecycle + safety nets), `ssh.py`, `dryrun.py`, `routes.py`. Scripts that run on the instance: `remote/`.
+- **The gate:** `RentalManager.assert_rentable` runs immediately before the only `create_instance` call. After creation the
+  instance's real `dph_total` is re-checked against the cap and the instance is destroyed if it is higher.
+- **`is_bid` is useless.** Vast returns `is_bid: false` on bid-search offers too, and the *same offer id* appears in both the
+  `ondemand` and `bid` searches at different prices. `client.search_offers` tags each offer with `_type`; offers are keyed
+  `"<type>:<id>"` everywhere (API field `key`). Never classify by `is_bid`.
+- **Dry run** (`vast.dry_run: true`, or no API key): recorded offers + simulated instance and host. Uses its own database
+  `data/midsentence.dryrun.db` so simulated rentals, blocklist entries and consent never touch real records. The first machine
+  rented in a dry run always fails the speed test, which exercises destroy → blocklist → next offer.
+- **Speed test** (`remote/speedtest.py`, stdlib only): parallel HTTP range downloads of the real weight files from Hugging Face,
+  data discarded. Chosen over "start the real download and keep partial files" because it needs no install step on a billing
+  machine; the ~2 GB re-download costs seconds. Verdict: median ≥ `min_sustained_mbps` and p10 ≥ half of it, after warm-up.
+- **Watchdog** (`remote/watchdog.sh`): uses `CONTAINER_API_KEY`, the per-instance key Vast injects into every container
+  (docs show it can stop/destroy its own instance). **The account API key is never copied to the host.** Its exact scope is not
+  documented; verify on the first real rental that destroy works, else it falls back to stop.
+- **Image:** `vastai/base-image:cuda-13.2.1-auto` (Vast's own; CUDA 13, sshd-ready). Python version in the image does not matter
+  because Sophon's install uses `uv venv --python 3.12`. Runtype `ssh_direct`; `onstart` = `remote/bootstrap.sh` (< 4048 chars).
+- **SSH:** dedicated key in `data/keys/midsentence_ed25519` (git-ignored), registered at account level via `POST /api/v0/ssh/`.
+  On Windows the key's ACL is tightened with `icacls` or OpenSSH refuses it.
+- **Consent:** the first real rental requires `confirmed: true` (UI dialog showing the offer); stored in `kv.first_rental_confirmed`.
+- **On exit** the app cannot prompt, so it logs a warning; the watchdog (10 min) and the startup orphan dialog cover it.
+- Not built yet: interruptible *resume* (preemption is detected and reported; replacing the instance and resuming the interview
+  belongs with the session orchestrator in Phase 4), SSH tunnel and Sophon bootstrap (Phase 3).
+
 ## Gotchas
 
-- This machine: Unreal Engine is **not installed** (no launcher manifest or registry entry), Blender is not on PATH.
+- `uvicorn --reload` under `make dev` did not pick up backend edits made while it was running; restart `make dev` after backend changes.
+- Vast list endpoint: `GET /api/v1/instances/` **with** trailing slash (without it the response is not JSON). Keyset-paginated, 25/page.
+
+- This machine: Unreal Engine **5.8** (`D:\dev\tools\UE_5.8`, user reports 5.8.4) and **5.7** (`D:\dev\tools\UE_5.7`) are installed;
+  Blender 5.3.1 is at `D:\dev\tools\Blender 5.3\blender.exe` (not on PATH — call it by full path).
+  **UE 5.6 is not installed, and the Audio2Face-3D plugin only lists 5.5/5.6.** Open decision for Phase 7: install 5.6 alongside
+  (supported path), or try compiling the MIT-licensed plugin source against 5.7/5.8 (unsupported; 5.8 is also Pixel Streaming's current branch).
 - The 4090 had 23.8 of 24.5 GB VRAM in use at check time (ComfyUI, NVIDIA Broadcast and others were running). Close them before Phase 6/7.
 - uv prints a `VIRTUAL_ENV ... does not match` warning if another project's venv is active; harmless.
 - `make` here is Cygwin's; recipes must stay shell-neutral (single commands, no bashisms).
@@ -123,4 +185,5 @@ Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realt
 ## Phase status
 
 1. Skeleton — **done** (2026-12-10).
-2. Vast manager — next. Needs `VAST_API_KEY` in `.env`.
+2. Vast manager — **built and passing in dry run** (2026-12-10). Outstanding: the one real short rental (needs user approval).
+3. Sophon on Vast — next.

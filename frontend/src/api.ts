@@ -3,15 +3,113 @@ export type Health = {
   version: string
   schema_version: number
   secrets_present: Record<string, boolean>
+  vast_dry_run: boolean
 }
 
 export type AppConfig = Record<string, Record<string, unknown>>
 
+export type Rejection = { limit: string; actual: unknown; allowed: unknown }
+
+export type Offer = {
+  key: string
+  id: number
+  machine_id: number
+  gpu_name: string
+  gpu_ram: number
+  type: 'on_demand' | 'interruptible'
+  rate: number
+  dph_total: number
+  min_bid: number | null
+  storage_cost: number | null
+  inet_down_cost: number | null
+  inet_up_cost: number | null
+  inet_down: number | null
+  inet_up: number | null
+  cuda_max_good: number | null
+  disk_space: number | null
+  geolocation: string | null
+  country: string
+  verification: string | null
+  reliability: number
+  est_session_cost: number
+  eligible: boolean
+  rejections: Rejection[]
+}
+
+export type OffersResponse = {
+  fetched_at: string
+  dry_run: boolean
+  offers: Offer[]
+  limits: Record<string, unknown>
+  first_rental_confirmed: boolean
+}
+
+export type HistoryRow = {
+  fetched_at: string
+  gpu_name: string
+  offer_type: string
+  min_rate: number
+  avg_rate: number
+  n: number
+  n_eligible: number
+}
+
+export type Attempt = {
+  machine_id: number
+  instance_id?: number
+  outcome: string
+  status?: string
+  minutes?: number
+  cost_usd: number
+  speed?: { median_mbps?: number; p10_mbps?: number; passed?: boolean; reason?: string } | null
+}
+
+export type RentalStatus = {
+  phase: string
+  message: string
+  dry_run: boolean
+  attempts: Attempt[]
+  logs: string[]
+  rental: null | {
+    instance_id: number
+    label: string
+    gpu_name: string
+    geolocation: string | null
+    type: string
+    rate: number
+    elapsed_s: number
+    cost: { compute: number; download: number; storage: number; total: number }
+    projected_hour_usd: number
+    budget_cap_usd: number
+    budget_remaining_usd: number
+    gpu: null | { util_pct: number; vram_used_mb: number; vram_total_mb: number }
+    speed: null | { median_mbps?: number; p10_mbps?: number; passed?: boolean; live_mbps?: number; t?: number; of?: number }
+    watchdog: string
+    idle_action: string
+    idle_remaining_s: number | null
+  }
+}
+
+export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
+export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; created_at: string }
+
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, init)
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`)
+  if (!r.ok) {
+    let detail = await r.text()
+    try {
+      const d = JSON.parse(detail).detail
+      detail = typeof d === 'string' ? d : JSON.stringify(d)
+    } catch {
+      /* keep raw text */
+    }
+    throw new Error(detail)
+  }
   return r.json() as Promise<T>
 }
+
+const post = <T>(path: string, body?: unknown) =>
+  json<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
 
 export const api = {
   health: () => json<Health>('/api/health'),
@@ -22,4 +120,25 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }),
+  offers: () => json<OffersResponse>('/api/vast/offers'),
+  history: () => json<HistoryRow[]>('/api/vast/history'),
+  status: () => json<RentalStatus>('/api/vast/status'),
+  rent: (offer_key: string | null, speedtest_only: boolean, confirmed: boolean) =>
+    post<RentalStatus>('/api/vast/rent', { offer_key, speedtest_only, confirmed }),
+  keepalive: () => post<RentalStatus>('/api/vast/keepalive'),
+  shutdown: (action: 'destroy' | 'stop') => post<RentalStatus>('/api/vast/shutdown', { action }),
+  orphans: () => json<Orphan[]>('/api/vast/orphans'),
+  destroyOrphan: (id: number) => post<{ ok: boolean }>(`/api/vast/orphans/${id}/destroy`),
+  blocklist: () => json<Blocked[]>('/api/vast/blocklist'),
+  unblock: (machine_id: number) => json<{ ok: boolean }>(`/api/vast/blocklist/${machine_id}`, { method: 'DELETE' }),
+}
+
+export const usd = (v: number | null | undefined, digits = 2) => (v == null ? '—' : `$${v.toFixed(digits)}`)
+
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
 }

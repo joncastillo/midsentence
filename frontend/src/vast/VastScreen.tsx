@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api, usd, type Blocked, type HistoryRow, type Offer, type OffersResponse, type RentalStatus } from '../api'
+import { HistoryChart, OfferChart } from './charts'
+
+type SortKey = 'est_session_cost' | 'rate' | 'inet_down' | 'reliability' | 'gpu_name' | 'country'
+
+const LIMIT_LABEL: Record<string, string> = {
+  max_dph_total: 'price over cap',
+  max_bid_dph: 'bid over cap',
+  max_storage_cost_gb_month: 'storage price',
+  max_download_cost_gb: 'download price',
+  max_upload_cost_gb: 'upload price',
+  disk_gb: 'disk too small',
+  min_reliability: 'reliability',
+  min_cuda: 'CUDA too old',
+  min_host_inet_down_mbps: 'slow download',
+  preferred_regions: 'region',
+  verified_only: 'unverified',
+  pricing_mode: 'other pricing mode',
+  gpu_names: 'wrong GPU',
+  min_gpu_ram_gb: 'too little VRAM',
+  num_gpus: 'GPU count',
+  blocklist: 'failed speed test before',
+}
+
+export function VastScreen({ status, onStatus }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void }) {
+  const [data, setData] = useState<OffersResponse | null>(null)
+  const [history, setHistory] = useState<HistoryRow[]>([])
+  const [blocked, setBlocked] = useState<Blocked[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'est_session_cost', dir: 1 })
+  const [showExcluded, setShowExcluded] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<null | { offer: Offer; speedtestOnly: boolean }>(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [o, h, b] = await Promise.all([api.offers(), api.history(), api.blocklist()])
+      setData(o)
+      setHistory(h)
+      setBlocked(b)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const offers = useMemo(() => data?.offers ?? [], [data])
+  const eligible = useMemo(() => offers.filter((o) => o.eligible), [offers])
+  const top = eligible[0] ?? null
+  const chosen = offers.find((o) => o.key === selected) ?? top
+  const rows = useMemo(() => {
+    const list = showExcluded ? offers : eligible
+    return [...list].sort((a, b) => {
+      const av = a[sort.key] ?? 0
+      const bv = b[sort.key] ?? 0
+      return (av < bv ? -1 : av > bv ? 1 : 0) * sort.dir
+    })
+  }, [offers, eligible, showExcluded, sort])
+
+  const busy = !!status && !['idle', 'done', 'failed', 'preempted'].includes(status.phase)
+  const limits = data?.limits as { max_dph_total: number; max_bid_dph: number; min_host_inet_down_mbps: number; planned_hours: number } | undefined
+
+  async function rent(offer: Offer, speedtestOnly: boolean, confirmed: boolean) {
+    setError(null)
+    try {
+      onStatus(await api.rent(offer.key, speedtestOnly, confirmed))
+      setConfirm(null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  function ask(offer: Offer, speedtestOnly: boolean) {
+    // The first real rental always shows the chosen offer for confirmation; afterwards one click is consent.
+    if (data?.first_rental_confirmed || data?.dry_run) void rent(offer, speedtestOnly, true)
+    else setConfirm({ offer, speedtestOnly })
+  }
+
+  const th = (key: SortKey, label: string) => (
+    <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button onClick={() => setSort({ key, dir: sort.key === key ? (-sort.dir as 1 | -1) : 1 })}>
+        {label} {sort.key === key ? (sort.dir === 1 ? '↑' : '↓') : ''}
+      </button>
+    </th>
+  )
+
+  return (
+    <div className="vast">
+      <div className="toolbar">
+        <button onClick={() => void refresh()} disabled={loading}>
+          {loading ? 'Fetching…' : 'Refresh offers'}
+        </button>
+        <span className="muted">
+          {data ? `${eligible.length} of ${offers.length} offers within limits · fetched ${new Date(data.fetched_at).toLocaleTimeString()}` : ''}
+        </span>
+        {data?.dry_run && <span className="badge">Dry run: recorded offers, nothing is rented</span>}
+      </div>
+      {error && <p className="error">{error}</p>}
+
+      {limits && (
+        <section className="panel">
+          <OfferChart
+            offers={offers}
+            maxRate={limits.max_dph_total}
+            maxBid={limits.max_bid_dph}
+            minDown={limits.min_host_inet_down_mbps}
+            selected={chosen?.key ?? null}
+            onSelect={setSelected}
+          />
+          <p className="muted small-text">Green = within every limit. Size = reliability. Circle = on demand, diamond = interruptible. Click a point to select it.</p>
+        </section>
+      )}
+
+      <section className="panel rent-row">
+        {chosen ? (
+          <>
+            <div>
+              <h3>{chosen.key === top?.key ? 'Top choice' : 'Selected'}</h3>
+              <div className="big">
+                {chosen.gpu_name} · {chosen.geolocation} · {usd(chosen.rate, 3)}/h
+              </div>
+              <div className="muted">
+                Estimated {limits?.planned_hours}-hour session {usd(chosen.est_session_cost)} · down {Math.round(chosen.inet_down ?? 0)} Mb/s · reliability{' '}
+                {(chosen.reliability * 100).toFixed(1)}%
+                {!chosen.eligible && <span className="error"> · excluded: {chosen.rejections.map((r) => LIMIT_LABEL[r.limit] ?? r.limit).join(', ')}</span>}
+              </div>
+            </div>
+            <div className="actions">
+              <button disabled={busy || !chosen.eligible} onClick={() => ask(chosen, true)}>
+                Speed test only
+              </button>
+              <button className="primary" disabled={busy || !chosen.eligible} onClick={() => ask(chosen, false)}>
+                Rent this machine
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="muted">No offer satisfies the configured limits right now. Adjust them in Settings or try again later.</p>
+        )}
+      </section>
+
+      {status && (status.logs.length > 0 || status.attempts.length > 0) && (
+        <section className="panel">
+          <h3>
+            Rental activity · {status.phase}
+            {status.message ? ` · ${status.message}` : ''}
+          </h3>
+          {status.attempts.length > 0 && (
+            <table className="compact">
+              <thead>
+                <tr><th>Machine</th><th>Outcome</th><th>Median</th><th>10th pct</th><th>Minutes</th><th>Cost</th></tr>
+              </thead>
+              <tbody>
+                {status.attempts.map((a, i) => (
+                  <tr key={i}>
+                    <td>{a.machine_id}</td>
+                    <td>{a.outcome.replace(/_/g, ' ')}</td>
+                    <td>{a.speed?.median_mbps ?? '—'}</td>
+                    <td>{a.speed?.p10_mbps ?? '—'}</td>
+                    <td>{a.minutes ?? '—'}</td>
+                    <td>{usd(a.cost_usd, 4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <pre className="logs" aria-live="polite">{status.logs.join('\n')}</pre>
+        </section>
+      )}
+
+      <section className="panel">
+        <div className="toolbar">
+          <h3>Offers</h3>
+          <label className="muted">
+            <input type="checkbox" checked={showExcluded} onChange={(e) => setShowExcluded(e.target.checked)} /> Show excluded offers and why
+          </label>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {th('gpu_name', 'GPU')}
+                {th('country', 'Region')}
+                <th>Type</th>
+                {th('rate', '$/h')}
+                {th('est_session_cost', 'Est. session')}
+                {th('inet_down', 'Down Mb/s')}
+                {th('reliability', 'Reliability')}
+                <th>CUDA</th>
+                <th>Storage $/GB/mo</th>
+                <th>Down $/GB</th>
+                {showExcluded && <th>Excluded by</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 150).map((o) => (
+                <tr key={o.key} className={`${o.key === chosen?.key ? 'selected' : ''} ${o.eligible ? '' : 'excluded'}`} onClick={() => setSelected(o.key)}>
+                  <td>{o.gpu_name}</td>
+                  <td>{o.geolocation}</td>
+                  <td>{o.type === 'interruptible' ? 'interruptible' : 'on demand'}</td>
+                  <td>{o.rate.toFixed(3)}</td>
+                  <td>{usd(o.est_session_cost)}</td>
+                  <td>{Math.round(o.inet_down ?? 0)}</td>
+                  <td>{(o.reliability * 100).toFixed(1)}%</td>
+                  <td>{o.cuda_max_good}</td>
+                  <td>{o.storage_cost?.toFixed(3)}</td>
+                  <td>{o.inet_down_cost?.toFixed(4)}</td>
+                  {showExcluded && (
+                    <td className="why">
+                      {o.rejections.map((r) => (
+                        <span key={r.limit} title={`got ${JSON.stringify(r.actual)}, allowed ${JSON.stringify(r.allowed)}`}>
+                          {LIMIT_LABEL[r.limit] ?? r.limit}
+                        </span>
+                      ))}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="two-col">
+        <section className="panel">
+          <h3>Price history</h3>
+          {history.length ? <HistoryChart rows={history} /> : <p className="muted">History builds up with each refresh.</p>}
+        </section>
+        <section className="panel">
+          <h3>Blocked machines</h3>
+          {blocked.length === 0 ? (
+            <p className="muted">Machines that fail the speed test are listed here and skipped.</p>
+          ) : (
+            <table className="compact">
+              <tbody>
+                {blocked.map((b) => (
+                  <tr key={b.machine_id}>
+                    <td>{b.machine_id}</td>
+                    <td>{b.median_mbps} Mb/s median</td>
+                    <td className="muted">{new Date(b.created_at).toLocaleDateString()}</td>
+                    <td>
+                      <button onClick={() => void api.unblock(b.machine_id).then(refresh)}>Unblock</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+
+      {confirm && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <div className="panel">
+            <h2 id="confirm-title">Confirm first rental</h2>
+            <p>
+              Rent <b>{confirm.offer.gpu_name}</b> in {confirm.offer.geolocation} at <b>{usd(confirm.offer.rate, 3)}/h</b>
+              {confirm.speedtestOnly ? ', run the speed test, then destroy it.' : '.'}
+            </p>
+            <p className="muted">
+              Estimated session cost {usd(confirm.offer.est_session_cost)}. If the speed test fails the machine is destroyed and the next offer is tried. After
+              this first confirmation, clicking Rent is enough as long as every limit holds.
+            </p>
+            <div className="actions">
+              <button onClick={() => setConfirm(null)}>Cancel</button>
+              <button className="primary" onClick={() => void rent(confirm.offer, confirm.speedtestOnly, true)}>
+                Rent and start billing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

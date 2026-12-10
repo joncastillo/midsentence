@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -11,6 +12,11 @@ from pydantic import ValidationError
 from . import __version__
 from .config import PROMPTS_DIR, AppConfig, Secrets, load_config, save_overrides
 from .store.db import init_db
+from .vast.manager import RentalManager
+from .vast.routes import router as vast_router
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -21,10 +27,18 @@ async def lifespan(app: FastAPI):
     app.state.config = cfg
     app.state.secrets = Secrets()
     app.state.schema_version = init_db(cfg.paths.resolve(cfg.paths.db_file))
+    app.state.rentals = RentalManager(lambda: app.state.config, app.state.secrets)
+    app.state.rentals.start_ticker()
     yield
+    active = app.state.rentals.active
+    if active:  # cannot prompt during shutdown: the on-instance watchdog and the next startup's orphan check cover it
+        logging.getLogger("midsentence").warning(
+            "exiting with Vast instance %s still running; the watchdog will destroy it after %g minutes without a heartbeat",
+            active.instance_id, cfg.lifecycle.heartbeat_timeout_minutes)
 
 
 app = FastAPI(title="Midsentence", version=__version__, lifespan=lifespan)
+app.include_router(vast_router)
 
 
 @app.get("/api/health")
@@ -34,6 +48,7 @@ def health() -> dict[str, Any]:
         "version": __version__,
         "schema_version": app.state.schema_version,
         "secrets_present": app.state.secrets.presence(),  # booleans only, never values
+        "vast_dry_run": app.state.rentals.dry_run,
     }
 
 

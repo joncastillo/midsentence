@@ -1,48 +1,25 @@
 import { useEffect, useState } from 'react'
 import './App.css'
-import { api, type AppConfig, type Health } from './api'
+import { api, type AppConfig, type Health, type RentalStatus } from './api'
+import { OrphanCheck, RentalHud } from './RentalHud'
+import { Settings } from './Settings'
+import { VastScreen } from './vast/VastScreen'
 
 const SCREENS = ['Prepare', 'Vast', 'Interview', 'Review', 'Progress', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
-const PHASE: Record<Screen, string> = {
+const PHASE: Partial<Record<Screen, string>> = {
   Prepare: 'Resume, job description and interview brief. Arrives in phase 4.',
-  Vast: 'Offer graph, rental status and cost controls. Arrives in phase 2.',
   Interview: 'The live call with the interviewer. Arrives in phases 3, 4 and 7.',
   Review: 'Synced playback, transcript and feedback. Arrives in phase 8.',
   Progress: 'Skill trends across sessions. Arrives in phase 5.',
-  Settings: '',
-}
-
-function Settings({ config }: { config: AppConfig | null }) {
-  if (!config) return <p className="muted">Loading configuration…</p>
-  return (
-    <div className="settings">
-      <p className="muted">
-        Read-only for now. Values come from <code>config/default.yaml</code> merged with{' '}
-        <code>config/local.yaml</code>.
-      </p>
-      {Object.entries(config).map(([section, values]) => (
-        <section key={section} className="panel">
-          <h3>{section}</h3>
-          <dl>
-            {Object.entries(values).map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{Array.isArray(v) ? v.join(', ') || '—' : String(v)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-    </div>
-  )
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('Prepare')
+  const [screen, setScreen] = useState<Screen>('Vast')
   const [health, setHealth] = useState<Health | null>(null)
   const [config, setConfig] = useState<AppConfig | null>(null)
+  const [status, setStatus] = useState<RentalStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -61,6 +38,19 @@ export default function App() {
     }
   }, [])
 
+  // The HUD ticks once a second while anything is rented or starting, and relaxes otherwise.
+  const live = !!status && (status.rental !== null || !['idle', 'done', 'failed', 'preempted'].includes(status.phase))
+  useEffect(() => {
+    let alive = true
+    const poll = () => api.status().then((s) => alive && setStatus(s)).catch(() => {})
+    poll()
+    const t = setInterval(poll, live ? 1000 : 4000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [live])
+
   return (
     <div className="shell">
       <header>
@@ -73,21 +63,21 @@ export default function App() {
           ))}
         </nav>
         <div className={`status ${health ? 'ok' : 'down'}`} role="status">
-          {health ? `Backend v${health.version} · schema ${health.schema_version}` : 'Backend unreachable'}
+          {health ? `Backend v${health.version}${health.vast_dry_run ? ' · dry run' : ''}` : 'Backend unreachable'}
         </div>
       </header>
 
+      <RentalHud status={status} onStatus={setStatus} />
+
       <main>
-        <h2>{screen}</h2>
+        <h2>{screen === 'Vast' ? 'Vast rental' : screen}</h2>
         {error && <p className="error">{error}</p>}
-        {health && !health.secrets_present.vast_api_key && (
-          <p className="notice">
-            No Vast API key found. Copy <code>.env.example</code> to <code>.env</code> and set <code>VAST_API_KEY</code> before
-            phase 2.
-          </p>
-        )}
-        {screen === 'Settings' ? <Settings config={config} /> : <p className="muted">{PHASE[screen]}</p>}
+        {screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
+        {screen === 'Vast' && <VastScreen status={status} onStatus={setStatus} />}
+        {PHASE[screen] && <p className="muted">{PHASE[screen]}</p>}
       </main>
+
+      {health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}
     </div>
   )
 }

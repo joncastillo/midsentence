@@ -30,6 +30,8 @@ vast:
   planned_hours: 1.0             # used for the estimated session cost column
   weights_gb: 42
   instance_label: midsentence    # only instances carrying this label prefix are ever touched
+  image: vastai/base-image:cuda-13.2.1-auto   # Vast's own base image: CUDA 13, sshd-ready, exports env for SSH sessions
+  dry_run: false                 # true = recorded API responses and a simulated host; spends nothing
 
 speedtest:
   min_sustained_mbps: 400        # measured, not host-reported
@@ -45,8 +47,11 @@ lifecycle:
   budget_cap_usd: 10.00          # per rental; auto-destroy when reached
 
 sophon:
-  build: tag                     # tag | flash
-  model_repo: adventists-ai/Sophon-Realtime-32B-Tag
+  build: v2                      # v2 (29B, latest, default) | tag (32B v1, sound tags) | flash (v1, lowest latency)
+  model_repos:
+    v2: adventists-ai/Sophon-Realtime-v2-29B
+    tag: adventists-ai/Sophon-Realtime-32B-Tag
+    flash: adventists-ai/Sophon-Realtime-32B-Flash   # unconfirmed repo name; verify before use
   remote_port: 8000
   local_port: 8000               # local end of the SSH tunnel
   use_trt: true

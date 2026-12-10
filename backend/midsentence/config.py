@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -56,7 +56,9 @@ class VastCfg(_Strict):
     verified_only: bool = True
     planned_hours: float = Field(1.0, gt=0)
     weights_gb: float = Field(42, gt=0)
-    instance_label: str = Field("midsentence", min_length=1)
+    instance_label: str = Field("midsentence", min_length=3)
+    image: str = Field(min_length=1)
+    dry_run: bool = False
 
 
 class SpeedtestCfg(_Strict):
@@ -75,8 +77,12 @@ class LifecycleCfg(_Strict):
 
 
 class SophonCfg(_Strict):
-    build: Literal["tag", "flash"] = "tag"
-    model_repo: str
+    build: Literal["v2", "tag", "flash"] = "v2"
+    model_repos: dict[str, str]
+
+    @property
+    def model_repo(self) -> str:
+        return self.model_repos[self.build]
     remote_port: int = 8000
     local_port: int = 8000
     use_trt: bool = True
@@ -109,8 +115,9 @@ class Secrets(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
-    vast_api_key: SecretStr | None = None
-    hf_token: SecretStr | None = None
+    # APIKEY_VAST_AI is the name already set in this machine's environment; VAST_API_KEY is Vast's own convention.
+    vast_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("VAST_API_KEY", "APIKEY_VAST_AI"))
+    hf_token: SecretStr | None = Field(None, validation_alias=AliasChoices("HF_TOKEN"))
 
     def presence(self) -> dict[str, bool]:
         return {
