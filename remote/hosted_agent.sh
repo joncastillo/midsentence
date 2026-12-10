@@ -5,7 +5,9 @@
 DIR=/root/midsentence; M=/root/Sophon-Realtime-v2-29B
 while true; do
   stage=$(cat "$DIR/stage" 2> /dev/null || echo starting)
-  bytes=$(du -sb "$M" 2> /dev/null | cut -f1)
+  # The downloader gathers pieces in its cache before writing the files, so both places count (seen 2026-12-11: the model
+  # folder alone showed 3% while the line was running at 1.6 Gb/s).
+  bytes=$(du -sbc "$M" /root/.cache/huggingface 2> /dev/null | tail -n 1 | cut -f1)
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST -H "Authorization: Bearer $MS_REPORT_KEY" -H 'Content-Type: application/json' \
     -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0}}" "$MS_SITE/api/machine/report")
   if [ "$code" = 200 ]; then touch /tmp/midsentence_heartbeat

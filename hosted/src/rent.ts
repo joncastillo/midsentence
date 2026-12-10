@@ -21,7 +21,7 @@ const LABEL = 'midsentence'
 export const VOICE = 'clone_emmainterviewer'
 export const MODEL_BYTES = 57.5e9 // what the machine downloads: the 29B model
 const SETUP_MINUTES = 60 // a machine that is not ready by then is destroyed
-const WARMUP_S = 45 // of downloading, before the speed is judged
+const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
 const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -116,7 +116,7 @@ async function search(env: Env, limits: Limits): Promise<Offer[]> {
     (['ondemand', 'bid'] as const).map(async (type) => {
       const r = await vast<{ offers?: Offer[] | Offer }>(env, 'POST', '/bundles/', {
         type, limit: 500, gpu_name: { in: limits.gpu_names }, num_gpus: { eq: limits.num_gpus }, gpu_ram: { gte: Math.floor(limits.min_gpu_ram_gb * 1000) },
-        verified: { in: [true, false] }, order: [['dph_total', 'asc']],
+        verified: { in: [true, false] }, rentable: { eq: true }, order: [['dph_total', 'asc']],
       })
       if (!r.ok) throw new Error(`Vast search failed (${r.status})`)
       const offers = r.data?.offers ?? []
@@ -134,7 +134,7 @@ async function offers(env: Env): Promise<Response> {
   const settings = await loadSettings(env)
   // Vast's search answers differently seconds apart, so two looks are merged.
   const seen = new Map<string, Offer>()
-  for (let look = 0; look < 2; look++) for (const o of await search(env, settings.vast)) seen.set(offerKey(o), o)
+  for (let look = 0; look < 4; look++) for (const o of await search(env, settings.vast)) seen.set(offerKey(o), o)
   const raw = [...seen.values()]
   const block = await blocklist(env)
   const annotated = rank(raw, settings.vast).map((o) => annotate(o, settings.vast, block))
@@ -163,7 +163,7 @@ const IDLE_STATUS = { phase: 'idle', message: '', dry_run: false, attempts: [], 
 
 /** The same machine's offer as Vast lists it now. Looks three times, because one miss proves nothing. */
 async function fresh(env: Env, limits: Limits, type: string, machine: number, gpus: unknown): Promise<Offer | null> {
-  for (let look = 0; look < 3; look++) {
+  for (let look = 0; look < 8; look++) {
     if (look) await new Promise((r) => setTimeout(r, 1500))
     const same = (await search(env, limits)).filter((o) => offerType(o) === type && o.machine_id === machine && o.num_gpus === gpus)
     if (same.length) return same.sort((a, b) => hourlyRate(a) - hourlyRate(b))[0]

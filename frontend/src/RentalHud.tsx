@@ -379,9 +379,10 @@ export function PcRentalBox({ status, onStatus }: { status: RentalStatus | null;
         startedAt: Date.now() / 1000 - x.elapsed_s, dph: x.rate, costUsd: x.cost.total, budgetUsd: x.budget_cap_usd, gpu: x.gpu_name,
         location: x.geolocation ?? '', pricing: x.type === 'interruptible' ? 'interruptible' : 'on demand',
         downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null,
-        activity: PC_ACTIVITY[status.phase] ?? status.phase, percent: null, idleDestroyInS: x.idle_remaining_s,
+        activity: x.external ? `rented by another program on this PC (${x.state ?? 'starting'})` : (PC_ACTIVITY[status.phase] ?? status.phase),
+        percent: null, idleDestroyInS: x.idle_remaining_s,
       }}
-      onDestroy={() => api.shutdown('destroy').then(onStatus)}
+      onDestroy={() => (x.external ? api.destroyOrphan(x.instance_id).then(() => api.status()) : api.shutdown('destroy')).then(onStatus)}
     />
   )
 }

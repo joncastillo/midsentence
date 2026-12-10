@@ -89,6 +89,8 @@ export type RentalStatus = {
     watchdog: string
     idle_action: string
     idle_remaining_s: number | null
+    external?: boolean // rented by another program on this PC: shown here, not managed by this app
+    state?: string
   }
 }
 

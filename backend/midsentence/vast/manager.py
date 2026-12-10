@@ -77,6 +77,7 @@ class RentalManager:
         self.phase = "idle"   # idle|searching|creating|waiting|speedtest|ready|destroying|done|failed|preempted
         self.message = ""
         self.active: Active | None = None
+        self.external: dict[str, Any] | None = None  # a machine another program on this PC rented: shown, not managed
         self.attempts: list[dict[str, Any]] = []
         self.logs: collections.deque[str] = collections.deque(maxlen=400)
         self._raw_offers: dict[str, dict[str, Any]] = {}
@@ -258,7 +259,8 @@ class RentalManager:
         want = (offer_logic.offer_type(offer), offer["machine_id"], offer.get("num_gpus"))
         # Vast's search is not stable: the same machine was seen to be present, absent and present again in searches a few
         # seconds apart (2026-12-11). One miss therefore proves nothing; look three times.
-        for look in range(3):
+        # Measured the same day: one rentable machine showed in 2 of 6 looks. Eight looks miss it about 4% of the time.
+        for look in range(8):
             if look:
                 await asyncio.sleep(2 * self._scale)
             await self.fetch_offers()
@@ -505,6 +507,9 @@ class RentalManager:
 
     async def _tick(self) -> None:
         a, life, now = self.active, self.cfg.lifecycle, time.monotonic()
+        if a is None and self.phase in ("idle", "failed", "preempted") and now - self._last.get("external", 0.0) >= 30:
+            self._last["external"] = now
+            await self._look_for_external()
         if a is None or self.phase not in ("ready", "speedtest", "waiting"):
             return
         if a.cost(self.cfg.vast.disk_gb)["total"] >= life.budget_cap_usd:
@@ -536,7 +541,7 @@ class RentalManager:
                 status = (inst or {}).get("actual_status")
                 bad = inst is None or status != "running"
                 self._last["bad"] = self._last.get("bad", 0) + 1 if bad else 0
-                if bad and status not in DEAD_STATES and self._last["bad"] < 2:
+                if bad and self._last["bad"] < 2:
                     # Vast's API gives different answers seconds apart: one odd reading does not destroy a paid machine.
                     self._log(f"instance reads {status!r}; checking once more before treating it as lost")
                 elif bad:
@@ -554,6 +559,34 @@ class RentalManager:
             self.message = f"idle timeout: instance {'stopped' if life.idle_action == 'stop' else 'destroyed'}"
             await self.shutdown(life.idle_action, "idle")
 
+    # ---- a rental another program on this PC holds ----------------------------------------------
+
+    async def _look_for_external(self) -> None:
+        """A machine rented by another program on this PC (a test script, a second backend): shown, never managed.
+
+        It has an open row in the rentals table but is not ours to send heartbeats to or to judge. The header shows it with
+        a Destroy button so it is never hidden; the 'instances left running' warning leaves it out.
+        """
+        with self._db() as db:
+            row = db.execute("SELECT * FROM rentals WHERE ended_at IS NULL AND vast_instance_id IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+        if row is None:
+            self.external = None
+            return
+        client = self._client()
+        try:
+            inst = await client.get_instance(row["vast_instance_id"])
+        except VastError:
+            return  # keep what we knew; one failed look proves nothing
+        finally:
+            await client.aclose()
+        if inst is None or inst.get("actual_status") in DEAD_STATES:
+            self.external = None
+            return
+        offer = json.loads(row["offer_json"] or "{}")
+        self.external = {"instance_id": row["vast_instance_id"], "label": row["label"], "created_at": row["created_at"],
+                         "rate": float(inst.get("dph_total") or row["dph_total"] or 0), "offer": offer,
+                         "state": str(inst.get("actual_status") or "starting")}
+
     # ---- orphans --------------------------------------------------------------------------------
 
     async def orphans(self) -> list[dict[str, Any]]:
@@ -563,12 +596,20 @@ class RentalManager:
             mine = [i for i in await client.list_instances() if str(i.get("label") or "").startswith(self.cfg.vast.instance_label + "-")]
         finally:
             await client.aclose()
-        active_id = self.active.instance_id if self.active else None
+        shown = {self.active.instance_id if self.active else None, (self.external or {}).get("instance_id")}
         return [{k: i.get(k) for k in ("id", "label", "actual_status", "gpu_name", "dph_total", "start_date", "machine_id")}
-                for i in mine if i.get("id") != active_id]
+                for i in mine if i.get("id") not in shown]
+
+    async def _mine(self, instance_id: int) -> bool:
+        client = self._client()
+        try:
+            return any(i.get("id") == instance_id and str(i.get("label") or "").startswith(self.cfg.vast.instance_label + "-")
+                       for i in await client.list_instances())
+        finally:
+            await client.aclose()
 
     async def destroy_orphan(self, instance_id: int) -> None:
-        if not any(o["id"] == instance_id for o in await self.orphans()):
+        if (self.active and self.active.instance_id == instance_id) or not await self._mine(instance_id):
             raise RentalRefused("that instance was not created by this app (label mismatch) or is the active rental")
         client = self._client()
         try:
@@ -578,6 +619,8 @@ class RentalManager:
         with self._db() as db:
             db.execute("UPDATE rentals SET status='destroyed', end_reason='orphan_cleanup', ended_at=? WHERE vast_instance_id=?",
                        (_now(), instance_id))
+        if (self.external or {}).get("instance_id") == instance_id:
+            self.external = None
 
     # ---- status for the HUD ---------------------------------------------------------------------
 
@@ -596,5 +639,19 @@ class RentalManager:
                 "download_usd_gb": a.offer.get("inet_down_cost"), "upload_usd_gb": a.offer.get("inet_up_cost"),
                 "gpu": a.gpu, "speed": a.speed, "watchdog": a.watchdog, "idle_action": life.idle_action,
                 "idle_remaining_s": None if (r := self.idle_remaining_s()) is None else round(r, 1),
+            }
+        elif self.external:
+            x = self.external
+            started = datetime.fromisoformat(x["created_at"].replace("Z", "+00:00"))
+            elapsed = max(0.0, (datetime.now(timezone.utc) - started).total_seconds())
+            spent = round(x["rate"] * elapsed / 3600, 4)
+            out["rental"] = {
+                "instance_id": x["instance_id"], "label": x["label"], "gpu_name": x["offer"].get("gpu_name"),
+                "geolocation": x["offer"].get("geolocation"), "type": offer_logic.offer_type(x["offer"]) if x["offer"] else "on_demand",
+                "rate": x["rate"], "elapsed_s": round(elapsed, 1), "cost": {"compute": spent, "download": 0.0, "storage": 0.0, "total": spent}, "projected_hour_usd": x["rate"],
+                "budget_cap_usd": life.budget_cap_usd, "budget_remaining_usd": round(life.budget_cap_usd - spent, 4),
+                "download_usd_gb": x["offer"].get("inet_down_cost"), "upload_usd_gb": x["offer"].get("inet_up_cost"),
+                "gpu": None, "speed": None, "watchdog": None, "idle_action": life.idle_action, "idle_remaining_s": None,
+                "external": True, "state": x["state"],
             }
         return out

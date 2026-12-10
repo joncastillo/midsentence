@@ -306,3 +306,27 @@ def test_a_machine_that_left_the_market_is_skipped_at_no_cost(manager):
 
 def test_a_machine_vast_marks_not_rentable_is_excluded(cfg):
     assert [r.limit for r in ol.evaluate(good_offer(rentable=False), cfg.vast)] == ["rentable"]
+
+
+def test_a_machine_rented_by_another_program_is_shown_and_not_called_left_running(manager):
+    """A test script or a second backend on this PC rented it: the header shows it, the warning leaves it out."""
+    m, _c = manager
+
+    async def go():
+        await m.fetch_offers()
+        offer = next(iter(m._raw_offers.values()))
+        client = m._client()
+        made = await client.create_instance(offer["id"], image="x", disk_gb=10, label="midsentence-other")
+        await client.aclose()
+        with m._db() as db:
+            db.execute("INSERT INTO rentals (vast_instance_id, label, pricing_mode, offer_json, dph_total, status, created_at) VALUES (?,?,?,?,?,?,?)",
+                       (made, "midsentence-other", "on_demand", json.dumps(offer), 0.5, "creating", "2026-12-01T00:00:00Z"))
+        assert [o["id"] for o in await m.orphans()] == [made]
+        await m._look_for_external()
+        r = m.status()["rental"]
+        assert r["external"] is True and r["instance_id"] == made and r["cost"]["total"] > 0
+        assert await m.orphans() == []
+        await m.destroy_orphan(made)
+        assert m.status()["rental"] is None
+
+    asyncio.run(go())

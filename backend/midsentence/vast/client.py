@@ -37,7 +37,7 @@ class VastClient:
         """offer_type: 'ondemand' | 'bid'. Returns verified and unverified offers; filtering is done locally so
         the UI can show why each one was excluded."""
         body = {"type": offer_type, "limit": limit, "gpu_name": {"in": gpu_names}, "num_gpus": {"eq": num_gpus},
-                "gpu_ram": {"gte": min_gpu_ram_mb}, "verified": {"in": [True, False]}, "order": [["dph_total", "asc"]]}
+                "gpu_ram": {"gte": min_gpu_ram_mb}, "verified": {"in": [True, False]}, "rentable": {"eq": True}, "order": [["dph_total", "asc"]]}
         offers = (await self._call("POST", "/api/v0/bundles/", json=body)).get("offers", [])
         offers = [offers] if isinstance(offers, dict) else offers
         tag = "interruptible" if offer_type == "bid" else "on_demand"
