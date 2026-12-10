@@ -336,6 +336,38 @@ in everything a person sees (user, same day); code, package and folder names sta
   every other route and both sockets need a signed-in user; `/api/health` says only `ok` to strangers; `auth.registration`
   `local|invite|closed` (default local: no sign-ups through a public address); the backend also serves `frontend/dist` on 8765.
 
+## Real rentals and the site's own renting (2026-12-11)
+
+- **No conversation with the 29B model has happened yet.** Four machines were created by the test driver
+  (scratchpad `vast_v2_test.py`), about $0.37 in all, none reached "loading the model": Spain interruptible lost after 3.5 min;
+  South Korea on demand (92.6% reliability, unverified, allowed for that run only) read `offline` after 7 min at ~25% downloaded;
+  two more were destroyed by me. The user paused testing ("gpu is too expensive today"); resume only when they say so.
+- **Vast's search is unreliable.** It lists machines with `rentable: false` (creating on them fails `no_such_ask`): the search now
+  filters `rentable eq true` and `offers.evaluate` rejects them. The same rentable machine showed in 2 of 6 looks seconds apart, so
+  `_fresh` (PC) and `fresh` (site) look 8 times before saying a machine has gone. A create can still fail `no_such_ask` at no cost.
+- A "machine lost" verdict needs two bad readings 20 s apart, dead states included. An instance's `dph_total` includes storage
+  (offer $0.936 became $0.975). The old 45 s speed test at 6 Gb/s cost ~$0.09 in download charges.
+- **Never kill the test driver by process id while it may be renting**: that left a billing machine with no driver once. Stop it
+  only between attempts, then list our instances on Vast.
+- **v2 (29B) facts read from the HF repo:** 56.2 GB download, ~77 GB VRAM, input `pcm16` or `pcm_f32le`, barge-in is
+  `response.done` with `status: "cancelled"`. Built-in voices are only `chelsie*`; a clone must be `voices/clone_<name>.wav`
+  (6-40 lowercase alphanumerics) and is requested as `clone_<name>`: ours is `clone_emmainterviewer` (copy of `data/voices/emma.wav`,
+  bundled into the Worker from `hosted/assets/`, git-ignored: copy it there before deploying from a fresh checkout).
+- **Route to the machine:** Worker binding `GPU` (Workers VPC service `midsentence-gpu`) → named tunnel `midsentence-gpu` (no public
+  hostname; token in `data/keys/gpu_tunnel_token.txt` and Worker secret `TUNNEL_TOKEN`) → `cloudflared` on the machine →
+  `remote/gate.py` on 127.0.0.1:8001 → model on 8000. Rehearsed with a dummy model on this PC only.
+- **The site rents by itself** (`hosted/src/rent.ts`, administrator only): `/api/vast/*` and `/api/config` in the PC's shapes so
+  `VastScreen` and `RentLimits` are reused; limits in `midsentence_settings`, port of `vast/offers.py` in `hosted/src/offers.ts`
+  (parity test: rerun `scripts/export_offer_cases.py` after changing the Python). The machine sets itself up from `onstart`:
+  files from `/api/machine/file/*` with a per-rental key, `remote/hosted_agent.sh` reports stage and bytes every 20 s to
+  `/api/machine/report` (200 = heartbeat for the watchdog, 410 = destroy yourself). **The model download is the speed test**
+  (user's idea): rate over model folder + HF cache after a 90 s warm-up, below `min_sustained_mbps` → destroy and blocklist;
+  `hf download --max-workers 16`. Cron also destroys on price above cap, 60 min without ready, or 15 min of silence.
+  **Never run for real: no rental from the site, self-setup untested, panel unseen in a browser.** The PC path still uses the
+  separate speed test.
+- PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
+  rental box with Destroy, and left out of the "instances left running" dialog.
+
 ## Interview loop (Phase 4, started 2026-12-10)
 
 - `sophon/realtime.py` (`SophonRealtime`): client for `/v1/realtime`, written from the verified v1 protocol above; yields
