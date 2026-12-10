@@ -174,6 +174,26 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 - Not built yet: interruptible *resume* (preemption is detected and reported; replacing the instance and resuming the interview
   belongs with the session orchestrator in Phase 4), SSH tunnel and Sophon bootstrap (Phase 3).
 
+## Interview loop (Phase 4, started 2026-12-10)
+
+- `sophon/realtime.py` (`SophonRealtime`): client for `/v1/realtime`, written from the verified v1 protocol above; yields
+  `audio | text | done | cancelled | error` events. **Never run against a real Sophon yet** (no rental).
+- `sophon/standin.py` (`StandInSophon`): in-process fake of that endpoint with no intelligence: greets, replies with
+  `avatar.test_clip` after the candidate speaks then pauses 0.8 s, sends `audio.cancelled` after 0.2 s of speech over a reply,
+  rejects input that is not `pcm_f32le` 16 kHz. `InterviewSession` uses it whenever nothing listens on `sophon.local_port`,
+  and the UI says so. It is a development aid, not a fallback for real sessions.
+- `interview/session.py`: `/ws/interview` (one session at a time). Browser sends float32 16 kHz mic frames (AudioWorklet,
+  40 ms, echo cancellation on: `frontend/src/interview/useInterview.ts`); backend returns `state`, `caption`, `turn_done`,
+  `interrupted`, `error`. Model audio goes to `NeuralAvatar.speak`, `audio.cancelled` to `NeuralAvatar.interrupt`.
+  The interviewer's voice reaches the browser only with the video on `/ws/avatar`.
+- Checked with a script client through the running backend and the real FlashHead worker: greeting slices arrive, talking
+  over it gives `interrupted` + `flush` ~190 ms later (the stand-in's own 200 ms threshold), the slice cut before the
+  interruption arrives with the old epoch, a reply follows the pause. **Not yet done in a real browser with a real microphone**
+  (echo cancellation and playback are unproven). Slice arrival was uneven (0.5–1.5 s apart) while another job used the GPU:
+  the interviewer needs the GPU to itself.
+- Not built yet: local transcription of the candidate (faster-whisper), recording, session rows in the DB, Prepare screen
+  (resume, job description, brief), prompt assembly, pause/redo, the SSH tunnel to a rented Sophon.
+
 ## Avatar (Phase 7, in progress)
 
 - **Decision (user, 2026-12-10): the interviewer is a neural talking head, not the MetaHuman.** The MetaHuman was rejected on
@@ -354,4 +374,5 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 1. Skeleton — **done** (2026-12-10).
 2. Vast manager — **built and passing in dry run** (2026-12-10). Real rental outstanding; Vast work paused by the user.
 3. Sophon on Vast — paused with it.
+4. Interview flow — **started**: live loop (mic → voice model → interviewer, captions, barge-in) runs against a local stand-in.
 7. MetaHuman interviewer — **in progress, brought forward** (user wants avatars first).

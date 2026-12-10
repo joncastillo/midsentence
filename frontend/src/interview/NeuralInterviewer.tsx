@@ -18,7 +18,9 @@ export function NeuralInterviewer({ onStats }: { onStats?: (s: PlayerStats) => v
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
   const [started, setStarted] = useState(false)
   const statsCb = useRef(onStats)
-  statsCb.current = onStats
+  useEffect(() => {
+    statsCb.current = onStats
+  }, [onStats])
 
   useEffect(() => {
     if (!started) return

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type AvatarStatus } from '../api'
 import { InterviewerStream } from './InterviewerStream'
 import { NeuralInterviewer, type PlayerStats } from './NeuralInterviewer'
+import { useInterview } from './useInterview'
 
 const ms = (v: number | null | undefined, digits = 0) => (v == null ? '—' : `${v.toFixed(digits)} ms`)
 
@@ -9,6 +10,8 @@ export function InterviewScreen() {
   const [status, setStatus] = useState<AvatarStatus | null>(null)
   const [player, setPlayer] = useState<PlayerStats | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const interview = useInterview()
+  const inCall = interview.phase === 'connecting' || interview.phase === 'live'
 
   useEffect(() => {
     let alive = true
@@ -43,14 +46,40 @@ export function InterviewScreen() {
             {starting ? `Starting the interviewer… ${n?.starting_for_s ?? 0} s` : 'Start the interviewer'}
           </button>
         )}
-        {n?.connected && (
+        {n?.connected && !inCall && (
           <>
+            <button className="primary" onClick={() => void interview.start()}>Start the interview</button>
             <button onClick={() => run(api.avatarTestSpeech)}>Test speech</button>
             <button onClick={() => run(api.avatarInterrupt)}>Interrupt</button>
             {n.worker_running && <button onClick={() => run(api.avatarStop)}>Stop the interviewer</button>}
           </>
         )}
+        {inCall && (
+          <>
+            <span className="mic" aria-label="Microphone level">
+              <span style={{ width: `${Math.min(100, interview.level * 140)}%` }} />
+            </span>
+            <button onClick={interview.stop}>End the interview</button>
+          </>
+        )}
       </div>
+      {interview.error && <p className="error">{interview.error}</p>}
+      {inCall && interview.standIn && (
+        <p className="notice">
+          Stand-in voice: no voice model is connected, so the interviewer plays a fixed recording after you speak. This
+          tests the conversation loop only.
+        </p>
+      )}
+      {interview.turns.length > 0 && (
+        <section className="panel captions" aria-label="Interviewer captions" aria-live="polite">
+          {interview.turns.map((t, i) => (
+            <p key={i}>
+              {t.text}
+              {t.interrupted && <span className="muted"> — interrupted</span>}
+            </p>
+          ))}
+        </section>
+      )}
       <section className="panel avatar-stats" aria-label="Interviewer diagnostics">
         <div><span className="k">Interviewer</span><span className="v">{n?.connected ? 'running' : starting ? 'starting' : 'stopped'}</span></div>
         <div><span className="k">Video</span><span className="v">{n?.hello ? `${n.hello.width}×${n.hello.height}, ${n.hello.fps} fps` : '—'}</span></div>

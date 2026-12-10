@@ -210,7 +210,12 @@ table.compact tbody tr { cursor: default; }
 .stream-overlay { position: absolute; inset: auto 0 24px 0; margin: 0 auto; width: fit-content; padding: 8px 16px; border-radius: 999px; background: rgba(10, 13, 18, 0.75); }
 .stream.neural { aspect-ratio: 1 / 1; max-width: 640px; width: 100%; margin: 0 auto; }
 .stream-canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
-.interview-actions { justify-content: center; }
+.interview-actions { justify-content: center; align-items: center; }
+.mic { width: 120px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.mic > span { display: block; height: 100%; background: var(--accent); transition: width 80ms linear; }
+.notice { padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255, 196, 86, 0.4); background: rgba(255, 196, 86, 0.08); }
+.captions p { margin: 0 0 8px; }
+.captions p:last-child { margin-bottom: 0; }
 .stream.placeholder { display: grid; place-items: center; text-align: center; }
 .avatar-stats { display: flex; gap: 26px; flex-wrap: wrap; }
 .avatar-stats > div { display: flex; flex-direction: column; }
