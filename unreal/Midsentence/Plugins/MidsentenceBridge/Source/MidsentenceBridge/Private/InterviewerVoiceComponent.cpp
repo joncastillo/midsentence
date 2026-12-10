@@ -8,6 +8,7 @@
 #if WITH_ACE
 // Signatures taken from NVIDIA's ACE Unreal plugin documentation (v2.4). NOT YET COMPILED against the plugin:
 // re-check against the 2.5 headers the first time the plugin is present.
+#include "ACEAudioCurveSourceComponent.h"
 #include "ACERuntimeModule.h"
 #include "ACETypes.h"
 #endif
@@ -118,6 +119,12 @@ void UInterviewerVoiceComponent::StopNow()
 		// Cancel generation, then close the session so the next utterance is accepted.
 		FACERuntimeModule::Get().CancelAnimationGeneration(Consumer);
 		FACERuntimeModule::Get().EndAudioSamples(Consumer);
+		// Cancel alone lets buffered audio and animation play out. Stop() (2.5 source) zeroes the volume, stops the
+		// audio component, detaches the consumer and clears the animation buffer in the same frame.
+		if (UACEAudioCurveSourceComponent* Source = Cast<UACEAudioCurveSourceComponent>(AceConsumer))
+		{
+			Source->Stop();
+		}
 		bAceSessionOpen = false;
 	}
 #endif

@@ -203,7 +203,13 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   The only engine-version gate is `#if (UE_5_5_OR_LATER && !UE_5_7_OR_LATER)` in each `*.Build.cs`, and it **only** switches
   `bWarningsAsErrors` — so on 5.8 warnings stay warnings and no gate edit is needed. Each model plugin bundles its own
   Audio2Emotion model (`nvaim.plugin.a2e.trt`, ~1.2 GB), so emotion inference is local and needs no separate download.
-  The core plugin also carries a 2.4 GB Nemotron GGML model for `GPTLocal`, which we do not use. Earlier note:
+  The core plugin also carries a 2.4 GB Nemotron GGML model for `GPTLocal`, which we do not use.
+  **Wiring recipe** (from NVIDIA's Kairos sample, `vendor/ace/KairosSample`, a UE 5.3 project — reference only, do not open in 5.8):
+  the MetaHuman `Face_AnimBP` gets an `Apply ACE Face Animations` node (`AnimGraphNode_ApplyACEAnimation`) using pose asset
+  `/NV_ACE_Reference/mh_arkit_mapping_pose_A2F`; the character actor gets a `UACEAudioCurveSourceComponent`, which plays the
+  audio itself through an internal `UAudioComponent` (props: `BufferLengthInSeconds` default 0.1, `Volume`, `SoundGroup`, attenuation).
+  **Barge-in:** `UACEAudioCurveSourceComponent::Stop()` is public (game thread only): zero volume, stop audio, detach consumer,
+  clear animation buffer. `StopNow` calls it after `CancelAnimationGeneration`; measure the real cut time once it runs. Earlier note:
 - A2F: NVIDIA downloads need a developer login; the user is placing the zips in `vendor/ace/`. Plugin goes to
   `unreal/Midsentence/Plugins/NV_ACE_Reference/`, which flips `WITH_ACE` in `MidsentenceBridge.Build.cs`. The `WITH_ACE` code
   was written from the 2.4 docs and never compiled; the plugin itself targets 5.6 and must be ported to 5.8.
