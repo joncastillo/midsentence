@@ -9,13 +9,14 @@ say() { echo "$1" > "$DIR/stage"; echo "== $1 ($(date -u +%H:%M:%S))"; }
 fail() { say "failed: $1"; exit 1; }
 [ ${#GATE_TOKEN} -ge 24 ] || fail "no gate token"; [ -n "${TUNNEL_TOKEN:-}" ] || fail "no tunnel token"
 say "installing"
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300
+try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh || fail "uv"
 [ -d /root/venv ] || uv venv --python 3.12 /root/venv || fail "venv"
 . /root/venv/bin/activate
-uv pip install vllm==0.30.0 --torch-backend=auto || fail "vllm"
-uv pip install vllm-omni==0.30.0 || fail "vllm-omni"
-uv pip install duplexjev-vllm==0.6.0 aiohttp numpy "huggingface_hub[cli]" || fail "duplexjev"
+try uv pip install vllm==0.30.0 --torch-backend=auto || fail "vllm"
+try uv pip install vllm-omni==0.30.0 || fail "vllm-omni"
+try uv pip install duplexjev-vllm==0.6.0 aiohttp numpy "huggingface_hub[cli]" || fail "duplexjev"
 command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared; } || fail "cloudflared"
 say "downloading models"
 # Many files at once: the download is also the speed test, and every byte paid for is kept.
