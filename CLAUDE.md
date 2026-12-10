@@ -411,8 +411,8 @@ in everything a person sees (user, same day); code, package and folder names sta
   `hosted/src/talk.ts`: Claude (Opus/Sonnet/Haiku 5.5 through `@anthropic-ai/sdk`, effort low, refusal fallback on), OpenAI
   (`gpt-6.1-sol`, `gpt-6-luna` through `/v1/responses`), Workers AI Llama (free allowance); a model without its key is greyed
   ("no key"); paid replies capped at `DAILY_PAID_REPLIES` = 400 a day (row `paid:<day>` in `midsentence_usage`).
-  Worker secrets `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` are **not set on the live Worker yet** (only in `hosted/.dev.vars`, from
-  the user's env `APIKEY_ANTHROPIC` / `APIKEY_OPENAI`), so live offers only Llama. "On this computer": the page asks Ollama at
+  Worker secret `OPENAI_API_KEY` is set on the live Worker (user's yes, 2026-12-11; from env `APIKEY_OPENAI`);
+  `ANTHROPIC_API_KEY` is **not** (the key in `APIKEY_ANTHROPIC` is invalid), so live greys out Claude. "On this computer": the page asks Ollama at
   `http://127.0.0.1:11434` directly (models listed; a reply from one never run: the 4090 was off limits; from the live https
   origin Ollama must allow it with `OLLAMA_ORIGINS`). Settings also shows a disabled "Live (Fish Audio)" choice: placeholder.
   - Checked on the local copy: OpenAI first turn 4-6 s, follow-up ~2 s; Llama 1-2 s; refusals 422/502; phone-size WebKit layout.
