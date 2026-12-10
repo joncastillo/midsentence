@@ -1,0 +1,192 @@
+#include "InterviewerVoiceComponent.h"
+
+#include "AudioDefines.h"
+#include "Components/AudioComponent.h"
+#include "GameFramework/Actor.h"
+#include "Sound/SoundWaveProcedural.h"
+
+#if WITH_ACE
+// Signatures taken from NVIDIA's ACE Unreal plugin documentation (v2.4). NOT YET COMPILED against the plugin:
+// re-check against the 2.5 headers the first time the plugin is present.
+#include "ACERuntimeModule.h"
+#include "ACETypes.h"
+#endif
+
+UInterviewerVoiceComponent::UInterviewerVoiceComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+}
+
+void UInterviewerVoiceComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	Audio = NewObject<UAudioComponent>(GetOwner(), TEXT("InterviewerAudio"));
+	Audio->bAutoActivate = false;
+	Audio->bAllowSpatialization = false;   // a video call voice, not a positioned source
+	Audio->bIsUISound = true;              // keeps playing if the game is paused
+	Audio->RegisterComponent();
+	EnsureWave(Rate);
+}
+
+void UInterviewerVoiceComponent::EnsureWave(int32 SampleRate)
+{
+	if (Wave && Rate == SampleRate)
+	{
+		return;
+	}
+	Rate = SampleRate;
+	Wave = NewObject<USoundWaveProcedural>(this);
+	Wave->SetSampleRate(SampleRate);
+	Wave->NumChannels = 1;
+	Wave->Duration = INDEFINITELY_LOOPING_DURATION;
+	Wave->SoundGroup = SOUNDGROUP_Voice;
+	Wave->bLooping = false;
+	Wave->OnSoundWaveProceduralUnderflow.BindLambda([this](USoundWaveProcedural*, int32)
+	{
+		if (!bUtteranceEnded && bAnythingQueued)
+		{
+			++UnderrunCount;   // ran dry in the middle of speech: the network or the model fell behind
+		}
+	});
+	if (Audio)
+	{
+		Audio->SetSound(Wave);
+	}
+	QueuedSamples = 0;
+	Envelope.Reset();
+}
+
+void UInterviewerVoiceComponent::PushAudio(TArrayView<const int16> Samples, int32 SampleRate, double BackendTime)
+{
+	if (Samples.Num() == 0)
+	{
+		return;
+	}
+	bUtteranceEnded = false;
+	bAnythingQueued = true;
+
+#if WITH_ACE
+	if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+	{
+		// ACE resamples, animates the face and plays the audio in sync. Blocks until the samples are handed over.
+		FACERuntimeModule::Get().AnimateFromAudioSamples(Consumer, Samples, 1, SampleRate, false,
+			TOptional<FAudio2FaceEmotion>(), nullptr);
+		bAceSessionOpen = true;
+		return;
+	}
+#endif
+
+	EnsureWave(SampleRate);
+	Wave->QueueAudio(reinterpret_cast<const uint8*>(Samples.GetData()), Samples.Num() * sizeof(int16));
+	QueuedSamples += Samples.Num();
+
+	double Sum = 0.0;
+	for (const int16 S : Samples)
+	{
+		const double F = S / 32768.0;
+		Sum += F * F;
+	}
+	Envelope.Add({ QueuedSamples, static_cast<float>(FMath::Sqrt(Sum / Samples.Num())) });
+
+	if (!Audio->IsPlaying())
+	{
+		Audio->Play();
+	}
+}
+
+void UInterviewerVoiceComponent::EndOfUtterance()
+{
+	bUtteranceEnded = true;
+#if WITH_ACE
+	if (bAceSessionOpen)
+	{
+		if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+		{
+			FACERuntimeModule::Get().EndAudioSamples(Consumer);
+		}
+		bAceSessionOpen = false;
+	}
+#endif
+}
+
+void UInterviewerVoiceComponent::StopNow()
+{
+	const double Start = FPlatformTime::Seconds();
+#if WITH_ACE
+	if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+	{
+		// Cancel generation, then close the session so the next utterance is accepted.
+		FACERuntimeModule::Get().CancelAnimationGeneration(Consumer);
+		FACERuntimeModule::Get().EndAudioSamples(Consumer);
+		bAceSessionOpen = false;
+	}
+#endif
+	if (Audio)
+	{
+		Audio->Stop();
+	}
+	if (Wave)
+	{
+		Wave->ResetAudio();
+	}
+	QueuedSamples = 0;
+	Envelope.Reset();
+	Level = 0.f;
+	bUtteranceEnded = true;
+	bAnythingQueued = false;
+	LastStopMs = static_cast<float>((FPlatformTime::Seconds() - Start) * 1000.0);
+}
+
+int64 UInterviewerVoiceComponent::PlayedSamples() const
+{
+	if (!Wave)
+	{
+		return 0;
+	}
+	return QueuedSamples - Wave->GetAvailableAudioByteCount() / static_cast<int32>(sizeof(int16));
+}
+
+float UInterviewerVoiceComponent::BufferedMs() const
+{
+	return Wave ? Wave->GetAvailableAudioByteCount() / static_cast<float>(sizeof(int16)) * 1000.f / Rate : 0.f;
+}
+
+bool UInterviewerVoiceComponent::HasFinished() const
+{
+	return bUtteranceEnded && bAnythingQueued && Wave && Wave->GetAvailableAudioByteCount() == 0;
+}
+
+void UInterviewerVoiceComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// Level of the chunk under the play cursor.
+	const int64 Cursor = PlayedSamples();
+	int32 Drop = 0;
+	float Target = 0.f;
+	for (int32 i = 0; i < Envelope.Num(); ++i)
+	{
+		if (Envelope[i].EndSample <= Cursor)
+		{
+			Drop = i + 1;
+			continue;
+		}
+		Target = FMath::Clamp(Envelope[i].Rms * 6.f, 0.f, 1.f);   // speech RMS is small; scale into 0..1
+		break;
+	}
+	if (Drop > 0)
+	{
+		Envelope.RemoveAt(0, Drop, EAllowShrinking::No);
+	}
+	Level = Target;
+
+	if (HasFinished())
+	{
+		bAnythingQueued = false;
+		if (Audio && Audio->IsPlaying())
+		{
+			Audio->Stop();   // stop pulling silence; the next utterance restarts it
+		}
+		QueuedSamples = 0;
+	}
+}

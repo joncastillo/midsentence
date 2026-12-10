@@ -174,6 +174,25 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 - Not built yet: interruptible *resume* (preemption is detected and reported; replacing the instance and resuming the interview
   belongs with the session orchestrator in Phase 4), SSH tunnel and Sophon bootstrap (Phase 3).
 
+## Avatar (Phase 7, in progress)
+
+- `unreal/Midsentence/` is a UE **5.8** C++ project: `MidsentenceBridge` plugin (TCP server on 127.0.0.1:8790, `-BridgePort=`;
+  `UInterviewerVoiceComponent` plays PCM16 chunks through a `USoundWaveProcedural` and cuts instantly on `stop_speaking`) and
+  `AInterviewerDirector` (all behaviour timing in C++, exposed as Blueprint-readable values for the AnimBP).
+- **TCP, not WebSocket:** UE has no stable built-in WebSocket server; a length-prefixed TCP protocol is simpler and has no
+  handshake cost. Wire format is documented in `MidsentenceBridgeSubsystem.h` and mirrored in `backend/midsentence/avatar/bridge.py`
+  (tested against a fake server in `tests/test_avatar_bridge.py`). Change both together.
+- Latency measurement: backend pings every second; the pong carries Unreal's clock, the backend derives the clock offset and
+  sends it back, so Unreal can report each chunk's age (`chunk_age_ms`) and the barge-in cut time (`stopped.ms`).
+- **Not compiled yet.** UE 5.8.4's UnrealBuildTool bans MSVC 14.40–14.43 and this machine only has 14.42 (VS 2022 17.12).
+  Needs the "MSVC v143 (v14.38-17.8)" component, or a VS update to a toolset ≥ 14.44. Expect compile errors on first build.
+- A2F: NVIDIA downloads need a developer login; the user is placing the zips in `vendor/ace/`. Plugin goes to
+  `unreal/Midsentence/Plugins/NV_ACE_Reference/`, which flips `WITH_ACE` in `MidsentenceBridge.Build.cs`. The `WITH_ACE` code
+  was written from the 2.4 docs and never compiled; the plugin itself targets 5.6 and must be ported to 5.8.
+- Open: muting Unreal's local audio device while still feeding Pixel Streaming (not solved yet); MetaHuman characters, set,
+  lighting and the AnimBP are editor work that has not started; signalling server and the browser player are not set up.
+- Test tool: `scripts/avatar_send_wav.py clip.wav [--interrupt-after 2]` streams a WAV in 40 ms chunks and prints timings.
+
 ## Gotchas
 
 - `uvicorn --reload` under `make dev` did not pick up backend edits made while it was running; restart `make dev` after backend changes.

@@ -1,0 +1,75 @@
+#pragma once
+
+#include "Components/ActorComponent.h"
+#include "CoreMinimal.h"
+#include "InterviewerVoiceComponent.generated.h"
+
+class UAudioComponent;
+class USoundWaveProcedural;
+
+/**
+ * Plays the interviewer's speech from PCM chunks as they arrive, and can cut it instantly for barge-in.
+ *
+ * Without Audio2Face it plays through a procedural sound wave and exposes an audio level for a stand-in jaw.
+ * With Audio2Face (WITH_ACE) the same chunks are handed to ACE, which animates the face and plays the audio itself.
+ */
+UCLASS(ClassGroup = (Midsentence), meta = (BlueprintSpawnableComponent))
+class MIDSENTENCEBRIDGE_API UInterviewerVoiceComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UInterviewerVoiceComponent();
+	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	void PushAudio(TArrayView<const int16> Samples, int32 SampleRate, double BackendTime);
+	void EndOfUtterance();
+
+	/** Barge-in: drop everything queued and go silent now. */
+	UFUNCTION(BlueprintCallable, Category = "Interviewer|Voice")
+	void StopNow();
+
+	/** 0..1 loudness of the audio being played right now. */
+	UFUNCTION(BlueprintPure, Category = "Interviewer|Voice")
+	float CurrentLevel() const { return Level; }
+
+	/** True once an utterance has ended and all of it has been played. */
+	bool HasFinished() const;
+
+	float BufferedMs() const;
+	int32 Underruns() const { return UnderrunCount; }
+	/** Milliseconds between a chunk reaching the backend and reaching this component (clock offset removed by ping). */
+	float LastChunkAgeMs = 0.f;
+	/** Milliseconds from stop request to silence, measured on the last barge-in. */
+	float LastStopMs = 0.f;
+
+	/** The component Audio2Face should animate (an ACEAudioCurveSourceComponent on the MetaHuman's face). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	TObjectPtr<UActorComponent> AceConsumer;
+
+private:
+	struct FEnvelopePoint
+	{
+		int64 EndSample;
+		float Rms;
+	};
+
+	UPROPERTY()
+	TObjectPtr<USoundWaveProcedural> Wave;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> Audio;
+
+	int32 Rate = 24000;
+	int64 QueuedSamples = 0;
+	TArray<FEnvelopePoint> Envelope;
+	float Level = 0.f;
+	bool bUtteranceEnded = true;
+	bool bAnythingQueued = false;
+	int32 UnderrunCount = 0;
+	bool bAceSessionOpen = false;
+
+	int64 PlayedSamples() const;
+	void EnsureWave(int32 SampleRate);
+};
