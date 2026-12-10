@@ -15,6 +15,7 @@
     "wrangler": "latest"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.19.0"
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@msgpack/msgpack": "^3.1.3"
   }
 }

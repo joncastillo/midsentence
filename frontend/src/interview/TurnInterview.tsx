@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
+import { startLive } from './liveTalk'
 
 // The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
 // next line and the device says it. Nothing here needs a GPU.
 
 type Turn = { role: 'candidate' | 'interviewer'; text: string }
 type ModelChoice = { id: string; label: string; provider: string; available: boolean }
-type Phase = 'idle' | 'thinking' | 'speaking' | 'listening' | 'transcribing'
+type Phase = 'idle' | 'thinking' | 'speaking' | 'listening' | 'transcribing' | 'connecting' | 'live'
+const MODE_KEY = 'ms.talk.mode'
 
 const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to her
 const MIN_SPEECH_S = 0.5
@@ -57,13 +59,18 @@ export function TurnInterview() {
   const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
   const mic = useRef<MediaStream | null>(null)
   const endTurn = useRef<(() => void) | null>(null)
+  const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
+  const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
+  const endLive = useRef<(() => void) | null>(null)
+  const isLive = mode === 'live' && liveOffered && !model.startsWith('local:')
 
   useEffect(() => {
     let alive = true
-    call<{ models: ModelChoice[]; default: string }>('/api/interview/models')
+    call<{ models: ModelChoice[]; default: string; live?: boolean }>('/api/interview/models')
       .then((d) => {
         if (!alive) return
         setModels(d.models)
+        setLiveOffered(!!d.live)
         const saved = localStorage.getItem(KEY)
         setModel((m) => m || (d.models.some((x) => x.id === saved && x.available) ? saved! : d.default))
       })
@@ -83,6 +90,7 @@ export function TurnInterview() {
       alive = false
       run.current++
       stopSpeaking()
+      endLive.current?.()
       mic.current?.getTracks().forEach((t) => t.stop())
     }
   }, [])
@@ -127,7 +135,33 @@ export function TurnInterview() {
       media.start(1000)
     })
 
+  /** The live conversation: she and you can talk over each other; the voice service decides whose turn it is. */
+  const startLiveTalk = async () => {
+    setError(null)
+    setTurns([])
+    const said: Turn[] = []
+    try {
+      endLive.current = await startLive(model, {
+        onState: setPhase,
+        onLevel: setLevel,
+        onCaption: (role, text, interrupted) => {
+          said.push({ role, text: interrupted ? `${text} —` : text })
+          setTurns([...said])
+        },
+        onEnd: (problem) => {
+          endLive.current = null
+          setPhase('idle')
+          if (problem) setError(problem)
+        },
+      })
+    } catch {
+      setPhase('idle')
+      setError('The microphone is blocked. Allow it for this page in the browser, then start again.')
+    }
+  }
+
   const start = async () => {
+    if (isLive) return startLiveTalk()
     const mine = ++run.current
     setError(null)
     setTurns([])
@@ -173,6 +207,7 @@ export function TurnInterview() {
   }
 
   const stop = () => {
+    endLive.current?.()
     run.current++
     stopSpeaking()
     endTurn.current?.()
@@ -189,6 +224,8 @@ export function TurnInterview() {
     speaking: 'She is speaking. Tap Interrupt to cut in.',
     listening: 'Listening. Pause when you have finished.',
     transcribing: 'Got it…',
+    connecting: 'Connecting…',
+    live: 'Live. Speak naturally; you can talk over her.',
   }
   const groups = [
     ['anthropic', 'Claude'],
@@ -229,9 +266,18 @@ export function TurnInterview() {
           <div className="disclosure-body talk-settings">
             <label className="talk-model">
               <span>Conversation</span>
-              <select defaultValue="turns">
+              <select
+                value={liveOffered ? mode : 'turns'}
+                onChange={(e) => {
+                  const m = e.target.value === 'live' ? 'live' : 'turns'
+                  setMode(m)
+                  localStorage.setItem(MODE_KEY, m)
+                }}
+              >
                 <option value="turns">Turn by turn (she waits for your pause)</option>
-                <option value="fish" disabled>Live, talk over each other (Fish Audio): not connected yet</option>
+                <option value="live" disabled={!liveOffered}>
+                  Live, talk over each other (Fish Audio){liveOffered ? '' : ': not connected yet'}
+                </option>
               </select>
             </label>
             <label className="talk-model">

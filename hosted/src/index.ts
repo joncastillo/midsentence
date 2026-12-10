@@ -7,6 +7,7 @@ import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions,
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
+import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply } from './talk'
 
 export interface Env {
@@ -19,6 +20,9 @@ export interface Env {
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
   ANTHROPIC_API_KEY?: string // secret; Claude as the interviewer's language model (billed to the owner)
   OPENAI_API_KEY?: string // secret; OpenAI likewise
+  FISH_API_KEY?: string // secret; Fish Audio's live voice (billed per session hour to the owner). Absent = the live mode is off
+  FISH_VOICE_ID?: string // which Fish voice she uses; absent = the service's default
+  FISH_URL?: string // set only in .dev.vars, to rehearse against a stand-in
   TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
 }
@@ -226,6 +230,15 @@ const spend = (env: Env, neurons: number) =>
     .bind(today(), neurons)
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
+
+/** Her instructions with this person's job description and resume. */
+async function interviewerPrompt(env: Env, userId: number): Promise<string> {
+  const profile = await loadProfile(env, userId)
+  let context = ''
+  if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
+  if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
+  return INTERVIEWER + context
+}
 
 type CourseData = {
   pass_average: number
@@ -508,6 +521,11 @@ export default {
       if (!isOperator(request, env) && !(await sessionUser(request, env))) return fail(401, 'Sign in first')
       return relay(request, env)
     }
+    if (path === '/ws/live') {
+      const member = await sessionUser(request, env)
+      if (!member) return fail(401, 'Sign in first')
+      return liveRoute(request, env, await interviewerPrompt(env, member.id))
+    }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
     if (!path.startsWith('/api/')) {
       const page = await env.ASSETS.fetch(request)
@@ -551,7 +569,7 @@ export default {
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
       }
-      if (path === '/api/interview/models') return json(modelList(env))
+      if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
       if (path === '/api/interview/turn' && request.method === 'POST') {
         const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown } | null
         const turns = parseTurns(body?.history)
@@ -561,12 +579,8 @@ export default {
         const free = body.model === 'llama'
         if (free ? !(await allowanceLeft(env)) : (used?.calls ?? 0) >= DAILY_PAID_REPLIES)
           return fail(429, free ? USED_UP : "Today's limit for this model is reached. Pick the free one, or come back tomorrow.")
-        const profile = await loadProfile(env, user.id)
-        let context = ''
-        if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
-        if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
         try {
-          const made = await reply(env, body.model, INTERVIEWER + context, turns)
+          const made = await reply(env, body.model, await interviewerPrompt(env, user.id), turns)
           if (made.paid) await env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET calls = calls + 1').bind(paidDay).run()
           else await spend(env, made.neurons)
           return json({ reply: made.text })

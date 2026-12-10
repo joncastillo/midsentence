@@ -419,8 +419,33 @@ in everything a person sees (user, same day); code, package and folder names sta
     **`APIKEY_ANTHROPIC` is refused by Anthropic (401 invalid x-api-key, 2026-12-11)**: Claude replies are unproven.
     The listen/speak loop itself has not run in a browser with a microphone.
   - The user's local abliterated Qwen is `hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ4_XS` in Ollama.
-- Fish Audio (user, 2026-12-11): considering the paid Duplex API with "our gaussian splatted avatar" (not in this repo: ask where
-  it lives). Key `APIKEY_FISH_AUDIO` is valid; API credit 1, no top-up. Testing waits until the 4090 is free.
+- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+  The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
+  (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
+  on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
+  `{type:"audio",data}` PCM16 16 kHz, `turn.committed` → our `reply.text {reply_id, text, for, flush, last}`, her voice back as
+  PCM16 24 kHz, `reply.interrupted`, `reply.done.heard_text` (only what was heard goes into the history). Page: `liveTalk.ts`,
+  chosen under Settings → Conversation (greyed while `/api/interview/models` says `live: false`). Ceiling `DAILY_LIVE_SECONDS`
+  = 3600 a day (row `fish:<day>`). To switch on: Worker secret `FISH_API_KEY` (**needs the user's yes: paid, and their standing
+  rule is the free Fish model only**), optional `FISH_VOICE_ID` (whether a self-made clone is accepted is undocumented).
+  Not used: eager turns, backchannels, ephemeral tokens (undocumented for this endpoint).
+  - Rehearsed on the local copy against a stand-in (`fish/fake_fish.mjs` in the session scratchpad; `.dev.vars` `FISH_URL`,
+    `FISH_API_KEY=fake-fish-key`: remove both to rehearse nothing): opening line, a candidate turn, a reply cut short, captions, End,
+    both from a script and from Chromium with a fake microphone. **Workers pitfall: set `binaryType = 'arraybuffer'` on the accepted
+    socket**, or binary frames arrive as Blobs and were forwarded empty.
+  - Fish key `APIKEY_FISH_AUDIO` is valid; API credit 1, no top-up.
+- **Splat interviewer trial (2026-12-11; user: "splat avatar could be an option").** SoulX-FlashHead is video diffusion, not a
+  splat; nothing splat existed before this. Route chosen from research: a LAM head (one image → FLAME-rigged Gaussian head, zip)
+  drawn by `@myned-ai/gsplat-flame-avatar-renderer` (WebGL 2), mouth from `wav2arkit_cpu` (ONNX in WebAssembly, 52 ARKit weights
+  at 30 fps from 200 ms pieces of sound; the voice is played 0.3 s late to match). `frontend/src/splat/SplatInterviewer.tsx`
+  (`speak(samples, rate)`, `hush()`, `unlock()`), copied MIT sources in `splat/vendor/`, bench at
+  `/?splat-trial&avatar=<zip>&clip=<wav>` (development server only). Checked in Chromium **drawing on the CPU** (SwiftShader, so
+  the 4090 was untouched) with the repo's sample head: loads in ~30 s incl. the model download, jaw values follow the clip,
+  blinks. **Not known:** frame rate on a real GPU or an iPhone, how the mouth looks at speed, download size on a phone.
+  The lip-sync model drops sound that arrives faster than real time: `speak` feeds it in step with playback.
+  - **Her own head is not built** (LAM needs the GPU): install LAM (Windows one-click installer or WSL2), make the zip from
+    `data/avatar/interviewer.png`, check it loads in the bench. LAM weights licence unread. Bench files: `D:\ai_models\splat_trial`.
+  - Not wired into the interview screens yet: `liveTalk.ts` has `onVoice`/`onHush` for exactly this.
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 
