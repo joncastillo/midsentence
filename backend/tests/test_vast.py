@@ -265,3 +265,40 @@ def test_restart_reattaches_to_ready_rental(manager):
         await m3.recover()
         assert m3.active is None                                  # an ended rental is not adopted
     asyncio.run(go())
+
+
+def test_stale_offer_id_is_replaced_by_the_machines_current_offer(manager):
+    """Offer ids expire within minutes. The rental must use the id Vast lists now, found by machine, not the cached one."""
+    m, _ = manager
+    created: list[int] = []
+
+    async def go():
+        await m.fetch_offers()
+        client_cls = type(m._client())
+        real_create = client_cls.create_instance
+
+        async def spy(self, offer_id, **kw):
+            created.append(offer_id)
+            return await real_create(self, offer_id, **kw)
+
+        client_cls.create_instance = spy
+        try:
+            stale = {k: {**o, "id": o["id"] + 9_000_000} for k, o in m._raw_offers.items()}   # what a long-open page holds
+            live_ids = {o["id"] for o in m._raw_offers.values()}
+            m._raw_offers = stale
+            await m.start(None, speedtest_only=True, confirmed=True)
+            await wait_until(lambda: m.phase in ("done", "failed", "ready"))
+        finally:
+            client_cls.create_instance = real_create
+        assert created and set(created) <= live_ids
+    asyncio.run(go())
+
+
+def test_a_machine_that_left_the_market_is_skipped_at_no_cost(manager):
+    m, _ = manager
+
+    async def go():
+        await m.fetch_offers()
+        gone = {**next(iter(m._raw_offers.values())), "machine_id": 987654321}
+        assert await m._fresh(gone) is None
+    asyncio.run(go())

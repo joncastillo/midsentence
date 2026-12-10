@@ -223,7 +223,12 @@ class RentalManager:
             for n, offer in enumerate(candidates[: cfg.speedtest.max_attempts], 1):
                 self._log(f"attempt {n}/{cfg.speedtest.max_attempts}: machine {offer['machine_id']} "
                           f"{offer['gpu_name']} in {offer.get('geolocation')} at ${offer_logic.hourly_rate(offer):.3f}/h")
-                passed = await self._attempt(client, offer, speedtest_only)
+                fresh = await self._fresh(offer)
+                if fresh is None:
+                    self._log("that machine is no longer on offer; trying the next one")
+                    self.attempts.append({"machine_id": offer["machine_id"], "outcome": "offer_gone", "cost_usd": 0.0})
+                    continue
+                passed = await self._attempt(client, fresh, speedtest_only)
                 if passed:
                     return
             self.phase = "failed"
@@ -242,6 +247,19 @@ class RentalManager:
             self.phase = "failed"
         finally:
             await client.aclose()
+
+    async def _fresh(self, offer: dict[str, Any]) -> dict[str, Any] | None:
+        """The same machine's offer as Vast lists it right now, or None if it has gone.
+
+        Offer ids go stale within minutes (a create with an old id fails with "no_such_ask"), so the list is fetched
+        again immediately before each attempt and the chosen machine is found in it by type, machine and GPU count.
+        The fresh offer then goes through the limits again in `_attempt`, at its current price.
+        """
+        await self.fetch_offers()
+        want = (offer_logic.offer_type(offer), offer["machine_id"], offer.get("num_gpus"))
+        same = [o for o in self._raw_offers.values()
+                if (offer_logic.offer_type(o), o["machine_id"], o.get("num_gpus")) == want]
+        return min(same, key=offer_logic.hourly_rate, default=None)
 
     async def _attempt(self, client: VastClient, offer: dict[str, Any], speedtest_only: bool) -> bool:
         cfg = self.cfg

@@ -142,24 +142,58 @@ def generate(section_id: str, group_id: str, request: Request, user_id: int = Us
     return {"questions": generated[f"{section_id}/{group_id}"]}
 
 
+def _transcribe(request: Request, data: bytes) -> tuple[str, list[delivery.Word]]:
+    cfg = request.app.state.config
+    if len(data) < 2000:
+        raise HTTPException(422, detail="No audio was recorded. Check the microphone and try again.")
+    try:
+        return transcribe(data, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device,
+                          language=cfg.sophon.language)
+    except Exception as e:  # noqa: BLE001 - decoding or model errors become one readable message
+        log.exception("transcription failed")
+        raise HTTPException(500, detail=f"Could not transcribe the answer: {e}") from e
+
+
+def parse_words(raw: str) -> list[delivery.Word]:
+    """Timed words sent back by the page after /transcribe. They are the person's own practice data, so the check is
+    for shape and size, not for honesty."""
+    try:
+        items = json.loads(raw)
+        words = [delivery.Word(str(w["text"])[:60], float(w["start"]), float(w["end"])) for w in items]
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(422, detail="The answer's words could not be read. Try again.") from None
+    if len(words) > 3000 or any(not (0 <= w.start <= w.end <= 3600) for w in words):
+        raise HTTPException(422, detail="The answer's words could not be read. Try again.")
+    return words
+
+
+@router.post("/transcribe")
+def transcribe_now(request: Request, audio: UploadFile = File(...), _user: int = User) -> dict[str, Any]:
+    """Speech to timed words, nothing stored. The page calls this as soon as you pause, so the wait that decides you have
+    finished is spent transcribing; /attempt then takes the words instead of the audio."""
+    text, words = _transcribe(request, audio.file.read())
+    return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
+
+
 @router.post("/attempt")
 def attempt(request: Request, section_id: str = Form(...), group_id: str = Form(...), question_id: str = Form(...),
-            face: str = Form(""), audio: UploadFile = File(...), user_id: int = User) -> dict[str, Any]:
-    """One spoken answer: transcribe, measure delivery, score against the rubric, store, and return the feedback."""
-    cfg = request.app.state.config
+            face: str = Form(""), words: str = Form(""), audio: UploadFile | None = File(None),
+            user_id: int = User) -> dict[str, Any]:
+    """One spoken answer: transcribe (unless the words were already made by /transcribe), measure delivery, score against
+    the rubric, store, and return the feedback."""
     course = curriculum()
     question = _find_question(request, user_id, section_id, group_id, question_id)
     section = course.section(section_id)
     rubric = course.rubrics[section.rubric]
-    data = audio.file.read()
-    if len(data) < 2000:
+    cfg = request.app.state.config
+    if words:
+        timed = parse_words(words)
+        text = "".join(w.text for w in timed).strip()
+    elif audio is not None:
+        text, timed = _transcribe(request, audio.file.read())
+    else:
         raise HTTPException(422, detail="No audio was recorded. Check the microphone and try again.")
-    try:
-        text, words = transcribe(data, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device,
-                                 language=cfg.sophon.language)
-    except Exception as e:  # noqa: BLE001 - decoding or model errors become one readable message
-        log.exception("transcription failed")
-        raise HTTPException(500, detail=f"Could not transcribe the answer: {e}") from e
+    words = timed  # type: ignore[assignment]
     spoken = delivery.analyse(words, question.target_seconds)
     if spoken["words"] < 5:
         raise HTTPException(422, detail="I could not hear an answer. Speak after pressing Answer, then press Done.")

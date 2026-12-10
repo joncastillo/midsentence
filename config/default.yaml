@@ -42,7 +42,8 @@ speedtest:
 
 lifecycle:
   idle_action: destroy           # destroy | stop | keep
-  idle_minutes: 15
+  idle_minutes: 30               # user, 2026-12-11: never destroy when a session ends (loading the model again costs
+                                 # more than waiting); destroy only after 30 idle minutes, or from the header button
   heartbeat_timeout_minutes: 10  # on-instance watchdog
   budget_cap_usd: 10.00          # per rental; auto-destroy when reached
 

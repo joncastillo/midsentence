@@ -4,7 +4,7 @@
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
-import { analyse, presenceScore, type FaceSummary } from './delivery'
+import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 
 export interface Env {
   DB: D1Database
@@ -278,6 +278,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
   if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user)
   if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
+  if (path === 'transcribe' && request.method === 'POST') return transcribeNow(request, env)
   return fail(404, 'Not found')
 }
 
@@ -318,6 +319,39 @@ async function generate(where: string, env: Env, user: User): Promise<Response> 
   return json({ questions })
 }
 
+/** Timed words sent back by the page. They are the person's own practice data: checked for shape and size, not honesty. */
+function parseWords(raw: string): Word[] | null {
+  try {
+    const items = JSON.parse(raw) as { text?: unknown; start?: unknown; end?: unknown }[]
+    if (!Array.isArray(items) || items.length > 3000) return null
+    const words = items.map((w) => ({ text: String(w.text ?? '').slice(0, 60), start: Number(w.start), end: Number(w.end) }))
+    return words.every((w) => w.start >= 0 && w.start <= w.end && w.end <= 3600) ? words : null
+  } catch {
+    return null
+  }
+}
+
+async function heardFrom(audio: unknown, env: Env): Promise<{ text: string; words: Word[] } | Response> {
+  if (!(audio instanceof File) || audio.size < 2000) return fail(422, 'No audio was recorded. Check the microphone and try again.')
+  if (audio.size > MAX_AUDIO_BYTES) return fail(422, 'That recording is too long. Keep an answer under about five minutes.')
+  try {
+    const heard = await transcribe(env.AI as never, new Uint8Array(await audio.arrayBuffer()), 'en')
+    await spend(env, heard.neurons)
+    return heard
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+}
+
+/** Speech to timed words, nothing stored: called as soon as you pause, so the wait that decides you have finished is spent transcribing. */
+async function transcribeNow(request: Request, env: Env): Promise<Response> {
+  const form = await request.formData().catch(() => null)
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const heard = await heardFrom(form?.get('audio') as unknown, env)
+  return heard instanceof Response ? heard : json({ text: heard.text, words: heard.words })
+}
+
 /** One spoken answer: transcribe, measure delivery, score against the rubric, store, and return the feedback. */
 async function attempt(request: Request, env: Env, user: User): Promise<Response> {
   const form = await request.formData().catch(() => null)
@@ -326,20 +360,21 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, text('section_id'), text('group_id'), text('question_id'))
   if (!found) return fail(404, 'Unknown question')
-  if (!(audio instanceof File) || audio.size < 2000) return fail(422, 'No audio was recorded. Check the microphone and try again.')
-  if (audio.size > MAX_AUDIO_BYTES) return fail(422, 'That recording is too long. Keep an answer under about five minutes.')
   if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const { section, question } = found
   const ids = [user.id, section.id, found.group.id, question.id]
 
-  let heard: Awaited<ReturnType<typeof transcribe>>
-  try {
-    heard = await transcribe(env.AI as never, new Uint8Array(await audio.arrayBuffer()), 'en')
-  } catch (e) {
-    if (e instanceof CoachError) return fail(409, e.message)
-    throw e
+  // The page usually sends the words it already got from /transcribe while you were pausing; otherwise the audio.
+  let heard: { text: string; words: Word[] }
+  if (text('words')) {
+    const words = parseWords(text('words'))
+    if (!words) return fail(422, "The answer's words could not be read. Try again.")
+    heard = { text: words.map((w) => w.text).join('').trim(), words }
+  } else {
+    const made = await heardFrom(audio, env)
+    if (made instanceof Response) return made
+    heard = made
   }
-  await spend(env, heard.neurons)
   const spoken = analyse(heard.words, question.target_seconds)
   if (spoken.words < 5) return fail(422, 'I could not hear an answer. Speak after pressing Answer, then press Done.')
 

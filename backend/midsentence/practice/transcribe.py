@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -90,4 +91,33 @@ def transcribe(audio: bytes, *, model: str, device: str = "auto", language: str 
         parts.append(segment.text.strip())
         for w in segment.words or []:
             words.append(Word(w.word, float(w.start), float(w.end)))
+    kept = drop_loops(words)
+    if len(kept) != len(words):
+        return "".join(w.text for w in kept).strip(), kept
     return " ".join(p for p in parts if p), words
+
+
+def drop_loops(words: list[Word]) -> list[Word]:
+    """Speech recognition sometimes gets stuck repeating a phrase. A phrase of three or more words said three or more
+    times in a row is kept once; ordinary repeats ("I, I think") are left alone because they are part of how it was said."""
+    key = [re.sub(r"[^\w']", "", w.text.lower()) for w in words]
+    out: list[Word] = []
+    i = 0
+    while i < len(words):
+        jump = 0
+        for size in range(3, 13):
+            phrase = key[i:i + size]
+            if len(phrase) < size:
+                break
+            times = 1
+            while key[i + times * size:i + (times + 1) * size] == phrase:
+                times += 1
+            if times >= 3:
+                out.extend(words[i:i + size])
+                jump = times * size
+                break
+        if not jump:
+            out.append(words[i])
+            jump = 1
+        i += jump
+    return out
