@@ -12,6 +12,18 @@
 	],
 	"Plugins": [
 		{ "Name": "MidsentenceBridge", "Enabled": true },
+		{
+			"Name": "NV_ACE_Reference",
+			"Enabled": true
+		},
+		{
+			"Name": "NvAudio2FaceClaireRegressive",
+			"Enabled": true
+		},
+		{
+			"Name": "NvAudio2FaceJamesRegressive",
+			"Enabled": true
+		},
 		{ "Name": "PixelStreaming2", "Enabled": true },
 		{ "Name": "MetaHumanCharacter", "Enabled": true },
 		{ "Name": "HairStrands", "Enabled": true },

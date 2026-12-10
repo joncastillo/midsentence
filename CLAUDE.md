@@ -198,7 +198,12 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   is unpacked to `Plugins/NV_ACE_Reference/` (git-ignored, ships prebuilt 5.6 binaries + full source, `"Installed": true`,
   `EngineVersion 5.6.0`). **2.5 headers confirm the API used in our `WITH_ACE` code** (`ACERuntimeModule.h`: both
   `AnimateFromAudioSamples` overloads, `EndAudioSamples`, `CancelAnimationGeneration`, `AllocateA2F3DResources`; `ACETypes.h` exists).
-  Still never compiled. Earlier note:
+  Still never compiled. Port prep done: 5.6 `UnrealEditor-*` binaries and `Intermediate/` removed, `Installed: false`, `EngineVersion`
+  dropped, plugin + James/Claire regression model plugins (`A2FLocalJamesAR` etc., unpacked from the 2.3 zip) enabled in the `.uproject`.
+  The only engine-version gate is `#if (UE_5_5_OR_LATER && !UE_5_7_OR_LATER)` in each `*.Build.cs`, and it **only** switches
+  `bWarningsAsErrors` — so on 5.8 warnings stay warnings and no gate edit is needed. Each model plugin bundles its own
+  Audio2Emotion model (`nvaim.plugin.a2e.trt`, ~1.2 GB), so emotion inference is local and needs no separate download.
+  The core plugin also carries a 2.4 GB Nemotron GGML model for `GPTLocal`, which we do not use. Earlier note:
 - A2F: NVIDIA downloads need a developer login; the user is placing the zips in `vendor/ace/`. Plugin goes to
   `unreal/Midsentence/Plugins/NV_ACE_Reference/`, which flips `WITH_ACE` in `MidsentenceBridge.Build.cs`. The `WITH_ACE` code
   was written from the 2.4 docs and never compiled; the plugin itself targets 5.6 and must be ported to 5.8.
