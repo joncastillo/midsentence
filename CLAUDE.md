@@ -219,8 +219,23 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
     from MediaPipe `face_landmarker.task`; `torch.load` is patched to `weights_only=False` for the old weight files).
     **Rejected by the user: "looks like a robot with only lips moving".** The worker stays in the repo but is not used.
   - **Working decision (user, 2026-12-10): FlashHead at ~1.4 s for now, wire the rest of the app, fix the face later.**
-    Lower-delay candidates continue in the background, not on the main thread: Ditto (`D:\ai_models\ditto`, offline mode runs,
-    streaming delay unmeasured), LAM, and a Gaussian-splat head trained on FlashHead-generated video of the portrait.
+    Lower-delay candidates continue in the background, not on the main thread.
+  - **Ditto trial (background agent, 2026-12-10; awaiting the user's verdict on the video).** `avatar_worker/ditto_worker.py`
+    (port 18793, same protocol incl. `epoch`, one-frame slices, 1024x1024). Bench harness, GPU unshared: Ditto's own online
+    config (`overlap_v2=70`, 10 steps, cross-faded) 857 ms median; stride 5 cross-faded 497 ms; **"direct" mode (the agent's
+    change: newest frames shown at once, joins hidden by a decaying offset, pose low-passed) 296 ms median / 348 max**, 25 fps,
+    ~4.7 GB VRAM. Moves head pose, lips and timer-driven blinks; brows never move. **The worker's own end-to-end delay is
+    unmeasured** (its runs shared the GPU with FlashHead). Windows recipe: env `D:\ai_models\ditto` (Python 3.10, torch
+    2.7.1+cu128), `tensorrt-cu12<11` (TensorRT 11 dropped `BuilderFlag.FP16`), ONNX `lmdm_v0.4_hubert.onnx` + `decoder.onnx`
+    into `checkpoints\ditto_onnx`, engines built once into `checkpoints\ditto_trt_win`; the warp network stays PyTorch fp16
+    (5-D GridSample; the plugin is a Linux `.so`); import torch before onnxruntime; the worker calls `timeBeginPeriod(1)`.
+    PyTorch-only cannot hold real time. Run from the Ditto checkout: `..\.venv\Scripts\python.exe <repo>\avatar_worker\ditto_worker.py --image <portrait>`.
+  - **LAM dropped** (agent read the repos, never installed): its audio model outputs ARKit blendshapes with no head pose,
+    2.1 s left context, WebGL viewer only, heavy Windows build. Still open: a splat head trained on FlashHead-generated video.
+  - **One avatar worker on the GPU at a time**: sharing it with another render job breaks real time for both.
+  - **Disk clean-up (user-approved, 2026-12-10):** deleted `D:\ai_models\hunyuan3d2` (+ its HF weights), `D:\ai_models\musetalk`,
+    and from `vendor/ace` the 3.0 models, LLM, TTS, ASR zips and the Kairos sample. So `scripts/head_from_image.py` and
+    `avatar_worker/musetalk_worker.py` have no environment any more; the recipes above rebuild them. D: had 42 GB free after.
   - **Wiring (2026-12-10):** `backend/midsentence/avatar/neural.py` (`NeuralAvatar`) starts/stops the worker process
     (`POST /api/avatar/start|stop`, log in `data/logs/avatar_worker.log`), keeps the one WebSocket to it, resamples speech to
     16 kHz (`speak(pcm16, rate)`) and fans the worker's slice messages out unchanged on `/ws/avatar`. Browser player:
