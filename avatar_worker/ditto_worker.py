@@ -1,8 +1,8 @@
 """Low-delay neural interviewer with a moving head: Ditto (antgroup/ditto-talkinghead) as a local streaming worker.
 
 Ditto turns audio into head pose and lip motion with a small diffusion model, then warps one portrait with a
-LivePortrait-style renderer. The whole head moves (pose from the model, blinks from Ditto's built-in blink curve);
-brows and cheeks stay as in the portrait.
+LivePortrait-style renderer. The whole head moves (pose from the model; blinks from the Blinker below, which replaces
+Ditto's fixed blink curve on a 60-100 frame timer); brows and cheeks stay as in the portrait.
 
 Runs in the Ditto environment with the Ditto checkout as working directory (it loads ./checkpoints/...):
 
@@ -59,6 +59,64 @@ HUBERT_CHUNK = 6480                               # 3 + 5 + 2 frames + 80 sample
 LOOKAHEAD = 2 * SAMPLES_PER_FRAME + 80            # audio needed beyond the newest frame: 85 ms
 SEQ_FRAMES = 80                                   # the motion model's window
 POSE_DIMS = 202                                   # scale, pitch, yaw, roll, translation; the other 63 are expression
+EYE_KEYPOINTS = [11, 13, 15, 16, 18]              # the implicit keypoints Ditto moves for a blink (of 21, x y z each)
+BLINK_PEAK_ROWS = (6, 7)                          # the fully closed frames of Ditto's 15-frame blink (delta_eye_arr)
+
+
+class Blinker:
+    """Eyelid closure per video frame, 0 = open as in the portrait, 1 = closed.
+
+    Ditto replays one 15-frame curve every 60-100 frames: shut in a single frame, then a 7-frame reopening that ends
+    in a jump. Here every blink is drawn afresh: 2-3 frames to close, sometimes one more closed, 4-5 to reopen;
+    1.7 s + gamma(2, 1 s) (at most 6.2 s) of open eyes in between; one in ten is a double blink; and the start of an
+    utterance or a pause in it often brings the next blink forward, as it does in people."""
+
+    def __init__(self, rng: np.random.Generator) -> None:
+        self.rng = rng
+        self.curve: list[float] = []                 # what is left of the blink being played
+        self.wait = int(rng.integers(20, 75))        # frames until the next blink
+        self.since = 10 ** 6                         # frames since the last blink ended
+        self.quiet = 10 ** 6                         # frames since the last loud one
+        self.voiced = 0                              # loud frames since the last pause
+
+    def _blink(self) -> list[float]:
+        rng = self.rng
+        # closure is not linear in the offset: 0.5 closes the eye by a third, 0.7 by two thirds
+        close = [0.62, 1.0] if rng.random() < 0.6 else [0.4, 0.72, 1.0]
+        hold = [1.0] if rng.random() < 0.3 else []
+        n = 4 if rng.random() < 0.5 else 5
+        return close + hold + [(1.0 - k / (n + 1.0)) ** 1.6 for k in range(1, n + 1)]
+
+    def step(self, loud: bool) -> float:
+        """Call once per frame, in order. loud: the frame's audio carries voice."""
+        rng = self.rng
+        cue = 0.0                                    # chance that this frame triggers a blink
+        if loud:
+            if self.quiet >= 12:
+                cue = 0.5                            # someone starts to speak after at least half a second
+            self.quiet = 0
+            self.voiced += 1
+        else:
+            self.quiet += 1
+            if self.quiet == 6:                      # a quarter of a second into a pause
+                if self.voiced >= 12:
+                    cue = 0.3
+                self.voiced = 0
+        if not self.curve:
+            self.since += 1
+            self.wait -= 1
+            if cue and self.since >= 20 and self.wait > 5 and rng.random() < cue:
+                self.wait = int(rng.integers(1, 6))
+            if self.wait > 0:
+                return 0.0
+            self.curve = self._blink()
+            if rng.random() < 0.1:                   # double blink
+                self.curve += [0.0] * int(rng.integers(2, 5)) + self._blink()
+        value = self.curve.pop(0)
+        if not self.curve:
+            self.since = 0
+            self.wait = round(25 * min(1.7 + rng.gamma(2.0, 1.0), 6.2))
+        return value
 
 
 class TrtEngine:
@@ -118,12 +176,13 @@ class Renderer:
     """Ditto's parts, driven as a stream. feed()/motion() run on one thread, render() on another."""
 
     def __init__(self, data_root: str, cfg_pkl: str, image: str, *, mode: str, stride: int, steps: int, hop: int,
-                 max_size: int, out_size: int, use_trt: bool) -> None:
+                 max_size: int, out_size: int, use_trt: bool, seed: int | None = None) -> None:
         assert mode in ("direct", "fused") and 1 <= hop <= 5 and stride % hop == 0 and 1 <= stride <= 40
         self.mode, self.stride, self.steps, self.hop = mode, stride, steps, hop
         self.overlap = SEQ_FRAMES - stride
         self.decay_pose, self.decay_lips, self.pose_ema = 0.9, 0.7, 0.5
         self.device = "cuda"
+        self.rng = np.random.default_rng(seed)       # blink timing; one stream for the whole process
         self.sdk = sdk = StreamSDK(cfg_pkl, data_root)
         kw = dict(sdk.default_kwargs)
         info = sdk.avatar_registrar(image, max_dim=max_size, n_frames=-1, crop_scale=kw["crop_scale"],
@@ -137,10 +196,16 @@ class Renderer:
         self.x_s_info = info["x_s_info_lst"][0]
         sdk.motion_stitch.setup(
             N_d=-1, use_d_keys=kw["use_d_keys"], relative_d=kw["relative_d"], drive_eye=kw["drive_eye"],
-            delta_eye_arr=kw["delta_eye_arr"], delta_eye_open_n=kw["delta_eye_open_n"],
+            # Ditto's own blink is switched off (an all-zero curve keeps the eye keypoints on the portrait's);
+            # render() adds ours through delta_exp, which is applied after the mouth-closing blend.
+            delta_eye_arr=np.zeros((1, 63), dtype=np.float32), delta_eye_open_n=-1,
             fade_out_keys=kw["fade_out_keys"], fade_type=kw["fade_type"], flag_stitching=kw["flag_stitching"],
             is_image_flag=info["is_image_flag"], x_s_info=self.x_s_info, d0=None, ch_info=kw["ch_info"],
             overall_ctrl_info=kw["overall_ctrl_info"])
+        closed = np.asarray(kw["delta_eye_arr"], dtype=np.float32)[list(BLINK_PEAK_ROWS)].mean(0).reshape(21, 3)
+        self.blink_shape = np.zeros((21, 3), dtype=np.float32)       # keypoint offsets of fully closed eyes
+        self.blink_shape[EYE_KEYPOINTS] = closed[EYE_KEYPOINTS]
+        self.blink_shape = self.blink_shape.reshape(1, 63)
         self.source_feature = torch.from_numpy(info["f_s_lst"][0]).to(self.device)
         self.warp = sdk.warp_f3d.warp_net.model
         self.decoder = sdk.decode_f3d.decoder.model
@@ -209,6 +274,7 @@ class Renderer:
         self.a2m.clip_idx = 0
         self.sdk.motion_stitch.d0 = None
         self.sdk.motion_stitch.idx = 0
+        self.blinker = Blinker(self.rng)
 
     def samples_needed(self) -> int:
         """Timeline length that must exist before the next hop of features can be computed."""
@@ -312,9 +378,14 @@ class Renderer:
         self.paste_background = background * (1 - self.paste_mask / 255.0)
 
     @torch.no_grad()
-    def render(self, motion: dict, quality: int, mouth: float = 1.0) -> bytes:
-        """One JPEG frame. mouth < 1 pulls the expression back towards the portrait's (used to close the mouth on stop)."""
+    def render(self, motion: dict, quality: int, mouth: float = 1.0, loud: bool = False) -> bytes:
+        """One JPEG frame; frames must be rendered in order (the blink advances one frame per call).
+        mouth < 1 pulls the expression back towards the portrait's (used to close the mouth on stop).
+        loud: the frame's audio carries voice (blinks cluster at the start of speech and at pauses)."""
         ctrl = {"vad_alpha": mouth} if mouth < 1.0 else {}
+        lids = self.blinker.step(loud)
+        if lids > 0.0:
+            ctrl["delta_exp"] = self.blink_shape * lids
         x_s, x_d = self.sdk.motion_stitch(self.x_s_info, motion, **ctrl)
         with torch.autocast(device_type="cuda", dtype=torch.float16):
             feature = self.warp(self.source_feature, torch.from_numpy(x_s).to(self.device), torch.from_numpy(x_d).to(self.device))
@@ -429,7 +500,8 @@ def run_render(renderer: Renderer, session: Session, motions: queue.Queue, runni
         stale = epoch < session.epoch
         cut_frames = cut_frames + 1 if stale else 0
         mouth = max(0.0, 1.0 - cut_frames / 3.0) if stale else 1.0
-        jpegs.append(renderer.render(motion, quality, mouth))
+        loud = not stale and len(pcm) > 0 and float(np.sqrt(np.mean(np.square(pcm.astype(np.float32))))) > 300.0
+        jpegs.append(renderer.render(motion, quality, mouth, loud))
         audio.append(np.zeros_like(pcm) if stale else pcm)
         speech = speech or (has_speech and not stale)
         gen_ms += (time.perf_counter() - started) * 1000.0
@@ -517,6 +589,7 @@ async def main() -> None:
     parser.add_argument("--out-size", type=int, default=0, help="output frame size (longer side); 0 = the portrait's")
     parser.add_argument("--jpeg-quality", type=int, default=88)
     parser.add_argument("--no-trt", action="store_true")
+    parser.add_argument("--seed", type=int, default=None, help="blink timing; default: different every run")
     args = parser.parse_args()
 
     if sys.platform == "win32":     # Python 3.10 sleeps in 15.6 ms steps on Windows unless the timer is raised
@@ -525,7 +598,7 @@ async def main() -> None:
 
     renderer = Renderer(args.data_root, args.cfg, args.image, mode=args.mode, stride=args.stride, steps=args.steps,
                         hop=args.hop or min(5, args.stride), max_size=args.max_size, out_size=args.out_size,
-                        use_trt=not args.no_trt)
+                        use_trt=not args.no_trt, seed=args.seed)
     for _, motion in renderer.feed(np.zeros(2 * SAMPLE_RATE, dtype=np.float32)):   # warm-up
         renderer.render(motion, args.jpeg_quality)
     lock = asyncio.Lock()

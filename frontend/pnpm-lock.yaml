@@ -11,6 +11,9 @@ importers:
       '@epicgames-ps/lib-pixelstreamingfrontend-ue5.8':
         specifier: ^0.1.5
         version: 0.1.5
+      '@mediapipe/tasks-vision':
+        specifier: ^1.3.0
+        version: 1.3.0
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -50,6 +53,9 @@ packages:
 
   '@epicgames-ps/lib-pixelstreamingfrontend-ue5.8@0.1.5':
     resolution: {integrity: sha512-3OM5UXKTPv4WIt1rwcg+gRMtPJQ429mWsoW63PWV6fj4sv/3a27w2bme6DzsR1Dt1lnAA07J4QRHxAOkeoZX8w==}
+
+  '@mediapipe/tasks-vision@1.3.0':
+    resolution: {integrity: sha512-o6WLaHNBATRfbPJxK/gtsE8qpl4FWyyXNnDBERwRWymZ7Ep+/IcDdvj9hq0OYxotTgW1g8c2HCPRJwkFRVD1qA==}
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -663,6 +669,8 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
+
+  '@mediapipe/tasks-vision@1.3.0': {}
 
   '@oxc-project/types@0.161.0': {}
 

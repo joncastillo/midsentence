@@ -1,0 +1,82 @@
+import type { FaceSummary } from './useFaceSignals'
+
+export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string }
+export type Group = { id: string; title: string; summary: string; questions: Question[]; count: number | null; guidance: string }
+export type Section = { id: string; title: string; summary: string; kind: 'fixed' | 'generated'; rubric: string; groups: Group[] }
+export type Course = { pass_average: number; max_attempts: number; sections: Section[] }
+export type Progress = Record<string, { attempts: number; best: number; passed: boolean }>
+export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string }
+export type CourseResponse = { course: Course; progress: Progress; profile: Profile }
+
+export type Score = { id: string; title: string; score: number }
+export type AttemptResult = {
+  attempt: number
+  max_attempts: number
+  pass_average: number
+  transcript: string
+  scores: Score[]
+  average: number
+  passed: boolean
+  previous_average: number | null
+  strengths: string[]
+  improvements: string[]
+  example: string
+  spoken: string
+  delivery: {
+    words: number
+    seconds: number
+    words_per_minute: number
+    fillers: Record<string, number>
+    filler_total: number
+    notes: string[]
+  }
+  presence_notes: string[]
+}
+export type ModelsInfo = Record<'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, init)
+  if (!r.ok) {
+    let detail = await r.text()
+    try {
+      const d = JSON.parse(detail).detail
+      detail = typeof d === 'string' ? d : JSON.stringify(d)
+    } catch {
+      /* keep raw text */
+    }
+    throw new Error(detail)
+  }
+  return r.json() as Promise<T>
+}
+
+const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const practiceApi = {
+  course: () => call<CourseResponse>('/api/practice/course'),
+  saveProfile: (text: { resume: string; job_description: string }) => call<Profile>('/api/practice/profile', jsonBody('PUT', text)),
+  uploadDocument: (kind: 'resume' | 'job_description', file: File) => {
+    const form = new FormData()
+    form.set('kind', kind)
+    form.set('file', file)
+    return call<Profile>('/api/practice/document', { method: 'POST', body: form })
+  },
+  generate: (sectionId: string, groupId: string) =>
+    call<{ questions: Question[] }>(`/api/practice/generate/${sectionId}/${groupId}`, { method: 'POST' }),
+  attempt: (sectionId: string, groupId: string, questionId: string, audio: Blob, face: FaceSummary | null) => {
+    const form = new FormData()
+    form.set('section_id', sectionId)
+    form.set('group_id', groupId)
+    form.set('question_id', questionId)
+    form.set('face', face ? JSON.stringify(face) : '')
+    form.set('audio', audio, 'answer.webm')
+    return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
+  },
+  say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
+  models: () => call<ModelsInfo>('/api/practice/models'),
+}
+
+export const key = (s: string, g: string, q: string) => `${s}/${g}/${q}`

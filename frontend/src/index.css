@@ -1,39 +1,210 @@
+/*
+ * Midsentence visual system. Tokens first, then element defaults. Components live in App.css.
+ * Brand: pine teal. Accent: marigold, used for the primary action and for "passed" only.
+ * Every text/background pair below was checked against WCAG 2.1 AA (see the contrast notes in each block).
+ */
 :root {
-  --bg: #0e1116;
-  --panel: rgba(255, 255, 255, 0.05);
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #e8eaee;
-  --muted: #9aa3b2;
-  --accent: #8fb8ff;
-  --ok: #6fd3a0;
-  --bad: #ff8f8f;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
+  color-scheme: light dark;
+
+  /* ---- colour: light (default) ---- */
+  --bg: #faf6ef; /* warm paper */
+  --surface: #ffffff; /* cards */
+  --sunken: #f3ede2; /* tracks, wells, quiet fills */
+  --text: #1f2a2a; /* 13.7:1 on bg, 14.8:1 on surface */
+  --muted: #566361; /* 5.8:1 on bg, 6.3:1 on surface, 5.4:1 on sunken */
+  --border: #e6ded0; /* decorative dividers only */
+  --edge: #857e70; /* control boundaries: 3.7:1 on bg, 4.0:1 on surface */
+  --brand: #0f5e59; /* 7.1:1 on bg, 7.6:1 on surface, 6.4:1 on brand-soft */
+  --brand-strong: #0a4744;
+  --brand-soft: #ddefec;
+  --on-brand: #ffffff;
+  --accent: #ffb81c; /* fill of the primary action; label is --on-accent at 9.7:1 */
+  --accent-hover: #ffc94d;
+  --on-accent: #2a1a00;
+  --accent-edge: #a35f00; /* boundary of accent fills: 4.7:1 on bg, 5.0:1 on surface */
+  --accent-ink: #8a4b00; /* accent-coloured text: 6.1:1 on accent-soft, 6.8:1 on surface */
+  --accent-graphic: #bf6a00; /* rings and progress: 4.0:1 on surface, 3.4:1 on sunken */
+  --accent-soft: #fff1cf;
+  --danger: #b3261e; /* 6.1:1 on bg, 6.5:1 on surface, 5.6:1 on danger-soft */
+  --danger-soft: #fce9e7;
+  --rec: #d92d20; /* recording indicator: 4.8:1 on surface */
+  --notice-bg: #eaf3f1;
+  --stage: #0c2b2a; /* behind the interviewer video, same in both themes */
+  --on-stage: #ffffff;
+  --scrim: rgb(18 28 28 / 0.55);
+  --shadow-rgb: 60 45 20;
+
+  /* ---- type ---- */
+  --font-body: system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: clamp(1.625rem, 1.3rem + 1.6vw, 2.25rem);
+
+  /* ---- space, shape, depth ---- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-pill: 999px;
+  --shadow-1: 0 1px 2px rgb(var(--shadow-rgb) / 0.06), 0 1px 1px rgb(var(--shadow-rgb) / 0.04);
+  --shadow-2: 0 6px 20px rgb(var(--shadow-rgb) / 0.1), 0 2px 4px rgb(var(--shadow-rgb) / 0.06);
+  --shadow-3: 0 18px 48px rgb(var(--shadow-rgb) / 0.22), 0 4px 10px rgb(var(--shadow-rgb) / 0.1);
+
+  /* ---- motion ---- */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-1: 120ms;
+  --dur-2: 240ms;
+  --dur-3: 900ms;
+
+  /* ---- layout ---- */
+  --tap: 2.75rem; /* 44 px minimum touch target */
+  --tabbar-h: 3.75rem;
+  --gutter: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  --dock-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+
+  font-family: var(--font-body);
+  font-size: 100%;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
-  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent; /* pressed states are drawn by :active instead */
 }
 
-* {
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101615;
+    --surface: #18201f;
+    --sunken: #212b2a;
+    --text: #ecf1ee; /* 16.0:1 on bg, 14.5:1 on surface */
+    --muted: #a3b0ac; /* 8.2:1 on bg, 7.4:1 on surface */
+    --border: #2c3836;
+    --edge: #73827e; /* 4.6:1 on bg, 4.1:1 on surface */
+    --brand: #6fd6c8; /* 10.6:1 on bg, 9.6:1 on surface, 6.6:1 on brand-soft */
+    --brand-strong: #8fe3d7;
+    --brand-soft: #17403c;
+    --on-brand: #06211f;
+    --accent: #ffc247; /* label 10.5:1 */
+    --accent-hover: #ffd070;
+    --on-accent: #2a1a00;
+    --accent-edge: #ffc247;
+    --accent-ink: #ffcf70; /* 9.3:1 on accent-soft */
+    --accent-graphic: #ffc247; /* 10.3:1 on surface */
+    --accent-soft: #3a2c0a;
+    --danger: #ff9b91; /* 9.0:1 on bg, 7.6:1 on danger-soft */
+    --danger-soft: #3d1a17;
+    --rec: #ff6b5e; /* 5.9:1 on surface */
+    --notice-bg: #16302d;
+    --stage: #0a1f1e;
+    --scrim: rgb(0 0 0 / 0.65);
+    --shadow-rgb: 0 0 0;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 6px 20px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 18px 48px rgb(0 0 0 / 0.6);
+  }
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 5rem;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(1200px 600px at 50% -10%, #1b2433 0%, var(--bg) 60%);
+  min-height: 100dvh;
+  background:
+    radial-gradient(44rem 26rem at 100% -8rem, var(--brand-soft) 0%, transparent 70%),
+    radial-gradient(36rem 22rem at -10% -6rem, var(--accent-soft) 0%, transparent 70%),
+    var(--bg);
+  background-repeat: no-repeat;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+h2 {
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+h4 {
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--brand);
 }
 
 code {
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
-  color: var(--accent);
+  color: var(--brand);
+  overflow-wrap: anywhere;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
+/* One focus style for everything interactive. */
+:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
+    scroll-behavior: auto !important;
   }
 }

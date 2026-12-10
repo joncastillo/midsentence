@@ -155,6 +155,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
             {status.message ? ` · ${status.message}` : ''}
           </h3>
           {status.attempts.length > 0 && (
+            <div className="table-wrap">
             <table className="compact">
               <thead>
                 <tr><th>Machine</th><th>Outcome</th><th>Median</th><th>10th pct</th><th>Minutes</th><th>Cost</th></tr>
@@ -172,6 +173,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           <pre className="logs" aria-live="polite">{status.logs.join('\n')}</pre>
         </section>
@@ -240,6 +242,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
           {blocked.length === 0 ? (
             <p className="muted">Machines that fail the speed test are listed here and skipped.</p>
           ) : (
+            <div className="table-wrap">
             <table className="compact">
               <tbody>
                 {blocked.map((b) => (
@@ -254,6 +257,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </section>
       </div>

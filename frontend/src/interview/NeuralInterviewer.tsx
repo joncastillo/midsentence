@@ -13,10 +13,10 @@ const LEAD_S = 0.12 // slack between a slice arriving and its first frame, absor
  * together on the audio clock, so lips and voice stay in sync whatever the network or render time does.
  * The voice plays here, in the browser, so echo cancellation can remove it from the microphone.
  */
-export function NeuralInterviewer({ onStats }: { onStats?: (s: PlayerStats) => void }) {
+export function NeuralInterviewer({ onStats, autoStart = false }: { onStats?: (s: PlayerStats) => void; autoStart?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
-  const [started, setStarted] = useState(false)
+  const [started, setStarted] = useState(autoStart) // autoStart needs an earlier click on the page, or audio stays suspended
   const statsCb = useRef(onStats)
   useEffect(() => {
     statsCb.current = onStats
@@ -154,13 +154,22 @@ export function NeuralInterviewer({ onStats }: { onStats?: (s: PlayerStats) => v
 
   return (
     <div className="stream neural">
-      <canvas ref={canvas} className="stream-canvas" aria-label="Interviewer" />
+      <svg className="stream-ghost" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+        <circle cx="50" cy="34" r="19" fill="currentColor" />
+        <path d="M12 100c0-22 17-36 38-36s38 14 38 36Z" fill="currentColor" />
+      </svg>
+      <canvas ref={canvas} className="stream-canvas" role="img" aria-label="Interviewer" />
       {!started && (
         <button className="stream-overlay primary" onClick={() => setStarted(true)}>
           Show the interviewer
         </button>
       )}
-      {started && phase !== 'live' && <div className="stream-overlay">Waiting for the interviewer…</div>}
+      {started && phase !== 'live' && (
+        <div className="stream-overlay" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Waiting for the interviewer…
+        </div>
+      )}
     </div>
   )
 }

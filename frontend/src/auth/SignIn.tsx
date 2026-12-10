@@ -1,0 +1,92 @@
+import { useState, type FormEvent } from 'react'
+import { Logo } from '../Icons'
+
+export type User = { id: number; name: string }
+
+async function post(path: string, body?: unknown): Promise<User> {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}))
+    const d = (data as { detail?: unknown }).detail
+    throw new Error(typeof d === 'string' ? d : r.status === 422 ? 'Use a name and a password of at least 6 characters.' : 'Something went wrong.')
+  }
+  return r.json() as Promise<User>
+}
+
+export const authApi = {
+  me: async (): Promise<User | null> => {
+    const r = await fetch('/api/auth/me')
+    return r.ok ? ((await r.json()) as User) : null
+  },
+  logout: () => post('/api/auth/logout').catch(() => null),
+}
+
+/** Sign in or create an account. Accounts live on this computer only; each person keeps their own resume and progress. */
+export function SignIn({ onUser }: { onUser: (u: User) => void }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    post(`/api/auth/${mode}`, { name, password })
+      .then(onUser)
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div className="signin">
+      <form className="panel signin-card" onSubmit={submit}>
+        <div className="brand">
+          <Logo />
+          <h1 className="wordmark">Midsentence</h1>
+        </div>
+        <p className="lede">Practise your interview answers aloud, with a coach who tells you how to make each one better.</p>
+        <h2 className="visually-hidden">{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
+        <label className="field">
+          <span className="field-label">Your name</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="username"
+            required
+            maxLength={60}
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'signin-error' : undefined}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Password</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            required
+            minLength={6}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={[mode === 'register' ? 'signin-hint' : '', error ? 'signin-error' : ''].join(' ').trim() || undefined}
+          />
+          {mode === 'register' && (
+            <span className="field-hint" id="signin-hint">
+              At least 6 characters. Your resume and progress are saved under this name.
+            </span>
+          )}
+        </label>
+        {error && <p className="error" role="alert" id="signin-error">{error}</p>}
+        <button className="primary big" disabled={busy}>
+          {mode === 'login' ? 'Sign in' : 'Create my account'}
+        </button>
+        <button type="button" className="link" onClick={() => (setMode(mode === 'login' ? 'register' : 'login'), setError(null))}>
+          {mode === 'login' ? 'New here? Create an account' : 'I already have an account'}
+        </button>
+      </form>
+    </div>
+  )
+}

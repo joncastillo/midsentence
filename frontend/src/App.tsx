@@ -1,26 +1,41 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
+import { authApi, SignIn, type User } from './auth/SignIn'
+import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
 import { OrphanCheck, RentalHud } from './RentalHud'
 import { Settings } from './Settings'
-import { VastScreen } from './vast/VastScreen'
+import { ModelsScreen } from './models/ModelsScreen'
+import { PracticeScreen } from './practice/PracticeScreen'
 
-const SCREENS = ['Prepare', 'Vast', 'Interview', 'Review', 'Progress', 'Settings'] as const
+const SCREENS = ['Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
-  Prepare: 'Resume, job description and interview brief. Arrives in phase 4.',
-  Review: 'Synced playback, transcript and feedback. Arrives in phase 8.',
-  Progress: 'Skill trends across sessions. Arrives in phase 5.',
+  Progress: 'Your scores over time, skill by skill, will appear here soon. For now, each practice section shows how many answers you have passed.',
+}
+
+// Short labels so five tabs fit a 320 px screen.
+const TAB: Record<Screen, { label: string; icon: IconName }> = {
+  Practice: { label: 'Practice', icon: 'practice' },
+  'Mock interview': { label: 'Interview', icon: 'interview' },
+  Progress: { label: 'Progress', icon: 'progress' },
+  Models: { label: 'Models', icon: 'models' },
+  Settings: { label: 'Settings', icon: 'settings' },
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('Vast')
+  const [screen, setScreen] = useState<Screen>('Practice')
   const [health, setHealth] = useState<Health | null>(null)
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [status, setStatus] = useState<RentalStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [user, setUser] = useState<User | null | undefined>(undefined) // undefined = not checked yet
+
+  useEffect(() => {
+    authApi.me().then(setUser).catch(() => setUser(null))
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -51,31 +66,61 @@ export default function App() {
     }
   }, [live])
 
+  if (user === undefined) return null
+  if (user === null) return <SignIn onUser={setUser} />
+
   return (
     <div className="shell">
-      <header>
-        <h1>Midsentence</h1>
-        <nav aria-label="Screens">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="app-header">
+        <div className="brand">
+          <Logo />
+          <h1 className="wordmark">Midsentence</h1>
+        </div>
+        <nav className="tabs" aria-label="Screens">
           {SCREENS.map((s) => (
-            <button key={s} className={s === screen ? 'active' : ''} aria-current={s === screen} onClick={() => setScreen(s)}>
-              {s}
+            <button
+              key={s}
+              className={s === screen ? 'tab active' : 'tab'}
+              aria-current={s === screen ? 'page' : undefined}
+              aria-label={s}
+              onClick={() => setScreen(s)}
+            >
+              <Icon name={TAB[s].icon} />
+              <span className="tab-label">{TAB[s].label}</span>
             </button>
           ))}
         </nav>
-        <div className={`status ${health ? 'ok' : 'down'}`} role="status">
-          {health ? `Backend v${health.version}${health.vast_dry_run ? ' · dry run' : ''}` : 'Backend unreachable'}
+        <div className="account">
+          {!health && <span className="status-pill" role="status">Offline</span>}
+          <span className="account-name">{user.name}</span>
+          <button className="link" onClick={() => void authApi.logout().then(() => setUser(null))}>
+            Sign out
+          </button>
         </div>
       </header>
 
       <RentalHud status={status} onStatus={setStatus} />
 
-      <main>
-        <h2>{screen === 'Vast' ? 'Vast rental' : screen}</h2>
-        {error && <p className="error">{error}</p>}
+      <main id="main" tabIndex={-1}>
+        <h2 className="page-title">{screen}</h2>
+        {error && (
+          <p className="error" role="alert" title={error}>
+            We can't reach your coach right now. Check that Midsentence is running; this page keeps trying.
+          </p>
+        )}
         {screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
-        {screen === 'Interview' && <InterviewScreen />}
-        {screen === 'Vast' && <VastScreen status={status} onStatus={setStatus} />}
-        {PHASE[screen] && <p className="muted">{PHASE[screen]}</p>}
+        {screen === 'Practice' && <PracticeScreen />}
+        {screen === 'Mock interview' && <InterviewScreen />}
+        {screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
+        {PHASE[screen] && (
+          <div className="panel empty">
+            <Icon name="progress" />
+            <p>{PHASE[screen]}</p>
+          </div>
+        )}
       </main>
 
       {health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}

@@ -88,6 +88,7 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
         <h2 id="orphan-title">Instances left running</h2>
         <p>These Vast instances were created by Midsentence and are not part of an active session. They may still be billing.</p>
         {error && <p className="error">{error}</p>}
+        <div className="table-wrap">
         <table className="compact">
           <tbody>
             {list.map((o) => (
@@ -113,6 +114,7 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
             ))}
           </tbody>
         </table>
+        </div>
         <div className="actions">
           <button onClick={() => setOrphans([])}>Leave them running</button>
         </div>

@@ -1,0 +1,278 @@
+/**
+ * Camera-based delivery signals (eye contact, head movement, smile, blinks), computed entirely in the browser.
+ *
+ * PRIVACY: the video never leaves this machine. Frames go from the camera straight into MediaPipe's FaceLandmarker
+ * (WebAssembly, loaded from this app's own origin under /mediapipe: no CDN, no network call at analysis time).
+ * No frames, images or landmarks are stored or sent anywhere. Each analysed frame is reduced to a dozen numbers
+ * (FaceSample), those are held in memory only while an answer is being recorded, and the only thing that leaves
+ * this hook is the numeric FaceSummary returned by endAnswer().
+ *
+ * The maths (gaze, head pose, thresholds, summary, note wording) is in faceMetrics.ts.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import type { FaceLandmarker } from '@mediapipe/tasks-vision'
+import { absentSample, sampleFromFace, summarise } from './faceMetrics.ts'
+import type { FaceSample, FaceSummary } from './faceMetrics.ts'
+
+export type { FaceSample, FaceSummary } from './faceMetrics.ts'
+
+export type FaceSignalsStatus = 'off' | 'starting' | 'on' | 'blocked' | 'unsupported'
+
+const ASSETS = `${import.meta.env.BASE_URL}mediapipe`
+/** Analyse at most one frame per this many ms (about 13 a second). */
+const MIN_FRAME_INTERVAL_MS = 75
+/** Timer period where requestVideoFrameCallback is missing (about 12 a second). */
+const FALLBACK_TIMER_MS = 83
+/** `live` is refreshed at most this often, so the caller re-renders about 5 times a second, not 30. */
+const LIVE_UPDATE_MS = 200
+/** How often to check that the caller's <video> element is still the one being read. */
+const ELEMENT_CHECK_MS = 500
+
+type Vision = typeof import('@mediapipe/tasks-vision')
+type Fileset = Awaited<ReturnType<Vision['FilesetResolver']['forVisionTasks']>>
+
+// The library and its wasm runtime are fetched once per page, on first enable(), and kept out of the main bundle.
+let runtime: Promise<{ vision: Vision; fileset: Fileset }> | null = null
+function loadRuntime() {
+  runtime ??= (async () => {
+    const vision = await import('@mediapipe/tasks-vision')
+    const fileset = await vision.FilesetResolver.forVisionTasks(`${ASSETS}/wasm`)
+    return { vision, fileset }
+  })()
+  runtime.catch(() => {
+    runtime = null // let a later enable() try again
+  })
+  return runtime
+}
+
+async function createLandmarker(): Promise<FaceLandmarker> {
+  const { vision, fileset } = await loadRuntime()
+  const create = (delegate: 'GPU' | 'CPU') =>
+    vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: `${ASSETS}/face_landmarker.task`, delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    })
+  try {
+    return await create('GPU')
+  } catch {
+    return await create('CPU') // no WebGL2, or the GPU graph failed to start
+  }
+}
+
+function cameraErrorStatus(err: unknown): 'blocked' | 'unsupported' {
+  const name = err instanceof DOMException ? err.name : ''
+  // NotReadableError: a camera exists but another program holds it, which the user can fix like a permission.
+  return name === 'NotAllowedError' || name === 'SecurityError' || name === 'NotReadableError' ? 'blocked' : 'unsupported'
+}
+
+export function useFaceSignals(): {
+  videoRef: RefObject<HTMLVideoElement | null>
+  status: FaceSignalsStatus
+  live: FaceSample | null
+  enable(): Promise<void>
+  disable(): void
+  beginAnswer(): void
+  endAnswer(): FaceSummary | null
+} {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [status, setStatusState] = useState<FaceSignalsStatus>('off')
+  const [live, setLive] = useState<FaceSample | null>(null)
+
+  const statusRef = useRef<FaceSignalsStatus>('off')
+  const samplesRef = useRef<FaceSample[] | null>(null) // non-null only between beginAnswer() and endAnswer()
+  const generationRef = useRef(0) // bumped on every teardown; stale async work compares and gives up
+  const cleanupRef = useRef<() => void>(() => {}) // releases whatever the current enable() has acquired so far
+
+  const setStatus = useCallback((s: FaceSignalsStatus) => {
+    statusRef.current = s
+    setStatusState(s)
+  }, [])
+
+  const teardown = useCallback(() => {
+    generationRef.current++
+    const cleanup = cleanupRef.current
+    cleanupRef.current = () => {}
+    cleanup()
+  }, [])
+
+  const disable = useCallback(() => {
+    teardown()
+    samplesRef.current = null
+    setLive(null)
+    setStatus('off')
+  }, [setStatus, teardown])
+
+  const enable = useCallback(async () => {
+    if (statusRef.current === 'starting' || statusRef.current === 'on') return
+    teardown()
+    const generation = generationRef.current
+    const stale = () => generation !== generationRef.current
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('unsupported')
+      return
+    }
+    setStatus('starting')
+
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      })
+    } catch (err) {
+      if (!stale()) setStatus(cameraErrorStatus(err))
+      return
+    }
+    const stopStream = () => stream.getTracks().forEach((t) => t.stop())
+    if (stale()) {
+      stopStream()
+      return
+    }
+    // From here the camera is live: make sure any exit path, including disable() during the model load, stops it.
+    cleanupRef.current = stopStream
+
+    let landmarker: FaceLandmarker
+    try {
+      landmarker = await createLandmarker()
+    } catch {
+      if (!stale()) {
+        teardown()
+        setStatus('unsupported')
+      }
+      return
+    }
+    if (stale()) {
+      landmarker.close()
+      return
+    }
+
+    // ---- Analysis loop ----
+    const t0 = performance.now()
+    let stopped = false
+    let busy = false
+    let lastAnalysed = -Infinity
+    let lastLive = -Infinity
+    let lastStamp = 0
+    let armedOn: HTMLVideoElement | null = null
+    let frameCallback = 0
+    let timer = 0
+
+    const analyse = (video: HTMLVideoElement) => {
+      const now = performance.now()
+      // Skip when the previous detect is still running, when it is too soon, or when there is no picture yet.
+      if (busy || now - lastAnalysed < MIN_FRAME_INTERVAL_MS) return
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0) return
+      busy = true
+      lastAnalysed = now
+      try {
+        const stamp = Math.max(now, lastStamp + 1) // MediaPipe requires strictly increasing timestamps
+        lastStamp = stamp
+        const result = landmarker.detectForVideo(video, stamp)
+        const t = (now - t0) / 1000
+        const shapes = result.faceBlendshapes?.[0]?.categories
+        const sample = shapes
+          ? sampleFromFace(t, shapes, result.facialTransformationMatrixes?.[0]?.data)
+          : absentSample(t)
+        samplesRef.current?.push(sample)
+        if (now - lastLive >= LIVE_UPDATE_MS) {
+          lastLive = now
+          setLive(sample)
+        }
+      } catch {
+        // One bad frame (for example the video element resizing mid-read) is not worth stopping for.
+      } finally {
+        busy = false
+      }
+    }
+
+    const disarm = () => {
+      if (armedOn && frameCallback) armedOn.cancelVideoFrameCallback(frameCallback)
+      if (timer) window.clearTimeout(timer)
+      frameCallback = 0
+      timer = 0
+      armedOn = null
+    }
+
+    const arm = () => {
+      if (stopped) return
+      const video = videoRef.current
+      if (!video) {
+        armedOn = null // the element check below arms again once the caller has rendered the <video>
+        return
+      }
+      if (video.srcObject !== stream) {
+        video.srcObject = stream
+        video.play().catch(() => {}) // muted + playsInline, so autoplay is normally allowed
+      }
+      armedOn = video
+      if ('requestVideoFrameCallback' in video) {
+        frameCallback = video.requestVideoFrameCallback(() => {
+          frameCallback = 0
+          if (stopped) return
+          analyse(video)
+          arm()
+        })
+      } else {
+        timer = window.setTimeout(() => {
+          timer = 0
+          if (stopped) return
+          analyse(video)
+          arm()
+        }, FALLBACK_TIMER_MS)
+      }
+    }
+
+    // The caller may render the <video> only after status turns 'on', or swap it for another element later.
+    const elementCheck = window.setInterval(() => {
+      if (videoRef.current !== armedOn) {
+        disarm()
+        arm()
+      }
+    }, ELEMENT_CHECK_MS)
+
+    cleanupRef.current = () => {
+      stopped = true
+      window.clearInterval(elementCheck)
+      const video = armedOn
+      disarm()
+      stopStream()
+      if (video && video.srcObject === stream) video.srcObject = null
+      try {
+        landmarker.close()
+      } catch {
+        // already closed
+      }
+    }
+
+    setStatus('on')
+    arm()
+  }, [setStatus, teardown])
+
+  const beginAnswer = useCallback(() => {
+    samplesRef.current = []
+  }, [])
+
+  const endAnswer = useCallback((): FaceSummary | null => {
+    const samples = samplesRef.current
+    samplesRef.current = null
+    if (statusRef.current !== 'on' || !samples || samples.length === 0) return null
+    return summarise(samples)
+  }, [])
+
+  // Unmount: stop the camera and free the model. No state updates here.
+  useEffect(
+    () => () => {
+      teardown()
+      samplesRef.current = null
+      statusRef.current = 'off'
+    },
+    [teardown],
+  )
+
+  return { videoRef, status, live, enable, disable, beginAnswer, endAnswer }
+}

@@ -13,7 +13,7 @@ export function Settings({ config, onSaved }: { config: AppConfig | null; onSave
   const [draft, setDraft] = useState<Record<string, string | boolean>>({})
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  if (!config) return <p className="muted">Loading configuration…</p>
+  if (!config) return <p className="muted">Loading settings…</p>
 
   const dirty = Object.keys(draft).length > 0
 
@@ -42,10 +42,10 @@ export function Settings({ config, onSaved }: { config: AppConfig | null; onSave
         </button>
         {dirty && <button onClick={() => setDraft({})}>Discard</button>}
         <span className="muted">
-          {saved && !dirty ? 'Saved to config/local.yaml.' : 'Limits are hard ceilings: an offer that breaks any of them is never rented.'}
+          {saved && !dirty ? 'Saved.' : 'Advanced. Limits are hard ceilings: an offer that breaks any of them is never rented.'}
         </span>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {Object.entries(config).map(([section, values]) => (
         <section key={section} className="panel">
           <h3>{section}</h3>
