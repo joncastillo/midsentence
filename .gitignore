@@ -47,3 +47,7 @@ Thumbs.db
 # NVIDIA ACE plugin and models (unpacked from vendor/ace; large binaries)
 unreal/Midsentence/Plugins/NV_ACE_Reference/
 unreal/Midsentence/Plugins/NvAudio2Face*/
+
+# Generated MetaHuman assets (about 1.7 GB, Epic-licensed): rebuilt by unreal/scripts/mh_*.py, never committed
+unreal/Midsentence/Content/
+docs/metahuman_presets.png

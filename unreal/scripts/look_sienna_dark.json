@@ -1,0 +1,17 @@
+{
+  "body": { "Masculine/Feminine": 0.88, "Fat": 0.42, "Muscularity": 0.30, "Height": 168 },
+  "skin": {
+    "skin": { "u": 1.0, "v": 0.92 },
+    "freckles": { "density": 0.0, "strength": 0.0 }
+  },
+  "eyes": { "primary_color_u": 0.15, "primary_color_v": 0.62, "secondary_color_u": 0.2, "secondary_color_v": 0.5 },
+  "makeup": {
+    "lips": { "opacity": 0.3, "color": [0.30, 0.08, 0.10] },
+    "blush": { "intensity": 0.0 }
+  },
+  "grooms": [
+    { "slot": "Hair", "folder": "Hair", "item": "WI_Hair_L_Straight", "params": { "Melanin": 0.42, "Redness": 0.38, "bUseOmbre": true, "OmbreU": 0.12, "OmbreV": 0.38, "OmbreShift": 0.38, "OmbreContrast": 0.35, "OmbreIntensity": 1.0 } },
+    { "slot": "Eyebrows", "folder": "Eyebrows", "item": "WI_Eyebrows_M_Full", "params": { "Melanin": 0.95 } },
+    { "slot": "Eyelashes", "folder": "Eyelashes", "item": "WI_Eyelashes_L_Curl", "params": {} }
+  ]
+}

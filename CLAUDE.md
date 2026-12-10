@@ -200,6 +200,25 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   and the experimental `MetaHumanGenerator` toolset. Probe: `unreal/scripts/mh_probe.py`. **Blocked on "MetaHuman Creator Core Data"**
   (engine optional content, installed from the Epic Games Launcher): without it there is no texture synthesis (skin editing
   disabled), no hair, no clothing and no presets. Cloud steps (textures, auto-rig) untested; they may need an Epic sign-in.
+- **Interviewer pipeline, all by script (2026-12-10).** `unreal/mh.ps1 <script> [-Stay] -Key=Value...` runs `unreal/scripts/*.py` in the
+  full editor, offscreen (the `-run=pythonscript` commandlet has no renderer, so texture baking fails there). Without `-Stay` the
+  editor quits when the script returns; `mh_render.py` needs `-Stay` and quits itself. Order: `mh_build_interviewer.py -Steps=copy`
+  (copy a preset) → `mh_style.py -Look=look_*.json` (body, skin, eyes, makeup, grooms and hair colour) → `mh_face.py -Edits=face_*.json`
+  (move the 81 sculpt landmarks; x = her left, y = forward, z = up, cm) → `-Steps=textures,rig,build` → `mh_render.py`.
+  `mh_track.py` runs Epic's face-contour tracker on a 512² image (works on illustrations too) for measuring a reference against a render.
+  Cloud texture download and auto-rig work headless and sign in with the Epic account already on this machine.
+  Generated assets live in `Content/` (git-ignored, ~1.7 GB): `/Game/Interviewers/<Name>/MHC_<Name>` is the editable character,
+  `/Game/MetaHumans/MHC_<Name>/BP_MHC_<Name>` the assembled one. Current interviewer: **Sienna** (from preset Vivian).
+  - **Shader Model 6 is required** (`D3D12TargetedShaderFormats=PCD3D_SM6` in `DefaultEngine.ini`). Under SM5 the face skin material
+    exceeds 16 samplers, fails to compile and the face bakes grey.
+  - **Assembly needs nearly all 32 GB of RAM** (parallel skeletal-mesh builds at ~4.6 GB each). `mh.ps1` passes
+    `Editor.AsyncSkinnedAssetCompilation=0` (lowest free RAM then ~1.5 GB instead of ~0.2 GB) and stops the editor if free RAM stays
+    under 300 MB. The PC hard-reset once during an assembly while another heavy job was running: run nothing heavy alongside it.
+  - Assembly logs "Cannot break link" errors for `CR_MetaHuman_HeadMovement_IK_Proc` and `Face_ControlBoard_CtrlRig` in
+    `/Game/MetaHumans/Common`; the character is still produced. Effect on facial animation unknown until Audio2Face drives it.
+  - Limits: one outfit (`WI_DefaultGarment`), longest straight hair is shoulder length, skin tone stops at a deep natural brown,
+    no mole/blemish setting (paint into the baked face texture after assembly; every re-assembly rebakes it).
+  - `take_high_res_screenshot` pumps Slate and re-enters a Slate tick callback: advance state before calling it.
 - **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
   HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
 - Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):

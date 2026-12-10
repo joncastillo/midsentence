@@ -1,0 +1,13 @@
+{
+  "_about": "Sienna pass 1, from measuring the reference illustration against a render (units: cm; x = her left, y = forward, z = up).",
+  "moves": [
+    { "_": "shorter mid-face: lift mouth, chin and jaw", "select": { "z": [150, 163.0], "y": [5, 20] }, "delta": [0, 0, 0.38] },
+    { "_": "shorter nose: lift tip, base and nostrils", "indices": [64, 65, 45, 74], "mirror_indices": [67, 70], "delta": [0, 0, 0.28] },
+    { "_": "fuller cheeks", "indices": [23, 29], "mirror_indices": [66, 2], "delta": [0.38, 0.30, 0] },
+    { "_": "softer, rounder jaw", "indices": [28, 79], "mirror_indices": [1, 80], "delta": [0.30, 0.10, 0.15] },
+    { "_": "shorter, less pointed chin", "indices": [62, 8], "delta": [0, -0.12, 0.18] },
+    { "_": "slightly narrower mouth", "indices": [32], "mirror_indices": [48], "delta": [-0.12, 0, 0] },
+    { "_": "fuller lips", "indices": [50, 31, 34, 16, 47, 49, 9, 4], "delta": [0, 0.14, 0] },
+    { "_": "softer, less open eyes", "indices": [35, 36], "mirror_indices": [51, 52], "delta": [0, 0, -0.07] }
+  ]
+}
