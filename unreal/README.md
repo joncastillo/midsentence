@@ -13,8 +13,11 @@
 
 ## Toolchain
 
-UE 5.8.4's build tool refuses MSVC 14.40–14.43. Install a permitted toolset (14.38/14.39, or 14.44 and later) with the
-Visual Studio Installer: Modify → Individual components → "MSVC v143 - VS 2022 C++ x64/x86 build tools (v14.38-17.8)".
+UE 5.8.4's build tool refuses MSVC 14.40–14.43. MSVC 14.38 is enough for the editor target; the standalone game target
+(packaging) needs 14.44 or later, which means Visual Studio 2022 17.14. Close every Unreal 5.8 editor before building:
+Live Coding blocks editor builds.
+
+Signalling server: `.\unreal\signalling.ps1` (first run builds it under `vendor/`).
 
 ## Audio2Face-3D
 

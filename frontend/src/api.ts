@@ -90,6 +90,15 @@ export type RentalStatus = {
   }
 }
 
+export type AvatarStatus = {
+  unreal_connected: boolean
+  audio2face: boolean
+  bridge_rtt_ms: number | null
+  last_stop_ms: number | null
+  stats: { fps?: number; gpu_ms?: number; buffered_ms?: number; underruns?: number; chunk_age_ms?: number; level?: number }
+  signalling_url: string | null
+}
+
 export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
 export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; created_at: string }
 
@@ -129,6 +138,7 @@ export const api = {
   shutdown: (action: 'destroy' | 'stop') => post<RentalStatus>('/api/vast/shutdown', { action }),
   orphans: () => json<Orphan[]>('/api/vast/orphans'),
   destroyOrphan: (id: number) => post<{ ok: boolean }>(`/api/vast/orphans/${id}/destroy`),
+  avatarStatus: () => json<AvatarStatus>('/api/avatar/status'),
   blocklist: () => json<Blocked[]>('/api/vast/blocklist'),
   unblock: (machine_id: number) => json<{ ok: boolean }>(`/api/vast/blocklist/${machine_id}`, { method: 'DELETE' }),
 }

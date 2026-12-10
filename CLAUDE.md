@@ -184,11 +184,22 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   (tested against a fake server in `tests/test_avatar_bridge.py`). Change both together.
 - Latency measurement: backend pings every second; the pong carries Unreal's clock, the backend derives the clock offset and
   sends it back, so Unreal can report each chunk's age (`chunk_age_ms`) and the barge-in cut time (`stopped.ms`).
-- **Not compiled yet.** UE 5.8.4's UnrealBuildTool bans MSVC 14.40–14.43 and this machine only has 14.42 (VS 2022 17.12).
-  Needs the "MSVC v143 (v14.38-17.8)" component, or a VS update to a toolset ≥ 14.44. Expect compile errors on first build.
+- **Not compiled yet.** Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
+  - MSVC 14.40–14.43 are banned; 14.38.33130 is installed and **accepted for the Editor target**.
+  - The **Game target needs MSVC ≥ 14.44** ("Module PakFile was precompiled with MSVC toolchain 14.44.35229"), so packaging
+    needs VS 2022 updated to 17.14 (or the 14.50 toolset UBT prefers). Until then use the editor binary with `-game` (`unreal/run.ps1`).
+  - Editor-target builds fail with "Unable to build while Live Coding is active" whenever *any* UE 5.8 editor is open on this
+    machine, even at the project browser. Close it first; never kill the user's editor.
+  Expect compile errors on the first real build.
 - A2F: NVIDIA downloads need a developer login; the user is placing the zips in `vendor/ace/`. Plugin goes to
   `unreal/Midsentence/Plugins/NV_ACE_Reference/`, which flips `WITH_ACE` in `MidsentenceBridge.Build.cs`. The `WITH_ACE` code
   was written from the 2.4 docs and never compiled; the plugin itself targets 5.6 and must be ported to 5.8.
+- **Pixel Streaming:** `vendor/PixelStreamingInfrastructure` (branch `UE5.8`, MIT, git-ignored; `unreal/signalling.ps1 -Setup` recreates it).
+  Signalling server: streamer port 8888 bound to 127.0.0.1; **player port 8880 has no bind option and listens on all interfaces**,
+  so `signalling.ps1` writes a random per-launch token to `data/keys/pixelstreaming_player_token` and passes `--player_token_file`.
+  The backend (`avatar/service.py`, `GET /api/avatar/status`) hands the tokenised URL to the local UI. Browser player:
+  `frontend/src/interview/InterviewerStream.tsx` using `@epicgames-ps/lib-pixelstreamingfrontend-ue5.8` with all input disabled.
+  Verified: server starts, refuses tokenless access, frontend builds. **Not verified: an actual stream** (needs the Unreal app).
 - Open: muting Unreal's local audio device while still feeding Pixel Streaming (not solved yet); MetaHuman characters, set,
   lighting and the AnimBP are editor work that has not started; signalling server and the browser player are not set up.
 - Test tool: `scripts/avatar_send_wav.py clip.wav [--interrupt-after 2]` streams a WAV in 40 ms chunks and prints timings.

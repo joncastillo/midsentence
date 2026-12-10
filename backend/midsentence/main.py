@@ -11,6 +11,8 @@ from pydantic import ValidationError
 
 from . import __version__
 from .config import PROMPTS_DIR, AppConfig, Secrets, load_config, save_overrides
+from .avatar.service import AvatarService
+from .avatar.service import router as avatar_router
 from .store.db import init_db
 from .vast.manager import RentalManager
 from .vast.routes import router as vast_router
@@ -30,7 +32,11 @@ async def lifespan(app: FastAPI):
     app.state.rentals = RentalManager(lambda: app.state.config, app.state.secrets)
     await app.state.rentals.recover()
     app.state.rentals.start_ticker()
+    app.state.avatar = AvatarService(cfg.avatar.bridge_port, cfg.avatar.signalling_player_port,
+                                     cfg.paths.resolve(cfg.paths.data_dir) / "keys")
+    app.state.avatar.start()
     yield
+    await app.state.avatar.stop()
     active = app.state.rentals.active
     if active:  # cannot prompt during shutdown: the on-instance watchdog and the next startup's orphan check cover it
         logging.getLogger("midsentence").warning(
@@ -40,6 +46,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Midsentence", version=__version__, lifespan=lifespan)
 app.include_router(vast_router)
+app.include_router(avatar_router)
 
 
 @app.get("/api/health")

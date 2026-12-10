@@ -100,6 +100,15 @@ class CoachCfg(_Strict):
     model: str = ""
 
 
+class AvatarCfg(_Strict):
+    bridge_port: int = Field(8790, ge=1, le=65535)          # MidsentenceBridge TCP port inside the Unreal app
+    signalling_player_port: int = Field(8880, ge=1, le=65535)
+    signalling_streamer_port: int = Field(8888, ge=1, le=65535)
+    width: int = 1920
+    height: int = 1080
+    fps: int = Field(30, ge=15, le=60)
+
+
 class AppConfig(_Strict):
     server: ServerCfg
     paths: PathsCfg
@@ -108,6 +117,7 @@ class AppConfig(_Strict):
     lifecycle: LifecycleCfg
     sophon: SophonCfg
     coach: CoachCfg
+    avatar: AvatarCfg = AvatarCfg()
 
 
 class Secrets(BaseSettings):

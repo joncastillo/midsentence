@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
+import { InterviewScreen } from './interview/InterviewScreen'
 import { OrphanCheck, RentalHud } from './RentalHud'
 import { Settings } from './Settings'
 import { VastScreen } from './vast/VastScreen'
@@ -10,7 +11,6 @@ type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
   Prepare: 'Resume, job description and interview brief. Arrives in phase 4.',
-  Interview: 'The live call with the interviewer. Arrives in phases 3, 4 and 7.',
   Review: 'Synced playback, transcript and feedback. Arrives in phase 8.',
   Progress: 'Skill trends across sessions. Arrives in phase 5.',
 }
@@ -73,6 +73,7 @@ export default function App() {
         <h2>{screen === 'Vast' ? 'Vast rental' : screen}</h2>
         {error && <p className="error">{error}</p>}
         {screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
+        {screen === 'Interview' && <InterviewScreen />}
         {screen === 'Vast' && <VastScreen status={status} onStatus={setStatus} />}
         {PHASE[screen] && <p className="muted">{PHASE[screen]}</p>}
       </main>
