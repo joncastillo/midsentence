@@ -16,6 +16,11 @@
   // Private path to the rented GPU: the Worker reaches the gate (127.0.0.1:8001 on that machine) through the named
   // tunnel "midsentence-gpu". There is no public address for it at all.
   "vpc_services": [{ "binding": "GPU", "service_id": "01a2603e-be1c-7e73-91ea-7bc892ec558a", "remote": true }],
+  // Set-up files for a rented machine, bundled so the machine can fetch them with its per-rental key.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.sh", "**/*.py"], "fallthrough": true },
+    { "type": "Data", "globs": ["**/*.wav"], "fallthrough": true }
+  ],
   "triggers": { "crons": ["*/5 * * * *"] },
   "ai": { "binding": "AI", "remote": true },
   "observability": { "enabled": true }

@@ -58,3 +58,6 @@ hosted/.dev.vars
 
 # the interviewer's portrait is generated locally (data/avatar); the copy served by the hosted site is not committed
 frontend/public/interviewer.jpg
+
+# The interviewer's voice clip, bundled into the Worker for rented machines (copy of data/voices/emma.wav)
+hosted/assets/*.wav

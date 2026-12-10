@@ -5,7 +5,7 @@
   "scripts": {
     "course": "uv run --project ../backend python ../scripts/export_course.py src/course.json",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/delivery.test.mjs test/loops.test.mjs",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/delivery.test.mjs test/loops.test.mjs test/offers.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

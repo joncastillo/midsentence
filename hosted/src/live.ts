@@ -23,14 +23,15 @@ export type Runtime = {
   started_at: number
   heartbeat_at: number
   last_used_at: number
-  details: string // JSON: gpu, location, pricing, download and upload price per GB
+  details: string // JSON: gpu, location, pricing, download and upload price per GB, stage, percent, measured Mb/s
+  report_key: string | null // set when the site rented the machine itself: the machine's own key for reports and files
 }
 
 const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 
 export const loadRuntime = (env: Env) => env.DB.prepare('SELECT * FROM midsentence_runtime WHERE id = 1').first<Runtime>()
-const clearRuntime = (env: Env) => env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1').run()
+export const clearRuntime = (env: Env) => env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1').run()
 
 function same(a: string, b: string): boolean {
   let diff = a.length ^ b.length
@@ -46,10 +47,10 @@ export const isOperator = (request: Request, env: Env) => {
 export const costSoFar = (r: Runtime) => ((now() - r.started_at) / 3600) * r.dph
 
 /** What the page shows: is a model up, how long has it been rented, what has it cost, when will it be destroyed. */
-export function publicStatus(r: Runtime | null) {
+export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   if (!r) return { running: false, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const alive = now() - r.heartbeat_at < 180
-  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null }
+  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
   const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 ? 'in conversation' : 'idle'
@@ -63,12 +64,17 @@ export function publicStatus(r: Runtime | null) {
     model: r.model,
     voice: r.voice,
     rental: r.instance_id <= 0 ? null : {
-      ...(JSON.parse(r.details || '{}') as Record<string, unknown>),
+      gpu: d.gpu ?? '',
+      location: d.location ?? '',
+      pricing: d.pricing ?? 'on demand',
+      download_usd_gb: d.download_usd_gb ?? null,
+      upload_usd_gb: d.upload_usd_gb ?? null,
+      download_mbps: d.mbps ?? null,
       started_at: r.started_at,
       dph: r.dph,
       cost_usd: Math.round(costSoFar(r) * 1000) / 1000,
       budget_usd: r.budget_usd,
-      idle_destroy_in_s: Math.max(0, IDLE_MINUTES * 60 - (now() - r.last_used_at)),
+      idle_destroy_in_s: Math.max(0, idleMinutes * 60 - (now() - r.last_used_at)),
     },
   }
 }
@@ -160,9 +166,10 @@ export async function destroyRental(env: Env, reason: string): Promise<{ ok: boo
 }
 
 /** Runs every five minutes: the idle rule and the budget cap hold even when no page and no PC is watching. */
-export async function enforceLimits(env: Env): Promise<void> {
+export async function enforceLimits(env: Env, idleMinutes?: number): Promise<void> {
   const r = await loadRuntime(env)
   if (!r) return
+  const idle = idleMinutes ?? IDLE_MINUTES
   if (costSoFar(r) >= r.budget_usd) await destroyRental(env, 'budget cap')
-  else if (now() - r.last_used_at >= IDLE_MINUTES * 60) await destroyRental(env, `idle ${IDLE_MINUTES} minutes`)
+  else if (now() - r.last_used_at >= idle * 60) await destroyRental(env, `idle ${idle} minutes`)
 }

@@ -534,7 +534,12 @@ class RentalManager:
             try:
                 inst = await client.get_instance(a.instance_id)
                 status = (inst or {}).get("actual_status")
-                if inst is None or status != "running":
+                bad = inst is None or status != "running"
+                self._last["bad"] = self._last.get("bad", 0) + 1 if bad else 0
+                if bad and status not in DEAD_STATES and self._last["bad"] < 2:
+                    # Vast's API gives different answers seconds apart: one odd reading does not destroy a paid machine.
+                    self._log(f"instance reads {status!r}; checking once more before treating it as lost")
+                elif bad:
                     preempted = offer_logic.offer_type(a.offer) == "interruptible"
                     self._log(f"instance is {status!r}" + (" (outbid)" if preempted else ""))
                     await self._end(client, "preempted" if preempted else "instance_lost", destroy=True)

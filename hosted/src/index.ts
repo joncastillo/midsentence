@@ -6,6 +6,7 @@ import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
+import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 
 export interface Env {
   DB: D1Database
@@ -14,7 +15,8 @@ export interface Env {
   INVITE_CODE?: string // secret; without it nobody can create an account
   GPU: Fetcher // the rented machine's gate, through the private tunnel
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
-  VAST_API_KEY?: string // secret; used only to destroy the one rented machine this Worker was told about
+  VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
+  TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
 }
 
@@ -488,13 +490,18 @@ export default {
     try {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
       if (path === '/api/runtime') return await runtimeRoute(request, env)
+      if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
       const user = await sessionUser(request, env)
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
       if (path.startsWith('/api/practice/')) return await practice(path.slice(14), request, env, user)
       if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, voice: 'browser', neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)
-      if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env)))
+      if (path === '/api/config' || path.startsWith('/api/vast/')) {
+        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
+        return await vastRoute(path, request, env)
+      }
+      if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
       if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
       if (path === '/api/sophon/stop' && request.method === 'POST') {
         if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
@@ -516,6 +523,7 @@ export default {
     }
   },
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await enforceLimits(env)
+    await enforceRental(env)
+    await enforceLimits(env, (await loadSettings(env)).lifecycle.idle_minutes)
   },
 } satisfies ExportedHandler<Env>

@@ -18,7 +18,8 @@ uv pip install vllm-omni==0.30.0 || fail "vllm-omni"
 uv pip install duplexjev-vllm==0.6.0 aiohttp numpy "huggingface_hub[cli]" || fail "duplexjev"
 command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared; } || fail "cloudflared"
 say "downloading models"
-hf download "$REPO" --local-dir "$M" > "$DIR/download.log" 2>&1 || fail "download"
+# Many files at once: the download is also the speed test, and every byte paid for is kept.
+HF_XET_HIGH_PERFORMANCE=1 hf download "$REPO" --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 || fail "download"
 cp "$DIR"/voices/clone_*.wav "$M/voices/" 2> /dev/null     # without her clip the model silently uses its default voice
 say "loading the model"
 cd "$M" && nohup bash serve.sh --gpu 0 --port 8000 > "$DIR/serve.log" 2>&1 &

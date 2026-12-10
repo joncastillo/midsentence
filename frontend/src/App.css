@@ -1949,3 +1949,6 @@ dd input[type='number'] {
 .rent-limit-input input { width: 5.5rem; }
 .rent-limit-input em { font-style: normal; }
 @media (max-width: 720px) { .rental-rent { font-size: 0; padding: 0 0.6rem; } .rental-rent::after { content: 'Rent GPU'; font-size: var(--fs-sm); } }
+.rent-check { display: flex !important; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
+.rent-limits select { min-height: 2.4rem; }
+

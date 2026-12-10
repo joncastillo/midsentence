@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, clock, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { VastScreen } from './vast/VastScreen'
 
@@ -135,6 +135,7 @@ type Rented = {
   pricing: string // 'interruptible' | 'on demand'
   downloadUsdGb: number | null
   uploadUsdGb: number | null
+  downloadMbps?: number | null // measured while the model downloads
   activity: string // 'downloading models', 'loading the model', 'idle', 'in conversation'...
   percent: number | null
   idleDestroyInS: number | null
@@ -204,6 +205,12 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
           <dd>
             ↓ {perGb(r.downloadUsdGb)} · ↑ {perGb(r.uploadUsdGb)}
           </dd>
+          {r.downloadMbps ? (
+            <>
+              <dt>Speed</dt>
+              <dd>{Math.round(r.downloadMbps)} Mb/s measured</dd>
+            </>
+          ) : null}
           <dt>So far</dt>
           <dd>
             ${cost.toFixed(2)} of ${r.budgetUsd.toFixed(0)} cap
@@ -223,30 +230,33 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
 
 type HostedRental = {
   started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number
-  gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null
+  gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
 type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null }
+
+const NOTHING_RENTED: RentalStatus = { phase: 'idle', message: '', dry_run: false, attempts: [], logs: [], rental: null }
 
 /** Header box on the hosted address: asks the site what is rented. */
 export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   const [status, setStatus] = useState<HostedStatus | null>(null)
+  const poll = useRef(() => {})
   useEffect(() => {
     let alive = true
-    const poll = () => (api.sophonStatus() as Promise<HostedStatus>).then((s) => alive && setStatus(s)).catch(() => {})
-    poll()
-    const t = setInterval(poll, 10000)
+    poll.current = () => void (api.sophonStatus() as Promise<HostedStatus>).then((s) => alive && setStatus(s)).catch(() => {})
+    poll.current()
+    const t = setInterval(() => poll.current(), 10000)
     return () => {
       alive = false
       clearInterval(t)
     }
   }, [])
   const x = status?.rental
-  if (!x) return null
+  if (!x) return status && canDestroy ? <RentButton status={NOTHING_RENTED} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (
     <RentalBox
       r={{
         startedAt: x.started_at, dph: x.dph, costUsd: null, budgetUsd: x.budget_usd, gpu: x.gpu ?? '', location: x.location ?? '',
-        pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null,
+        pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null, downloadMbps: x.download_mbps ?? null,
         activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s,
       }}
       onDestroy={canDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
@@ -260,6 +270,7 @@ const LIMITS: { section: string; key: string; label: string; unit: string; step:
   { section: 'vast', key: 'max_dph_total', label: 'Most per hour', unit: '$/h', step: 0.05 },
   { section: 'vast', key: 'max_bid_dph', label: 'Most per hour, interruptible', unit: '$/h', step: 0.05 },
   { section: 'vast', key: 'max_download_cost_gb', label: 'Most for downloads', unit: '$/GB', step: 0.001 },
+  { section: 'vast', key: 'min_reliability', label: 'Least reliability', unit: '0-1', step: 0.01 },
   { section: 'lifecycle', key: 'budget_cap_usd', label: 'Most per rental', unit: '$', step: 1 },
   { section: 'lifecycle', key: 'idle_minutes', label: 'Destroy if idle for', unit: 'min', step: 5 },
 ]
@@ -285,6 +296,11 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
       .then((c) => (setConfig(c), setDraft({}), setNote('Saved.'), onSaved()))
       .catch((e: Error) => setNote(e.message))
   }
+  const choose = (patch: AppConfig) =>
+    void api
+      .patchConfig(patch)
+      .then((c) => (setConfig(c), setNote('Saved.'), onSaved()))
+      .catch((e: Error) => setNote(e.message))
   return (
     <div className="rent-limits">
       {LIMITS.map((l) => (
@@ -296,6 +312,17 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           </span>
         </label>
       ))}
+      <label>
+        <span>Pricing</span>
+        <select value={String(config.vast?.pricing_mode ?? 'on_demand')} onChange={(e) => choose({ vast: { pricing_mode: e.target.value } })}>
+          <option value="on_demand">On demand</option>
+          <option value="interruptible">Interruptible (can be outbid)</option>
+        </select>
+      </label>
+      <label className="rent-check">
+        <input type="checkbox" checked={config.vast?.verified_only !== false} onChange={(e) => choose({ vast: { verified_only: e.target.checked } })} />
+        <span>Verified hosts only</span>
+      </label>
       <button disabled={Object.keys(draft).length === 0} onClick={save}>
         Save limits
       </button>
@@ -304,17 +331,15 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
   )
 }
 
-/** Header box on the PC: the rental the backend holds, or a button to rent one when nothing is rented. */
-export function PcRentalBox({ status, onStatus }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void }) {
+/** Shown in the header when nothing is rented: a button to rent, and a gear, both opening prices, limits and offers. */
+function RentButton({ status, onStatus }: { status: RentalStatus; onStatus: (s: RentalStatus) => void }) {
   const [open, setOpen] = useState(false)
   const [limitsVersion, setLimitsVersion] = useState(0)
-  const x = status?.rental
-  useEffect(() => {
-    if (x) setOpen(false) // a machine was rented: the box takes over
-  }, [x])
-  if (!status) return null
-  if (!x)
-    return (
+  const rented = (s: RentalStatus) => {
+    onStatus(s)
+    if (s.rental || s.phase !== 'failed') setOpen(false)
+  }
+  return (
       <>
         <div className="rental-box empty">
           <button className="rental-rent" onClick={() => setOpen(true)}>
@@ -335,12 +360,19 @@ export function PcRentalBox({ status, onStatus }: { status: RentalStatus | null;
               </div>
               <p className="muted">Nothing is rented until you press Rent on a machine below. Machines that break a limit are listed with the limit that excluded them.</p>
               <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />
-              <VastScreen key={limitsVersion} status={status} onStatus={onStatus} />
+              <VastScreen key={limitsVersion} status={status} onStatus={rented} />
             </div>
           </div>
         )}
       </>
-    )
+  )
+}
+
+/** Header box on the PC: the rental the backend holds, or a button to rent one when nothing is rented. */
+export function PcRentalBox({ status, onStatus }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void }) {
+  const x = status?.rental
+  if (!status) return null
+  if (!x) return <RentButton status={status} onStatus={onStatus} />
   return (
     <RentalBox
       r={{

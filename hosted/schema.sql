@@ -52,5 +52,13 @@ CREATE TABLE IF NOT EXISTS midsentence_runtime (
     started_at INTEGER NOT NULL,
     heartbeat_at INTEGER NOT NULL,
     last_used_at INTEGER NOT NULL,
-    details TEXT NOT NULL DEFAULT '{}'   -- JSON: gpu, location, pricing, download and upload price per GB
+    details TEXT NOT NULL DEFAULT '{}',  -- JSON: gpu, location, pricing, download and upload price per GB, stage, percent
+    report_key TEXT                      -- set when the site rented the machine: the machine's own key for reports and files
 );
+-- Renting from the site: limits the administrator set, the price history for the graph, machines that downloaded too slowly.
+CREATE TABLE IF NOT EXISTS midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS midsentence_price_history (
+    fetched_at TEXT NOT NULL, gpu_name TEXT NOT NULL, offer_type TEXT NOT NULL, min_rate REAL NOT NULL, avg_rate REAL NOT NULL,
+    n INTEGER NOT NULL, n_eligible INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS midsentence_blocklist (machine_id INTEGER PRIMARY KEY, mbps REAL NOT NULL, at INTEGER NOT NULL);
