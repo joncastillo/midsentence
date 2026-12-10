@@ -193,6 +193,13 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   30 fps offscreen at 1080p, GPU frame 4.3 ms, barge-in cut 22.8 ms. **Open:** underrun counter read 109–153 on a 6 s clip
   (probably counting the empty buffer before/after speech — check), and `chunk_age_ms` went negative once (clock-offset jitter).
   **Not yet exercised: Audio2Face inference itself** (needs a MetaHuman with the ACE component and AnimBP node).
+- **MetaHuman by script (2026-12-10):** works headless: `UnrealEditor-Cmd.exe <uproject> -run=pythonscript -script=...`
+  with `unreal.MetaHumanCharacterEditorSubsystem` (create via `MetaHumanCharacterFactoryNew`; body constraints, skin, eyes, makeup,
+  1397 face-model coefficients, 79 face landmarks, grooms/outfits via wardrobe items, `request_texture_sources` and
+  `request_auto_rigging` with `blocking=True`, `build_meta_human`). Epic's own examples: `Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Python/examples/`
+  and the experimental `MetaHumanGenerator` toolset. Probe: `unreal/scripts/mh_probe.py`. **Blocked on "MetaHuman Creator Core Data"**
+  (engine optional content, installed from the Epic Games Launcher): without it there is no texture synthesis (skin editing
+  disabled), no hair, no clothing and no presets. Cloud steps (textures, auto-rig) untested; they may need an Epic sign-in.
 - **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
   HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
 - Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
