@@ -193,6 +193,12 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   - Editor-target builds fail with "Unable to build while Live Coding is active" whenever *any* UE 5.8 editor is open on this
     machine, even at the project browser. Close it first; never kill the user's editor.
   Expect compile errors on the first real build.
+- A2F (2026-12-10): zips are in `vendor/ace/` (plugin `NV_ACE_Reference-UE5.6-v2.5.0rc3.zip`, plus 2.3 and 3.0 model zips, each
+  holding per-character `NvAudio2Face{Claire,James,Mark}[Regressive]-UE5.6-v2.4.0.zip` plugins — not unpacked yet). The core plugin
+  is unpacked to `Plugins/NV_ACE_Reference/` (git-ignored, ships prebuilt 5.6 binaries + full source, `"Installed": true`,
+  `EngineVersion 5.6.0`). **2.5 headers confirm the API used in our `WITH_ACE` code** (`ACERuntimeModule.h`: both
+  `AnimateFromAudioSamples` overloads, `EndAudioSamples`, `CancelAnimationGeneration`, `AllocateA2F3DResources`; `ACETypes.h` exists).
+  Still never compiled. Earlier note:
 - A2F: NVIDIA downloads need a developer login; the user is placing the zips in `vendor/ace/`. Plugin goes to
   `unreal/Midsentence/Plugins/NV_ACE_Reference/`, which flips `WITH_ACE` in `MidsentenceBridge.Build.cs`. The `WITH_ACE` code
   was written from the 2.4 docs and never compiled; the plugin itself targets 5.6 and must be ported to 5.8.
@@ -220,6 +226,8 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   end-of-life, and MetaHumans assembled in 5.8 "only work with Unreal Engine 5.8 or later" (Epic upgrade-scenarios page).
   Fallback if the port fails: install UE 5.6 (~60 GB).
 - The 4090 had 23.8 of 24.5 GB VRAM in use at check time (ComfyUI, NVIDIA Broadcast and others were running). Close them before Phase 6/7.
+- Hugging Face cache lives at `D:\ai_models\huggingface` (`HF_HOME`, user variable); `C:\Users\<user>\.cache\huggingface` is a
+  junction to it. C: fills up easily: keep downloads, caches and models on D:.
 - uv prints a `VIRTUAL_ENV ... does not match` warning if another project's venv is active; harmless.
 - `make` here is Cygwin's; recipes must stay shell-neutral (single commands, no bashisms).
 - Vite scaffold is Vite 8 / TypeScript 7 / React 19 with oxlint.

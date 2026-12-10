@@ -43,3 +43,7 @@ vendor/
 .DS_Store
 Thumbs.db
 *.log
+
+# NVIDIA ACE plugin and models (unpacked from vendor/ace; large binaries)
+unreal/Midsentence/Plugins/NV_ACE_Reference/
+unreal/Midsentence/Plugins/NvAudio2Face*/
