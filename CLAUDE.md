@@ -379,6 +379,32 @@ in everything a person sees (user, same day); code, package and folder names sta
   The portrait is bundled into the Worker from `hosted/assets/interviewer.png` (git-ignored copy of `data/avatar/interviewer.png`).
 - **Saved versions** of the resume and job description on the site: table `midsentence_documents`, `/api/practice/documents`
   (list, save as new, update, delete; 20 per kind), controls under each text box.
+- **First conversation with the 29B model, with her face, through the live site (2026-12-11; instance 65119363, Germany,
+  RTX PRO 6000 Max-Q, on demand $1.00/h, destroyed after: 45 min, $0.76).** Scripted candidate (`site_talk.py` in the session
+  scratchpad, operator key) → Worker → tunnel → gate `/v1/stage` → model + FlashHead on one card. Recording:
+  `data/avatar_trial/site_interview.mp4` (left ear candidate, right ear her).
+  - Voice `clone_emmainterviewer` was used; she held the interviewer role and used the resume. Session open 0.8 s.
+  - **With the face her first sound reaches the page 3-5 s after the candidate stops** (model reply + 0.96 s slice + render
+    + queue). Talk-over: the model stopped her 0.36 s after the candidate began, and the page cut her voice at the same moment.
+  - Face: 101 slices, arrival gap median 0.97 s (max 1.38 s; 5 late), render median 491 ms (shares the card with the model),
+    ~450 KB per slice = **3.8 Mb/s to the phone**. Voice-only latency was not measured on this run.
+  - Timeline: install ~15 min (this host's package downloads were slow), 56 GB in ~10 min at ~700 Mb/s, model load ~6 min.
+  - **Set-up faults found and fixed in `remote/`:** (1) the install pulls the newest `nvidia-cuda-nvcc`/`nvvm` (13.5) against
+    torch's 13.2 headers, so the voice model's FlashInfer build fails ("CUDA compiler and CUDA toolkit headers are incompatible"):
+    `sophon_v2.sh` pins them to the header version; (2) **`serve.sh --port P` also takes P+1 (thinker) and P+2 (voice)**, so the
+    model on 8000 held our gate's 8001 and the gate could not bind (its `/health` answered 200 from the thinker): the model now
+    runs on 8100; (3) at the default thinker share (0.85) the model held 92 of 98 GB and the face had no room: `--thinker-mem 0.78`
+    (model 85 GB + face 6.4 GB = 91.5 GB); (4) FlashHead requirements: `mediapipe==0.10.9` is unpublished, the `nvidia-nccl` pin
+    contradicts torch 2.7.1, and the newest `xfuser` needs a newer torch (`custom_op(... tags=)`): pinned `xfuser==0.4.3`.
+  - **`pkill -f X` over SSH kills the SSH command whenever its own text contains X**, heredocs included. Put the kills in a
+    script file written by an earlier command, or use bracket patterns that the command text does not itself match.
+  - `on_machine.py` gives up after ~2 minutes: poll with short commands.
+  - Other builds on Hugging Face (sizes read, none run): `Sophon-Realtime-v2-29B-4bit` 22 GB (fits 32 GB VRAM, ~1 s first audio).
+- **Direction (user, 2026-12-11): "i'm thinking we dont need full duplex at all"**, pointing at their Agent Assist project
+  (`C:\dev\projects\personal\Agent_Assist`: turn-based mock interviewer, pause → transcribe → language model → reply, model picked
+  from OpenAI / Claude / local Ollama, models without a key disabled). Asked for: replies from the ChatGPT and Claude APIs, and
+  the local abliterated Qwen "if all needed models still fit". "we will rarely use this app": no Docker image, no R2 bucket.
+  Fish Audio's Duplex API (`live-3`, $1.00 per session hour, 30 min cap) was priced and not chosen.
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 
