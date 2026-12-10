@@ -176,6 +176,25 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 
 ## Avatar (Phase 7, in progress)
 
+- **Decision (user, 2026-12-10): the interviewer is a neural talking head, not the MetaHuman.** The MetaHuman was rejected on
+  looks and lip-sync; everything below about Unreal is kept as a fallback only. Requirements from the user: real-time, free,
+  professional-looking.
+  - Model: **SoulX-FlashHead Lite** (code Apache-2.0; the Lite VAE is LTX-Video 0.9, Open RAIL-M), checkout and venv in
+    `D:\ai_models\flashhead` (Python 3.10, torch 2.7.1+cu128). Linux-only upstream; on Windows: drop `nvidia-nccl`, relax
+    `mediapipe` to `>=0.10.9`, pin **`xfuser==0.4.3`** (0.8 imports `fcntl`), run with **`TORCHDYNAMO_DISABLE=1`**
+    (torch.compile needs triton). Weights: `Soul-AILab/SoulX-FlashHead-1_3B` (`Model_Lite`, `VAE_LTX`) + `facebook/wav2vec2-base-960h`.
+  - It renders fixed slices: 24 frames = 0.96 s at 25 fps, 512x512, and needs the whole slice of 16 kHz audio first.
+    Measured on the 4090 without compile: **331 ms per slice**, ~8 GB VRAM. So the voice must be delayed about **1.4 s** to stay
+    in sync with the lips (0.96 s slice + ~0.4 s render and transfer). This is inherent to the model.
+  - `avatar_worker/flashhead_worker.py`: WebSocket worker on 127.0.0.1:18791. It owns the timeline: speech in (PCM16 16 kHz),
+    one message per slice out carrying that slice's audio and JPEG frames, silence slices while listening, `stop` drops speech
+    not yet rendered. `scripts/avatar_stream_test.py` streams a WAV in real time, prints the delays and saves an mp4.
+    Not yet connected to the backend or the browser.
+  - Portrait: `data/avatar/interviewer.png` (git-ignored), generated with the user's local Krea 2 model through their ComfyUI
+    install started headless (`D:\Tools\ComfyUI\ComfyUI`, `.venv\Scripts\python.exe -s ComfyUI\main.py --port 8189` with the
+    Comfy Desktop model-paths yaml). Source must be photoreal, facing the camera, eyes on the lens: a turned, illustrated
+    picture made the eyes wander.
+
 - `unreal/Midsentence/` is a UE **5.8** C++ project: `MidsentenceBridge` plugin (TCP server on 127.0.0.1:18790, `-BridgePort=`;
   `UInterviewerVoiceComponent` plays PCM16 chunks through a `USoundWaveProcedural` and cuts instantly on `stop_speaking`) and
   `AInterviewerDirector` (all behaviour timing in C++, exposed as Blueprint-readable values for the AnimBP).
