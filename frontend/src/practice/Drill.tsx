@@ -12,7 +12,6 @@ const END_AFTER_SILENCE_S = 2.5 // long enough to breathe and think mid-answer
 const MIN_SPEECH_S = 1.0 // what counts as having started to answer
 const GIVE_UP_AFTER_S = 25 // nothing heard at all
 const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
-let micAllowed = false // browsers open the microphone only after one tap; after that the drill can listen by itself
 const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds * 1000))
 
 const JOBS: [keyof ModelsInfo, string][] = [
@@ -103,7 +102,8 @@ export function Drill({
   const ask = () => {
     const mine = ++turn.current
     void say(question.text).then(() => {
-      if (mine === turn.current && auto.current.handsFree && micAllowed) void startAnswer()
+      // No tap needed: the browser asks for the microphone once (or remembers), and the Answer button stays as a fallback.
+      if (mine === turn.current && auto.current.handsFree) void startAnswer(true)
     })
   }
 
@@ -122,7 +122,7 @@ export function Drill({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per question
   }, [question.id, question.text])
 
-  const startAnswer = async () => {
+  const startAnswer = async (byItself = false) => {
     if (recorder.current) return
     const mine = ++turn.current
     setError(null)
@@ -133,10 +133,13 @@ export function Drill({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       })
     } catch {
-      setError('The microphone is blocked. Allow it for this page in the browser, then press Answer again.')
+      setError(
+        byItself
+          ? 'I could not open the microphone by myself. Allow it for this page if the browser asks, then press Answer.'
+          : 'The microphone is blocked. Allow it for this page in the browser, then press Answer again.',
+      )
       return
     }
-    micAllowed = true
     if (mine !== turn.current) {
       stream.getTracks().forEach((t) => t.stop()) // the question changed while the browser was asking for the microphone
       return
@@ -145,6 +148,7 @@ export function Drill({
     const chunks: Blob[] = []
     media.ondataavailable = (e) => e.data.size && chunks.push(e.data)
     const audio = new AudioContext()
+    void audio.resume() // some browsers start it paused when no tap came first; without it the level meter would read silence
     const analyser = audio.createAnalyser()
     analyser.fftSize = 512
     audio.createMediaStreamSource(stream).connect(analyser)
@@ -278,8 +282,9 @@ export function Drill({
                 <>
                   <button className="primary big" onClick={() => void startAnswer()}>
                     <Icon name="mic" />
-                    {history.length ? 'Try again' : 'Answer'}
+                    {history.length ? 'Try again' : handsFree ? 'Answer now' : 'Answer'}
                   </button>
+                  {handsFree && <p className="muted handsfree-note">No need to press anything: the microphone opens when she has finished asking.</p>}
                   <button onClick={ask}>
                     <Icon name="sound" />
                     Hear the question
