@@ -47,6 +47,8 @@ lifecycle:
   budget_cap_usd: 10.00          # per rental; auto-destroy when reached
 
 sophon:
+  source: local                  # local = the small build on this computer (WSL2); vast = the full build on a rented GPU
+  local_model: adventists-ai/Sophon-Realtime-4B-Flash
   build: v2                      # v2 (29B, latest, default) | tag (32B v1, sound tags) | flash (v1, lowest latency)
   model_repos:
     v2: adventists-ai/Sophon-Realtime-v2-29B
@@ -62,10 +64,17 @@ sophon:
   output_sample_rate: 24000      # pcm16 mono
   frame_ms: 40
 
-coach:
-  provider: sophon               # sophon | openai_compatible
-  base_url: http://127.0.0.1:8000/v1
-  model: ""                      # empty = first model from /v1/models
+coach:                           # scores answers and writes the feedback
+  provider: openai_compatible    # sophon | openai_compatible
+  base_url: http://127.0.0.1:11434/v1   # the local Ollama server: answers and resumes stay on this machine
+  model: qwen3:14b               # empty = first model from /v1/models
+
+practice:
+  transcribe_model: large-v3-turbo   # faster-whisper; downloaded once (about 1.6 GB) into the Hugging Face cache
+  transcribe_device: auto            # auto | cuda | cpu
+  tts_voice: af_heart                # Kokoro voice the interviewer uses in the drill (local, Apache-2.0)
+  tts_speed: 1.0
+  tts_dir: data/models/kokoro        # model files, about 350 MB, fetched once
 
 avatar:
   bridge_port: 18790              # MidsentenceBridge TCP port inside the Unreal app (127.0.0.1 only)

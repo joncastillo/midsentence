@@ -246,6 +246,21 @@ class NeuralAvatar:
             self._test_task.cancel()
         self._test_task = asyncio.create_task(self._stream_wav(path))
 
+    def play_pcm(self, pcm16: bytes, rate: int) -> None:
+        """Streams ready-made speech to the interviewer in real time (the worker's timeline is real time)."""
+        if self._test_task:
+            self._test_task.cancel()
+        self._test_task = asyncio.create_task(self._stream_pcm(pcm16, rate))
+
+    async def _stream_pcm(self, pcm16: bytes, rate: int) -> None:
+        step = rate * 40 // 1000 * 2
+        started, sent = time.perf_counter(), 0
+        for i in range(0, len(pcm16), step):
+            chunk = pcm16[i:i + step]
+            await self.speak(chunk, rate)
+            sent += len(chunk) // 2
+            await asyncio.sleep(max(0.0, started + sent / rate - time.perf_counter()))
+
     async def _stream_wav(self, path: Path) -> None:
         with wave.open(str(path), "rb") as w:
             if w.getnchannels() != 1 or w.getsampwidth() != 2:

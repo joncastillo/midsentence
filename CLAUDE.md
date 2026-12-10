@@ -174,6 +174,52 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 - Not built yet: interruptible *resume* (preemption is detected and reported; replacing the instance and resuming the interview
   belongs with the session orchestrator in Phase 4), SSH tunnel and Sophon bootstrap (Phase 3).
 
+## Practice course: the product's main mode (user direction, 2026-12-10)
+
+The user redefined the product: "this is supposed to train a person for interviewing ... lessen technical stuff". Sections:
+elevator pitch, comprehensive behavioural bank, technical questions from the resume and job description. Per question the loop is
+ask → spoken answer → score → encouraging advice → try again, until the average passes. Fillers, gaze and expression count.
+It must work on a phone and look modern. Accounts keep each person's resume, job description and progress.
+
+- **Everything in the drill runs locally and free; no Sophon and no rental are needed for it.**
+  Coach = Ollama `qwen3:14b` through `coach.base_url` (OpenAI-compatible, `http://127.0.0.1:11434/v1`); transcription =
+  faster-whisper `large-v3-turbo`; interviewer voice = Kokoro 82M via `kokoro-onnx` (CPU, files in `data/models/kokoro`,
+  fetched once from the kokoro-onnx GitHub release); face = FlashHead. Its 1.4 s delay matters little here: the drill is turn-based.
+- `config/curriculum.yaml` (validated by `practice/curriculum.py`, strict): 16 pitch questions, 145 behavioural in 19 groups,
+  7 generated technical groups; three 6-criterion rubrics with 1/3/5 anchors; `pass_average` 4.0, `max_attempts` 5.
+  Question ids are unique file-wide. Known weak fits: `questions_for_me` under the pitch rubric, non-story questions
+  (`five_years`, `greatest_weakness`...) under the STAR rubric. No per-question rubric override yet.
+- `practice/routes.py`: `GET /course`, `PUT /profile`, `POST /document` (PDF via pypdf, .docx via python-docx, text; only the
+  extracted text is stored; legacy .doc is refused), `POST /generate/{section}/{group}`, `POST /attempt` (multipart audio + the
+  browser's camera summary), `POST /say` (TTS → `NeuralAvatar.play_pcm`), `GET /models`. All but `/models` need a signed-in user.
+- Scoring: rubric criteria from the coach model (JSON, 1-5 each) + `delivery` (computed: fillers per minute, pace 120-170 wpm,
+  long pauses, length vs target; `practice/delivery.py`, pure and tested) + `presence` when the camera is on (eye-contact share
+  etc.). The average of all of them is compared with `pass_average`.
+- **Fillers:** Whisper drops "um/uh" unless primed; `transcribe.py` passes a disfluent `initial_prompt`. How reliably that keeps
+  fillers on real speech is **untested** (the only clip tried had none).
+- **PyAV pitfall:** faster-whisper 1.2.1's own decoder fails with current PyAV (`metadata_errors`); `transcribe.decode` decodes
+  with PyAV itself and passes a float32 array. On Windows the CUDA DLLs come from `nvidia-cublas-cu12<12.9` + `nvidia-cudnn-cu12`.
+- Camera: `frontend/src/practice/useFaceSignals.ts` + `faceMetrics.ts` (MediaPipe FaceLandmarker in the browser, assets
+  self-hosted in `frontend/public/mediapipe/`, video never leaves the page; only a numeric summary is posted). **Never run on a
+  real webcam**: thresholds and left/right signs (`YAW_SIGN`, `GAZE_X_SIGN`...) are unverified.
+- Accounts: `auth.py` (scrypt hashes, HttpOnly SameSite=Strict cookie, token stored as SHA-256, 30 days), schema v3 tables
+  `users`, `user_sessions`, `practice_profiles`, `practice_attempts` (v3 recreates `practice_attempts`). Separates people on one
+  machine; the database is not encrypted.
+- Measured (real clip through the running backend, 2026-12-10): attempt 13.6 s warm (transcribe + score), question generation
+  5 s, voice synthesis 1.2-1.9 s for 5-7 s of speech, first spoken slice ~3-4 s after the request. **VRAM is the limit:
+  23.7 of 24.5 GB with qwen3:14b + FlashHead + Whisper loaded, and FlashHead's render slows to 480-600 ms per slice.**
+  `qwen3:8b` as coach would free ~4 GB if it scores well enough (not compared yet).
+- UI: `Practice` (home) → `practice/PracticeScreen.tsx`, `Drill.tsx`; `Models` tab (`models/ModelsScreen.tsx`: which model does
+  each job, live-conversation model `sophon.source: local|vast`, Vast screen only under "vast"); `Mock interview` is the old
+  duplex screen. Sign-in gate in `App.tsx`.
+- **Stale backend:** `uvicorn --reload` under `make dev` again failed to pick up config/model changes (Settings save failed with
+  `extra_forbidden practice`). Restart `make dev` after backend edits.
+- Sophon 4B-Flash (`sophon.local_model`) is installed in WSL Ubuntu (`~/sophon/sophon-realtime/flash`, weights in
+  `D:\ai_models\sophon\4B-Flash`, ~9 GB) for a first real-protocol test. **Not started yet**; needs ~21 GB VRAM, so nothing else
+  can be on the GPU.
+- Not built yet: Progress screen, phone access (needs HTTPS for the microphone: user decision pending), spoken-feedback
+  barge-in, recording of attempts, per-question rubric overrides.
+
 ## Interview loop (Phase 4, started 2026-12-10)
 
 - `sophon/realtime.py` (`SophonRealtime`): client for `/v1/realtime`, written from the verified v1 protocol above; yields
@@ -389,5 +435,6 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 1. Skeleton — **done** (2026-12-10).
 2. Vast manager — **built and passing in dry run** (2026-12-10). Real rental outstanding; Vast work paused by the user.
 3. Sophon on Vast — paused with it.
+5. Practice course with scoring — **working end to end locally** (2026-12-10); visual redesign and phone access in progress.
 4. Interview flow — **started**: live loop (mic → voice model → interviewer, captions, barge-in) runs against a local stand-in.
 7. MetaHuman interviewer — **in progress, brought forward** (user wants avatars first).

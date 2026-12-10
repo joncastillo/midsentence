@@ -1,0 +1,50 @@
+"""The interviewer's voice for the practice drill: local text-to-speech (Kokoro 82M through onnxruntime, Apache-2.0).
+
+Used when no voice model is connected: the question and the coach's feedback are synthesised here and sent to the
+interviewer like any other speech. Nothing leaves this machine. The model files (about 350 MB) are fetched once.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from pathlib import Path
+
+import httpx
+import numpy as np
+
+log = logging.getLogger("midsentence.practice")
+RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
+_lock = threading.Lock()
+_kokoro = None
+
+
+def _ensure_files(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in FILES:
+        target = folder / name
+        if target.exists():
+            continue
+        log.info("downloading %s (once)", name)
+        partial = target.with_suffix(target.suffix + ".part")
+        with httpx.stream("GET", f"{RELEASE}/{name}", follow_redirects=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(partial, "wb") as f:
+                for chunk in r.iter_bytes(1 << 20):
+                    f.write(chunk)
+        partial.replace(target)
+
+
+def synthesise(text: str, folder: Path, voice: str, speed: float = 1.0) -> tuple[bytes, int]:
+    """Returns PCM16 mono and its sample rate."""
+    global _kokoro
+    with _lock:
+        if _kokoro is None:
+            _ensure_files(folder)
+            from kokoro_onnx import Kokoro
+
+            _kokoro = Kokoro(str(folder / FILES[0]), str(folder / FILES[1]))
+        samples, rate = _kokoro.create(text, voice=voice, speed=speed, lang="en-us")
+    pcm = np.clip(np.asarray(samples, dtype=np.float32) * 32767.0, -32768, 32767).astype("<i2")
+    return pcm.tobytes(), int(rate)

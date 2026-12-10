@@ -77,6 +77,8 @@ class LifecycleCfg(_Strict):
 
 
 class SophonCfg(_Strict):
+    source: Literal["local", "vast"] = "local"                # where the live-conversation model runs
+    local_model: str = "adventists-ai/Sophon-Realtime-4B-Flash"   # the build that fits a 24 GB card (WSL2)
     build: Literal["v2", "tag", "flash"] = "v2"
     model_repos: dict[str, str]
 
@@ -95,9 +97,17 @@ class SophonCfg(_Strict):
 
 
 class CoachCfg(_Strict):
-    provider: Literal["sophon", "openai_compatible"] = "sophon"
+    provider: Literal["sophon", "openai_compatible"] = "openai_compatible"
     base_url: str
     model: str = ""
+
+
+class PracticeCfg(_Strict):
+    transcribe_model: str = "large-v3-turbo"                  # faster-whisper model name or local folder
+    transcribe_device: Literal["auto", "cuda", "cpu"] = "auto"
+    tts_voice: str = "af_heart"                               # Kokoro voice for the interviewer in the drill
+    tts_speed: float = Field(1.0, ge=0.6, le=1.5)
+    tts_dir: str = "data/models/kokoro"
 
 
 class AvatarCfg(_Strict):
@@ -125,6 +135,7 @@ class AppConfig(_Strict):
     sophon: SophonCfg
     coach: CoachCfg
     avatar: AvatarCfg = AvatarCfg()
+    practice: PracticeCfg = PracticeCfg()
 
 
 class Secrets(BaseSettings):

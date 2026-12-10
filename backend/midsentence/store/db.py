@@ -5,7 +5,73 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
+
+# v3: local accounts; practice data belongs to a user. Attempts made before accounts existed (development only) are dropped
+# by recreating the table: SQLite cannot add a NOT NULL foreign key column to existing rows.
+_V3 = """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS practice_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    resume TEXT NOT NULL DEFAULT '',
+    resume_name TEXT NOT NULL DEFAULT '',
+    job_description TEXT NOT NULL DEFAULT '',
+    job_description_name TEXT NOT NULL DEFAULT '',
+    generated_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+DROP TABLE IF EXISTS practice_attempts;
+CREATE TABLE practice_attempts (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    section_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    question_text TEXT NOT NULL,
+    attempt_no INTEGER NOT NULL,
+    transcript TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    scores_json TEXT NOT NULL,
+    average REAL NOT NULL,
+    passed INTEGER NOT NULL,
+    delivery_json TEXT NOT NULL,
+    face_json TEXT,
+    feedback_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS practice_attempts_question ON practice_attempts (user_id, section_id, group_id, question_id, attempt_no);
+"""
+
+_V2 = """
+CREATE TABLE IF NOT EXISTS practice_attempts (
+    id INTEGER PRIMARY KEY,
+    section_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    question_text TEXT NOT NULL,
+    attempt_no INTEGER NOT NULL,
+    transcript TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    scores_json TEXT NOT NULL,
+    average REAL NOT NULL,
+    passed INTEGER NOT NULL,
+    delivery_json TEXT NOT NULL,
+    face_json TEXT,
+    feedback_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS practice_attempts_question ON practice_attempts (section_id, group_id, question_id, attempt_no);
+"""
 _SCHEMA = Path(__file__).with_name("schema.sql")
 
 
@@ -28,6 +94,11 @@ def init_db(db_file: Path) -> int:
         if version < 1:
             conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
             conn.execute("INSERT INTO candidates (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM candidates)")
+        if version < 2:
+            conn.executescript(_V2)
+        if version < 3:
+            conn.executescript(_V3)
+        if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             conn.commit()
         return SCHEMA_VERSION
