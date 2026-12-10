@@ -14,8 +14,8 @@ cd "$FH" && git checkout -q 8ca0f753181ec972eb6eff8455638f0878a74317 || fail "ch
 [ -d "$V" ] || uv venv --python 3.10 "$V" || fail "venv"
 PY="$V/bin/python"
 try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
-# mediapipe 0.10.9 is no longer published (same on the PC): any later one works.
-grep -v -i -E "^(gradio|flask|# )" requirements.txt | sed "s/^mediapipe==.*/mediapipe>=0.10.9/" > /tmp/fh-req.txt
+# mediapipe 0.10.9 is no longer published, and the nccl pin contradicts torch 2.7.1 (both as on the PC).
+grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed "s/^mediapipe==.*/mediapipe>=0.10.9/" > /tmp/fh-req.txt
 try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
 say "downloading"
 try "$V/bin/hf" download Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir models/SoulX-FlashHead-1_3B > "$DIR/face_download.log" 2>&1 || fail "weights"
