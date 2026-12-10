@@ -165,6 +165,12 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   On Windows the key's ACL is tightened with `icacls` or OpenSSH refuses it.
 - **Consent:** the first real rental requires `confirmed: true` (UI dialog showing the offer); stored in `kv.first_rental_confirmed`.
 - **On exit** the app cannot prompt, so it logs a warning; the watchdog (10 min) and the startup orphan dialog cover it.
+- **Known bug, fix first when Vast work resumes:** offer ids go stale within minutes ("no_such_ask ... not available" on create).
+  `start`/`_run` rent from the cached list; they must re-fetch offers immediately before each attempt and match the chosen offer
+  by `(type, machine_id)`. A real rental attempt on 2026-12-10 failed this way at zero cost; no instance was created.
+- `RentalManager.recover()` re-attaches to a ready rental after a backend restart (otherwise the heartbeat stops and the watchdog
+  destroys it). The app's SSH public key is already registered on the Vast account.
+- **Paused (user, 2026-12-10):** no rentals until the avatar and other non-Vast work is done. Real-rental checks are outstanding.
 - Not built yet: interruptible *resume* (preemption is detected and reported; replacing the instance and resuming the interview
   belongs with the session orchestrator in Phase 4), SSH tunnel and Sophon bootstrap (Phase 3).
 
@@ -175,8 +181,12 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 
 - This machine: Unreal Engine **5.8** (`D:\dev\tools\UE_5.8`, user reports 5.8.4) and **5.7** (`D:\dev\tools\UE_5.7`) are installed;
   Blender 5.3.1 is at `D:\dev\tools\Blender 5.3\blender.exe` (not on PATH — call it by full path).
-  **UE 5.6 is not installed, and the Audio2Face-3D plugin only lists 5.5/5.6.** Open decision for Phase 7: install 5.6 alongside
-  (supported path), or try compiling the MIT-licensed plugin source against 5.7/5.8 (unsupported; 5.8 is also Pixel Streaming's current branch).
+  `UE_5.7` is incomplete (no `Engine/Build/Build.version`) — ignore it. UE 5.8.4 has PixelStreaming2, MetaHuman, RigLogic, HairStrands
+  and engine headers. Visual Studio 2022 17.12 with MSVC x64 is installed. Disk: D: ~130 GB free, C: ~20 GB (keep downloads on D:).
+  **Engine decision (2026-12-10): try UE 5.8.4 first** by compiling the A2F-3D plugin's MIT C++ source (shipped inside NVIDIA's
+  `nv_ace_reference-ue5.6-v2.5.0rc3.zip`) against 5.8. Reasons: no A2F build exists for 5.7/5.8, the PS2 `UE5.6` infra branch is
+  end-of-life, and MetaHumans assembled in 5.8 "only work with Unreal Engine 5.8 or later" (Epic upgrade-scenarios page).
+  Fallback if the port fails: install UE 5.6 (~60 GB).
 - The 4090 had 23.8 of 24.5 GB VRAM in use at check time (ComfyUI, NVIDIA Broadcast and others were running). Close them before Phase 6/7.
 - uv prints a `VIRTUAL_ENV ... does not match` warning if another project's venv is active; harmless.
 - `make` here is Cygwin's; recipes must stay shell-neutral (single commands, no bashisms).
@@ -185,5 +195,6 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 ## Phase status
 
 1. Skeleton — **done** (2026-12-10).
-2. Vast manager — **built and passing in dry run** (2026-12-10). Outstanding: the one real short rental (needs user approval).
-3. Sophon on Vast — next.
+2. Vast manager — **built and passing in dry run** (2026-12-10). Real rental outstanding; Vast work paused by the user.
+3. Sophon on Vast — paused with it.
+7. MetaHuman interviewer — **in progress, brought forward** (user wants avatars first).

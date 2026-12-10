@@ -313,7 +313,7 @@ class RentalManager:
         self.active.last_activity = time.monotonic()
         self.phase = "ready"
         with self._db() as db:
-            db.execute("UPDATE rentals SET status='ready' WHERE id=?", (self.active.rental_id,))
+            db.execute("UPDATE rentals SET status='ready', dph_total=? WHERE id=?", (self.active.rate, self.active.rental_id))
         return True
 
     async def _wait_running(self, client: VastClient, iid: int) -> dict[str, Any] | None:
@@ -423,6 +423,46 @@ class RentalManager:
         if self.active is None or self.phase != "ready":
             return None
         return self.cfg.lifecycle.idle_minutes * 60 - (time.monotonic() - self.active.last_activity)
+
+    # ---- re-attach after a backend restart ------------------------------------------------------
+
+    async def recover(self) -> None:
+        """If the last rental was left ready and its instance is still running, adopt it again.
+
+        Without this a backend restart would forget the rental, stop the heartbeat, and let the watchdog destroy it.
+        """
+        with self._db() as db:
+            row = db.execute("SELECT * FROM rentals WHERE status='ready' AND ended_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+        if row is None:
+            return
+        client = self._client()
+        try:
+            inst = await client.get_instance(row["vast_instance_id"])
+        except VastError as e:
+            self._log(f"could not check instance {row['vast_instance_id']} at startup: {e}")
+            return
+        finally:
+            await client.aclose()
+        if inst is None or inst.get("actual_status") != "running":
+            with self._db() as db:
+                db.execute("UPDATE rentals SET status='lost', end_reason='not_running_at_startup', ended_at=? WHERE id=?",
+                           (_now(), row["id"]))
+            self._log(f"instance {row['vast_instance_id']} from the previous run is no longer running")
+            return
+        a = Active(rental_id=row["id"], instance_id=row["vast_instance_id"], offer=json.loads(row["offer_json"]),
+                   rate=float(inst.get("dph_total") or row["dph_total"]), label=row["label"], speedtest_only=False)
+        started = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+        a.created_mono = time.monotonic() - (datetime.now(timezone.utc) - started).total_seconds()
+        a.created_at = row["created_at"]
+        if self.dry_run:
+            a.remote = FakeRemote(slow=False)
+        else:
+            key, _pub = ensure_keypair(self.cfg.paths.resolve(self.cfg.paths.data_dir) / "keys")
+            a.remote = SshRemote(inst["ssh_host"], int(inst["ssh_port"]), key)
+        a.watchdog = "re-attached after restart"
+        self.active, self.phase = a, "ready"
+        self._last["heartbeat"] = 0.0  # send a heartbeat on the first tick
+        self._log(f"re-attached to instance {a.instance_id} ({a.hours() * 60:.0f} minutes old)")
 
     # ---- periodic safety nets -------------------------------------------------------------------
 

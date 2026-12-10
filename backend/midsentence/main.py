@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     app.state.secrets = Secrets()
     app.state.schema_version = init_db(cfg.paths.resolve(cfg.paths.db_file))
     app.state.rentals = RentalManager(lambda: app.state.config, app.state.secrets)
+    await app.state.rentals.recover()
     app.state.rentals.start_ticker()
     yield
     active = app.state.rentals.active

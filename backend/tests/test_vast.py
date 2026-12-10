@@ -244,3 +244,24 @@ def test_orphans_only_match_our_label(manager):
         await m.destroy_orphan(1)
         assert set(m._dry_state.instances) == {2, 3, 4}
     asyncio.run(go())
+
+
+def test_restart_reattaches_to_ready_rental(manager):
+    m, c = manager
+
+    async def go():
+        await m.start(None, speedtest_only=False, confirmed=True)
+        await wait_until(lambda: m.phase == "ready")
+        iid = m.active.instance_id
+        m2 = RentalManager(lambda: c, Secrets(_env_file=None))   # a fresh backend process
+        m2._dry_state = m._dry_state                             # same simulated Vast account
+        await m2.recover()
+        assert m2.phase == "ready" and m2.active.instance_id == iid and m2.active.remote is not None
+        assert m2.status()["rental"]["elapsed_s"] >= 0
+        assert await m2.orphans() == []
+        await m2.shutdown("destroy")
+        m3 = RentalManager(lambda: c, Secrets(_env_file=None))
+        m3._dry_state = m._dry_state
+        await m3.recover()
+        assert m3.active is None                                  # an ended rental is not adopted
+    asyncio.run(go())
