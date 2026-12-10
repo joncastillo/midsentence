@@ -33,7 +33,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [user, setUser] = useState<User | null | undefined>(undefined) // undefined = not checked yet
 
-  const admin = !!user?.is_admin
+  // The hosted address has no settings or rental screens yet.
+  const admin = !!user?.is_admin && !(health as { hosted?: boolean } | null)?.hosted
   const screens = SCREENS.filter((s) => admin || (s !== 'Models' && s !== 'Settings'))
 
   useEffect(() => {
@@ -90,7 +91,7 @@ export default function App() {
       <header className="app-header">
         <div className="brand">
           <Logo />
-          <h1 className="wordmark">Midsentence</h1>
+          <h1 className="wordmark">MidSentence</h1>
         </div>
         <nav className="tabs" aria-label="Screens">
           {screens.map((s) => (
@@ -121,7 +122,7 @@ export default function App() {
         <h2 className="page-title">{screen}</h2>
         {error && (
           <p className="error" role="alert" title={error}>
-            We can't reach your coach right now. Check that Midsentence is running; this page keeps trying.
+            We can't reach your coach right now. Check that MidSentence is running; this page keeps trying.
           </p>
         )}
         {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}

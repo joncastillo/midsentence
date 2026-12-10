@@ -220,6 +220,34 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
 - Not built yet: Progress screen, phone access (needs HTTPS for the microphone: user decision pending), spoken-feedback
   barge-in, recording of attempts, per-question rubric overrides.
 
+## Hosted version: phone use with the PC off (user decision, 2026-12-10)
+
+The user chose "fully hosted, PC off": interface, accounts and saved data on Cloudflare, **all models on a Vast machine rented per
+session** ("if by phone, then all the models will be through vast"), sign-ups by invite code. They accepted that resumes and progress
+are then stored on Cloudflare, which ends "data stays local" for the hosted copy only. The product name is written **MidSentence**
+in everything a person sees (user, same day); code, package and folder names stay `midsentence`.
+
+- **Live:** https://midsentence.joncastillo.dev = Worker `midsentence` + D1 `midsentence` (id in `hosted/wrangler.jsonc`), deployed with
+  `pnpm --dir hosted run deploy` after `pnpm --dir frontend run build`. `hosted/src/index.ts` is one file, no framework; tables in
+  `hosted/schema.sql` (`wrangler d1 execute midsentence --remote --file schema.sql`). `pnpm --dir hosted run course` regenerates
+  `hosted/src/course.json` from `config/curriculum.yaml`: **rerun and redeploy after editing the curriculum.**
+- Works there now: sign-in, sign-up with the invite code, the course, resume/job description as pasted text or .txt, progress display.
+  **Not there yet:** everything that needs a model (`/attempt`, `/say`, `/generate`, the interviewer, `/ws/*`) answers 503 with a plain
+  message; PDF/Word upload (text only); Models/Settings screens (hidden when `/api/health` says `hosted`).
+- Accounts are separate from the PC's database. Passwords: PBKDF2-SHA256, 100k iterations (the Workers limit; the PC uses scrypt).
+  The first hosted account becomes the administrator. Invite code: Worker secret `INVITE_CODE`, local copy in
+  `data/keys/hosted_invite_code.txt` (git-ignored). Five failures per address or name lock sign-in for 15 minutes (`auth_failures`).
+  http is redirected to https; cookie is Secure, HttpOnly, SameSite=Strict; non-GET requests from another origin are refused.
+- **Next, needs the user's go-ahead (money and secrets):** a model server on Vast (the Python practice engine + FlashHead on Linux),
+  reached from the Worker through a Cloudflare Tunnel started on the instance with a tunnel token, never a public port; the Worker
+  renting and destroying with the same hard limits as `vast/offers.py` (to be re-implemented and tested in TypeScript); the Vast API
+  key as a Worker secret (a new place for it: today it lives only in `.env`). The stale-offer bug must be fixed first.
+- Wrangler has `tunnel create|run|list` (experimental) but no command for public hostnames. Two tunnels on the account
+  (`kinetic-tx2`, `oryx-api`) belong to other projects: never touch them.
+- **On the PC** (`8e1c5ba`): first account is the administrator (`users.is_admin`, schema v4); rentals, settings and prompts need it;
+  every other route and both sockets need a signed-in user; `/api/health` says only `ok` to strangers; `auth.registration`
+  `local|invite|closed` (default local: no sign-ups through a public address); the backend also serves `frontend/dist` on 8765.
+
 ## Interview loop (Phase 4, started 2026-12-10)
 
 - `sophon/realtime.py` (`SophonRealtime`): client for `/v1/realtime`, written from the verified v1 protocol above; yields

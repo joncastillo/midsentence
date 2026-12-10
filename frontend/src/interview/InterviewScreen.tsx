@@ -102,7 +102,7 @@ export function InterviewScreen() {
             <div><span className="k">Last interruption</span><span className="v">{ms(n?.last_stop_ms, 1)}</span></div>
           </section>
           <p className="muted small-text">
-            The interviewer is drawn by the graphics card of the computer running Midsentence (about 8 GB) and takes
+            The interviewer is drawn by the graphics card of the computer running MidSentence (about 8 GB) and takes
             about a minute to start.
           </p>
         </div>

@@ -145,7 +145,7 @@ def register(body: Credentials, request: Request, response: Response) -> dict[st
     if policy.registration == "closed":
         raise HTTPException(403, detail="New accounts are switched off.")
     if policy.registration == "local" and is_remote(request):
-        raise HTTPException(403, detail="New accounts can only be created on the computer that runs Midsentence.")
+        raise HTTPException(403, detail="New accounts can only be created on the computer that runs MidSentence.")
     if policy.registration == "invite" and is_remote(request):
         if _throttled(request, "invite"):
             raise HTTPException(429, detail="Too many tries. Wait a while and try again.")
@@ -156,7 +156,7 @@ def register(body: Credentials, request: Request, response: Response) -> dict[st
         try:
             first = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
             if first and is_remote(request):
-                raise HTTPException(403, detail="Create the first account on the computer that runs Midsentence.")
+                raise HTTPException(403, detail="Create the first account on the computer that runs MidSentence.")
             cursor = conn.execute("INSERT INTO users (name, password_hash, is_admin) VALUES (?, ?, ?)",
                                   (name, hash_password(body.password), int(first)))
         except sqlite3.IntegrityError:

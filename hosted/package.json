@@ -1,0 +1,16 @@
+{
+  "name": "midsentence-hosted",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "course": "uv run --project ../backend python ../scripts/export_course.py src/course.json",
+    "check": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "typescript": "latest",
+    "wrangler": "latest"
+  }
+}

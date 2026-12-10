@@ -86,7 +86,7 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="orphan-title">
       <div className="panel">
         <h2 id="orphan-title">Instances left running</h2>
-        <p>These Vast instances were created by Midsentence and are not part of an active session. They may still be billing.</p>
+        <p>These Vast instances were created by MidSentence and are not part of an active session. They may still be billing.</p>
         {error && <p className="error">{error}</p>}
         <div className="table-wrap">
         <table className="compact">

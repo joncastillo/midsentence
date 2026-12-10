@@ -54,7 +54,7 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
       <form className="panel signin-card" onSubmit={submit}>
         <div className="brand">
           <Logo />
-          <h1 className="wordmark">Midsentence</h1>
+          <h1 className="wordmark">MidSentence</h1>
         </div>
         <p className="lede">Practise your interview answers aloud, with a coach who tells you how to make each one better.</p>
         <h2 className="visually-hidden">{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>

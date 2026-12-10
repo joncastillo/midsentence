@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
             active.instance_id, cfg.lifecycle.heartbeat_timeout_minutes)
 
 
-app = FastAPI(title="Midsentence", version=__version__, lifespan=lifespan)
+app = FastAPI(title="MidSentence", version=__version__, lifespan=lifespan)
 # Rentals spend money and settings change how the app runs: administrator only. Everything else needs a signed-in user.
 app.include_router(vast_router, dependencies=[Depends(require_admin)])
 app.include_router(avatar_router, dependencies=[Depends(current_user)])

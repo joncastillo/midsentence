@@ -51,3 +51,7 @@ unreal/Midsentence/Plugins/NvAudio2Face*/
 # Generated MetaHuman assets (about 1.7 GB, Epic-licensed): rebuilt by unreal/scripts/mh_*.py, never committed
 unreal/Midsentence/Content/
 docs/metahuman_presets.png
+
+hosted/node_modules/
+hosted/.wrangler/
+hosted/.dev.vars
