@@ -30,6 +30,7 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [invite, setInvite] = useState('')
+  const [askInvite, setAskInvite] = useState(false) // an existing account joining with its invite code
   const [policy, setPolicy] = useState<Policy>({ can_register: false, needs_invite: false })
 
   useEffect(() => {
@@ -43,9 +44,12 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    post(`/api/auth/${mode}`, { name, password, invite_code: mode === 'register' ? invite : '' })
+    post(`/api/auth/${mode}`, { name, password, invite_code: mode === 'register' || askInvite ? invite : '' })
       .then(onUser)
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => {
+        setError(err.message)
+        if (mode === 'login' && /invite code/i.test(err.message)) setAskInvite(true)
+      })
       .finally(() => setBusy(false))
   }
 
@@ -79,17 +83,17 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             required
-            minLength={6}
+            minLength={mode === 'register' ? (policy.needs_invite ? 8 : 6) : undefined}
             aria-invalid={error ? true : undefined}
             aria-describedby={[mode === 'register' ? 'signin-hint' : '', error ? 'signin-error' : ''].join(' ').trim() || undefined}
           />
           {mode === 'register' && (
             <span className="field-hint" id="signin-hint">
-              At least 6 characters. Your resume and progress are saved under this name.
+              {policy.needs_invite ? 'At least 8 characters.' : 'At least 6 characters.'} Your resume and progress are saved under this name.
             </span>
           )}
         </label>
-        {mode === 'register' && policy.needs_invite && (
+        {((mode === 'register' && policy.needs_invite) || (mode === 'login' && askInvite)) && (
           <label className="field">
             <span className="field-label">Invite code</span>
             <input value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" required maxLength={200} />

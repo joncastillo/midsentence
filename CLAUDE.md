@@ -227,21 +227,32 @@ session** ("if by phone, then all the models will be through vast"), sign-ups by
 are then stored on Cloudflare, which ends "data stays local" for the hosted copy only. The product name is written **MidSentence**
 in everything a person sees (user, same day); code, package and folder names stay `midsentence`.
 
-- **Live:** https://midsentence.joncastillo.dev = Worker `midsentence` + D1 `midsentence` (id in `hosted/wrangler.jsonc`), deployed with
+- **Accounts are shared with the user's other sites** (user, 2026-12-10: "there already exists a database for logins in there, shared
+  across different projects"). D1 `utility-forge` holds `users` (username, base64 salt + PBKDF2-SHA256 hash), `sessions` (epoch
+  expiry) and `attempts`; Utility Forge (`D:\dev\projects\utility-forge`, owner of those tables and their migrations) and Anzan use
+  them. **Never alter or migrate those three tables from here.** MidSentence adds only `midsentence_members` (who has joined, and the
+  administrator flag), `midsentence_profiles`, `midsentence_attempts`. Username 3-20 of `[A-Za-z0-9_-]`, password ≥ 8, as on the
+  other sites. An existing account signs in and is asked for the invite code once to join; a new account needs it at sign-up.
+  Our rate-limit rows in `attempts` use keys starting `ms:`. Own cookie (`midsentence_session`), 30 days. `hosted/shared_local.sql`
+  recreates the shared tables for `wrangler dev` only; `.dev.vars` needs `LOCAL_DEV=1` (dev serves http under the production host).
+- **Live:** https://midsentence.joncastillo.dev = Worker `midsentence` on D1 `utility-forge` (id in `hosted/wrangler.jsonc`), deployed with
   `pnpm --dir hosted run deploy` after `pnpm --dir frontend run build`. `hosted/src/index.ts` is one file, no framework; tables in
-  `hosted/schema.sql` (`wrangler d1 execute midsentence --remote --file schema.sql`). `pnpm --dir hosted run course` regenerates
+  `hosted/schema.sql` (`wrangler d1 execute utility-forge --remote --file schema.sql`). `pnpm --dir hosted run course` regenerates
   `hosted/src/course.json` from `config/curriculum.yaml`: **rerun and redeploy after editing the curriculum.**
 - Works there now: sign-in, sign-up with the invite code, the course, resume/job description as pasted text or .txt, progress display.
   **Not there yet:** everything that needs a model (`/attempt`, `/say`, `/generate`, the interviewer, `/ws/*`) answers 503 with a plain
   message; PDF/Word upload (text only); Models/Settings screens (hidden when `/api/health` says `hosted`).
-- Accounts are separate from the PC's database. Passwords: PBKDF2-SHA256, 100k iterations (the Workers limit; the PC uses scrypt).
-  The first hosted account becomes the administrator. Invite code: Worker secret `INVITE_CODE`, local copy in
+- Accounts are separate from the PC's database (the PC uses scrypt). The first account to join MidSentence is its administrator.
+  Worker secrets: `INVITE_CODE`, `VAST_API_KEY` (stored with the user's approval 2026-12-10; nothing reads it yet). Invite code: Worker secret `INVITE_CODE`, local copy in
   `data/keys/hosted_invite_code.txt` (git-ignored). Five failures per address or name lock sign-in for 15 minutes (`auth_failures`).
   http is redirected to https; cookie is Secure, HttpOnly, SameSite=Strict; non-GET requests from another origin are refused.
 - **Next, needs the user's go-ahead (money and secrets):** a model server on Vast (the Python practice engine + FlashHead on Linux),
   reached from the Worker through a Cloudflare Tunnel started on the instance with a tunnel token, never a public port; the Worker
   renting and destroying with the same hard limits as `vast/offers.py` (to be re-implemented and tested in TypeScript); the Vast API
   key as a Worker secret (a new place for it: today it lives only in `.env`). The stale-offer bug must be fixed first.
+- **"Run on this device" (user idea, 2026-12-10, not built):** on a capable visitor machine the page could run transcription
+  (Whisper), the voice (Kokoro) and a small coach model in the browser over WebGPU, free per session; the animated face cannot
+  (FlashHead has no browser build), so that mode shows the portrait as a still. Coach quality at 4B is unmeasured.
 - Wrangler has `tunnel create|run|list` (experimental) but no command for public hostnames. Two tunnels on the account
   (`kinetic-tx2`, `oryx-api`) belong to other projects: never touch them.
 - **On the PC** (`8e1c5ba`): first account is the administrator (`users.is_admin`, schema v4); rentals, settings and prompts need it;

@@ -12,6 +12,6 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "midsentence", "database_id": "f9cdca99-80b6-4f63-865e-8fb576e521cf" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "utility-forge", "database_id": "923e5c46-c622-4b42-be75-d7b5b66bb7c5" }],
   "observability": { "enabled": true }
 }
