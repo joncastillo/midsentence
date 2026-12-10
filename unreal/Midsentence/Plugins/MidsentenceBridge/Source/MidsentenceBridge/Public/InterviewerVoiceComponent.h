@@ -44,6 +44,20 @@ public:
 	/** Milliseconds from stop request to silence, measured on the last barge-in. */
 	float LastStopMs = 0.f;
 
+	/**
+	 * Makes Audio2Face drive this character: sets FaceAnimClass (an animation blueprint containing the "Apply ACE Face
+	 * Animations" node) on its "Face" skeletal mesh and adds the ACE curve-source component, which also plays the audio.
+	 * Returns false without ACE, or if the actor has no "Face" skeletal mesh component.
+	 */
+	bool AttachToCharacter(AActor* Character, UClass* FaceAnimClass);
+
+	/**
+	 * Which Audio2Face model animates the face. The plugin default is the *cloud* provider ("RemoteA2F"), which fails
+	 * without a server, so a local one must be named: "LocalA2F-Claire-AR" (female) or "LocalA2F-James-AR" (male).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
+	FName AceProvider = FName(TEXT("LocalA2F-Claire-AR"));
+
 	/** The component Audio2Face should animate (an ACEAudioCurveSourceComponent on the MetaHuman's face). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interviewer|Voice")
 	TObjectPtr<UActorComponent> AceConsumer;

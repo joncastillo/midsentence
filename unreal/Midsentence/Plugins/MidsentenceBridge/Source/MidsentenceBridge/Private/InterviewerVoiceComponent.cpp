@@ -2,12 +2,11 @@
 
 #include "AudioDefines.h"
 #include "Components/AudioComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Sound/SoundWaveProcedural.h"
 
 #if WITH_ACE
-// Signatures taken from NVIDIA's ACE Unreal plugin documentation (v2.4). NOT YET COMPILED against the plugin:
-// re-check against the 2.5 headers the first time the plugin is present.
 #include "ACEAudioCurveSourceComponent.h"
 #include "ACERuntimeModule.h"
 #include "ACETypes.h"
@@ -27,6 +26,44 @@ void UInterviewerVoiceComponent::BeginPlay()
 	Audio->bIsUISound = true;              // keeps playing if the game is paused
 	Audio->RegisterComponent();
 	EnsureWave(Rate);
+}
+
+bool UInterviewerVoiceComponent::AttachToCharacter(AActor* Character, UClass* FaceAnimClass)
+{
+#if WITH_ACE
+	if (!Character)
+	{
+		return false;
+	}
+	USkeletalMeshComponent* Face = nullptr;
+	for (UActorComponent* Component : Character->GetComponents())
+	{
+		USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Component);
+		if (Mesh && Mesh->GetFName() == FName(TEXT("Face")))
+		{
+			Face = Mesh;
+			break;
+		}
+	}
+	if (!Face)
+	{
+		return false;
+	}
+	// The ACE animation node looks for this component among the components of the actor that owns the face mesh.
+	UACEAudioCurveSourceComponent* Source = NewObject<UACEAudioCurveSourceComponent>(Character, TEXT("AceCurveSource"));
+	Character->AddInstanceComponent(Source);
+	Source->RegisterComponent();
+	if (FaceAnimClass)
+	{
+		Face->SetAnimInstanceClass(FaceAnimClass);
+	}
+	AceConsumer = Source;
+	// Load the model now (a few seconds) so the first words of the interview are not delayed.
+	FACERuntimeModule::Get().AllocateA2F3DResources(AceProvider);
+	return true;
+#else
+	return false;
+#endif
 }
 
 void UInterviewerVoiceComponent::EnsureWave(int32 SampleRate)
@@ -71,7 +108,7 @@ void UInterviewerVoiceComponent::PushAudio(TArrayView<const int16> Samples, int3
 	{
 		// ACE resamples, animates the face and plays the audio in sync. Blocks until the samples are handed over.
 		FACERuntimeModule::Get().AnimateFromAudioSamples(Consumer, Samples, 1, SampleRate, false,
-			TOptional<FAudio2FaceEmotion>(), nullptr);
+			TOptional<FAudio2FaceEmotion>(), nullptr, AceProvider);
 		bAceSessionOpen = true;
 		return;
 	}

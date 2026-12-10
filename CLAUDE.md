@@ -219,6 +219,23 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   - Limits: one outfit (`WI_DefaultGarment`), longest straight hair is shoulder length, skin tone stops at a deep natural brown,
     no mole/blemish setting (paint into the baked face texture after assembly; every re-assembly rebakes it).
   - `take_high_res_screenshot` pumps Slate and re-enters a Slate tick callback: advance state before calling it.
+- **Audio2Face drives the interviewer's face (verified 2026-12-10).** Speech sent over the bridge moves her lips, lids and brows in
+  the running app; barge-in on the ACE path measured 12.9 ms; 29–30 fps at 1080p, GPU frame ~5 ms, 0 underruns.
+  - UE 5.8 MetaHumans: the face mesh runs `ABP_Face` (just "Copy Pose From Mesh") and then `ABP_Face_PostProcess` (RigLogic).
+    `mh_wire_ace.py -Mode=wire` copies `ABP_Face` to `/Game/Interviewers/ABP_Face_ACE` and inserts `Apply ACE Face Animations` →
+    pose asset `/NV_ACE_Reference/mh_arkit_mapping_pose_A2F` before the output. The copy matters: `/Game/MetaHumans/Common` is
+    rewritten by every assembly. Python cannot edit anim graphs, so the edit is C++: `UMidsentenceAnimGraphTools`
+    (`MidsentenceEditorTools` editor module in the bridge plugin; also `dump_anim_graphs`).
+  - At BeginPlay `AInterviewerDirector` finds the actor tagged `Interviewer` and calls `UInterviewerVoiceComponent::AttachToCharacter`,
+    which adds the `UACEAudioCurveSourceComponent`, sets the face anim class (`[Midsentence] FaceAnimClass` in `DefaultGame.ini`
+    overrides the default) and preloads the model.
+  - **The provider must be named.** The plugin default is the cloud provider `RemoteA2F`: without a server every chunk is dropped
+    ("no A2F-3D session active") after a 10 s connection attempt. We pass `LocalA2F-Claire-AR` (`AceProvider`; male: `LocalA2F-James-AR`).
+  - Stage: `mh_make_stage.py` builds `/Game/Maps/Interview` (character, three rect lights, backdrop, manual exposure, camera at
+    eye height 168 cm) and it is `GameDefaultMap`. `scripts/avatar_send_wav.py --shots <dir>` saves frames during speech via the
+    bridge's `screenshot` message (development aid).
+  - Still open: the body is in the default A-pose (no body animation yet), director values (blink, nod, gaze) are not wired to
+    the character, Pixel Streaming video untested, local audio muting unsolved.
 - **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
   HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
 - Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):

@@ -11,6 +11,11 @@
 			"Name": "MidsentenceBridge",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "MidsentenceEditorTools",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
 		}
 	]
 }

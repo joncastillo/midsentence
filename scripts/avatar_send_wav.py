@@ -22,6 +22,8 @@ async def main() -> int:
     ap.add_argument("wav")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--interrupt-after", type=float, default=None, help="seconds of speech before a simulated barge-in")
+    ap.add_argument("--shots", default=None, help="folder: ask Unreal to save a frame there before speech and every --shot-every seconds")
+    ap.add_argument("--shot-every", type=float, default=1.0)
     a = ap.parse_args()
 
     with wave.open(a.wav, "rb") as w:
@@ -43,9 +45,24 @@ async def main() -> int:
     chunk = rate * 40 // 1000 * 2
     loop = asyncio.get_running_loop()
     start = loop.time()
+    shot_n, next_shot = 0, 0.0
+
+    def shot(label: str) -> None:
+        if a.shots:
+            path = (Path(a.shots).resolve() / f"{label}.png").as_posix()
+            bridge.send_json({"type": "screenshot", "path": path})
+
+    if a.shots:
+        Path(a.shots).mkdir(parents=True, exist_ok=True)
+        shot("still")
+        await asyncio.sleep(0.5)
+        start = loop.time()
     bridge.set_state("speaking")
     for i in range(0, len(pcm), chunk):
         elapsed = i / 2 / rate
+        if a.shots and elapsed >= next_shot:
+            shot(f"speak_{shot_n:02d}")
+            shot_n, next_shot = shot_n + 1, next_shot + a.shot_every
         if a.interrupt_after is not None and elapsed >= a.interrupt_after:
             ms = await bridge.stop_speaking()
             print(f"barge-in after {elapsed:.2f}s: Unreal reported {ms} ms from frame to silence")

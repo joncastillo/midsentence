@@ -1,7 +1,10 @@
 #include "InterviewerDirector.h"
 
 #include "Dom/JsonObject.h"
+#include "Animation/AnimInstance.h"
 #include "EngineUtils.h"
+#include "Misc/ConfigCacheIni.h"
+#include "UnrealClient.h"
 #include "InterviewerVoiceComponent.h"
 #include "MidsentenceBridgeSubsystem.h"
 
@@ -34,6 +37,21 @@ void AInterviewerDirector::BeginPlay()
 			MessageHandle = Bridge->OnMessage.AddUObject(this, &AInterviewerDirector::HandleMessage);
 			AudioHandle = Bridge->OnAudio.AddUObject(this, &AInterviewerDirector::HandleAudio);
 			Bridge->SetVoice(Voice);
+		}
+	}
+
+	// The interviewer character is whichever actor in the level carries the "Interviewer" tag (unreal/scripts/mh_make_stage.py).
+	FString FaceAnimPath = TEXT("/Game/Interviewers/ABP_Face_ACE.ABP_Face_ACE_C");
+	GConfig->GetString(TEXT("Midsentence"), TEXT("FaceAnimClass"), FaceAnimPath, GGameIni);
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("Interviewer")))
+		{
+			UClass* FaceAnimClass = LoadClass<UAnimInstance>(nullptr, *FaceAnimPath);
+			const bool bAttached = Voice->AttachToCharacter(*It, FaceAnimClass);
+			UE_LOG(LogTemp, Display, TEXT("Midsentence: interviewer %s, Audio2Face attached=%d, face anim class=%s"),
+				*It->GetName(), bAttached, *GetNameSafe(FaceAnimClass));
+			break;
 		}
 	}
 }
@@ -109,6 +127,11 @@ void AInterviewerDirector::HandleMessage(const TSharedRef<FJsonObject>& Msg)
 			: Value == TEXT("thinking") ? EInterviewerState::Thinking
 			: Value == TEXT("speaking") ? EInterviewerState::Speaking
 			: EInterviewerState::Idle);
+	}
+	else if (Type == TEXT("screenshot"))
+	{
+		// Development aid (scripts/avatar_send_wav.py --shots): save the next rendered frame to a PNG.
+		FScreenshotRequest::RequestScreenshot(Msg->GetStringField(TEXT("path")), /*bShowUI*/ false, /*bAddFilenameSuffix*/ false);
 	}
 	else if (Type == TEXT("audio_end"))
 	{
