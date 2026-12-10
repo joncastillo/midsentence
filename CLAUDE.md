@@ -327,6 +327,18 @@ in everything a person sees (user, same day); code, package and folder names sta
   interruption arrives with the old epoch, a reply follows the pause. **Not yet done in a real browser with a real microphone**
   (echo cancellation and playback are unproven). Slice arrival was uneven (0.5–1.5 s apart) while another job used the GPU:
   the interviewer needs the GPU to itself.
+- **Mock interview now talks to the real local model, voice only (2026-12-11; the user found the stand-in on that screen and
+  took it for the product).** `sophon/local.py` (`LocalSophon`, `/api/sophon/status|start|stop`; start and stop are
+  admin-only) runs `sophon.local_start` (the WSL script), after stopping the avatar worker and asking Ollama to unload, because
+  the model needs the whole card. When the avatar worker is not connected, `InterviewSession` sends her voice to the page on
+  `/ws/interview` (`{type: voice, rate}` then binary PCM16; `useInterview.ts` queues it and drops the queue on
+  `interrupted`). The signed-in person's resume and job description are appended to the instructions, plus a short
+  spoken-style rule. **The stand-in is off unless `sophon.stand_in: true`**: with no model listening the session now refuses
+  with a plain message. The model does not speak first: the candidate says hello.
+  Checked with `InterviewSession` driven by a script against the real model (not a browser): model ready 250 s after start,
+  22.4 GB in use, her first sound 0.16 s and 0.31 s after the candidate stopped, she used the resume in her first question, and
+  her audio arrives faster than real time (a 17 s reply was fully delivered in ~4 s), so the page holds a queue and the
+  `interrupted` flush matters. **Not yet tried with a real microphone and speakers** (echo into the microphone is the risk).
 - Not built yet: local transcription of the candidate (faster-whisper), recording, session rows in the DB, Prepare screen
   (resume, job description, brief), prompt assembly, pause/redo, the SSH tunnel to a rented Sophon.
 

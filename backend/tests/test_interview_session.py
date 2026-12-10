@@ -113,3 +113,49 @@ def test_a_session_refuses_a_voice_the_model_would_replace(tmp_path):
     for disliked in ("chelsie", "Chelsie_en", ""):
         with pytest.raises(RuntimeError):
             check_voice(disliked, "en", str(tmp_path))
+
+
+def test_a_session_without_a_model_refuses_instead_of_playing_the_dummy(tmp_path):
+    import pytest
+
+    from midsentence.config import load_config
+    from midsentence.interview.session import InterviewSession
+
+    cfg = load_config(local_path=tmp_path / "none.yaml")
+    cfg.sophon.local_port = 1          # nothing listens there
+    assert cfg.sophon.stand_in is False
+
+    async def run():
+        session = InterviewSession(cfg, FakeAvatar(), lambda m: asyncio.sleep(0))
+        with pytest.raises(RuntimeError, match="not running"):
+            await session.start()
+
+    asyncio.run(run())
+
+
+def test_voice_only_session_sends_her_voice_to_the_browser():
+    """With the animated face off, model audio goes to the page as binary frames instead of to the avatar."""
+    from midsentence.config import load_config
+    from midsentence.interview.session import InterviewSession
+
+    async def run():
+        server = StandInSophon()
+        await server.start()
+        avatar = FakeAvatar()
+        avatar.connected = False
+        events, frames = [], []
+
+        async def send(m): events.append(m)
+        async def send_audio(b): frames.append(b)
+
+        cfg = load_config()
+        session = InterviewSession(cfg, avatar, send, sophon_url=server.url, send_audio=send_audio)
+        await session.start()
+        await asyncio.sleep(1.0)       # the stand-in greets
+        await session.close()
+        await server.stop()
+        assert {"type": "voice", "rate": 24000} in events or any(e.get("type") == "voice" for e in events)
+        assert frames and not getattr(avatar, "spoken", None)
+        assert any(e.get("voice_only") for e in events if e.get("type") == "state")
+
+    asyncio.run(run())

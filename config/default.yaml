@@ -59,6 +59,9 @@ sophon:
   use_trt: true
   mps: true                      # start.sh MPS=1; nothing else uses the rented GPU
   voice: emma                    # user's choice 2026-12-10: cloned from data/voices/emma.wav. Never chelsie (user dislikes it).
+  local_start: [wsl, -d, Ubuntu, --, bash, /mnt/d/ai_models/sophon/start_4b.sh]   # returns when the model is ready (~5 min)
+  local_stop: [wsl, -d, Ubuntu, --, pkill, -f, bin/vllm]
+  stand_in: false                # development only: a fixed recording replies when no model is listening
   local_voices_dir: D:/ai_models/sophon/4B-Flash/voices   # checked before a local session: a missing voice would silently become chelsie
   language: en
   input_sample_rate: 16000       # pcm_f32le mono, confirmed in repo source

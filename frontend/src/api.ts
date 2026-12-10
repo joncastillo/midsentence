@@ -90,6 +90,7 @@ export type RentalStatus = {
   }
 }
 
+export type SophonStatus = { running: boolean; starting: boolean; starting_for_s: number | null; error: string | null; model: string; voice: string }
 export type AvatarStatus = {
   unreal_connected: boolean
   audio2face: boolean
@@ -151,6 +152,9 @@ export const api = {
   destroyOrphan: (id: number) => post<{ ok: boolean }>(`/api/vast/orphans/${id}/destroy`),
   avatarStatus: () => json<AvatarStatus>('/api/avatar/status'),
   avatarStart: () => post<unknown>('/api/avatar/start'),
+  sophonStatus: () => json<SophonStatus>('/api/sophon/status'),
+  sophonStart: () => post<SophonStatus>('/api/sophon/start'),
+  sophonStop: () => post<SophonStatus>('/api/sophon/stop'),
   avatarStop: () => post<unknown>('/api/avatar/stop'),
   avatarTestSpeech: () => post<unknown>('/api/avatar/test-speech'),
   avatarInterrupt: () => post<unknown>('/api/avatar/interrupt'),

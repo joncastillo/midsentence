@@ -91,6 +91,9 @@ class SophonCfg(_Strict):
     mps: bool = True
     voice: str = "emma"       # never "chelsie": the user dislikes it
     local_voices_dir: str = ""   # the local model's voices folder; when set, the voice must exist there
+    local_start: list[str] = []  # command that starts the local model and returns when it is ready
+    local_stop: list[str] = []
+    stand_in: bool = False       # development only: answer with a fixed recording when no model is listening
     language: str = "en"
     input_sample_rate: int = 16000
     output_sample_rate: int = 24000

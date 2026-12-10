@@ -237,7 +237,9 @@ def models(request: Request, _user: int = Depends(current_user)) -> dict[str, An
         "coach": {"model": coach.model_name(cfg), "where": "This computer" if local else cfg.coach.base_url},
         "transcription": {"model": f"Whisper {cfg.practice.transcribe_model}", "where": "This computer"},
         "interviewer": {"model": "SoulX-FlashHead Lite", "where": "This computer"},
-        "speech": {"model": f"Kokoro 82M ({cfg.practice.tts_voice})", "where": "This computer"},
+        # One voice for the person; two engines speak it (Kokoro reads the coach's text, the conversation model clones it).
+        "speech": {"model": f"{cfg.sophon.voice.capitalize()} (Kokoro {cfg.practice.tts_voice} in practice, cloned for live conversation)",
+                   "where": "This computer"},
         "voice": ({"model": cfg.sophon.local_model, "where": "This computer"} if cfg.sophon.source == "local"
                   else {"model": cfg.sophon.model_repo, "where": "Rented GPU (Vast)"}),
     }

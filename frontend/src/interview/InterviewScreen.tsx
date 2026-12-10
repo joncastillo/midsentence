@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { api, type AvatarStatus } from '../api'
+import { api, type AvatarStatus, type SophonStatus } from '../api'
 import { Icon } from '../Icons'
 import { InterviewerStream } from './InterviewerStream'
 import { NeuralInterviewer, type PlayerStats } from './NeuralInterviewer'
 import { useInterview } from './useInterview'
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const ms = (v: number | null | undefined, digits = 0) => (v == null ? '—' : `${v.toFixed(digits)} ms`)
 
 export function InterviewScreen() {
   const [status, setStatus] = useState<AvatarStatus | null>(null)
+  const [model, setModel] = useState<SophonStatus | null>(null)
   const [player, setPlayer] = useState<PlayerStats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const interview = useInterview()
@@ -16,7 +18,10 @@ export function InterviewScreen() {
 
   useEffect(() => {
     let alive = true
-    const poll = () => api.avatarStatus().then((s) => alive && setStatus(s)).catch(() => {})
+    const poll = () => {
+      api.avatarStatus().then((s) => alive && setStatus(s)).catch(() => {})
+      api.sophonStatus().then((s) => alive && setModel(s)).catch(() => {})
+    }
     poll()
     const t = setInterval(poll, 2000)
     return () => {
@@ -28,7 +33,7 @@ export function InterviewScreen() {
   const run = (action: () => Promise<unknown>) => {
     setError(null)
     action()
-      .then(() => api.avatarStatus().then(setStatus))
+      .then(() => Promise.all([api.avatarStatus().then(setStatus), api.sophonStatus().then(setModel)]))
       .catch((e: Error) => setError(e.message))
   }
 
@@ -39,16 +44,23 @@ export function InterviewScreen() {
   return (
     <div className="interview">
       <p className="lede">A free-flowing conversation with your interviewer. Speak naturally, the way you would in the room.</p>
-      <NeuralInterviewer onStats={setPlayer} />
+      {n?.connected ? (
+        <NeuralInterviewer onStats={setPlayer} />
+      ) : (
+        <div className="stream neural">
+          <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {n?.error && <p className="error" role="alert">{n.error}</p>}
+      {model?.error && <p className="error" role="alert">{model.error}</p>}
       <div className="actions interview-actions">
-        {!n?.connected && (
-          <button className="primary big" disabled={starting} onClick={() => run(api.avatarStart)}>
-            {starting ? `Getting your interviewer ready… ${n?.starting_for_s ?? 0} s` : 'Start the interviewer'}
+        {model && !model.running && (
+          <button className="primary big" disabled={model.starting} onClick={() => run(api.sophonStart)}>
+            {model.starting ? `Getting the conversation ready… ${clock(model.starting_for_s ?? 0)} of about 5:00` : 'Get the conversation ready'}
           </button>
         )}
-        {n?.connected && !inCall && (
+        {model?.running && !inCall && (
           <button className="primary big" onClick={() => void interview.start()}>
             <Icon name="mic" />
             Start the interview
@@ -63,7 +75,13 @@ export function InterviewScreen() {
           </>
         )}
       </div>
-      {!n?.connected && <p className="muted">Your interviewer takes about a minute to get ready.</p>}
+      {model && !model.running && !model.starting && (
+        <p className="muted">
+          This takes about five minutes and uses the whole graphics card, so the animated face is switched off while it runs: you
+          talk to her picture and hear her voice.
+        </p>
+      )}
+      {model?.running && !inCall && <p className="muted">She listens the whole time: say hello to begin, and talk over her whenever you like. Headphones help.</p>}
       {interview.error && <p className="error" role="alert">{interview.error}</p>}
       {inCall && interview.standIn && (
         <p className="notice">
@@ -86,6 +104,14 @@ export function InterviewScreen() {
       <details className="panel disclosure">
         <summary>Details</summary>
         <div className="disclosure-body">
+          {model?.running && !inCall && (
+            <div className="actions">
+              <button onClick={() => run(api.sophonStop)}>Stop the conversation model</button>
+            </div>
+          )}
+          <p className="muted small-text">
+            Conversation model: {model?.model ?? '—'} ({model?.running ? 'running' : model?.starting ? 'starting' : 'stopped'}), voice {model?.voice ?? '—'}.
+          </p>
           {n?.connected && !inCall && (
             <div className="actions">
               <button onClick={() => run(api.avatarTestSpeech)}>Test speech</button>

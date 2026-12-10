@@ -6,9 +6,9 @@ import { VastScreen } from '../vast/VastScreen'
 const ROWS: [keyof ModelsInfo, string, string][] = [
   ['coach', 'Coach', 'Scores your answers and writes the advice'],
   ['transcription', 'Listening', 'Turns your spoken answer into text'],
-  ['speech', "Interviewer's voice", 'Speaks the questions and the feedback in practice'],
+  ['speech', "Interviewer's voice", 'One voice everywhere: in practice and in live conversation'],
   ['interviewer', "Interviewer's face", 'Draws the interviewer on screen'],
-  ['voice', 'Live conversation', 'Full back-and-forth voice for mock interviews'],
+  ['voice', 'Live conversation', 'Listens and talks back in mock interviews, in the same voice'],
 ]
 
 /** Which model does each job, and where it runs. The live-conversation model can run here or on a rented GPU. */

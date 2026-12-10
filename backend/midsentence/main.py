@@ -21,6 +21,8 @@ from .avatar.neural import NeuralAvatar
 from .avatar.service import router as avatar_router
 from .avatar.service import ws_router as avatar_ws_router
 from .interview.session import router as interview_router
+from .sophon.local import LocalSophon
+from .sophon.local import router as sophon_router
 from .practice.routes import router as practice_router
 from .store.db import init_db
 from .vast.manager import RentalManager
@@ -46,6 +48,7 @@ async def lifespan(app: FastAPI):
     app.state.avatar.start()
     app.state.neural = NeuralAvatar(lambda: app.state.config)
     app.state.neural.start()
+    app.state.sophon_local = LocalSophon(lambda: app.state.config)
     app.state.interview = None
     yield
     await app.state.neural.close()   # also stops the worker if this process started it
@@ -63,6 +66,7 @@ app.include_router(vast_router, dependencies=[Depends(require_admin)])
 app.include_router(avatar_router, dependencies=[Depends(current_user)])
 app.include_router(avatar_ws_router)
 app.include_router(interview_router)
+app.include_router(sophon_router)
 app.include_router(practice_router)
 app.include_router(auth_router)
 

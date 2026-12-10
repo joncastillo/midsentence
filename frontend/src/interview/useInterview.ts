@@ -23,8 +23,9 @@ registerProcessor('mic-frames', MicFrames)`
 
 /**
  * Runs one interview: the microphone goes to the backend, captions and turn events come back.
- * The interviewer's voice arrives with the video (NeuralInterviewer), not here. Echo cancellation is on so the
- * interviewer's voice from the speakers does not come back in through the microphone and interrupt her.
+ * With the animated face on, her voice arrives with the video (NeuralInterviewer). With it off (voice only), her voice
+ * arrives here as PCM16 frames and is played in order; an interruption drops whatever has not been played yet.
+ * Echo cancellation is on so her voice from the speakers does not come back in through the microphone and interrupt her.
  */
 export function useInterview() {
   const [phase, setPhase] = useState<InterviewPhase>('idle')
@@ -60,6 +61,31 @@ export function useInterview() {
 
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/interview`)
     ws.binaryType = 'arraybuffer'
+    // Voice-only playback: frames are queued back to back on their own audio clock.
+    const out = new AudioContext()
+    let voiceRate = 24000
+    let playAt = 0
+    let playing: AudioBufferSourceNode[] = []
+    const play = (pcm: ArrayBuffer) => {
+      const samples = new Int16Array(pcm)
+      if (!samples.length) return
+      const buffer = out.createBuffer(1, samples.length, voiceRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < samples.length; i++) data[i] = samples[i] / 32768
+      const source = out.createBufferSource()
+      source.buffer = buffer
+      source.connect(out.destination)
+      playAt = Math.max(playAt, out.currentTime + 0.03)
+      source.start(playAt)
+      playAt += buffer.duration
+      playing.push(source)
+      source.onended = () => (playing = playing.filter((s) => s !== source))
+    }
+    const hush = () => {
+      playing.forEach((s) => s.stop())
+      playing = []
+      playAt = 0
+    }
     let peak = 0
     node.port.onmessage = (e: MessageEvent<Float32Array>) => {
       const frame = e.data
@@ -79,15 +105,18 @@ export function useInterview() {
       })
 
     ws.onmessage = (e) => {
-      const m = JSON.parse(e.data as string)
-      if (m.type === 'state') {
+      if (typeof e.data !== 'string') return play(e.data as ArrayBuffer)
+      const m = JSON.parse(e.data)
+      if (m.type === 'voice') voiceRate = m.rate
+      else if (m.type === 'state') {
         setPhase(m.value)
         setStandIn(!!m.stand_in)
       } else if (m.type === 'caption') edit((t) => ({ ...t, text: t.text + m.text }))
       else if (m.type === 'turn_done') setTurns((all) => all.map((t, i) => (i === all.length - 1 ? { ...t, done: true } : t)))
-      else if (m.type === 'interrupted')
+      else if (m.type === 'interrupted') {
+        hush()
         setTurns((all) => all.map((t, i) => (i === all.length - 1 ? { ...t, done: true, interrupted: true } : t)))
-      else if (m.type === 'error') setError(m.message)
+      } else if (m.type === 'error') setError(m.message)
     }
     let stopped = false
     const shutdown = () => {
@@ -97,6 +126,8 @@ export function useInterview() {
       ws.close()
       stream.getTracks().forEach((t) => t.stop())
       void audio.close()
+      hush()
+      void out.close()
       setLevel(0)
       setPhase('ended')
     }

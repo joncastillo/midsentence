@@ -7,8 +7,10 @@ Browser protocol on /ws/interview:
                        {"type": "turn_done"}                    the interviewer finished a reply
                        {"type": "interrupted"}                  the candidate spoke over the interviewer
                        {"type": "error", "message": str}
+                       {"type": "voice", "rate": int} then binary PCM16 mono frames: her voice, only when the animated
+                       face is off (the conversation model fills the graphics card, so the two cannot run together)
 
-The interviewer's voice is not sent here: it travels with the video on /ws/avatar so lips and sound stay together.
+With the animated face on, her voice is not sent here: it travels with the video on /ws/avatar so lips and sound stay together.
 """
 
 from __future__ import annotations
@@ -46,11 +48,38 @@ def check_voice(voice: str, language: str, voices_dir: str) -> None:
             raise RuntimeError(f"The voice '{voice}' is not in the model's voices folder, so the model would use a different one.")
 
 
+SPOKEN_STYLE = """
+
+You are speaking aloud in a live conversation. Keep each turn short: one to three sentences, then stop and listen.
+Never read out lists or headings. Never answer as the candidate. If the candidate greets you, greet them back in one
+sentence and ask your first question.
+"""
+
+
+def _context(ws: WebSocket, user_id: int) -> str:
+    """The signed-in person's resume and job description, for the interviewer's instructions."""
+    try:
+        from ..practice.routes import _profile
+        profile = _profile(ws, user_id)   # only reads app.state, which a WebSocket has too
+    except Exception:  # noqa: BLE001 - the interview still works without them
+        return ""
+    out = ""
+    if profile.get("job_description"):
+        out += f"\nJob description:\n{profile['job_description'][:3000]}\n"
+    if profile.get("resume"):
+        out += f"\nCandidate's resume:\n{profile['resume'][:3000]}\n"
+    return out
+
+
 class InterviewSession:
     """`avatar` needs `speak(pcm16, rate)` and `interrupt()`; `send` delivers one JSON event to the browser."""
 
-    def __init__(self, cfg: AppConfig, avatar: Any, send, *, sophon_url: str | None = None):
+    def __init__(self, cfg: AppConfig, avatar: Any, send, *, sophon_url: str | None = None, send_audio=None,
+                 context: str = ""):
         self.cfg, self.avatar, self.send = cfg, avatar, send
+        self.send_audio = send_audio       # binary frames to the browser, for voice-only sessions
+        self.context = context             # resume and job description, added to the interviewer's instructions
+        self._voice_rate: int | None = None
         self._url = sophon_url
         self._stand_in: StandInSophon | None = None
         self.sophon: SophonRealtime | None = None
@@ -61,19 +90,22 @@ class InterviewSession:
         url = self._url
         if url is None and _port_open(s.local_port):
             url = f"ws://127.0.0.1:{s.local_port}/v1/realtime"
-        if url is None:   # no tunnel to a rented model: run the loop with the local stand-in
+        if url is None and not s.stand_in:
+            raise RuntimeError("The conversation model is not running. Start it first; it takes about five minutes.")
+        if url is None:   # development: run the loop with the local stand-in
             self._stand_in = StandInSophon(self.cfg.paths.resolve(self.cfg.avatar.test_clip))
             await self._stand_in.start()
             url = self._stand_in.url
         if self._stand_in is None:
             check_voice(s.voice, s.language, s.local_voices_dir if s.source == "local" else "")
         await self.send({"type": "state", "value": "connecting", "stand_in": self._stand_in is not None})
-        prompt = (PROMPTS_DIR / "behavioral_default.md").read_text(encoding="utf-8")
+        prompt = (PROMPTS_DIR / "behavioral_default.md").read_text(encoding="utf-8") + SPOKEN_STYLE + self.context
+        self.voice_only = self.send_audio is not None and not getattr(self.avatar, "connected", True)
         self.sophon = SophonRealtime(url, voice=s.voice, language=s.language, instructions=prompt,
                                      input_rate=s.input_sample_rate)
         await self.sophon.connect()
         self._events = asyncio.create_task(self._pump_events())
-        await self.send({"type": "state", "value": "live", "stand_in": self._stand_in is not None})
+        await self.send({"type": "state", "value": "live", "stand_in": self._stand_in is not None, "voice_only": self.voice_only})
 
     async def microphone(self, f32le: bytes) -> None:
         if self.sophon:
@@ -82,7 +114,12 @@ class InterviewSession:
     async def _pump_events(self) -> None:
         assert self.sophon is not None
         async for event in self.sophon.events():
-            if event.kind == "audio":
+            if event.kind == "audio" and self.voice_only:
+                if self._voice_rate != event.sample_rate:
+                    self._voice_rate = event.sample_rate
+                    await self.send({"type": "voice", "rate": event.sample_rate})
+                await self.send_audio(event.audio)
+            elif event.kind == "audio":
                 await self.avatar.speak(event.audio, event.sample_rate)
             elif event.kind == "text":
                 await self.send({"type": "caption", "text": event.text})
@@ -109,14 +146,16 @@ class InterviewSession:
 async def interview_socket(ws: WebSocket) -> None:
     from ..auth import websocket_user
     await ws.accept()
-    if await websocket_user(ws) is None:
+    user = await websocket_user(ws)
+    if user is None:
         return
     state = ws.app.state
     if getattr(state, "interview", None) is not None:
         await ws.send_json({"type": "error", "message": "An interview is already running in another tab."})
         await ws.close()
         return
-    session = InterviewSession(state.config, state.neural, ws.send_json)
+    session = InterviewSession(state.config, state.neural, ws.send_json, send_audio=ws.send_bytes,
+                               context=_context(ws, user))
     state.interview = session
     try:
         await session.start()
