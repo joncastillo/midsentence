@@ -93,7 +93,10 @@ class InterviewSession:
 
 @router.websocket("/ws/interview")
 async def interview_socket(ws: WebSocket) -> None:
+    from ..auth import websocket_user
     await ws.accept()
+    if await websocket_user(ws) is None:
+        return
     state = ws.app.state
     if getattr(state, "interview", None) is not None:
         await ws.send_json({"type": "error", "message": "An interview is already running in another tab."})

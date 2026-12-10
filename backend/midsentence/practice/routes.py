@@ -229,7 +229,7 @@ async def say(body: Say, request: Request, user_id: int = User) -> dict[str, Any
 
 
 @router.get("/models")
-def models(request: Request) -> dict[str, Any]:
+def models(request: Request, _user: int = Depends(current_user)) -> dict[str, Any]:
     """What is doing each job right now, in plain terms, for the Models screen."""
     cfg = request.app.state.config
     local = "127.0.0.1" in cfg.coach.base_url or "localhost" in cfg.coach.base_url

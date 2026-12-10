@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Logo } from '../Icons'
 
-export type User = { id: number; name: string }
+export type User = { id: number; name: string; is_admin: boolean }
+type Policy = { can_register: boolean; needs_invite: boolean }
 
 async function post(path: string, body?: unknown): Promise<User> {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -28,12 +29,21 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [invite, setInvite] = useState('')
+  const [policy, setPolicy] = useState<Policy>({ can_register: false, needs_invite: false })
+
+  useEffect(() => {
+    fetch('/api/auth/policy')
+      .then((r) => (r.ok ? (r.json() as Promise<Policy>) : null))
+      .then((p) => p && setPolicy(p))
+      .catch(() => {})
+  }, [])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    post(`/api/auth/${mode}`, { name, password })
+    post(`/api/auth/${mode}`, { name, password, invite_code: mode === 'register' ? invite : '' })
       .then(onUser)
       .catch((err: Error) => setError(err.message))
       .finally(() => setBusy(false))
@@ -79,13 +89,21 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
             </span>
           )}
         </label>
+        {mode === 'register' && policy.needs_invite && (
+          <label className="field">
+            <span className="field-label">Invite code</span>
+            <input value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" required maxLength={200} />
+          </label>
+        )}
         {error && <p className="error" role="alert" id="signin-error">{error}</p>}
         <button className="primary big" disabled={busy}>
           {mode === 'login' ? 'Sign in' : 'Create my account'}
         </button>
-        <button type="button" className="link" onClick={() => (setMode(mode === 'login' ? 'register' : 'login'), setError(null))}>
-          {mode === 'login' ? 'New here? Create an account' : 'I already have an account'}
-        </button>
+        {(policy.can_register || mode === 'register') && (
+          <button type="button" className="link" onClick={() => (setMode(mode === 'login' ? 'register' : 'login'), setError(null))}>
+            {mode === 'login' ? 'New here? Create an account' : 'I already have an account'}
+          </button>
+        )}
       </form>
     </div>
   )

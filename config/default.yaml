@@ -89,3 +89,9 @@ avatar:
   worker_dir: D:/ai_models/flashhead/SoulX-FlashHead
   portrait: data/avatar/interviewer.png
   test_clip: data/avatar/test_speech.wav
+
+auth:
+  registration: local            # local = accounts can only be created on this computer | invite | closed
+  invite_code: ""                # for "invite": set it in config/local.yaml, never here
+  max_failed_logins: 5
+  lockout_minutes: 15

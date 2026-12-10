@@ -33,9 +33,22 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [user, setUser] = useState<User | null | undefined>(undefined) // undefined = not checked yet
 
+  const admin = !!user?.is_admin
+  const screens = SCREENS.filter((s) => admin || (s !== 'Models' && s !== 'Settings'))
+
   useEffect(() => {
     authApi.me().then(setUser).catch(() => setUser(null))
   }, [])
+
+  // Settings and rentals belong to the administrator; nobody else asks for them.
+  useEffect(() => {
+    if (!admin) return
+    let alive = true
+    api.config().then((c) => alive && setConfig(c)).catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [admin])
 
   useEffect(() => {
     let alive = true
@@ -46,16 +59,16 @@ export default function App() {
         .catch((e: Error) => alive && (setHealth(null), setError(e.message)))
     poll()
     const t = setInterval(poll, 5000)
-    api.config().then((c) => alive && setConfig(c)).catch(() => {})
     return () => {
       alive = false
       clearInterval(t)
     }
-  }, [])
+  }, [user])
 
   // The HUD ticks once a second while anything is rented or starting, and relaxes otherwise.
   const live = !!status && (status.rental !== null || !['idle', 'done', 'failed', 'preempted'].includes(status.phase))
   useEffect(() => {
+    if (!admin) return
     let alive = true
     const poll = () => api.status().then((s) => alive && setStatus(s)).catch(() => {})
     poll()
@@ -64,7 +77,7 @@ export default function App() {
       alive = false
       clearInterval(t)
     }
-  }, [live])
+  }, [live, admin])
 
   if (user === undefined) return null
   if (user === null) return <SignIn onUser={setUser} />
@@ -80,7 +93,7 @@ export default function App() {
           <h1 className="wordmark">Midsentence</h1>
         </div>
         <nav className="tabs" aria-label="Screens">
-          {SCREENS.map((s) => (
+          {screens.map((s) => (
             <button
               key={s}
               className={s === screen ? 'tab active' : 'tab'}
@@ -96,13 +109,13 @@ export default function App() {
         <div className="account">
           {!health && <span className="status-pill" role="status">Offline</span>}
           <span className="account-name">{user.name}</span>
-          <button className="link" onClick={() => void authApi.logout().then(() => setUser(null))}>
+          <button className="link" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Practice')))}>
             Sign out
           </button>
         </div>
       </header>
 
-      <RentalHud status={status} onStatus={setStatus} />
+      {admin && <RentalHud status={status} onStatus={setStatus} />}
 
       <main id="main" tabIndex={-1}>
         <h2 className="page-title">{screen}</h2>
@@ -111,10 +124,10 @@ export default function App() {
             We can't reach your coach right now. Check that Midsentence is running; this page keeps trying.
           </p>
         )}
-        {screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
+        {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
         {screen === 'Practice' && <PracticeScreen />}
         {screen === 'Mock interview' && <InterviewScreen />}
-        {screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
+        {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         {PHASE[screen] && (
           <div className="panel empty">
             <Icon name="progress" />
@@ -123,7 +136,7 @@ export default function App() {
         )}
       </main>
 
-      {health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}
+      {admin && health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}
     </div>
   )
 }

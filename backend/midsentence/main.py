@@ -6,12 +6,16 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from . import __version__
 from .config import PROMPTS_DIR, AppConfig, Secrets, load_config, save_overrides
 from .avatar.service import AvatarService
+from .auth import _session_user, current_user, require_admin
 from .auth import router as auth_router
 from .avatar.neural import NeuralAvatar
 from .avatar.service import router as avatar_router
@@ -54,8 +58,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Midsentence", version=__version__, lifespan=lifespan)
-app.include_router(vast_router)
-app.include_router(avatar_router)
+# Rentals spend money and settings change how the app runs: administrator only. Everything else needs a signed-in user.
+app.include_router(vast_router, dependencies=[Depends(require_admin)])
+app.include_router(avatar_router, dependencies=[Depends(current_user)])
 app.include_router(avatar_ws_router)
 app.include_router(interview_router)
 app.include_router(practice_router)
@@ -63,7 +68,9 @@ app.include_router(auth_router)
 
 
 @app.get("/api/health")
-def health() -> dict[str, Any]:
+def health(request: Request) -> dict[str, Any]:
+    if not _session_user(request):   # nothing about the installation for someone who is not signed in
+        return {"ok": True}
     return {
         "ok": True,
         "version": __version__,
@@ -73,12 +80,12 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.get("/api/config")
+@app.get("/api/config", dependencies=[Depends(require_admin)])
 def get_config() -> AppConfig:
     return app.state.config
 
 
-@app.patch("/api/config")
+@app.patch("/api/config", dependencies=[Depends(require_admin)])
 def patch_config(patch: dict[str, Any]) -> AppConfig:
     try:
         app.state.config = save_overrides(patch)
@@ -87,6 +94,24 @@ def patch_config(patch: dict[str, Any]) -> AppConfig:
     return app.state.config
 
 
-@app.get("/api/prompts")
+@app.get("/api/prompts", dependencies=[Depends(require_admin)])
 def prompts() -> dict[str, str]:
     return {p.stem: p.read_text(encoding="utf-8") for p in sorted(PROMPTS_DIR.glob("*.md"))}
+
+
+# The built interface, served by the backend itself so one local port is enough (the Vite dev server is for development only).
+_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def interface(path: str) -> FileResponse:
+    if path.startswith(("api/", "ws/")):
+        raise HTTPException(404)
+    root = _DIST.resolve()
+    target = (root / path).resolve()
+    if path and target.is_file() and target.is_relative_to(root):
+        return FileResponse(target)
+    index = root / "index.html"
+    if not index.is_file():
+        raise HTTPException(404, detail="The interface has not been built: run pnpm --dir frontend run build")
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

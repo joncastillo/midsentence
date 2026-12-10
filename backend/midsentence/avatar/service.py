@@ -110,8 +110,11 @@ ws_router = APIRouter()
 @ws_router.websocket("/ws/avatar")
 async def avatar_socket(ws: WebSocket) -> None:
     """Interviewer slices for the browser: the worker's messages unchanged, plus {"type": "flush"} on interruption."""
+    from ..auth import websocket_user
     neural = ws.app.state.neural
     await ws.accept()
+    if await websocket_user(ws) is None:
+        return
     queue = neural.subscribe()
 
     async def pump() -> None:

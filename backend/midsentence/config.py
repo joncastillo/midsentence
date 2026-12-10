@@ -110,6 +110,15 @@ class PracticeCfg(_Strict):
     tts_dir: str = "data/models/kokoro"
 
 
+class AuthCfg(_Strict):
+    # Who may create an account: "local" = only from this computer (never through the public address),
+    # "invite" = anyone who knows invite_code, "closed" = nobody.
+    registration: Literal["local", "invite", "closed"] = "local"
+    invite_code: str = ""
+    max_failed_logins: int = Field(5, ge=1, le=50)
+    lockout_minutes: int = Field(15, ge=1, le=1440)
+
+
 class AvatarCfg(_Strict):
     bridge_port: int = Field(18790, ge=1, le=65535)          # MidsentenceBridge TCP port inside the Unreal app
     signalling_player_port: int = Field(8880, ge=1, le=65535)
@@ -136,6 +145,7 @@ class AppConfig(_Strict):
     coach: CoachCfg
     avatar: AvatarCfg = AvatarCfg()
     practice: PracticeCfg = PracticeCfg()
+    auth: AuthCfg = AuthCfg()
 
 
 class Secrets(BaseSettings):

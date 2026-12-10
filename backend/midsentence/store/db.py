@@ -5,7 +5,13 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+
+# v4: the first account is the administrator (rentals, settings). Later accounts are ordinary.
+_V4 = """
+ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users);
+"""
 
 # v3: local accounts; practice data belongs to a user. Attempts made before accounts existed (development only) are dropped
 # by recreating the table: SQLite cannot add a NOT NULL foreign key column to existing rows.
@@ -98,6 +104,8 @@ def init_db(db_file: Path) -> int:
             conn.executescript(_V2)
         if version < 3:
             conn.executescript(_V3)
+        if version < 4:
+            conn.executescript(_V4)
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             conn.commit()
