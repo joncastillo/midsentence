@@ -9,7 +9,7 @@ while true; do
   # folder alone showed 3% while the line was running at 1.6 Gb/s).
   bytes=$(du -sbc "$M" /root/.cache/huggingface 2> /dev/null | tail -n 1 | cut -f1)
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST -H "Authorization: Bearer $MS_REPORT_KEY" -H 'Content-Type: application/json' \
-    -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0}}" "$MS_SITE/api/machine/report")
+    -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0},\"face\":\"$(cat "$DIR/face_stage" 2> /dev/null)\"}" "$MS_SITE/api/machine/report")
   if [ "$code" = 200 ]; then touch /tmp/midsentence_heartbeat
   elif [ "$code" = 410 ]; then touch -d '2 hours ago' /tmp/midsentence_heartbeat; fi
   sleep 20

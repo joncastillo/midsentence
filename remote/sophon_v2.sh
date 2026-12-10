@@ -21,6 +21,8 @@ say "downloading models"
 # Many files at once: the download is also the speed test, and every byte paid for is kept.
 HF_XET_HIGH_PERFORMANCE=1 hf download "$REPO" --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 || fail "download"
 cp "$DIR"/voices/clone_*.wav "$M/voices/" 2> /dev/null     # without her clip the model silently uses its default voice
+# Her face installs beside the model from here on (after the download, so it does not disturb the speed measurement).
+[ -f "$DIR/face.sh" ] && nohup bash "$DIR/face.sh" > "$DIR/face.log" 2>&1 < /dev/null &
 say "loading the model"
 cd "$M" && nohup bash serve.sh --gpu 0 --port 8000 > "$DIR/serve.log" 2>&1 &
 SERVE=$!

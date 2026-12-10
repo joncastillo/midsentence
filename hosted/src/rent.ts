@@ -12,6 +12,9 @@ import agentSh from '../../remote/hosted_agent.sh'
 import gatePy from '../../remote/gate.py'
 import setupSh from '../../remote/sophon_v2.sh'
 import watchdogSh from '../../remote/watchdog.sh'
+import faceSh from '../../remote/face.sh'
+import faceWorkerPy from '../../avatar_worker/flashhead_worker.py'
+import portraitPng from '../assets/interviewer.png'
 import voiceWav from '../assets/clone_emmainterviewer.wav'
 
 const VAST = 'https://console.vast.ai/api/v0'
@@ -177,7 +180,7 @@ const ONSTART = `#!/bin/bash
 env | grep -E '^(CONTAINER_|VAST_|GPU_COUNT|PUBLIC_IPADDR)' >> /etc/environment
 D=/root/midsentence; mkdir -p $D/voices /workspace; cd $D; touch /tmp/midsentence_heartbeat
 get() { for i in 1 2 3 4 5; do curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/file/$1" -o "$2" && return 0; sleep 5; done; return 1; }
-get sophon_v2.sh sophon_v2.sh; get gate.py gate.py; get watchdog.sh watchdog.sh; get hosted_agent.sh hosted_agent.sh; get voice.wav voices/${VOICE}.wav
+get sophon_v2.sh sophon_v2.sh; get gate.py gate.py; get face.sh face.sh; get flashhead_worker.py flashhead_worker.py; get interviewer.png interviewer.png; get watchdog.sh watchdog.sh; get hosted_agent.sh hosted_agent.sh; get voice.wav voices/${VOICE}.wav
 nohup bash watchdog.sh 10 > watchdog.log 2>&1 < /dev/null &
 nohup bash hosted_agent.sh > agent.log 2>&1 < /dev/null &
 nohup bash sophon_v2.sh > setup.log 2>&1 < /dev/null &
@@ -232,7 +235,7 @@ async function rent(request: Request, env: Env): Promise<Response> {
 
 // ---- the machine talks to the site ----------------------------------------------------------------------------------
 
-const FILES: Record<string, string | ArrayBuffer> = { 'sophon_v2.sh': setupSh, 'gate.py': gatePy, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'voice.wav': voiceWav }
+const FILES: Record<string, string | ArrayBuffer> = { 'sophon_v2.sh': setupSh, 'gate.py': gatePy, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'voice.wav': voiceWav, 'face.sh': faceSh, 'flashhead_worker.py': faceWorkerPy, 'interviewer.png': portraitPng }
 
 async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
   const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
@@ -249,13 +252,14 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })
   }
   if (path !== 'report' || request.method !== 'POST') return fail(404, 'Not found')
-  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number }
+  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face?: string }
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
   if (stage === 'ready' && d.ready_at === undefined) d.ready_at = t // set-up reports count as use; a conversation is anything after this
   d.stage = stage
   d.percent = null
+  if (typeof p.face === 'string' && p.face) d.face = p.face.slice(0, 60)
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {
     d.percent = Math.min(100, (p.bytes / MODEL_BYTES) * 100)
     // The download is the speed test: sustained rate since the download began, judged after a warm-up.

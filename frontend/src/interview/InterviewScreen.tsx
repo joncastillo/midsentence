@@ -45,7 +45,9 @@ export function InterviewScreen() {
   return (
     <div className="interview">
       <p className="lede">A free-flowing conversation with your interviewer. Speak naturally, the way you would in the room.</p>
-      {n?.connected ? (
+      {interview.face ? (
+        <NeuralInterviewer onStats={setPlayer} feed={interview.face} autoStart />
+      ) : n?.connected ? (
         <NeuralInterviewer onStats={setPlayer} />
       ) : (
         <div className="stream neural">

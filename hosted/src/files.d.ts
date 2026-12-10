@@ -7,6 +7,10 @@ declare module '*.py' {
   const text: string
   export default text
 }
+declare module '*.png' {
+  const bytes: ArrayBuffer
+  export default bytes
+}
 declare module '*.wav' {
   const bytes: ArrayBuffer
   export default bytes

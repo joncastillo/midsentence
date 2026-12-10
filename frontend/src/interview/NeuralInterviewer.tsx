@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
+export type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
+/** On the hosted address the face arrives on the interview's own socket; useInterview hands it over through this. */
+export type FaceFeed = { hello: Hello | null; onSlice: ((data: ArrayBuffer) => void) | null; onFlush: ((epoch: number) => void) | null }
 type SliceHeader = { slice: number; frames: number[]; audio_bytes: number; gen_ms: number; speech: boolean; epoch?: number }
 type Frame = { at: number; image: ImageBitmap }
 
@@ -17,7 +19,9 @@ export function NeuralInterviewer({
   onStats,
   autoStart = false,
   off = false,
+  feed,
 }: {
+  feed?: FaceFeed // given: play what the interview socket delivers instead of opening /ws/avatar
   onStats?: (s: PlayerStats) => void
   autoStart?: boolean
   off?: boolean // the interviewer is not running: say so instead of waiting for video that will not come
@@ -123,7 +127,14 @@ export function NeuralInterviewer({
         if (!closed) retry = setTimeout(connect, 1500)
       }
     }
-    connect()
+    if (feed) {
+      let chain = Promise.resolve()
+      hello = feed.hello
+      if (hello) setPhase('live')
+      feed.onSlice = (data) => void (chain = chain.then(() => onSlice(data)).catch(() => {}))
+      feed.onFlush = flush
+      void audio.resume() // a phone may start it suspended
+    } else connect()
 
     const draw = () => {
       raf = requestAnimationFrame(draw)
@@ -151,6 +162,7 @@ export function NeuralInterviewer({
 
     return () => {
       closed = true
+      if (feed) feed.onSlice = feed.onFlush = null
       clearTimeout(retry)
       clearInterval(report)
       cancelAnimationFrame(raf)
@@ -158,7 +170,7 @@ export function NeuralInterviewer({
       frames.forEach((f) => f.image.close())
       void audio.close()
     }
-  }, [started])
+  }, [started, feed])
 
   return (
     <div className="stream neural">

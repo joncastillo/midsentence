@@ -363,8 +363,22 @@ in everything a person sees (user, same day); code, package and folder names sta
   `/api/machine/report` (200 = heartbeat for the watchdog, 410 = destroy yourself). **The model download is the speed test**
   (user's idea): rate over model folder + HF cache after a 90 s warm-up, below `min_sustained_mbps` → destroy and blocklist;
   `hf download --max-workers 16`. Cron also destroys on price above cap, 60 min without ready, or 15 min of silence.
-  **Never run for real: no rental from the site, self-setup untested, panel unseen in a browser.** The PC path still uses the
-  separate speed test.
+  The panel was checked in desktop WebKit at iPhone size (local copy). The PC path still uses the separate speed test.
+- **First rental from the site (2026-12-11, user: on demand, at most $1.20/h, destroy after the tests):** the operator key
+  (RUNTIME_KEY bearer) may call /api/vast/*, /api/config, /api/sophon/status|stop so a script can rent through the site's
+  own code without an account. The machine fetched its files and reported `installing` one minute after creation.
+  **Pitfall on the machine:** `pkill -f hosted_agent.sh` typed over SSH kills the SSH command itself (its own command line
+  matches) and leaves the machine without heartbeats; match with `[h]osted_agen[t]`. A deploy takes a few seconds to reach every
+  edge: a file fetched right after `wrangler deploy` can be the old one.
+- **Her face on the same machine (user, 2026-12-11: "ensure face movement will work on iphone. all on a single vast server"):**
+  `remote/face.sh` installs SoulX-FlashHead (pinned revision, Python 3.10 venv, torch 2.7.1+cu128) after the model download and
+  starts `avatar_worker/flashhead_worker.py` once the model is ready; stage in `face_stage`, reported as `face` in the site's
+  status. `gate.py` `/v1/stage` (what the site's relay now calls): with the worker up, her voice is taken out of the model's
+  replies, resampled to 16 kHz and given to the worker, and the page gets slices (voice + JPEG frames) plus `face.hello` /
+  `face.flush`; without it, a plain relay. Page: `useInterview` hands slices to `NeuralInterviewer` through `feed`.
+  The portrait is bundled into the Worker from `hosted/assets/interviewer.png` (git-ignored copy of `data/avatar/interviewer.png`).
+- **Saved versions** of the resume and job description on the site: table `midsentence_documents`, `/api/practice/documents`
+  (list, save as new, update, delete; 20 per kind), controls under each text box.
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 

@@ -50,7 +50,7 @@ export const costSoFar = (r: Runtime) => ((now() - r.started_at) / 3600) * r.dph
 export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   if (!r) return { running: false, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const alive = now() - r.heartbeat_at < 180
-  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number }
+  const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
   const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
@@ -70,6 +70,7 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
       download_usd_gb: d.download_usd_gb ?? null,
       upload_usd_gb: d.upload_usd_gb ?? null,
       download_mbps: d.mbps ?? null,
+      face: d.face ?? null, // her animated face on the same machine: installing | downloading | starting | ready | failed: ...
       started_at: r.started_at,
       dph: r.dph,
       cost_usd: Math.round(costSoFar(r) * 1000) / 1000,
@@ -140,7 +141,7 @@ export async function relay(request: Request, env: Env): Promise<Response> {
   const r = await loadRuntime(env)
   if (!r || !publicStatus(r).running) return json({ detail: 'The conversation model is not running.' }, 503)
   await env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()
-  return env.GPU.fetch(`${GATE}/v1/realtime`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${r.token}` } })
+  return env.GPU.fetch(`${GATE}/v1/stage`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${r.token}` } })
 }
 /** The page calls this every minute while a conversation is open, so an interview in progress is never "idle". */
 export const touch = (env: Env) => env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()

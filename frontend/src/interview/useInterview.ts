@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FaceFeed, Hello } from './NeuralInterviewer'
 
 export type InterviewPhase = 'idle' | 'connecting' | 'live' | 'ended'
 export type Turn = { text: string; interrupted: boolean; done: boolean }
@@ -46,6 +47,9 @@ export function useInterview(direct = false) {
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const stopRef = useRef<() => void>(() => {})
+  // Hosted address: when the rented machine also runs her face, picture and voice arrive on this socket as slices.
+  const face = useRef<FaceFeed>({ hello: null, onSlice: null, onFlush: null }).current
+  const [hasFace, setHasFace] = useState(false)
 
   const stop = useCallback(() => stopRef.current(), [])
   useEffect(() => () => stopRef.current(), [])
@@ -53,6 +57,8 @@ export function useInterview(direct = false) {
   const start = useCallback(async () => {
     setError(null)
     setTurns([])
+    face.hello = null
+    setHasFace(false)
     setPhase('connecting')
     let stream: MediaStream
     try {
@@ -158,7 +164,11 @@ export function useInterview(direct = false) {
       ws.addEventListener('close', () => clearInterval(keepAlive))
     }
     const onModelEvent = (m: { type: string; delta?: string; sample_rate_hz?: number; action?: string; response?: { status?: string }; error?: { message?: string } | string; message?: string }) => {
-      if (m.type === 'session.created') {
+      if (m.type === 'face.hello') {
+        face.hello = m as unknown as Hello
+        setHasFace(true)
+      } else if (m.type === 'face.flush') face.onFlush?.((m as unknown as { epoch: number }).epoch)
+      else if (m.type === 'session.created') {
         live = true
         setPhase('live')
         setStandIn(false)
@@ -172,7 +182,7 @@ export function useInterview(direct = false) {
       else if (m.type === 'error') setError(typeof m.error === 'string' ? m.error : (m.error?.message ?? m.message ?? 'The model reported an error.'))
     }
     ws.onmessage = (e) => {
-      if (typeof e.data !== 'string') return play(e.data as ArrayBuffer)
+      if (typeof e.data !== 'string') return face.hello ? face.onSlice?.(e.data as ArrayBuffer) : play(e.data as ArrayBuffer)
       const m = JSON.parse(e.data)
       if (direct) return onModelEvent(m)
       if (m.type === 'voice') voiceRate = m.rate
@@ -200,7 +210,7 @@ export function useInterview(direct = false) {
     }
     ws.onclose = shutdown
     stopRef.current = shutdown
-  }, [direct])
+  }, [direct, face])
 
-  return { phase, standIn, turns, level, error, start, stop }
+  return { phase, standIn, turns, level, error, start, stop, face: hasFace ? face : null }
 }
