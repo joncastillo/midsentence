@@ -83,7 +83,8 @@ class SophonRealtime:
             elif kind in TEXT_EVENTS:
                 yield Event("text", text=data.get("delta", ""))
             elif kind == "response.done":
-                yield Event("done")
+                # v2 (29B) reports being talked over as a reply that ends with status "cancelled".
+                yield Event("cancelled" if (data.get("response") or {}).get("status") == "cancelled" else "done")
             elif kind == "audio.cancelled" or (kind == "overlap.decision" and data.get("action") == "barge_in"):
                 # The 4B-Flash build (run 2026-12-10) never sends audio.cancelled: being talked over arrives as
                 # overlap.decision with action "barge_in", about 0.25 s after the speech starts.

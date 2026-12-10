@@ -12,6 +12,7 @@ export interface Env {
   AI: Ai
   ASSETS: Fetcher
   INVITE_CODE?: string // secret; without it nobody can create an account
+  GPU: Fetcher // the rented machine's gate, through the private tunnel
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
   VAST_API_KEY?: string // secret; used only to destroy the one rented machine this Worker was told about
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name

@@ -255,11 +255,18 @@ class RentalManager:
         again immediately before each attempt and the chosen machine is found in it by type, machine and GPU count.
         The fresh offer then goes through the limits again in `_attempt`, at its current price.
         """
-        await self.fetch_offers()
         want = (offer_logic.offer_type(offer), offer["machine_id"], offer.get("num_gpus"))
-        same = [o for o in self._raw_offers.values()
-                if (offer_logic.offer_type(o), o["machine_id"], o.get("num_gpus")) == want]
-        return min(same, key=offer_logic.hourly_rate, default=None)
+        # Vast's search is not stable: the same machine was seen to be present, absent and present again in searches a few
+        # seconds apart (2026-12-11). One miss therefore proves nothing; look three times.
+        for look in range(3):
+            if look:
+                await asyncio.sleep(2 * self._scale)
+            await self.fetch_offers()
+            same = [o for o in self._raw_offers.values()
+                    if (offer_logic.offer_type(o), o["machine_id"], o.get("num_gpus")) == want]
+            if same:
+                return min(same, key=offer_logic.hourly_rate)
+        return None
 
     async def _attempt(self, client: VastClient, offer: dict[str, Any], speedtest_only: bool) -> bool:
         cfg = self.cfg

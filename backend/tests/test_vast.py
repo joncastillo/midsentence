@@ -302,3 +302,7 @@ def test_a_machine_that_left_the_market_is_skipped_at_no_cost(manager):
         gone = {**next(iter(m._raw_offers.values())), "machine_id": 987654321}
         assert await m._fresh(gone) is None
     asyncio.run(go())
+
+
+def test_a_machine_vast_marks_not_rentable_is_excluded(cfg):
+    assert [r.limit for r in ol.evaluate(good_offer(rentable=False), cfg.vast)] == ["rentable"]

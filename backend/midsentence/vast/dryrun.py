@@ -28,7 +28,9 @@ class DryRunState:
 
 def make_transport(state: DryRunState) -> httpx.MockTransport:
     def offers(kind: str) -> list[dict]:
-        return json.loads((FIXTURES / f"offers_{kind}.json").read_text(encoding="utf-8"))["offers"]
+        # The recording holds many machines Vast marked "rentable": false at that moment. The simulated market rents whatever it
+        # lists, so they are all marked rentable here; the real exclusion is tested on its own (offers.evaluate).
+        return [{**o, "rentable": True} for o in json.loads((FIXTURES / f"offers_{kind}.json").read_text(encoding="utf-8"))["offers"]]
 
     def handler(req: httpx.Request) -> httpx.Response:
         path, method = req.url.path.rstrip("/"), req.method

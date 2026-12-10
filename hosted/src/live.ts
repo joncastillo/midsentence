@@ -9,6 +9,7 @@ import type { Env } from './index'
 
 export const IDLE_MINUTES = 30
 const LABEL_PREFIX = 'midsentence' // the only instances this code may destroy
+const GATE = 'http://127.0.0.1:8001' // as seen from the rented machine, at the far end of the tunnel
 const VAST = 'https://console.vast.ai/api/v0'
 
 export type Runtime = {
@@ -49,7 +50,7 @@ export function publicStatus(r: Runtime | null) {
   if (!r) return { running: false, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const alive = now() - r.heartbeat_at < 180
   const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null }
-  const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.url
+  const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
   const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 ? 'in conversation' : 'idle'
   return {
@@ -90,6 +91,8 @@ export async function runtimeRoute(request: Request, env: Env): Promise<Response
     if (r && p && typeof p.stage === 'string') {
       const d = { ...JSON.parse(r.details || '{}'), stage: p.stage.slice(0, 40), percent: Number.isFinite(Number(p.percent)) && p.percent !== null ? Math.max(0, Math.min(100, Number(p.percent))) : null }
       await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify(d)).run()
+      // Downloading and loading are not idleness: the 30-minute rule starts counting once the model is ready.
+      if (p.stage !== 'ready') await touch(env)
     }
     await env.DB.prepare('UPDATE midsentence_runtime SET heartbeat_at = ? WHERE id = 1').bind(now()).run()
     return json(publicStatus(await loadRuntime(env)))
@@ -97,9 +100,10 @@ export async function runtimeRoute(request: Request, env: Env): Promise<Response
   if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
   const b = (await request.json().catch(() => null)) as Partial<Runtime> | null
   // While the machine is still being set up there is no address yet: url and token may both be empty then.
-  const setup = b?.url === '' && b?.token === ''
-  if (!b || (!setup && (typeof b.url !== 'string' || !/^https:\/\/[a-z0-9.-]+$/i.test(b.url) || typeof b.token !== 'string' || b.token.length < 24)))
-    return json({ detail: 'url (https) and a token of at least 24 characters are required' }, 422)
+  // While the machine is still being set up the gate is not running yet: the token is empty then.
+  const setup = b?.token === ''
+  if (!b || (!setup && (typeof b.token !== 'string' || b.token.length < 24))) return json({ detail: 'a gate token of at least 24 characters is required' }, 422)
+  b.url = 'tunnel'
   const dph = Number(b.dph)
   const budget = Number(b.budget_usd)
   const id = Number(b.instance_id)
@@ -130,7 +134,7 @@ export async function relay(request: Request, env: Env): Promise<Response> {
   const r = await loadRuntime(env)
   if (!r || !publicStatus(r).running) return json({ detail: 'The conversation model is not running.' }, 503)
   await env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()
-  return fetch(`${r.url}/v1/realtime`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${r.token}` } })
+  return env.GPU.fetch(`${GATE}/v1/realtime`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${r.token}` } })
 }
 /** The page calls this every minute while a conversation is open, so an interview in progress is never "idle". */
 export const touch = (env: Env) => env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()

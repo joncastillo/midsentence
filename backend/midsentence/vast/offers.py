@@ -58,6 +58,9 @@ def evaluate(offer: dict[str, Any], cfg: VastCfg, blocklist: set[int] | frozense
         if not ok:
             out.append(Rejection(limit, actual, allowed))
 
+    # Vast lists machines that cannot be rented at the moment ("rentable": false); a create on one fails with
+    # "no_such_ask". This, not only stale ids, was behind the failed rentals of 2026-12-10 and 12-11.
+    need(offer.get("rentable", True) is not False, "rentable", offer.get("rentable"), True)
     rate = hourly_rate(offer)
     need(offer.get("gpu_name") in cfg.gpu_names, "gpu_names", offer.get("gpu_name"), cfg.gpu_names)
     # REST reports gpu_ram in MB; 96 GB cards report ~97-98k. Decimal GB keeps the check honest for 90.

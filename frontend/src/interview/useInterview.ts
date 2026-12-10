@@ -157,7 +157,7 @@ export function useInterview(direct = false) {
       const keepAlive = setInterval(() => void fetch('/api/sophon/touch', { method: 'POST' }).catch(() => {}), 60_000)
       ws.addEventListener('close', () => clearInterval(keepAlive))
     }
-    const onModelEvent = (m: { type: string; delta?: string; sample_rate_hz?: number; action?: string; error?: { message?: string } | string; message?: string }) => {
+    const onModelEvent = (m: { type: string; delta?: string; sample_rate_hz?: number; action?: string; response?: { status?: string }; error?: { message?: string } | string; message?: string }) => {
       if (m.type === 'session.created') {
         live = true
         setPhase('live')
@@ -166,6 +166,7 @@ export function useInterview(direct = false) {
         voiceRate = m.sample_rate_hz ?? 24000
         play(fromBase64(m.delta))
       } else if (TEXT_EVENTS.has(m.type)) edit((t) => ({ ...t, text: t.text + (m.delta ?? '') }))
+      else if (m.type === 'response.done' && m.response?.status === 'cancelled') interrupted() // v2's signal that the candidate cut in
       else if (m.type === 'response.done') setTurns((all) => all.map((t, i) => (i === all.length - 1 ? { ...t, done: true } : t)))
       else if (m.type === 'audio.cancelled' || (m.type === 'overlap.decision' && m.action === 'barge_in')) interrupted()
       else if (m.type === 'error') setError(typeof m.error === 'string' ? m.error : (m.error?.message ?? m.message ?? 'The model reported an error.'))
