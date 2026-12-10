@@ -123,7 +123,9 @@ class NeuralAvatar:
         env = {**os.environ, "TORCHDYNAMO_DISABLE": "1", "PYTHONUNBUFFERED": "1"}
         self._process = subprocess.Popen(
             [str(python), str(WORKER_SCRIPT), "--image", str(portrait), "--port", str(a.worker_port)],
-            cwd=workdir, env=env, stdout=self._log_file, stderr=subprocess.STDOUT,
+            # stdin must not be inherited: under `make dev` it is a pipe another process is reading, and Python on
+            # Windows then blocks forever while setting up sys.stdin (0 s CPU, never loads).
+            cwd=workdir, env=env, stdin=subprocess.DEVNULL, stdout=self._log_file, stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.started_at = time.time()
         self.error = None
