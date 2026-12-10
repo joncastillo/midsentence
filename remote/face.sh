@@ -15,7 +15,7 @@ cd "$FH" && git checkout -q 8ca0f753181ec972eb6eff8455638f0878a74317 || fail "ch
 PY="$V/bin/python"
 try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
 # mediapipe 0.10.9 is no longer published, and the nccl pin contradicts torch 2.7.1 (both as on the PC).
-grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed "s/^mediapipe==.*/mediapipe>=0.10.9/" > /tmp/fh-req.txt
+grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed -e "s/^mediapipe==.*/mediapipe>=0.10.9/" -e "s/^xfuser.*/xfuser==0.4.3/" > /tmp/fh-req.txt
 try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
 say "downloading"
 # Both sets of files at once, each with many parallel streams.
