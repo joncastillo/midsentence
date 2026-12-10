@@ -17,7 +17,11 @@ export function Drill({
   onNext,
   onBack,
   onScored,
+  interviewerOn,
+  canAnswer,
 }: {
+  interviewerOn: boolean
+  canAnswer: boolean
   section: Section
   group: Group
   question: Question
@@ -130,7 +134,7 @@ export function Drill({
       </button>
       <div className="drill-top">
         <div className="drill-stage">
-          <NeuralInterviewer autoStart />
+          <NeuralInterviewer autoStart off={!interviewerOn} />
           {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
         </div>
         <div className="drill-question">
@@ -152,7 +156,7 @@ export function Drill({
             <div className="drill-actions">
               {phase === 'ready' && (
                 <>
-                  <button className="primary big" onClick={() => void startAnswer()}>
+                  <button className="primary big" onClick={() => void startAnswer()} disabled={!canAnswer} title={canAnswer ? undefined : "Answers can't be scored at this address yet"}>
                     <Icon name="mic" />
                     {history.length ? 'Try again' : 'Answer'}
                   </button>

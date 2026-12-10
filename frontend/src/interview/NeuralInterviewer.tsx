@@ -13,7 +13,15 @@ const LEAD_S = 0.12 // slack between a slice arriving and its first frame, absor
  * together on the audio clock, so lips and voice stay in sync whatever the network or render time does.
  * The voice plays here, in the browser, so echo cancellation can remove it from the microphone.
  */
-export function NeuralInterviewer({ onStats, autoStart = false }: { onStats?: (s: PlayerStats) => void; autoStart?: boolean }) {
+export function NeuralInterviewer({
+  onStats,
+  autoStart = false,
+  off = false,
+}: {
+  onStats?: (s: PlayerStats) => void
+  autoStart?: boolean
+  off?: boolean // the interviewer is not running: say so instead of waiting for video that will not come
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
   const [started, setStarted] = useState(autoStart) // autoStart needs an earlier click on the page, or audio stays suspended
@@ -166,8 +174,14 @@ export function NeuralInterviewer({ onStats, autoStart = false }: { onStats?: (s
       )}
       {started && phase !== 'live' && (
         <div className="stream-overlay" role="status">
-          <span className="spinner" aria-hidden="true" />
-          Waiting for the interviewer…
+          {off ? (
+            'Your interviewer is off. Read the question below; your feedback will be written.'
+          ) : (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              Waiting for the interviewer…
+            </>
+          )}
         </div>
       )}
     </div>

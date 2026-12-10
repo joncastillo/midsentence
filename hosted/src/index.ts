@@ -265,7 +265,7 @@ export default {
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
       if (path.startsWith('/api/practice/')) return await practice(path.slice(14), request, env, user)
-      if (path === '/api/avatar/status') return json({ engine: 'neural', neural: { connected: false, running: false, error: null } })
+      if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)
       return fail(user.is_admin ? 404 : 403, user.is_admin ? 'Not available on the hosted address yet.' : 'Only the administrator can do this.')
     } catch (e) {
