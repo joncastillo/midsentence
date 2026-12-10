@@ -101,7 +101,7 @@ class CoachCfg(_Strict):
 
 
 class AvatarCfg(_Strict):
-    bridge_port: int = Field(8790, ge=1, le=65535)          # MidsentenceBridge TCP port inside the Unreal app
+    bridge_port: int = Field(18790, ge=1, le=65535)          # MidsentenceBridge TCP port inside the Unreal app
     signalling_player_port: int = Field(8880, ge=1, le=65535)
     signalling_streamer_port: int = Field(8888, ge=1, le=65535)
     width: int = 1920

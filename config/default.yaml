@@ -68,7 +68,7 @@ coach:
   model: ""                      # empty = first model from /v1/models
 
 avatar:
-  bridge_port: 8790              # MidsentenceBridge TCP port inside the Unreal app (127.0.0.1 only)
+  bridge_port: 18790              # MidsentenceBridge TCP port inside the Unreal app (127.0.0.1 only)
   signalling_player_port: 8880   # browser connects here (token required; see unreal/signalling.ps1)
   signalling_streamer_port: 8888 # Unreal connects here (127.0.0.1 only)
   width: 1920

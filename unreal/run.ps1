@@ -8,7 +8,7 @@ param(
     [int]$Width = 1920,
     [int]$Height = 1080,
     [int]$Fps = 30,
-    [int]$BridgePort = 8790,
+    [int]$BridgePort = 18790,
     [switch]$Windowed
 )
 $project = Join-Path $PSScriptRoot 'Midsentence\Midsentence.uproject'

@@ -67,7 +67,7 @@ void UInterviewerVoiceComponent::PushAudio(TArrayView<const int16> Samples, int3
 	bAnythingQueued = true;
 
 #if WITH_ACE
-	if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+	if (IACEAnimDataConsumer* Consumer = Cast<UACEAudioCurveSourceComponent>(AceConsumer))
 	{
 		// ACE resamples, animates the face and plays the audio in sync. Blocks until the samples are handed over.
 		FACERuntimeModule::Get().AnimateFromAudioSamples(Consumer, Samples, 1, SampleRate, false,
@@ -101,7 +101,7 @@ void UInterviewerVoiceComponent::EndOfUtterance()
 #if WITH_ACE
 	if (bAceSessionOpen)
 	{
-		if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+		if (IACEAnimDataConsumer* Consumer = Cast<UACEAudioCurveSourceComponent>(AceConsumer))
 		{
 			FACERuntimeModule::Get().EndAudioSamples(Consumer);
 		}
@@ -114,7 +114,7 @@ void UInterviewerVoiceComponent::StopNow()
 {
 	const double Start = FPlatformTime::Seconds();
 #if WITH_ACE
-	if (IACEAnimDataConsumer* Consumer = Cast<IACEAnimDataConsumer>(AceConsumer))
+	if (IACEAnimDataConsumer* Consumer = Cast<UACEAudioCurveSourceComponent>(AceConsumer))
 	{
 		// Cancel generation, then close the session so the next utterance is accepted.
 		FACERuntimeModule::Get().CancelAnimationGeneration(Consumer);

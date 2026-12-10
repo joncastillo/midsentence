@@ -176,7 +176,7 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 
 ## Avatar (Phase 7, in progress)
 
-- `unreal/Midsentence/` is a UE **5.8** C++ project: `MidsentenceBridge` plugin (TCP server on 127.0.0.1:8790, `-BridgePort=`;
+- `unreal/Midsentence/` is a UE **5.8** C++ project: `MidsentenceBridge` plugin (TCP server on 127.0.0.1:18790, `-BridgePort=`;
   `UInterviewerVoiceComponent` plays PCM16 chunks through a `USoundWaveProcedural` and cuts instantly on `stop_speaking`) and
   `AInterviewerDirector` (all behaviour timing in C++, exposed as Blueprint-readable values for the AnimBP).
 - **TCP, not WebSocket:** UE has no stable built-in WebSocket server; a length-prefixed TCP protocol is simpler and has no
@@ -184,7 +184,18 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   (tested against a fake server in `tests/test_avatar_bridge.py`). Change both together.
 - Latency measurement: backend pings every second; the pong carries Unreal's clock, the backend derives the clock offset and
   sends it back, so Unreal can report each chunk's age (`chunk_age_ms`) and the barge-in cut time (`stopped.ms`).
-- **Not compiled yet.** Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
+- **Compiles and runs on UE 5.8.4 (2026-12-10)** with MSVC 14.44.35207 (VS 2022 17.14): our modules plus all NV_ACE_Reference
+  modules and the James/Claire model plugins, 0 warnings. At start-up ACE 2.5.0 loads, its runtime finds the 4090, both model
+  plugins register, and the bridge listens. Port changes needed in NVIDIA's source (marked `Midsentence UE 5.8 port`):
+  `ACECoreModule.cpp` (`FConfigFile::FindOrAddSection` removed → `SetString`), `OmniverseLiveLinkListener.cpp`
+  (`FJsonObject::Values` key is no longer `FString`). These edits live in the git-ignored plugin folder: **re-apply after re-unpacking**.
+  First live test (`avatar_send_wav.py`, tone clip, no character in the scene yet so audio went through the procedural wave):
+  30 fps offscreen at 1080p, GPU frame 4.3 ms, barge-in cut 22.8 ms. **Open:** underrun counter read 109–153 on a 6 s clip
+  (probably counting the empty buffer before/after speech — check), and `chunk_age_ms` went negative once (clock-offset jitter).
+  **Not yet exercised: Audio2Face inference itself** (needs a MetaHuman with the ACE component and AnimBP node).
+- **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
+  HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
+- Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
   - MSVC 14.40–14.43 are banned. 14.38.33130 is installed and UBT accepts it, **but it cannot compile the engine's own
     headers** (`Core/Public/Containers/ContainerAllocationPolicies.h(843)`: error C7539, inheriting-constructor bug in that
     compiler). So 14.38 is useless here despite being UBT's stated minimum. **Real requirement: MSVC ≥ 14.44** (VS 2022 17.14).

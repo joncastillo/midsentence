@@ -54,13 +54,13 @@ private:
 	void Dispatch(const FFrame& Frame);
 	void SendStats();
 
-	TUniquePtr<FTcpListener> Listener;
+	TSharedPtr<FTcpListener> Listener;
 	TSharedPtr<FConnection, ESPMode::ThreadSafe> Connection;
 	FCriticalSection ConnectionLock;
 	FTSTicker::FDelegateHandle TickHandle;
 	TWeakObjectPtr<UInterviewerVoiceComponent> Voice;
 
-	int32 Port = 8790;
+	int32 Port = 18790;
 	bool bAnnounced = false;
 	double LastStats = 0.0;
 	float SmoothedFps = 0.f;

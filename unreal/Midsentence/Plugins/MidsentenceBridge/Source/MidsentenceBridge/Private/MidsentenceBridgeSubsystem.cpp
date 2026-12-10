@@ -145,10 +145,17 @@ void UMidsentenceBridgeSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	Super::Initialize(Collection);
 	FParse::Value(FCommandLine::Get(), TEXT("BridgePort="), Port);
 	const FIPv4Endpoint Endpoint(FIPv4Address(127, 0, 0, 1), static_cast<uint16>(Port));   // loopback only
-	Listener = MakeUnique<FTcpListener>(Endpoint, FTimespan::FromMilliseconds(100));
+	Listener = MakeShared<FTcpListener>(Endpoint, FTimespan::FromMilliseconds(100), /*bInReusable*/ false); // exclusive: never share the port
 	Listener->OnConnectionAccepted().BindUObject(this, &UMidsentenceBridgeSubsystem::HandleAccept);
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UMidsentenceBridgeSubsystem::Tick));
-	UE_LOG(LogMidsentenceBridge, Display, TEXT("Midsentence bridge listening on 127.0.0.1:%d"), Port);
+	if (Listener->IsActive())
+	{
+		UE_LOG(LogMidsentenceBridge, Display, TEXT("Midsentence bridge listening on 127.0.0.1:%d"), Port);
+	}
+	else
+	{
+		UE_LOG(LogMidsentenceBridge, Error, TEXT("Midsentence bridge could NOT listen on 127.0.0.1:%d (port in use?). Pass -BridgePort=."), Port);
+	}
 }
 
 void UMidsentenceBridgeSubsystem::Deinitialize()

@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-DEFAULT_PORT = 8790
+DEFAULT_PORT = 18790
 MAX_FRAME = 4 * 1024 * 1024
 _AUDIO_HEADER = struct.Struct("<dII")
 
