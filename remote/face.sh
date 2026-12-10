@@ -18,8 +18,13 @@ try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2
 grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed "s/^mediapipe==.*/mediapipe>=0.10.9/" > /tmp/fh-req.txt
 try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
 say "downloading"
-try "$V/bin/hf" download Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir models/SoulX-FlashHead-1_3B > "$DIR/face_download.log" 2>&1 || fail "weights"
-try "$V/bin/hf" download facebook/wav2vec2-base-960h --local-dir models/wav2vec2-base-960h >> "$DIR/face_download.log" 2>&1 || fail "wav2vec"
+# Both sets of files at once, each with many parallel streams.
+export HF_XET_HIGH_PERFORMANCE=1
+try "$V/bin/hf" download Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir models/SoulX-FlashHead-1_3B --max-workers 16 > "$DIR/face_download.log" 2>&1 &
+A=$!
+try "$V/bin/hf" download facebook/wav2vec2-base-960h --local-dir models/wav2vec2-base-960h --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
+B=$!
+wait $A || fail "weights"; wait $B || fail "wav2vec"
 say "waiting for the model"
 # The conversation model takes its share of the card first; the face then uses about 8 GB of what is left.
 for i in $(seq 720); do [ "$(cat "$DIR/stage" 2> /dev/null)" = ready ] && break; sleep 5; done
