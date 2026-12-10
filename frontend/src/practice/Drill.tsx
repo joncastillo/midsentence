@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../Icons'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
-import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section } from './practiceApi'
+import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { speak, stopSpeaking } from './speak'
 import { useFaceSignals } from './useFaceSignals'
 
@@ -9,6 +9,9 @@ type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
 // Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
 const END_AFTER_SILENCE_S = 2.5 // long enough to breathe and think mid-answer
+// Transcription starts at this shorter pause and runs during the rest of the wait (an idea from Agent Assist: the time
+// spent transcribing counts toward the pause). If you speak again, that draft is thrown away.
+const DRAFT_AFTER_SILENCE_S = 1.0
 const MIN_SPEECH_S = 1.0 // what counts as having started to answer
 const GIVE_UP_AFTER_S = 25 // nothing heard at all
 const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
@@ -81,7 +84,7 @@ export function Drill({
   const [level, setLevel] = useState(0)
   const [showTranscript, setShowTranscript] = useState(false)
   const face = useFaceSignals()
-  const recorder = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null)
+  const recorder = useRef<{ stop: () => Promise<Blob>; cancel: () => void; draft: () => Promise<TimedWord[] | null> | null } | null>(null)
   const [handsFree, setHandsFree] = useState(() => localStorage.getItem('ms.handsfree') !== 'off')
   const [quiet, setQuiet] = useState(0) // seconds of silence since you last spoke, once you have started
   const turn = useRef(0) // goes up whenever the question or the attempt changes, so a late callback knows it is stale
@@ -156,6 +159,16 @@ export function Drill({
     const began = performance.now()
     let spoke = 0 // seconds of speech heard so far
     let silent = 0 // seconds of silence since the last speech
+    let draft: { stop: AbortController; words: Promise<TimedWord[] | null> } | null = null // transcription of everything said so far
+    const soFar = () =>
+      new Promise<Blob>((resolve) => {
+        const once = () => {
+          media.removeEventListener('dataavailable', once)
+          resolve(new Blob(chunks, { type: media.mimeType }))
+        }
+        media.addEventListener('dataavailable', once) // runs after the handler above has stored the chunk
+        media.requestData()
+      })
     const tick = setInterval(() => {
       analyser.getByteTimeDomainData(samples)
       let peak = 0
@@ -167,7 +180,19 @@ export function Drill({
       if (peak >= SPEECH_LEVEL) {
         spoke += 0.1
         silent = 0
+        draft?.stop.abort() // you went on: what was transcribed is no longer the whole answer
+        draft = null
       } else silent += 0.1
+      if (!draft && spoke >= MIN_SPEECH_S && silent >= DRAFT_AFTER_SILENCE_S && media.state === 'recording') {
+        const stop = new AbortController()
+        draft = {
+          stop,
+          words: soFar()
+            .then((blob) => practiceApi.transcribe(blob, stop.signal))
+            .then((r) => r.words)
+            .catch(() => null), // no draft: the recording itself is sent instead
+        }
+      }
       setQuiet(spoke >= MIN_SPEECH_S ? silent : 0)
       if (spoke >= MIN_SPEECH_S && silent >= END_AFTER_SILENCE_S) auto.current.finish()
       else if (spoke < MIN_SPEECH_S && seconds >= GIVE_UP_AFTER_S) {
@@ -193,9 +218,11 @@ export function Drill({
           media.stop()
         }),
       cancel: () => {
+        draft?.stop.abort()
         if (media.state !== 'inactive') media.stop()
         release()
       },
+      draft: () => draft?.words ?? null,
     }
     media.start(1000)
     face.beginAnswer()
@@ -208,11 +235,12 @@ export function Drill({
     const active = recorder.current
     if (!active) return
     recorder.current = null // a second call (the Done button and the silence timer together) does nothing
+    const drafted = active.draft()
     const blob = await active.stop()
     const summary = face.endAnswer()
     setPhase('scoring')
     try {
-      const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary)
+      const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
       setResult(r)
       setHistory((h) => [...h, r.average])
       setShowTranscript(false)

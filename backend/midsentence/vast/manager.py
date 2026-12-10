@@ -266,7 +266,8 @@ class RentalManager:
         self.assert_rentable(offer)  # the gate, immediately before spending
         rate = offer_logic.hourly_rate(offer)
         is_bid = offer_logic.offer_type(offer) == "interruptible"
-        bid = float(offer["min_bid"]) if is_bid else None
+        # Bid a margin above the minimum so a small price move does not evict the machine at once (still under max_bid_dph).
+        bid = round(float(offer["min_bid"]) * (1 + cfg.vast.bid_margin), 4) if is_bid else None
         if is_bid and bid > cfg.vast.max_bid_dph:
             raise RentalRefused(f"minimum bid ${bid:.3f} exceeds max_bid_dph ${cfg.vast.max_bid_dph:.3f}")
         label = f"{cfg.vast.instance_label}-{uuid.uuid4().hex[:8]}"
@@ -580,6 +581,7 @@ class RentalManager:
                 "elapsed_s": round(a.hours() * 3600, 1), "cost": {k: round(v, 4) for k, v in cost.items()},
                 "projected_hour_usd": round(a.rate + self.cfg.vast.disk_gb * float(a.offer.get("storage_cost") or 0) / 730, 4),
                 "budget_cap_usd": life.budget_cap_usd, "budget_remaining_usd": round(life.budget_cap_usd - cost["total"], 4),
+                "download_usd_gb": a.offer.get("inet_down_cost"), "upload_usd_gb": a.offer.get("inet_up_cost"),
                 "gpu": a.gpu, "speed": a.speed, "watchdog": a.watchdog, "idle_action": life.idle_action,
                 "idle_remaining_s": None if (r := self.idle_remaining_s()) is None else round(r, 1),
             }

@@ -5,12 +5,15 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
+import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
 
 export interface Env {
   DB: D1Database
   AI: Ai
   ASSETS: Fetcher
   INVITE_CODE?: string // secret; without it nobody can create an account
+  RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
+  VAST_API_KEY?: string // secret; used only to destroy the one rented machine this Worker was told about
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
 }
 
@@ -187,6 +190,21 @@ async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
     .run()
 }
 
+// The interviewer's instructions for a live conversation: config/prompts/behavioral_default.md plus the spoken-style rule
+// from backend/midsentence/interview/session.py. Keep them in step.
+const INTERVIEWER = `You are an experienced interviewer running a behavioural interview for the role described in the
+job description (or, if none is given, a role that fits the candidate's resume). Ask one question
+at a time, drawn from common behavioural themes: conflict, failure, leadership, influence without
+authority, ambiguity, prioritisation, ownership, and a time they changed their mind. Tailor each
+question to specific items on the resume. Listen for the STAR structure (Situation, Task, Action,
+Result). When an answer is vague, ask a natural follow-up that probes for specifics: what they
+personally did, numbers, trade-offs, and what they learned. Keep a professional, warm, realistic
+tone. Do not give feedback during the interview itself; the coaching system handles that.
+
+You are speaking aloud in a live conversation. Keep each turn short: one to three sentences, then stop and listen.
+Never read out lists or headings. Never answer as the candidate. If the candidate greets you, greet them back in one
+sentence and ask your first question.
+`
 const NEEDS_SESSION = 'The live conversation and the animated interviewer are not available at this address yet.'
 // Workers AI gives 10,000 neurons a day free and bills beyond that on a paid plan. This ceiling is checked before every
 // model call, so the site stops scoring for the day instead of costing money. Resets at 00:00 UTC, as Cloudflare's does.
@@ -448,6 +466,11 @@ export default {
       url.protocol = 'https:'
       return Response.redirect(url.toString(), 308) // passwords and the session cookie never travel unencrypted
     }
+    if (path === '/ws/interview') {
+      // A signed-in member, or the operator's automated test.
+      if (!isOperator(request, env) && !(await sessionUser(request, env))) return fail(401, 'Sign in first')
+      return relay(request, env)
+    }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
     if (!path.startsWith('/api/')) {
       const page = await env.ASSETS.fetch(request)
@@ -463,16 +486,35 @@ export default {
     if (request.method !== 'GET' && origin && origin !== url.origin) return fail(403, 'Wrong origin')
     try {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
+      if (path === '/api/runtime') return await runtimeRoute(request, env)
       const user = await sessionUser(request, env)
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
       if (path.startsWith('/api/practice/')) return await practice(path.slice(14), request, env, user)
       if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, voice: 'browser', neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)
+      if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env)))
+      if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
+      if (path === '/api/sophon/stop' && request.method === 'POST') {
+        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
+        const done = await destroyRental(env, 'pressed Destroy')
+        return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+      }
+      if (path === '/api/interview/setup') {
+        const profile = await loadProfile(env, user.id)
+        let context = ''
+        if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
+        if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 3000)}\n`
+        const r = await loadRuntime(env)
+        return json({ instructions: INTERVIEWER + context, voice: r?.voice || 'emma', language: 'en' })
+      }
       return fail(user.is_admin ? 404 : 403, user.is_admin ? 'Not available on the hosted address yet.' : 'Only the administrator can do this.')
     } catch (e) {
       console.error('request failed', path, e instanceof Error ? e.message : e)
       return fail(500, 'Something went wrong.')
     }
+  },
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await enforceLimits(env)
   },
 } satisfies ExportedHandler<Env>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, clock, usd, type Orphan, type RentalStatus } from './api'
+import { api, clock, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
+import { VastScreen } from './vast/VastScreen'
 
 const PHASE_LABEL: Record<string, string> = {
   creating: 'Creating instance',
@@ -120,5 +121,235 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** One rented GPU, as the header box shows it. Both the PC and the hosted address fill this in. */
+type Rented = {
+  startedAt: number // epoch seconds
+  dph: number // total per hour: GPU and host
+  costUsd: number | null // known cost so far (PC counts data too); null = work it out from the timer
+  budgetUsd: number
+  gpu: string
+  location: string
+  pricing: string // 'interruptible' | 'on demand'
+  downloadUsdGb: number | null
+  uploadUsdGb: number | null
+  activity: string // 'downloading models', 'loading the model', 'idle', 'in conversation'...
+  percent: number | null
+  idleDestroyInS: number | null
+}
+
+const perGb = (v: number | null) => (v === null ? 'unknown' : v === 0 ? 'free' : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(3)}/GB`)
+const BUSY = new Set(['idle', 'in conversation', 'ready'])
+
+/**
+ * The box beside the signed-in name whenever a GPU is rented, so a running bill is never out of sight.
+ * Always visible: state dot, timer, Destroy. Hover, focus or tap shows the rest.
+ */
+function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unknown>) | null }) {
+  const [, setTick] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const seconds = Math.max(0, Math.floor(Date.now() / 1000 - r.startedAt))
+  const timer = `${Math.floor(seconds / 3600)}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+  const cost = r.costUsd ?? (seconds / 3600) * r.dph
+  const working = !BUSY.has(r.activity)
+  const tone = r.activity === 'in conversation' ? 'live' : r.activity === 'not answering' ? 'bad' : working ? 'working' : 'idle'
+  const destroy = () => {
+    if (!onDestroy) return
+    if (!window.confirm('Destroy the rented GPU now? Next time the model must be downloaded and loaded again (billed minutes).')) return
+    setBusy(true)
+    setError(null)
+    onDestroy()
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  // Ten minutes before it destroys itself the whole box turns red.
+  const ending = r.idleDestroyInS !== null && !working && r.activity !== 'in conversation' && r.idleDestroyInS <= 600
+  const state = r.activity + (r.percent !== null ? ` ${Math.round(r.percent)}%` : '')
+  return (
+    <div className={ending ? 'rental-box ending' : 'rental-box'} tabIndex={0} role="group" aria-label={`Rented GPU: ${state}, ${timer}, $${cost.toFixed(2)} so far${ending ? ', about to be destroyed' : ''}`}>
+      {ending && <span className="rental-ending">off in {Math.max(1, Math.ceil(r.idleDestroyInS! / 60))} min</span>}
+      <span className={`rental-dot ${tone}`} aria-hidden="true" />
+      <span className="rental-timer">{timer}</span>
+      {onDestroy && (
+        <button className="rental-destroy" disabled={busy} onClick={destroy} title="Destroy the rented GPU">
+          {busy ? '…' : 'Destroy'}
+        </button>
+      )}
+      <div className="rental-pop" role="tooltip">
+        <div className="rental-state">
+          <span className={`rental-dot ${tone}`} aria-hidden="true" />
+          <strong>{state}</strong>
+          <span className={`rental-chip ${r.pricing === 'interruptible' ? 'warn' : ''}`}>{r.pricing}</span>
+        </div>
+        {r.percent !== null && (
+          <div className="rental-bar" aria-hidden="true">
+            <i style={{ width: `${Math.max(2, Math.min(100, r.percent))}%` }} />
+          </div>
+        )}
+        <dl>
+          <dt>GPU</dt>
+          <dd>{r.gpu || 'unknown'}</dd>
+          <dt>Where</dt>
+          <dd>{r.location || 'unknown'}</dd>
+          <dt>Price</dt>
+          <dd>${r.dph.toFixed(3)}/h total</dd>
+          <dt>Data</dt>
+          <dd>
+            ↓ {perGb(r.downloadUsdGb)} · ↑ {perGb(r.uploadUsdGb)}
+          </dd>
+          <dt>So far</dt>
+          <dd>
+            ${cost.toFixed(2)} of ${r.budgetUsd.toFixed(0)} cap
+          </dd>
+        </dl>
+        <div className="rental-bar budget" aria-hidden="true">
+          <i style={{ width: `${Math.max(1, Math.min(100, (cost / r.budgetUsd) * 100))}%` }} />
+        </div>
+        {r.idleDestroyInS !== null && !working && (
+          <p className="muted">{r.activity === 'in conversation' ? 'Stays on while you talk.' : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    </div>
+  )
+}
+
+type HostedRental = {
+  started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number
+  gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null
+}
+type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null }
+
+/** Header box on the hosted address: asks the site what is rented. */
+export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
+  const [status, setStatus] = useState<HostedStatus | null>(null)
+  useEffect(() => {
+    let alive = true
+    const poll = () => (api.sophonStatus() as Promise<HostedStatus>).then((s) => alive && setStatus(s)).catch(() => {})
+    poll()
+    const t = setInterval(poll, 10000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
+  const x = status?.rental
+  if (!x) return null
+  return (
+    <RentalBox
+      r={{
+        startedAt: x.started_at, dph: x.dph, costUsd: null, budgetUsd: x.budget_usd, gpu: x.gpu ?? '', location: x.location ?? '',
+        pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null,
+        activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s,
+      }}
+      onDestroy={canDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
+    />
+  )
+}
+
+const PC_ACTIVITY: Record<string, string> = { creating: 'creating the machine', waiting: 'starting up', speedtest: 'speed test', ready: 'idle', destroying: 'shutting down' }
+
+const LIMITS: { section: string; key: string; label: string; unit: string; step: number }[] = [
+  { section: 'vast', key: 'max_dph_total', label: 'Most per hour', unit: '$/h', step: 0.05 },
+  { section: 'vast', key: 'max_bid_dph', label: 'Most per hour, interruptible', unit: '$/h', step: 0.05 },
+  { section: 'vast', key: 'max_download_cost_gb', label: 'Most for downloads', unit: '$/GB', step: 0.001 },
+  { section: 'lifecycle', key: 'budget_cap_usd', label: 'Most per rental', unit: '$', step: 1 },
+  { section: 'lifecycle', key: 'idle_minutes', label: 'Destroy if idle for', unit: 'min', step: 5 },
+]
+
+/** The limits a rental must obey, editable in place. Saved to the same settings the Settings screen writes. */
+function RentLimits({ onSaved }: { onSaved: () => void }) {
+  const [config, setConfig] = useState<AppConfig | null>(null)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [note, setNote] = useState<string | null>(null)
+  useEffect(() => void api.config().then(setConfig).catch(() => setNote('Could not read the settings.')), [])
+  if (!config) return <p className="muted">{note ?? 'Loading the limits…'}</p>
+  const save = () => {
+    const patch: AppConfig = {}
+    for (const l of LIMITS) {
+      const v = draft[l.key]
+      if (v === undefined) continue
+      const n = Number(v)
+      if (!(n > 0)) return setNote(`${l.label}: enter a number above zero.`)
+      ;(patch[l.section] ??= {})[l.key] = n
+    }
+    api
+      .patchConfig(patch)
+      .then((c) => (setConfig(c), setDraft({}), setNote('Saved.'), onSaved()))
+      .catch((e: Error) => setNote(e.message))
+  }
+  return (
+    <div className="rent-limits">
+      {LIMITS.map((l) => (
+        <label key={l.key}>
+          <span>{l.label}</span>
+          <span className="rent-limit-input">
+            <input type="number" min={0} step={l.step} inputMode="decimal" value={draft[l.key] ?? String(config[l.section]?.[l.key] ?? '')} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
+            <em>{l.unit}</em>
+          </span>
+        </label>
+      ))}
+      <button disabled={Object.keys(draft).length === 0} onClick={save}>
+        Save limits
+      </button>
+      {note && <span className="muted" role="status">{note}</span>}
+    </div>
+  )
+}
+
+/** Header box on the PC: the rental the backend holds, or a button to rent one when nothing is rented. */
+export function PcRentalBox({ status, onStatus }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void }) {
+  const [open, setOpen] = useState(false)
+  const [limitsVersion, setLimitsVersion] = useState(0)
+  const x = status?.rental
+  useEffect(() => {
+    if (x) setOpen(false) // a machine was rented: the box takes over
+  }, [x])
+  if (!status) return null
+  if (!x)
+    return (
+      <>
+        <div className="rental-box empty">
+          <button className="rental-rent" onClick={() => setOpen(true)}>
+            Rent GPU server now
+          </button>
+          <button className="rental-gear" aria-label="GPU prices and limits" title="GPU prices and limits" onClick={() => setOpen(true)}>
+            ⚙
+          </button>
+        </div>
+        {open && (
+          <div className="modal rent-modal" role="dialog" aria-modal="true" aria-labelledby="rent-title" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+            <div className="panel">
+              <div className="rent-head">
+                <h2 id="rent-title">Rent a GPU server</h2>
+                <button className="link" onClick={() => setOpen(false)}>
+                  Close
+                </button>
+              </div>
+              <p className="muted">Nothing is rented until you press Rent on a machine below. Machines that break a limit are listed with the limit that excluded them.</p>
+              <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />
+              <VastScreen key={limitsVersion} status={status} onStatus={onStatus} />
+            </div>
+          </div>
+        )}
+      </>
+    )
+  return (
+    <RentalBox
+      r={{
+        startedAt: Date.now() / 1000 - x.elapsed_s, dph: x.rate, costUsd: x.cost.total, budgetUsd: x.budget_cap_usd, gpu: x.gpu_name,
+        location: x.geolocation ?? '', pricing: x.type === 'interruptible' ? 'interruptible' : 'on demand',
+        downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null,
+        activity: PC_ACTIVITY[status.phase] ?? status.phase, percent: null, idleDestroyInS: x.idle_remaining_s,
+      }}
+      onDestroy={() => api.shutdown('destroy').then(onStatus)}
+    />
   )
 }

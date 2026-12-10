@@ -235,6 +235,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
       <div className="two-col">
         <section className="panel">
           <h3>Price history</h3>
+        <p className="muted small-text">Cheapest on-demand price for each GPU type, in dollars per hour, at each refresh.</p>
           {history.length ? <HistoryChart rows={history} /> : <p className="muted">History builds up with each refresh.</p>}
         </section>
         <section className="panel">

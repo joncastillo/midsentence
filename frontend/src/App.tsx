@@ -4,7 +4,7 @@ import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
 import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
-import { OrphanCheck, RentalHud } from './RentalHud'
+import { HostedRentalBox, OrphanCheck, PcRentalBox, RentalHud } from './RentalHud'
 import { Settings } from './Settings'
 import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
@@ -108,6 +108,7 @@ export default function App() {
           ))}
         </nav>
         <div className="account">
+          {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
           {!health && <span className="status-pill" role="status">Offline</span>}
           <span className="account-name">{user.name}</span>
           <button className="link" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Practice')))}>

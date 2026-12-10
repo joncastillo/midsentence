@@ -131,13 +131,15 @@ export function HistoryChart({ rows }: { rows: HistoryRow[] }) {
     g.push([r.fetched_at, r.min_rate])
     groups.set(r.gpu_name, g)
   }
-  const palette = ['#8fb8ff', '#6fd3a0', '#ffd27a', '#d59bff']
+  const palette = ['#8fb8ff', '#6fd3a0', '#ffd27a', '#d59bff', '#ff9d8a', '#7fe0e6', '#c9d36a', '#f5a8d0']
   const option: echarts.EChartsCoreOption = {
-    grid: { left: 56, right: 16, top: 30, bottom: 28 },
-    legend: { top: 0, textStyle: { color: C.axis } },
+    // The legend sits under the plot and scrolls sideways when there are many GPU types; on top it wrapped over the
+    // axis title and the lines.
+    grid: { left: 52, right: 16, top: 14, bottom: 64 },
+    legend: { type: 'scroll', bottom: 4, left: 8, right: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: C.axis, fontSize: 12 }, pageIconColor: C.axis, pageTextStyle: { color: C.axis } },
     tooltip: { trigger: 'axis', backgroundColor: 'rgba(20,24,32,0.95)', borderColor: C.grid, textStyle: { color: '#e8eaee', fontSize: 12 } },
     xAxis: { type: 'time', ...axisStyle },
-    yAxis: { type: 'value', name: 'Cheapest on-demand, $/h', scale: true, ...axisStyle },
+    yAxis: { type: 'value', scale: true, ...axisStyle, axisLabel: { color: C.axis, formatter: (v: number) => `$${v.toFixed(2)}` } },
     series: [...groups.entries()].map(([name, data], i) => ({
       name,
       type: 'line',

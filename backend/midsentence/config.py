@@ -44,6 +44,7 @@ class VastCfg(_Strict):
     num_gpus: int = Field(ge=1)
     pricing_mode: Literal["on_demand", "interruptible"]
     max_dph_total: float = Field(gt=0)
+    bid_margin: float = Field(0.15, ge=0, le=1)   # interruptible: bid this far above the minimum (user, 2026-12-11: 15%)
     max_bid_dph: float = Field(gt=0)
     max_storage_cost_gb_month: float = Field(ge=0)
     max_download_cost_gb: float = Field(ge=0)

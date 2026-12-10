@@ -39,3 +39,18 @@ CREATE TABLE IF NOT EXISTS midsentence_usage (
     neurons REAL NOT NULL DEFAULT 0,
     calls INTEGER NOT NULL DEFAULT 0
 );
+-- The rented GPU currently serving live conversations (at most one). Written by the renting PC, read by the relay.
+CREATE TABLE IF NOT EXISTS midsentence_runtime (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    url TEXT NOT NULL,
+    token TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    voice TEXT NOT NULL DEFAULT '',
+    instance_id INTEGER NOT NULL,
+    dph REAL NOT NULL,
+    budget_usd REAL NOT NULL,
+    started_at INTEGER NOT NULL,
+    heartbeat_at INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL,
+    details TEXT NOT NULL DEFAULT '{}'   -- JSON: gpu, location, pricing, download and upload price per GB
+);

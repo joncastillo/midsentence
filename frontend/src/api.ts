@@ -84,6 +84,8 @@ export type RentalStatus = {
     budget_remaining_usd: number
     gpu: null | { util_pct: number; vram_used_mb: number; vram_total_mb: number }
     speed: null | { median_mbps?: number; p10_mbps?: number; passed?: boolean; live_mbps?: number; t?: number; of?: number }
+    download_usd_gb?: number | null
+    upload_usd_gb?: number | null
     watchdog: string
     idle_action: string
     idle_remaining_s: number | null

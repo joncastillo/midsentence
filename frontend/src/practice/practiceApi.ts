@@ -8,6 +8,7 @@ export type Progress = Record<string, { attempts: number; best: number; passed: 
 export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string }
 export type CourseResponse = { course: Course; progress: Progress; profile: Profile }
 
+export type TimedWord = { text: string; start: number; end: number }
 export type Score = { id: string; title: string; score: number }
 export type AttemptResult = {
   attempt: number
@@ -66,13 +67,21 @@ export const practiceApi = {
   },
   generate: (sectionId: string, groupId: string) =>
     call<{ questions: Question[] }>(`/api/practice/generate/${sectionId}/${groupId}`, { method: 'POST' }),
-  attempt: (sectionId: string, groupId: string, questionId: string, audio: Blob, face: FaceSummary | null) => {
+  /** Speech to timed words, nothing stored. Called while you pause, so scoring can start the moment you have finished. */
+  transcribe: (audio: Blob, signal?: AbortSignal) => {
+    const form = new FormData()
+    form.set('audio', audio, 'answer.webm')
+    return call<{ text: string; words: TimedWord[] }>('/api/practice/transcribe', { method: 'POST', body: form, signal })
+  },
+  /** Scores an answer from the words /transcribe already made, or from the recording when there are none. */
+  attempt: (sectionId: string, groupId: string, questionId: string, audio: Blob, face: FaceSummary | null, words?: TimedWord[] | null) => {
     const form = new FormData()
     form.set('section_id', sectionId)
     form.set('group_id', groupId)
     form.set('question_id', questionId)
     form.set('face', face ? JSON.stringify(face) : '')
-    form.set('audio', audio, 'answer.webm')
+    if (words?.length) form.set('words', JSON.stringify(words))
+    else form.set('audio', audio, 'answer.webm')
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),

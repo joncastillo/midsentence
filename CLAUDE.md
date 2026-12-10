@@ -297,6 +297,29 @@ in everything a person sees (user, same day); code, package and folder names sta
   `data/keys/hosted_invite_code.txt` (git-ignored). Five failures per address or name lock sign-in for 15 minutes (`auth_failures`).
   Audio and text of answers pass through Cloudflare's AI service (model pages say zero data retention); transcripts are stored in D1.
   http is redirected to https; cookie is Secure, HttpOnly, SameSite=Strict; non-GET requests from another origin are refused.
+- **Live conversation on the hosted address: relay built, route to the machine unsolved (2026-12-11).** `hosted/src/live.ts`:
+  table `midsentence_runtime` (one row: address, gate token, price, facts about the machine, stage/percent), `PUT|POST|DELETE
+  /api/runtime` for the renting side (bearer `RUNTIME_KEY`, Worker secret; local copy `data/keys/hosted_runtime_key.txt`),
+  `/ws/interview` relays a signed-in member's socket to `<address>/v1/realtime` with the gate token, `/api/sophon/status|touch|stop`,
+  `/api/interview/setup` (instructions + resume/JD). A cron every 5 minutes destroys the machine at the budget cap or after
+  `IDLE_MINUTES = 30` without a conversation (user: never destroy at session end; reloading costs more). Destroy checks the label.
+  On the hosted page `useInterview(true)` speaks the model's protocol itself. `remote/gate.py` (aiohttp, 127.0.0.1) refuses
+  anything without the per-rental token and relays sockets to the model. A registration with `instance_id` 0 is a rehearsal and is
+  never shown as a rental (the user once saw a rehearsal's timer).
+  - **Cloudflare quick tunnels (`cloudflared tunnel --url`, trycloudflare.com) are not usable for this.** Tried from this PC with
+    a dummy model: the service answered 429 on create, the address took ~3 minutes to exist in DNS (asking earlier gets a cached
+    "no such name"), and then answered 530 while cloudflared reported a registered connection. The Worker → gate hop has
+    therefore **never carried a conversation**. The dependable route is a named tunnel on the user's account with a fixed
+    hostname, run on the machine with that tunnel's token: needs the user's approval (new account resource; a token on a rented host).
+  - Popen pitfall: reading cloudflared's stderr pipe and then stopping stalls it (4 KB pipe on Windows); use `--logfile`.
+- **Header rental box (user, 2026-12-11)** beside the signed-in name (`RentalHud.tsx`: `RentalBox`, `HostedRentalBox`,
+  `PcRentalBox`): state dot, timer and Destroy always; hover/focus shows what it is doing (with percent), GPU, location, total
+  price per hour, download/upload price per GB, interruptible or on demand, cost against the cap. Red in the last 10 minutes
+  before the idle destroy. With nothing rented, on the PC it is "Rent GPU server now" + a gear opening the offers screen with
+  editable limits (per hour, bid, download price, cap per rental, idle minutes). **The hosted address has no Rent button yet**: the
+  Worker cannot rent (needs the offer limits ported to TypeScript and a machine that sets itself up from `onstart` alone).
+  None of this has been looked at in a browser.
+- Interruptible rentals bid `vast.bid_margin` (15%) above the minimum, still capped by `max_bid_dph`.
 - **Next, needs the user's go-ahead (money and secrets):** a model server on Vast (the Python practice engine + FlashHead on Linux),
   reached from the Worker through a Cloudflare Tunnel started on the instance with a tunnel token, never a public port; the Worker
   renting and destroying with the same hard limits as `vast/offers.py` (to be re-implemented and tested in TypeScript); the Vast API

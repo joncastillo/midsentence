@@ -28,11 +28,12 @@ class Event:
 
 class SophonRealtime:
     def __init__(self, url: str, *, voice: str, language: str, instructions: str, input_rate: int = 16000,
-                 history: list[dict[str, Any]] | None = None):
+                 history: list[dict[str, Any]] | None = None, headers: dict[str, str] | None = None):
         self.url = url
         self.voice, self.language, self.instructions = voice, language, instructions
         self.input_rate = input_rate
         self.history = history or []
+        self.headers = headers or {}      # e.g. the bearer token of a relay or gate in front of the model
         self._ws: websockets.ClientConnection | None = None
 
     def _session(self) -> dict[str, Any]:
@@ -47,7 +48,8 @@ class SophonRealtime:
         }
 
     async def connect(self, timeout: float = 30.0) -> None:
-        self._ws = await websockets.connect(self.url, max_size=16 * 1024 * 1024, open_timeout=timeout)
+        self._ws = await websockets.connect(self.url, max_size=16 * 1024 * 1024, open_timeout=timeout,
+                                            additional_headers=self.headers or None)
         await self._ws.send(json.dumps({"type": "session.update", "session": self._session()}))
         async with asyncio.timeout(timeout):
             while True:
