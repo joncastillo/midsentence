@@ -1955,3 +1955,8 @@ dd input[type='number'] {
 .rent-check { display: flex !important; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
 .rent-limits select { min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--line, #c9c3b6); border-radius: 0.6rem; background: #fff; color: inherit; }
 
+.doc-versions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
+.doc-versions select { flex: 1 1 12rem; min-width: 0; min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--line, #c9c3b6); border-radius: 0.6rem; background: #fff; color: inherit; }
+.doc-versions button { min-height: 2.75rem; }
+.doc-versions button.danger { color: #c0392b; border-color: #c0392b; }
+

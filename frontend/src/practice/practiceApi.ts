@@ -59,6 +59,10 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
 export const practiceApi = {
   course: () => call<CourseResponse>('/api/practice/course'),
   saveProfile: (text: { resume: string; job_description: string }) => call<Profile>('/api/practice/profile', jsonBody('PUT', text)),
+  documents: () => call<SavedDocument[]>('/api/practice/documents'),
+  saveDocument: (kind: 'resume' | 'job_description', name: string, text: string) => call<SavedDocument>('/api/practice/documents', jsonBody('POST', { kind, name, text })),
+  updateDocument: (id: number, name: string, text: string) => call<SavedDocument>(`/api/practice/documents/${id}`, jsonBody('PUT', { name, text })),
+  deleteDocument: (id: number) => call<{ ok: boolean }>(`/api/practice/documents/${id}`, { method: 'DELETE' }),
   uploadDocument: (kind: 'resume' | 'job_description', file: File) => {
     const form = new FormData()
     form.set('kind', kind)
@@ -89,3 +93,7 @@ export const practiceApi = {
 }
 
 export const key = (s: string, g: string, q: string) => `${s}/${g}/${q}`
+
+/** A saved version of a resume or job description. */
+export type SavedDocument = { id: number; kind: 'resume' | 'job_description'; name: string; text: string; updated_at: string }
+

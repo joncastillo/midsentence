@@ -62,3 +62,13 @@ CREATE TABLE IF NOT EXISTS midsentence_price_history (
     n INTEGER NOT NULL, n_eligible INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS midsentence_blocklist (machine_id INTEGER PRIMARY KEY, mbps REAL NOT NULL, at INTEGER NOT NULL);
+-- Saved versions of a person's resume or job description (the one in use stays in midsentence_profiles).
+CREATE TABLE IF NOT EXISTS midsentence_documents (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('resume','job_description')),
+    name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS midsentence_documents_user ON midsentence_documents (user_id, kind);

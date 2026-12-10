@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
-import { key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
+import { key, practiceApi, type CourseResponse, type Group, type SavedDocument, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
 
@@ -190,6 +190,63 @@ function ProfileEditor({ data, onSaved }: { data: CourseResponse; onSaved: () =>
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const dirty = resume !== data.profile.resume || jd !== data.profile.job_description
+  // Saved versions (null = this address does not keep versions, so the controls stay hidden).
+  const [docs, setDocs] = useState<SavedDocument[] | null>(null)
+  const [picked, setPicked] = useState<{ resume: number; job_description: number }>({ resume: 0, job_description: 0 })
+  useEffect(() => {
+    practiceApi.documents().then(setDocs).catch(() => setDocs(null))
+  }, [])
+  const run = (work: Promise<unknown>, done: string) => {
+    setError(null)
+    work.then(() => setMessage(done)).catch((e: Error) => setError(e.message))
+  }
+  const versions = (kind: 'resume' | 'job_description', label: string, value: string, set: (v: string) => void) => {
+    if (!docs) return null
+    const mine = docs.filter((d) => d.kind === kind)
+    const current = mine.find((d) => d.id === picked[kind])
+    const saveNew = () => {
+      const name = window.prompt(`Name this version of the ${label.toLowerCase()}`, current ? ` (copy)` : '')?.trim()
+      if (!name) return
+      run(practiceApi.saveDocument(kind, name, value).then((d) => (setDocs([d, ...docs]), setPicked({ ...picked, [kind]: d.id }))), `Saved as "${name}".`)
+    }
+    return (
+      <div className="doc-versions">
+        <select
+          aria-label={`Saved versions of the ${label.toLowerCase()}`}
+          value={picked[kind]}
+          onChange={(e) => {
+            const d = mine.find((x) => x.id === Number(e.target.value))
+            setPicked({ ...picked, [kind]: d?.id ?? 0 })
+            if (d) (set(d.text), setMessage(`Loaded "${d.name}". Press Save to use it.`))
+          }}
+        >
+          <option value={0}>{mine.length ? `Saved versions (${mine.length})` : 'No saved versions yet'}</option>
+          {mine.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+        {current && current.text !== value.trim() && (
+          <button onClick={() => run(practiceApi.updateDocument(current.id, current.name, value).then((d) => setDocs(docs.map((x) => (x.id === d.id ? d : x)))), `Updated "${current.name}".`)}>Update</button>
+        )}
+        <button disabled={!value.trim()} onClick={saveNew}>
+          Save as new
+        </button>
+        {current && (
+          <button
+            className="danger"
+            onClick={() =>
+              window.confirm(`Delete the saved version "${current.name}"?`) &&
+              run(practiceApi.deleteDocument(current.id).then(() => (setDocs(docs.filter((x) => x.id !== current.id)), setPicked({ ...picked, [kind]: 0 }))), 'Deleted.')
+            }
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    )
+  }
 
   const upload = (kind: 'resume' | 'job_description', file: File | undefined) => {
     if (!file) return
@@ -227,7 +284,8 @@ function ProfileEditor({ data, onSaved }: { data: CourseResponse; onSaved: () =>
         </label>
       </div>
       {names[kind] && <p className="muted">From {names[kind]}</p>}
-      <textarea id={`doc-${kind}`} rows={8} value={value} placeholder="Or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
+      <textarea id={`doc-${kind}`} rows={8} value={value} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
+      {versions(kind, label, value, set)}
     </div>
   )
 

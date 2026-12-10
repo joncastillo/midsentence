@@ -285,6 +285,37 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     await saveProfile(env, user.id, next)
     return json(publicProfile(next))
   }
+  // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
+  if (path === 'documents' || path.startsWith('documents/')) {
+    const id = Number(path.split('/')[1] ?? 0)
+    if (path === 'documents' && request.method === 'GET') {
+      const rows = await env.DB.prepare('SELECT id, kind, name, text, updated_at FROM midsentence_documents WHERE user_id = ? ORDER BY updated_at DESC').bind(user.id).all()
+      return json(rows.results)
+    }
+    if (request.method === 'DELETE' && id) {
+      await env.DB.prepare('DELETE FROM midsentence_documents WHERE id = ? AND user_id = ?').bind(id, user.id).run()
+      return json({ ok: true })
+    }
+    const body = (await request.json().catch(() => null)) as { kind?: unknown; name?: unknown; text?: unknown } | null
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : ''
+    const text = typeof body?.text === 'string' ? body.text.trim() : ''
+    if (!name) return fail(422, 'Give this version a name.')
+    if (!text) return fail(422, 'There is no text to save.')
+    if (text.length > MAX_TEXT) return fail(422, 'That text is too long.')
+    const stamp = new Date().toISOString()
+    if (path === 'documents' && request.method === 'POST') {
+      if (body?.kind !== 'resume' && body?.kind !== 'job_description') return fail(422, 'Unknown kind of document.')
+      const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_documents WHERE user_id = ? AND kind = ?').bind(user.id, body.kind).first<{ n: number }>()
+      if ((n?.n ?? 0) >= 20) return fail(422, 'You have 20 saved versions of this already. Delete one first.')
+      const made = await env.DB.prepare('INSERT INTO midsentence_documents (user_id, kind, name, text, updated_at) VALUES (?,?,?,?,?) RETURNING id').bind(user.id, body.kind, name, text, stamp).first<{ id: number }>()
+      return json({ id: made!.id, kind: body.kind, name, text, updated_at: stamp })
+    }
+    if (request.method === 'PUT' && id) {
+      const done = await env.DB.prepare('UPDATE midsentence_documents SET name = ?, text = ?, updated_at = ? WHERE id = ? AND user_id = ? RETURNING kind').bind(name, text, stamp, id, user.id).first<{ kind: string }>()
+      return done ? json({ id, kind: done.kind, name, text, updated_at: stamp }) : fail(404, 'That version no longer exists.')
+    }
+    return fail(404, 'Not found')
+  }
   if (path === 'models' && request.method === 'GET') {
     const cf = 'Cloudflare'
     return json({
@@ -491,6 +522,15 @@ export default {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
       if (path === '/api/runtime') return await runtimeRoute(request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
+      if (isOperator(request, env)) {
+        // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
+        if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env)
+        if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
+        if (path === '/api/sophon/stop' && request.method === 'POST') {
+          const done = await destroyRental(env, 'operator test finished')
+          return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+        }
+      }
       const user = await sessionUser(request, env)
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
