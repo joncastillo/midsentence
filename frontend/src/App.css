@@ -2991,3 +2991,8 @@ main:has(.interview) > .page-title { display: none; }
 
 /* Advice already written for this question: the button is green. */
 button.has-advice { border-color: var(--good); color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+
+/* The written answer's box takes the room her face left (user, 2026-12-11). */
+.drill .drill-main.is-writing .written { flex: 1 1 0; min-height: 10rem; display: flex; flex-direction: column; gap: var(--space-3); width: min(100%, 56rem); }
+.drill .drill-main.is-writing .written > textarea { flex: 1 1 0; min-height: 8rem; width: 100%; resize: none; font-size: 1.0625rem; line-height: 1.6; }
+.drill .drill-main.is-writing .written > button { align-self: center; flex: none; }
