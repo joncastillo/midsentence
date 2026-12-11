@@ -167,6 +167,16 @@ export function Drill({
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
   // Kept with the account on the site for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
+  useEffect(() => {
+    let live = true
+    practiceApi
+      .keptAdvice(section.id, group.id, question.id)
+      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama' }))
+      .catch(() => {}) // the PC app has no such route: the button stays plain
+    return () => {
+      live = false
+    }
+  }, [section.id, group.id, question.id])
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
     if (adviceBusy || (!again && advice?.id === question.id)) return
@@ -733,7 +743,11 @@ export function Drill({
                 Hear the question
               </button>
               {browserVoice && (
-                <button onClick={() => void askAdvice()} title="How to answer this question, and a model answer written from your resume, job description, projects and notes">
+                <button
+                  className={advice?.id === question.id ? 'has-advice' : undefined}
+                  onClick={() => void askAdvice()}
+                  title={advice?.id === question.id ? 'Open the advice already written for this question' : 'How to answer this question, and a model answer written from your resume, job description, projects and notes'}
+                >
                   <Icon name="spark" />
                   Advice
                 </button>

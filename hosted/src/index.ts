@@ -420,6 +420,11 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     }
     return fail(404, 'Not found')
   }
+  if (path === 'advice' && request.method === 'GET') {
+    // The advice already kept for a question, or nothing: the page colours its button and opens it without waiting.
+    const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, new URL(request.url).searchParams.get('key') ?? '').first<{ body_json: string }>()
+    return json(kept ? { ...(JSON.parse(kept.body_json) as object), saved: true } : { saved: false })
+  }
   if (path === 'advice' && request.method === 'POST') return advise(request, env, user)
   if (path === 'writer' && request.method === 'GET') {
     // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.

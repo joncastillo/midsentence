@@ -2988,3 +2988,6 @@ main:has(.interview) > .page-title { display: none; }
 /* Writing the answer: her face and the signal lights are for a spoken answer, so they are hidden (user, 2026-12-11).
    Hidden, not removed: her voice still reads the question and the advice. */
 .drill-main.is-writing :is(.drill-stage, .lights) { display: none; }
+
+/* Advice already written for this question: the button is green. */
+button.has-advice { border-color: var(--good); color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }

@@ -115,6 +115,9 @@ export const practiceApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
     }),
+  /** The advice already kept for this question, if any. */
+  keptAdvice: (sectionId: string, groupId: string, questionId: string) =>
+    call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
   /** Who would write the customized questions right now (the site asks the companion). */
   writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),
 }
