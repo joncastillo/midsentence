@@ -116,8 +116,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   then the feedback shows, with a Follow-ups part, and they are kept in that attempt's `feedback_json.followups`. Main
   scoring and passing are unchanged. Never run: the daily allowance was used up when it was built.
 - **Daily allowance**: checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
-  connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, on the
-  graphics card (about 2 GB; once more on the processor if the card fails; the site waits 60 s). Never run with real speech.
+  connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, with
+  Whisper turbo on the processor only (user, 2026-12-12: on the card it took about 6 GB beside ComfyUI; the site waits 60 s). Never run with real speech.
 - **The (i)** beside "Your question" (`ModelInfo` in `Drill.tsx`, `/api/practice/models?model=`): a Conversation line
   (duplex voice when the companion's `/health` says `duplex.running`, which nothing sets yet, else turn by turn with who
   writes each line: Claude Code and its model, or the free Llama), then coach, hearing, voice (the face's own Fish voice
@@ -238,9 +238,9 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 ### Companion
 
-- `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face/start`, `/face/create`, `/voice*`, `/transcribe` and the face socket are refused (409; the drawn faces can still be listed, chosen and deleted),
-  `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), the graphics
-  card is used only for hearing (Whisper, about 2 GB). Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
+- `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face/start`, `/face/create`, `/voice*` and the face socket are refused (409; the drawn faces can still be listed, chosen and deleted),
+  `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), `/transcribe`
+  runs Whisper on the processor only, so the graphics card is not used at all. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
   Disconnect works for it too (user, 2026-12-11): `midsentence_companion_off` on the device stops the page looking for the
   companion and sends `model=off`, so `companionCoach`/`companionWriter` return null and Llama writes; Connect clears it. Not tried in a page.
   The site reaching a `--text` companion through the tunnel was checked with the operator key (`/api/companion/health`). Tried on a test port without a tunnel (health and the 409s); never with a page.

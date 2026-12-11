@@ -279,8 +279,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
-    # `text_only` (user, 2026-12-11): Claude Code and nothing else, for written answers: no face, no voice, no hearing, so
-    # the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
+    # `text_only` (user, 2026-12-11): Claude Code, no face, no voice. It hears spoken answers with Whisper on the processor
+    # (user, 2026-12-12), so the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
     claude = shutil.which("claude") if replies == "claude" else None
     told: dict[str, Any] = {}   # filled when the site answers a registration
     card_gb = duplex_choice.gpu_total_gb()
@@ -462,8 +462,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(422, detail="That recording is empty or too long.")
         from .practice.transcribe import transcribe
         try:
-            # On the graphics card (about 2 GB, user 2026-12-12: --text too); when the card is full (ComfyUI, her face),
-            # once more on the processor rather than failing.
+            # --text hears on the processor only (user, 2026-12-12: the card's copy took about 6 GB beside ComfyUI).
+            # Otherwise on the graphics card (about 2 GB); when the card is full (ComfyUI, her face), once more on the
+            # processor rather than failing.
+            if text_only:
+                text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device="cpu")
+                return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
             try:
                 text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device)
             except Exception as e:  # noqa: BLE001 - most often the card ran out of memory
@@ -802,7 +806,7 @@ def main() -> None:
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside the face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
-    p.add_argument("--text", action="store_true", help="Claude Code only, for written answers: no face, no voice, no hearing; the graphics card is not used")
+    p.add_argument("--text", action="store_true", help="Claude Code only: no face, no voice; spoken answers are heard by Whisper on the processor, so the graphics card is not used")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
