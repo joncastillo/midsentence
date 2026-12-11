@@ -286,7 +286,7 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
   (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
   the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
 - A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting
-  device holds it. Any member could use a rented machine before; now only the holder. Idle limit is 20 minutes
+  device holds it. Any member could use a rented machine before; now only the holder. Idle limit is 15 minutes
   (`IDLE_MINUTES`), the budget cap still destroys it, and so does the button.
 - Cloudflare refuses new throwaway tunnels after a few in a short time (seen: five starts in ten minutes were refused);
   the companion then waits five minutes. Tried: a real throwaway tunnel from a test companion to a local copy of the site
@@ -308,14 +308,24 @@ registers with that rental's key (`PUT /api/machine/companion`), any member may 
 owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a time** (user, 2026-12-11): while a machine
 is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
 in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
-speed test. A cron destroys the machine at the budget cap or after 30 idle minutes (a connected face counts as use).
+speed test. A cron destroys the machine at the budget cap or after 15 idle minutes (user, 2026-12-12; a connected face counts as use);
+the header's Destroy asks first. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): only RTX 5090, RTX 6000 Ada and
+RTX PRO 6000 (Vast's names), on demand, at most $0.75 an hour, download traffic at most $0.005/GB, 90 GB disk.
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one
 conversation held 2026-12-11) is kept in `remote/` but the site no longer starts it; the user wants duplex audio (small,
 mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Only the **choice** is
 built (`backend/midsentence/duplex.py`): `--duplex auto|none|small|mid|large`, auto = the largest the card holds beside
 her face, capped by the site's `companion.max_duplex` (sent back on each registration; edited with the rent limits);
-`/health` reports it under `duplex` with `running: false`. Nothing starts a duplex model from the companion yet, so
-every companion today is "duplex off": Kokoro voice, lines from Claude Code or Codex, then the free Llama.
+`/health` reports it under `duplex` with `running: false`. **Built 2026-12-12, never run on a real card:** on a rented machine the companion runs `remote/duplex.sh <size> <card GB>`
+(`duplex_live.py`: installs and downloads at once, loads the model once her face holds its memory, 127.0.0.1:8100;
+small = Sophon 4B-Flash with its 24 GB memory shares scaled to the card, mid/large = the v2 29B recipe) and puts a
+10 s Kokoro `bf_emma` clip in the model's voices folder (`emmainterviewer`, `clone_` for v2) before the first talk.
+`WS /duplex/talk` relays the page (PCM16 16 kHz up; her voice into the face when it is loaded, else PCM16 down; captions,
+`you`, `reply`, `interrupted`); the site relays it as `/ws/companion/duplex`. Practice: Options "Live voice (full
+duplex)" (`duplexSession.ts`; questions are said with `response.create`, speaking starts the answer, her "Thank you"
+ends it; the live coach then stops you mid-answer, otherwise it keeps its notes for the end of the turn). Interview:
+Live uses it (`/api/interview/duplex-prompt`). The page shows Small/Medium/Full duplex or why it is off. Tested only
+against the stand-in model (`backend/tests/test_duplex_live.py`). Not done: the face's own Fish voice as the clone.
 See `docs/REFERENCE.md` before touching any of it.
 
 ## Look (direction B, then glass and depth on top, both 2026-12-11)

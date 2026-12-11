@@ -37,28 +37,33 @@ const random = (bytes = 32) => btoa(String.fromCharCode(...crypto.getRandomValue
 export type Duplex = 'none' | 'small' | 'mid' | 'large'
 export type Settings = { vast: Limits & { min_sustained_mbps: number }; lifecycle: { budget_cap_usd: number; idle_minutes: number }; companion: { max_duplex: Duplex } }
 
-/** config/default.yaml plus what the user set on 2026-12-11 (reliability 94%, bid ceiling $0.70, idle 30 minutes). */
+/**
+ * config/default.yaml plus what the user set on 2026-12-11 (reliability 94%, bid ceiling $0.70) and 2026-12-12: only cards
+ * that hold the full-duplex voice beside her face (RTX 5090 32 GB, RTX 6000 Ada 48 GB, RTX PRO 6000 96 GB), on demand,
+ * at most $0.75 an hour, cheap download traffic, destroyed after 15 idle minutes.
+ */
 const DEFAULTS: Settings = {
   vast: {
-    // Her face needs about 8 GB and a fast card to keep up with speech (measured on a 4090 only: 0.33 s to draw 0.96 s).
-    gpu_names: ['RTX 4090', 'RTX 4090D', 'RTX 5090', 'RTX 5080', 'RTX 4080S', 'RTX 4080', 'RTX 3090 Ti', 'RTX 3090'],
-    min_gpu_ram_gb: 15,
+    // Her face needs about 8 GB and a fast card to keep up with speech (measured on a 4090 only: 0.33 s to draw 0.96 s);
+    // the smallest full-duplex model about 21 GB more (backend/midsentence/duplex.py picks the size from the card).
+    gpu_names: ['RTX 5090', 'RTX 6000Ada', 'RTX PRO 6000 WS', 'RTX PRO 6000 S', 'RTX PRO 6000 Max-Q'], // Vast's own names (checked 2026-12-12)
+    min_gpu_ram_gb: 31,
     num_gpus: 1,
     pricing_mode: 'on_demand',
-    max_dph_total: 1.2,
+    max_dph_total: 0.75,
     bid_margin: 0.15,
     max_bid_dph: 0.7,
     max_storage_cost_gb_month: 0.3,
-    max_download_cost_gb: 0.01,
+    max_download_cost_gb: 0.005,
     max_upload_cost_gb: 0.01,
-    disk_gb: 60,
+    disk_gb: 90, // the face (about 20 GB with its packages) and Sophon 4B (about 25 GB); the 29B builds need more
     min_reliability: 0.94,
     min_cuda: 13.0,
     min_host_inet_down_mbps: 500,
     preferred_regions: [],
     verified_only: true,
     planned_hours: 1,
-    weights_gb: 9,
+    weights_gb: 22, // the face's 8.6 GB and Sophon 4B's 13 GB
     min_sustained_mbps: 400,
   },
   lifecycle: { budget_cap_usd: 10, idle_minutes: IDLE_MINUTES },

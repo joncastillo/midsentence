@@ -1,10 +1,11 @@
 import { Panes } from '../Panes'
 import { listenForCutIn, playback, recording } from '../phoneAudio'
+import { openDuplex, PRACTICE_INSTRUCTIONS, type DuplexSession } from './duplexSession'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
-import { useCompanion } from '../interview/companion'
+import { duplexText, useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type FollowTurn, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { AdviceChat } from './AdviceChat'
@@ -328,7 +329,7 @@ export function Drill({
     onScored()
     if (!browserVoice) {
       setPhase('feedback')
-      if (r.spoken) void say(r.spoken)
+      if (r.spoken) void say(noted(r.spoken))
       return
     }
     void nextFollow(answer, [], r)
@@ -343,7 +344,7 @@ export function Drill({
       setFollow({ answer, turns: judged, asking: r.next, by: r.written_by, why: r.fallback_reason ?? '' })
       if (r.next) {
         setPhase('ready')
-        askAndListen(r.next)
+        askAndListen(r.next, noted(r.next))
         return
       }
     } catch (e) {
@@ -352,7 +353,7 @@ export function Drill({
     }
     setPhase('feedback')
     const spoken = (fresh ?? resultNow.current)?.spoken
-    if (spoken) void say(spoken)
+    if (spoken) void say(noted(spoken))
   }
   const resultNow = useRef(result)
   resultNow.current = result
@@ -365,6 +366,36 @@ export function Drill({
   const moving = browserVoice ? link.face : null
   const movingNow = useRef(moving)
   movingNow.current = moving
+  // Live voice (user, 2026-12-12): the full-duplex model on the companion, offered only where the card holds it beside her
+  // face (a rented 32 GB card or larger). The microphone then stays open and she hears you while she talks.
+  const duplexReady = !!link.duplex?.running
+  const [liveVoice, setLiveVoice] = useState(() => localStorage.getItem('ms.livevoice') !== 'off')
+  const duplexWanted = liveVoice && duplexReady
+  const duplex = useRef<DuplexSession | null>(null)
+  const duplexHooks = useRef<{ onYou: (s: 'started' | 'stopped') => void; onReply: (s: 'started' | 'done' | 'cancelled') => void }>({ onYou: () => {}, onReply: () => {} })
+  const openLive = async () => {
+    if (duplex.current || !duplexWanted) return
+    try {
+      duplex.current = await openDuplex(PRACTICE_INSTRUCTIONS, {
+        onYou: (s) => duplexHooks.current.onYou(s),
+        onReply: (s) => duplexHooks.current.onReply(s),
+        onEnd: (problem) => {
+          duplex.current = null
+          if (problem) setError(`${problem} The usual voice takes over.`)
+        },
+      })
+    } catch (e) {
+      duplex.current = null
+      setError(`${(e as Error).message} The usual voice takes over.`)
+    }
+  }
+  useEffect(() => () => duplex.current?.close(), [])
+  useEffect(() => {
+    if (!duplexWanted) duplex.current?.close()
+  }, [duplexWanted])
+  // Without it the live coach does not stop you (not enough graphics memory for the live voice): what it would have
+  // said is kept and said when your turn ends (user, 2026-12-12).
+  const held = useRef<NonNullable<ReturnType<typeof verdict>>[]>([])
   // Nothing is said until you press Start: opening a question must not set her talking and the microphone listening.
   const [begun, setBegun] = useState(false)
   const begunNow = useRef(begun)
@@ -372,15 +403,25 @@ export function Drill({
   const start = () => {
     setBegun(true)
     begunNow.current = true
-    ask()
+    if (duplexWanted) void openLive().then(ask) // Start is the tap the microphone and the sound need
+    else ask()
   }
   const hush = () => {
     stopSpeaking()
     movingNow.current?.hush()
+    duplex.current?.cancel()
+  }
+  /** What the live coach kept during the answer, said before `text` (without the live voice it never stops you). */
+  const noted = (text: string) => {
+    const notes = held.current.splice(0)
+    if (!notes.length) return text
+    setStopped(notes.map((n) => n.shown).join(' '))
+    return `A note from your live coach. ${notes.map((n) => n.say).join(' ')} ${text}`
   }
 
   /** She says it aloud. Resolves when she has finished, as nearly as can be known. */
   const say = async (text: string): Promise<void> => {
+    if (duplex.current) return duplex.current.say(text)
     if (movingNow.current) return movingNow.current.say(text)
     if (browserVoice) return speak(text)
     try {
@@ -430,9 +471,21 @@ export function Drill({
    * She asks; in hands-free mode the microphone listens meanwhile, and speaking cuts her off and starts the answer
    * (cut-in, user 2026-12-12); otherwise it opens by itself when she has finished. Never while the answer is written.
    */
-  const askAndListen = (text: string) => {
+  const askAndListen = (text: string, spoken = text) => {
     const mine = ++turn.current
     const listening = auto.current.handsFree && !writingNow.current
+    const live = duplex.current
+    if (live) {
+      // The live voice hears you while she asks: speaking starts the answer (she stops by herself), and her reply to
+      // your answer ("Thank you") is what ends it.
+      duplexHooks.current.onYou = (state) => {
+        if (state === 'started' && mine === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, live.stream.clone())
+      }
+      void say(spoken).then(() => {
+        if (mine === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, live.stream.clone())
+      })
+      return
+    }
     let stopCut: (() => void) | null = null
     if (listening)
       void listenForCutIn((stream) => {
@@ -442,7 +495,7 @@ export function Drill({
         if (mine === turn.current) stopCut = stop
         else stop()
       })
-    void say(text).then(() => {
+    void say(spoken).then(() => {
       stopCut?.()
       // No tap needed: the browser asks for the microphone once (or remembers), and a button comes back if that fails.
       if (mine === turn.current && listening && !recorder.current) void startAnswer(true)
@@ -522,6 +575,12 @@ export function Drill({
     let sunk = 0
     let bodySamples = 0
     let sinceCut = 0
+    held.current = []
+    // With the live voice she stops you; without it (not enough graphics memory for it) the note waits for the end of your turn.
+    const coachSays = (v: NonNullable<ReturnType<typeof verdict>>) => {
+      if (duplex.current) return interrupt(v)
+      if (!held.current.some((h) => h.kind === v.kind)) held.current.push(v)
+    }
     const interrupt = (v: NonNullable<ReturnType<typeof verdict>>) => {
       if (mine !== turn.current || !recorder.current) return
       interruptions.current += 1
@@ -555,7 +614,7 @@ export function Drill({
               addWords(live, r.words)
               setTally({ ...live })
               const v = verdict(live)
-              if (v) interrupt(v)
+              if (v) coachSays(v)
             })
             .catch(() => {}) // a stretch that could not be read is skipped: the full answer is still scored
         }
@@ -565,7 +624,7 @@ export function Drill({
         stretch = new MediaRecorder(stream)
         stretch.start()
         const v = verdict(live) // the camera alone can be the reason
-        if (v) interrupt(v)
+        if (v) coachSays(v)
         else setTally({ ...live })
       }
     }
@@ -635,7 +694,7 @@ export function Drill({
       setTally(null)
       stream.getTracks().forEach((t) => t.stop())
       void audio.close()
-      playback() // her voice to the loudspeaker again (an iPhone left it on the earpiece)
+      if (!duplex.current) playback() // her voice to the loudspeaker again (an iPhone left it on the earpiece); the live voice keeps its microphone
       setLevel(0)
       recorder.current = null
     }
@@ -666,6 +725,9 @@ export function Drill({
     setPhase('recording')
   }
 
+  duplexHooks.current.onReply = (state) => {
+    if (state === 'started' && recorder.current) void finishAnswer() // she judged your answer finished and is replying
+  }
   const finishAnswer = async () => {
     const active = recorder.current
     if (!active) return
@@ -981,7 +1043,24 @@ export function Drill({
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={coaching} disabled={writing} onChange={(e) => toggleCoaching(e.target.checked)} />
-              <span>Live coach: the interviewer stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
+              <span>
+                Live coach: when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, the interviewer says what to change.{' '}
+                {duplexReady && liveVoice
+                  ? 'With the live voice it stops me mid-answer and we start again.'
+                  : 'It gives its notes when my turn ends: stopping me mid-answer needs the live voice, and there is not enough graphics memory for it here.'}
+              </span>
+            </label>
+            <label className={`handsfree ${writing || !duplexReady ? 'is-off' : ''}`} title={duplexReady ? undefined : 'Needs a rented machine with a 32 GB graphics card or larger'}>
+              <input
+                type="checkbox"
+                checked={duplexReady && liveVoice}
+                disabled={writing || !duplexReady}
+                onChange={(e) => {
+                  setLiveVoice(e.target.checked)
+                  localStorage.setItem('ms.livevoice', e.target.checked ? 'on' : 'off')
+                }}
+              />
+              <span>Live voice (full duplex): {duplexText(link.duplex)}. The interviewer hears me while talking, so I can cut in.</span>
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />

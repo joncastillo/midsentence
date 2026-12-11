@@ -3,7 +3,7 @@ import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { useRented } from './RentalHud'
-import { companionLink, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
  * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
@@ -31,6 +31,14 @@ export function CompanionBox() {
       if (found && companionWanted() && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
     })
   }, [])
+
+  // The live voice model on a rented machine takes minutes to load after the face: look again until it is ready.
+  const duplexLoading = !!link.found && !!link.duplex && link.duplex.chosen !== 'none' && !link.duplex.running && !/^failed/.test(link.duplex.stage ?? '')
+  useEffect(() => {
+    if (!duplexLoading) return
+    const t = setInterval(() => void findCompanion(5000), 20000)
+    return () => clearInterval(t)
+  }, [duplexLoading])
 
   const connect = async () => {
     reconnectCompanion()
@@ -129,6 +137,8 @@ export function CompanionBox() {
               <dd>{voice ?? 'Kokoro (emma)'}</dd>
               <dt>Face</dt>
               <dd>FlashHead</dd>
+              <dt>Live voice</dt>
+              <dd>{duplexText(link.duplex)}</dd>
               <dt>Hearing</dt>
               <dd>faster-whisper</dd>
             </dl>

@@ -7,7 +7,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
+import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
@@ -1065,6 +1065,11 @@ export default {
       if (!member) return fail(401, 'Sign in first')
       return liveRoute(request, env, await interviewerPrompt(env, member.id))
     }
+    if (path === '/ws/companion/duplex') {
+      const member = await sessionUser(request, env)
+      if (!member) return fail(401, 'Sign in first')
+      return companionDuplex(request, env, asking(member))
+    }
     if (path === '/ws/companion/face') {
       // Which companion, if any, this device may use is decided in companion.ts (pairing codes, pair.ts).
       const member = isOperator(request, env) ? null : await sessionUser(request, env)
@@ -1195,6 +1200,8 @@ export default {
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user, await rentalOwner(env))
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
+      // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).
+      if (path === '/api/interview/duplex-prompt') return json({ instructions: await interviewerPrompt(env, user.id) })
       if (path === '/api/interview/turn' && request.method === 'POST') {
         const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown } | null
         const turns = parseTurns(body?.history)

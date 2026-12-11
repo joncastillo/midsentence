@@ -17,10 +17,10 @@ const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the
 const KEY = 'companion'
 const FRESH_S = 150
 // voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
-const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe'])
+const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe'])
 const DESCRIBED = /^describe\/[0-9a-f]{16}$/ // GET: how a project description from its code is getting on
-const READS = new Set(['health', 'voice', 'voice/list'])
-const RENTED_PATHS = new Set(['health', 'face/start', 'face/stop']) // a rented machine writes no replies
+const READS = new Set(['duplex', 'health', 'voice', 'voice/list'])
+const RENTED_PATHS = new Set(['duplex', 'health', 'face/start', 'face/stop']) // a rented machine writes no replies
 const MAX_BODY = 200_000
 
 type Registration = { token: string; model: string; at: number; rented?: boolean }
@@ -122,6 +122,15 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
   if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
   if (reg.rented) await touch(env)
   return reg.fetch('/face', { headers: { Upgrade: 'websocket' } })
+}
+
+/** A full-duplex conversation with the voice model on this device's companion (duplex_live.py), joined untouched. */
+export async function companionDuplex(request: Request, env: Env, who: Who): Promise<Response> {
+  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
+  const reg = await target(env, who)
+  if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
+  if (reg.rented) await touch(env)
+  return reg.fetch('/duplex/talk', { headers: { Upgrade: 'websocket' } })
 }
 
 /**

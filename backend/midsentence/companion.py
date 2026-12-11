@@ -38,6 +38,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import duplex as duplex_choice
+from . import duplex_live
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -291,6 +292,13 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     pairing = not rented and (pair or not ((keys / "gpu_tunnel_token.txt").exists() and (keys / "hosted_runtime_key.txt").exists()))
     pair_code = new_pair_code() if pairing and tunnel_port is not None else ""
 
+    # Full-duplex voice (duplex_live.py): only on a rented machine, the size chosen once the site has said its ceiling.
+    live = duplex_live.DuplexRunner(REPO_ROOT / "remote" / "duplex.sh", "none", card_gb)
+
+    def kokoro(text: str) -> tuple[bytes, int]:
+        p = cfg.practice
+        return tts.synthesise(text, cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
+
     codex = bridge.find_codex()
     names = [*bridge.MODELS, *([bridge.CODEX] if bridge.codex_ready(codex) else [])]
 
@@ -346,8 +354,18 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             # set-up script (remote/companion.sh) reads the stage from this file.
             async def report() -> None:
                 said = ""
+                began = time.monotonic()
                 while True:
+                    # The duplex model's size: the largest the card holds beside her face, up to the site's ceiling
+                    # (sent back on the first registration; after a minute without it, the companion's own choice).
+                    if live.proc is None and ("max_duplex" in told or time.monotonic() - began > 60):
+                        size = duplex_choice.choose(duplex, card_gb, told.get("max_duplex"))["chosen"]
+                        if size != "none" and shutil.which("bash"):
+                            live.size = size
+                            await asyncio.to_thread(live.start)
                     s = app.state.neural.status()
+                    if s["connected"]:
+                        live.face_ready()
                     now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading the face"
                     if stage_file and now != said:
                         stage_file.write_text(now)
@@ -364,6 +382,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         yield
         if watch:
             watch.cancel()
+        live.close()
         if idle:
             idle.cancel()
         stop.set()
@@ -377,6 +396,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             proc.kill()
 
     app = FastAPI(title="MidSentence companion", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.duplex = live   # for tests: which model, and the folder its script reports in
 
     @app.middleware("http")
     async def only_our_pages(request: Request, call_next):
@@ -407,8 +427,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # only speaks and moves her face while the site writes her lines.
         return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": None if text_only else face_state(),
                 "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
-                # Which full-duplex voice model this companion would run (duplex.py). Starting one is not built yet.
-                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), "running": False},
+                # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
+                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
                 # The pairing code, only for a page open on this computer (never through the tunnel): it is what lets
                 # another device use this companion.
                 **({"pair_code": pair_code} if pair_code and request.headers.get("origin") in bridge.ALLOWED else {})}
@@ -671,6 +691,38 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         wear("")
         app.state.neural.stop_worker()
         return picture(original)
+
+    @app.get("/duplex")
+    def duplex_state() -> dict[str, Any]:
+        return {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()}
+
+    @app.websocket("/duplex/talk")
+    async def duplex_talk(ws: WebSocket) -> None:
+        """A full-duplex conversation with the model (protocol in duplex_live.py)."""
+        if not may_use(ws.headers) or text_only:
+            return await ws.close(code=4403)
+        await ws.accept()
+        app.state.pages += 1
+        try:
+            await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"], kokoro)
+        except (WebSocketDisconnect, OSError, TimeoutError) as e:
+            try:
+                await ws.send_text(json.dumps({"type": "error", "message": f"The live voice stopped ({type(e).__name__})."}))
+            except (RuntimeError, WebSocketDisconnect):
+                pass
+        except Exception as e:  # noqa: BLE001 - the model's socket closing, a refused connection: say so, never crash
+            log.warning("duplex: %s", type(e).__name__)
+            try:
+                await ws.send_text(json.dumps({"type": "error", "message": "The live voice stopped."}))
+            except (RuntimeError, WebSocketDisconnect):
+                pass
+        finally:
+            app.state.pages -= 1
+            app.state.page_left = time.monotonic()
+            try:
+                await ws.close()
+            except RuntimeError:
+                pass
 
     @app.websocket("/face")
     async def face(ws: WebSocket) -> None:

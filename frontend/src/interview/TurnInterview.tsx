@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
-import { AWAY, bridge, companionLink, findCompanion, useCompanion, wakeFace } from './companion'
+import { AWAY, bridge, companionLink, duplexText, findCompanion, useCompanion, wakeFace } from './companion'
 import { startLive } from './liveTalk'
 import { NeuralInterviewer } from './NeuralInterviewer'
 
@@ -120,7 +120,10 @@ export function TurnInterview() {
   const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
-  const isLive = mode === 'live' && liveOffered && !/^(local|code):/.test(model)
+  // Live: the full-duplex model on the companion (a rented machine with a large enough card), else the site's own live
+  // service when it has one.
+  const duplexReady = !!link.duplex?.running
+  const isLive = mode === 'live' && (duplexReady || (liveOffered && !/^(local|code):/.test(model)))
 
   useEffect(() => {
     let alive = true
@@ -319,6 +322,9 @@ export function TurnInterview() {
     setTurns([])
     const said: Turn[] = []
     try {
+      const via = duplexReady
+        ? { url: '/ws/companion/duplex', start: { type: 'start', begin: true, instructions: (await call<{ instructions: string }>('/api/interview/duplex-prompt')).instructions } }
+        : undefined
       endLive.current = await startLive(model, {
         onState: setPhase,
         onLevel: setLevel,
@@ -331,7 +337,7 @@ export function TurnInterview() {
           setPhase('idle')
           if (problem) setError(problem)
         },
-      })
+      }, via)
     } catch {
       setPhase('idle')
       setError('The microphone is blocked. Allow it for this page in the browser, then start again.')
@@ -524,7 +530,7 @@ export function TurnInterview() {
             <label className="talk-model">
               <span>Conversation</span>
               <select
-                value={liveOffered ? mode : 'turns'}
+                value={liveOffered || duplexReady ? mode : 'turns'}
                 onChange={(e) => {
                   const m = e.target.value === 'live' ? 'live' : 'turns'
                   setMode(m)
@@ -532,8 +538,8 @@ export function TurnInterview() {
                 }}
               >
                 <option value="turns">Turn by turn (the interviewer waits for your pause)</option>
-                <option value="live" disabled={!liveOffered}>
-                  Live, talk over each other (Sophon on the companion){liveOffered ? '' : ': not built yet'}
+                <option value="live" disabled={!liveOffered && !duplexReady}>
+                  Live, talk over each other: {duplexReady || liveOffered ? duplexText(link.duplex) : `not available (${duplexText(link.duplex)})`}
                 </option>
               </select>
             </label>

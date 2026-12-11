@@ -29,8 +29,11 @@ export type LiveEvents = {
   onEnd: (error?: string) => void
 }
 
-/** Starts a live conversation; resolves with the function that ends it. Call from a tap (microphone and sound need one). */
-export async function startLive(model: string, ev: LiveEvents): Promise<() => void> {
+/**
+ * Starts a live conversation; resolves with the function that ends it. Call from a tap (microphone and sound need one).
+ * `via`: another service speaking the same messages, such as the full-duplex model on the companion (duplex_live.py).
+ */
+export async function startLive(model: string, ev: LiveEvents, via?: { url: string; start: object }): Promise<() => void> {
   ev.onState('connecting')
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
   const mic = new AudioContext({ sampleRate: 16000 })
@@ -42,7 +45,7 @@ export async function startLive(model: string, ev: LiveEvents): Promise<() => vo
   const node = new AudioWorkletNode(mic, 'live-mic')
   mic.createMediaStreamSource(stream).connect(node)
 
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`)
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${via?.url ?? '/ws/live'}`)
   ws.binaryType = 'arraybuffer'
   let live = false
   let over = false
@@ -75,7 +78,7 @@ export async function startLive(model: string, ev: LiveEvents): Promise<() => vo
     ev.onLevel(peak)
     if (live && ws.readyState === WebSocket.OPEN) ws.send(e.data.buffer as ArrayBuffer)
   }
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'start', model }))
+  ws.onopen = () => ws.send(JSON.stringify(via?.start ?? { type: 'start', model }))
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') {
       const pcm = new Int16Array(e.data as ArrayBuffer)

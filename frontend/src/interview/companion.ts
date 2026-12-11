@@ -23,7 +23,8 @@ export const AWAY = '/api/companion' // the same companion, asked through the si
 /** Where the companion was last found. */
 export const bridge = { base: HERE }
 export const faceSocket = () => (bridge.base === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${bridge.base.replace('http', 'ws')}/face`)
-export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site' }
+export type Duplex = { chosen?: string; running?: boolean; stage?: string }
+export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site'; duplex?: Duplex }
 
 /**
  * Where the companion is, as the site rules it: a machine rented from the site when there is one (never the PC as well:
@@ -178,8 +179,9 @@ export type Link = {
   waking: boolean
   slow: boolean // her face is connected but far behind: the graphics card is busy with something else
   note: string | null // why the last try failed, in words for the person
+  duplex: Duplex | null // the full-duplex voice model on the companion (a rented machine only): which, and whether it is running
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null, duplex: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -206,7 +208,7 @@ export async function findCompanion(waitMs: number): Promise<boolean> {
     const d = await bridgeHealth(waitMs)
     // A companion that writes no replies (a rented machine, or one started with --replies none) offers no models.
     const speaksOnly = d.replies === 'site'
-    set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null })
+    set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null, duplex: d.duplex ?? null })
     return true
   } catch {
     if (waitMs <= 5000) return false
@@ -288,3 +290,12 @@ export function sleepFace() {
 // Leaving the page (a reload, another address, a closed tab) only hangs up: she stays loaded on the companion, which
 // unloads her itself after ten minutes with no page. Only Disconnect unloads her at once.
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => link.face?.close(false))
+
+const SOPHON: Record<string, string> = { small: 'Small duplex (Sophon 4B)', mid: 'Medium duplex (Sophon 29B, 4-bit)', large: 'Full duplex (Sophon 29B)' }
+/** The full-duplex voice in a few words: which model and how far it has got. */
+export function duplexText(d: { chosen?: string; running?: boolean; stage?: string } | null): string {
+  if (!d || !d.chosen || d.chosen === 'none') return 'Off: not enough graphics memory here (needs a rented 32 GB card or larger)'
+  const name = SOPHON[d.chosen] ?? d.chosen
+  if (d.running) return `${name}, ready`
+  return `${name}, ${d.stage && d.stage !== 'off' ? d.stage : 'starting'}`
+}

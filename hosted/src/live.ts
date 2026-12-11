@@ -7,7 +7,7 @@
 // the budget cap. It only ever destroys the one instance it was told about, after checking the instance's label.
 import type { Env } from './index'
 
-export const IDLE_MINUTES = 20
+export const IDLE_MINUTES = 15 // user, 2026-12-12
 const LABEL_PREFIX = 'midsentence' // the only instances this code may destroy
 const GATE = 'http://127.0.0.1:8001' // as seen from the rented machine, at the far end of the tunnel
 const VAST = 'https://console.vast.ai/api/v0'
