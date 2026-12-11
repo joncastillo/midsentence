@@ -3002,3 +3002,5 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 
 /* Phone: the companion's state in one or two words after the dot (a Claude Code only companion has no button to show it). */
 @media (max-width: 720px) { .companion-state[data-short]::after { content: attr(data-short); font-size: var(--fs-xs); } }
+
+.written-need { margin: 0; text-align: center; flex: none; }

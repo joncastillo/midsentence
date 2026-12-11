@@ -723,9 +723,10 @@ export function Drill({
                 ) : (
                   <>
                     <textarea aria-label="Your written answer" rows={5} maxLength={6000} placeholder="Write your answer as you would say it." value={typed} onChange={(e) => setTyped(e.target.value)} />
-                    <button className="primary" disabled={typed.trim().split(/\s+/).length < 5} onClick={() => void scoreWritten()}>
+                    <button className="primary" disabled={typed.trim().split(/\s+/).filter(Boolean).length < 5} onClick={() => void scoreWritten()}>
                       Score my written answer
                     </button>
+                    {typed.trim().split(/\s+/).filter(Boolean).length < 5 && <p className="muted small-text written-need">Write at least five words and the button turns on.</p>}
                   </>
                 )}
               </div>
