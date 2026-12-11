@@ -69,6 +69,7 @@ export function TurnInterview() {
   const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
+  const [bridgeNote, setBridgeNote] = useState<string | null>(null)
   const isLive = mode === 'live' && liveOffered && !/^(local|code):/.test(model)
 
   useEffect(() => {
@@ -93,18 +94,7 @@ export function TurnInterview() {
         if (saved && local.some((m) => m.id === saved)) setModel(saved)
       })
       .catch(() => {})
-    // Claude Code on this computer, when its bridge is running. Preferred when nothing else was chosen before.
-    fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(1500) })
-      .then((r) => r.json())
-      .then((d: { ok?: boolean; model?: string }) => {
-        if (!alive || !d.ok) return
-        const id = `code:${d.model ?? 'sonnet'}`
-        const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code)`
-        setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
-        const saved = localStorage.getItem(KEY)
-        if (!saved || saved === id) setModel(id)
-      })
-      .catch(() => {})
+    void findBridge(1500)
     return () => {
       alive = false
       run.current++
@@ -113,6 +103,37 @@ export function TurnInterview() {
       mic.current?.getTracks().forEach((t) => t.stop())
     }
   }, [])
+
+  /** Claude Code on this computer, when its bridge is running. Preferred when nothing else was chosen before. */
+  const findBridge = async (waitMs: number) => {
+    try {
+      // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
+      const d = (await (await fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as { ok?: boolean; model?: string }
+      if (!d.ok) throw new Error('not the bridge')
+      const id = `code:${d.model ?? 'sonnet'}`
+      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code)`
+      setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
+      const saved = localStorage.getItem(KEY)
+      if (waitMs > 5000 || !saved || saved === id) {
+        setModel(id)
+        if (waitMs > 5000) localStorage.setItem(KEY, id)
+      }
+      setBridgeNote(null)
+    } catch {
+      if (waitMs <= 5000) return // the quiet look at page load: say nothing
+      let state = ''
+      try {
+        state = (await navigator.permissions.query({ name: 'local-network-access' as PermissionName })).state
+      } catch {
+        /* a browser without that permission */
+      }
+      setBridgeNote(
+        state === 'denied'
+          ? 'This browser is blocking the site from reaching this computer. Click the icon at the left of the address bar, open Site settings, set "Local network access" to Allow, then reload.'
+          : 'Nothing answered on this computer. Start the bridge (python scripts/claude_bridge.py) and, if the browser asks, allow the site to reach this computer.',
+      )
+    }
+  }
 
   /** Records until you pause (or press Done); resolves with the recording, or null when nothing was said. */
   const listen = (stream: MediaStream, mine: number) =>
@@ -325,6 +346,12 @@ export function TurnInterview() {
                 })}
               </select>
             </label>
+            {!models.some((m) => m.id.startsWith('code:')) && (
+              <div className="talk-model">
+                <button onClick={() => void findBridge(60000)}>Use Claude Code on this computer</button>
+                {bridgeNote && <p className="error small-text" role="alert">{bridgeNote}</p>}
+              </div>
+            )}
             <label className="talk-model">
               <span>She answers after a pause of {pause.toFixed(1)} s</span>
               <input
