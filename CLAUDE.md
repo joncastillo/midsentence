@@ -419,7 +419,13 @@ in everything a person sees (user, same day); code, package and folder names sta
     **`APIKEY_ANTHROPIC` is refused by Anthropic (401 invalid x-api-key, 2026-12-11)**: Claude replies are unproven.
     The listen/speak loop itself has not run in a browser with a microphone.
   - The user's local abliterated Qwen is `hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ4_XS` in Ollama.
-- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+- **Her replies from Claude Code on this PC (user, 2026-12-11: "for llm route the prompts to claude code sonnet").**
+  `python scripts/claude_bridge.py` (stdlib, 127.0.0.1:8766) answers `POST /reply {instructions, history}` with one
+  `claude -p --model sonnet --effort low --tools "" ...` run from an empty folder: ~2.2 s a reply, signed-in Claude Code account,
+  no API key. Only the origins in its `ALLOWED` list may ask (others get 403). The interview page finds it (`/health`), lists
+  "Claude Sonnet (Claude Code)" under "On this computer" and picks it when nothing else was chosen. **Works only in a browser
+  on this PC**, not on a phone and not in live mode (the Worker cannot reach it). Bridge checked by script; the page's use of it
+  not yet seen in a browser.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic

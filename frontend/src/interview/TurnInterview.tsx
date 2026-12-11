@@ -16,6 +16,7 @@ const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to he
 const MIN_SPEECH_S = 0.5
 const SPEECH_LEVEL = 0.07 // same guess as the practice drill
 const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
+const BRIDGE = 'http://127.0.0.1:8766' // scripts/claude_bridge.py: Claude Code on the visitor's own computer
 const KEY = 'ms.talk.model'
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -46,6 +47,12 @@ async function localReply(model: string, history: Turn[]): Promise<string> {
   return (d.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
 }
 
+/** Her next line from Claude Code on this computer, through the bridge script. */
+async function bridgeReply(history: Turn[]): Promise<string> {
+  const setup = await call<{ instructions: string }>('/api/interview/setup')
+  return (await call<{ reply: string }>(`${BRIDGE}/reply`, { instructions: setup.instructions, history })).reply
+}
+
 export function TurnInterview() {
   const [models, setModels] = useState<ModelChoice[]>([])
   const [model, setModel] = useState('')
@@ -62,7 +69,7 @@ export function TurnInterview() {
   const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
-  const isLive = mode === 'live' && liveOffered && !model.startsWith('local:')
+  const isLive = mode === 'live' && liveOffered && !/^(local|code):/.test(model)
 
   useEffect(() => {
     let alive = true
@@ -81,9 +88,21 @@ export function TurnInterview() {
       .then((d: { models?: { name: string }[] }) => {
         if (!alive || !d.models?.length) return
         const local = d.models.filter((m) => !/embed|asr|whisper|tts/i.test(m.name)).map((m) => ({ id: `local:${m.name}`, label: m.name, provider: 'local', available: true }))
-        setModels((list) => [...list.filter((m) => m.provider !== 'local'), ...local])
+        setModels((list) => [...list.filter((m) => !m.id.startsWith('local:')), ...local])
         const saved = localStorage.getItem(KEY)
         if (saved && local.some((m) => m.id === saved)) setModel(saved)
+      })
+      .catch(() => {})
+    // Claude Code on this computer, when its bridge is running. Preferred when nothing else was chosen before.
+    fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(1500) })
+      .then((r) => r.json())
+      .then((d: { ok?: boolean; model?: string }) => {
+        if (!alive || !d.ok) return
+        const id = `code:${d.model ?? 'sonnet'}`
+        const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code)`
+        setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
+        const saved = localStorage.getItem(KEY)
+        if (!saved || saved === id) setModel(id)
       })
       .catch(() => {})
     return () => {
@@ -182,7 +201,9 @@ export function TurnInterview() {
     try {
       while (mine === run.current) {
         setPhase('thinking')
-        const text = model.startsWith('local:')
+        const text = model.startsWith('code:')
+          ? await bridgeReply(history)
+          : model.startsWith('local:')
           ? await localReply(model.slice(6), history)
           : (await call<{ reply: string }>('/api/interview/turn', { model, history })).reply
         if (mine !== run.current) break
@@ -318,10 +339,11 @@ export function TurnInterview() {
                 }}
               />
             </label>
-            <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama is running and allows this site.</p>
+            <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama, or the Claude Code bridge, is running here and allows this site.</p>
           </div>
         </details>
-      )}      {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
+      )}
+      {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
       {turns.length > 0 && (
         <section className="panel captions" aria-label="Conversation" aria-live="polite">
           {turns.map((t, i) => (
