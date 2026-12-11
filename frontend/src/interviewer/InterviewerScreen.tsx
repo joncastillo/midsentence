@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AWAY, HERE } from '../interview/companion'
+import { Panes } from '../Panes'
 import { facePictureChanged, HerPicture } from './face'
 
 type Picture = { id?: string; png: string; custom: boolean }
@@ -303,7 +304,15 @@ export function InterviewerScreen() {
     })
 
   return (
-    <div className="interviewer-page">
+    <Panes
+      keep
+      className="interviewer-page"
+      label="Parts of the interviewer"
+      items={[
+        {
+          id: 'face',
+          label: 'Her face',
+          node: (
       <section className="panel face-maker">
         <div className="face-now">
           <HerPicture className="face-current" width={768} height={768} />
@@ -328,6 +337,14 @@ export function InterviewerScreen() {
           {error && <p className="error" role="alert">{error}</p>}
           {note && <p className="notice" role="status">{note}</p>}
         </div>
+      </section>
+          ),
+        },
+        {
+          id: 'faces',
+          label: 'Faces',
+          node: (
+      <section className="panel face-maker">
         <div className="face-made">
           <h4 className="eyebrow">Faces{made.length ? ` (the default and the last ${made.length} drawn)` : ''}</h4>
           <div className="face-grid">
@@ -365,9 +382,14 @@ export function InterviewerScreen() {
               {sure === picked ? (picked === inUse ? 'Delete it? She keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
             </button>
           )}
+          {error && <p className="error" role="alert">{error}</p>}
+          {note && <p className="notice" role="status">{note}</p>}
         </div>
       </section>
-      <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} />
-    </div>
+          ),
+        },
+        { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
+      ]}
+    />
   )
 }

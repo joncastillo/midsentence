@@ -12,9 +12,12 @@ async function call<T>(path: string, body?: unknown, method = body === undefined
 }
 
 /** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview. */
+const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['projects', 'Projects']] as const
+
 export function ProfileScreen() {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [part, setPart] = useState<(typeof PARTS)[number][0]>('job_description')
   const load = () => practiceApi.course().then(setData).catch((e: Error) => setError(e.message))
   useEffect(() => {
     void load()
@@ -26,9 +29,21 @@ export function ProfileScreen() {
       </p>
     )
   return (
-    <div className="practice">
-      <DocumentsEditor data={data} onSaved={load} />
-      <ProjectsEditor />
+    <div className="panes profile-page">
+      <div className="pane-tabs" role="tablist" aria-label="Parts of your profile">
+        {PARTS.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={id === part} className={id === part ? 'pane-tab on' : 'pane-tab'} onClick={() => setPart(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* Both stay mounted, so what was typed in one part is still there after a look at another. */}
+      <div className="pane-body" hidden={part === 'projects'}>
+        <DocumentsEditor data={data} onSaved={load} show={part === 'resume' ? 'resume' : 'job_description'} />
+      </div>
+      <div className="pane-body" hidden={part !== 'projects'}>
+        <ProjectsEditor />
+      </div>
     </div>
   )
 }
@@ -158,7 +173,7 @@ function ProjectsEditor() {
   )
 }
 
-function DocumentsEditor({ data, onSaved }: { data: CourseResponse; onSaved: () => unknown }) {
+function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSaved: () => unknown; show: 'resume' | 'job_description' }) {
   const [resume, setResume] = useState(data.profile.resume)
   const [jd, setJd] = useState(data.profile.job_description)
   const [names, setNames] = useState({ resume: data.profile.resume_name, job_description: data.profile.job_description_name })
@@ -265,13 +280,8 @@ function DocumentsEditor({ data, onSaved }: { data: CourseResponse; onSaved: () 
   )
 
   return (
-    <section className="panel profile">
-      <h4>Your role</h4>
-      <p className="muted">The job you are going for and your resume. Questions are written from them, and scores, hints and reviews refer to them.</p>
-      <div className="columns">
-        {field('job_description', 'Job description', jd, setJd)}
-        {field('resume', 'Your resume', resume, setResume)}
-      </div>
+    <section className="panel profile fill">
+      {show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         {message && <span className="muted" role="status">{message}</span>}

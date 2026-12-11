@@ -2559,3 +2559,95 @@ main:has(.practice-home) > .page-title { display: none; }
 .topbar { position: sticky; top: 0; z-index: 30; isolation: isolate; }
 .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--backdrop-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
 .app-header { padding-block: var(--space-2); }
+
+/* ==================================================================================================================
+   Nothing scrolls the page (user, 2026-12-11: "all must fit without scrolling ... sidebars or tabs"). The window is a
+   frame: the header, then one screen that fills the room left. A screen with more than fits is cut into parts (Panes.tsx:
+   tabs, or a side list on a wide screen) and only a part whose own text is longer than the room scrolls inside itself.
+   ================================================================================================================== */
+html:has(.shell), body:has(.shell) { height: 100%; overflow: hidden; }
+#root:has(.shell) { height: 100dvh; display: flex; flex-direction: column; }
+.topbar { flex: none; }
+.shell { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-bottom: var(--space-3); }
+main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow: hidden; padding-bottom: 0; }
+main > * { flex: none; }
+main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .panel, form, section, div):last-child { flex: 1 1 0; min-height: 0; overflow: auto; }
+
+.panes { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; flex: 1 1 0; }
+.pane-tabs { display: flex; gap: 0.2rem; flex: none; overflow-x: auto; scrollbar-width: none; padding: 0.25rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-rim); align-self: flex-start; max-width: 100%; }
+.pane-tabs::-webkit-scrollbar { display: none; }
+.pane-tab { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2rem; padding: 0 0.7rem; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.pane-tab small { font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 500; opacity: 0.8; }
+.pane-tab:hover { color: var(--text); }
+.pane-tab.on { background: var(--brand-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--glass-rim); }
+.pane-body { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); overscroll-behavior: contain; }
+.pane-body[hidden] { display: none; }
+.pane-body > .panel { flex: 0 0 auto; }
+.pane-body > .panel.fill, .pane-body > .panel:only-child { flex: 1 0 auto; }
+.pane-select { display: none; flex: none; min-height: 2.5rem; }
+@media (min-width: 56.25em) {
+  .panes.side { flex-direction: row; gap: var(--space-4); }
+  .panes.side > .pane-tabs { flex-direction: column; flex: 0 0 17rem; align-self: stretch; overflow: hidden auto; padding: var(--space-2); }
+  .panes.side > .pane-tabs .pane-tab { justify-content: space-between; white-space: normal; text-align: left; min-height: 2.4rem; }
+}
+@media (max-width: 56.24em) {
+  .shell { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 0.5rem); }
+  .panes.side > .pane-tabs { display: none; }
+  .panes.side > .pane-select { display: block; }
+}
+
+/* Screens inside the frame. */
+.practice, .practice-section, .drill, .saved, .interview { min-height: 0; }
+.practice-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.practice-section > * { flex: none; margin: 0; }
+.practice-section > .panes { flex: 1 1 0; }
+.practice-section .section-head { display: flex; align-items: baseline; gap: var(--space-3); }
+.practice-section .section-head .art, .practice-section .section-head img, .practice-section .section-head p.muted, .practice-section .group-art, .practice-section .group-head p.muted { display: none; }
+.practice-section .section-title { font-size: var(--fs-xl); margin: 0; }
+.practice-section .group { margin: 0; }
+.practice-home { min-height: 0; height: 100%; }
+.profile-page .doc-field { display: flex; flex-direction: column; gap: var(--space-2); flex: 1 1 auto; min-height: 0; }
+.profile-page .panel.fill { display: flex; flex-direction: column; gap: var(--space-2); }
+.profile-page .doc-field textarea { flex: 1 1 8rem; min-height: 6rem; max-height: none; resize: none; }
+.interviewer-page .face-maker { align-content: start; }
+.saved { height: 100%; align-items: stretch; }
+.saved-list { position: relative; top: auto; max-height: none; min-height: 0; overflow-y: auto; align-content: start; }
+.saved-detail { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+.saved-detail > * { flex: none; margin: 0; }
+.saved-detail > .panes { flex: 1 1 0; }
+/* The question screen: after an answer, her picture stays small beside (wide) or above (phone) the feedback's tabs. */
+.drill { display: flex; flex-direction: column; gap: var(--space-2); }
+.drill > * { flex: none; margin: 0; }
+.drill > .feedback { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; }
+.drill > .feedback > * { flex: none; margin: 0; }
+.drill > .feedback > .panes { flex: 1 1 0; }
+.drill.is-feedback .drill-swipe.is-done { display: none; }
+.feedback .verdict { gap: var(--space-4); }
+.feedback .average { width: 5.5rem; height: 5.5rem; }
+.feedback .verdict-text h3 { margin: 0; font-size: var(--fs-lg); }
+.feedback .transcript { margin: 0; }
+@media (min-width: 56.25em) { .drill:not(.is-feedback) > .drill-swipe { flex: 1 1 0; min-height: 0; overflow: auto; } }
+/* The interview: her picture takes what the controls and the conversation leave. */
+.interview { display: flex; flex-direction: column; gap: var(--space-2); }
+.interview > * { flex: none; margin: 0; }
+.interview > .stream, .interview > .neural, .interview > :first-child { flex: 1 1 0; min-height: 7rem; max-height: 60dvh; overflow: hidden; }
+.interview > .stream :is(canvas, img, video), .interview > :first-child :is(canvas, img, video) { width: 100%; height: 100%; object-fit: cover; }
+.interview > .captions, .interview > .hints, .interview > .review { flex: 0 1 auto; min-height: 3rem; max-height: 32dvh; overflow: auto; }
+.interview > details.disclosure[open] { flex: 0 1 auto; min-height: 0; max-height: 45dvh; overflow: auto; }
+/* Fixes after looking at the frame on a wide screen and a phone. */
+.saved-list { display: flex; flex-direction: column; gap: 0.15rem; }
+.saved-list > * { flex: none; }
+@media (min-width: 56.25em) {
+  /* The question on the left at full height, its options as a side panel. */
+  .drill:not(.is-feedback) > .drill-swipe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); grid-template-rows: minmax(0, 1fr); gap: var(--space-3); overflow: hidden; }
+  .drill:not(.is-feedback) > .drill-swipe > * { min-height: 0; height: 100%; overflow: auto; margin: 0; }
+  .drill-options { align-content: start; }
+  .drill-options > * { grid-column: 1 / -1; }
+}
+@media (max-width: 56.24em) {
+  /* One line a question, and no second heading under the group chooser, so a group of eight fits a phone. */
+  .practice-section .group-head { display: none; }
+  .questions .question .q-text { -webkit-line-clamp: 1; }
+  .questions .question { padding-block: 0.6rem; }
+  .pane-tab { padding: 0 0.55rem; font-size: var(--fs-xs); }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Panes } from '../Panes'
 import { Art } from '../Art'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
@@ -108,7 +109,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
         .finally(() => setBusy(null))
     }
     return (
-      <div className="practice">
+      <div className="practice practice-section">
         <button className="link back" onClick={() => setWhere(null)}>
           <Icon name="back" />
           All sections
@@ -133,9 +134,16 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
         ) : (
           profileNote(false)
         )}
-        {section.groups.map((g) => {
+        <Panes
+          side
+          label="Groups of questions"
+          items={section.groups.map((g) => {
           const c = count(section, g)
-          return (
+          return {
+            id: g.id,
+            label: g.title,
+            count: c.total ? `${c.done}/${c.total}` : undefined,
+            node: (
             <section key={g.id} className="panel group">
               <header className="group-head">
                 <Art className="group-art" ids={[`g_${g.id}`]} />
@@ -173,8 +181,10 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
                 })}
               </ol>
             </section>
-          )
+            ),
+          }
         })}
+        />
       </div>
     )
   }

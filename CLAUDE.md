@@ -226,6 +226,14 @@ blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a pa
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
 professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
 system Python with Pillow, ComfyUI open, about 20 s each on a free card, writes `frontend/src/artList.json`).
+**Nothing scrolls the page** (user, 2026-12-11; "Nothing scrolls the page" block in `App.css`, `Panes.tsx`): the window
+is a frame (header, then one screen filling the room left; `html/body` do not scroll while `.shell` is there). A screen
+with more than fits is cut into parts by `Panes` (tabs; `side` = a list down the left on a wide screen and a drop-down
+on a phone): Profile (job description, resume, projects), Interviewer (her face, faces, voice), a Practice section (its
+groups), feedback after an answer (scores, advice, delivery, heard), a saved answer. Only a part whose own text is
+longer than the room scrolls inside itself. On a phone: no page titles or introductions, one line a question. The
+interview screen is only CSS-fitted and was not looked at; Models, Settings and the rental dialogs fall back to
+scrolling inside the screen.
 The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
 still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
 taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.

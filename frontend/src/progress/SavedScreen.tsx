@@ -1,3 +1,4 @@
+import { Panes } from "../Panes";
 import { useEffect, useState } from "react";
 
 type Score = { id: string; title: string; score: number };
@@ -208,82 +209,73 @@ export function SavedScreen() {
           </p>
         )}
         {answer && (
-          <>
-            <section className="panel">
-              <p className="eyebrow">
-                {day(answer.at)} · {answer.written ? "written" : "spoken"} ·
-                attempt {answer.attempt}
-              </p>
-              <h3>{answer.question}</h3>
-              <div className="saved-scoreboard">
-                <div className={`saved-average ${tone(answer.average)}`}>
-                  <b>{answer.average.toFixed(1)}</b>
-                  <span>{answer.passed ? "Passed" : "out of 5"}</span>
-                </div>
-                <div className="score-bars">
-                  {answer.scores.map((s) => (
-                    <Bar key={s.id} {...s} />
-                  ))}
-                </div>
-              </div>
-            </section>
-            <section className="panel">
-              <h4>Your answer</h4>
-              <p className="saved-you">{answer.text}</p>
-            </section>
-            {answer.strengths.length > 0 && (
-              <section className="panel">
-                <h4>What worked</h4>
-                <ul>
-                  {answer.strengths.map((t) => (
-                    <li key={t}>{t}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {answer.improvements.length > 0 && (
-              <section className="panel">
-                <h4>What to change</h4>
-                <ul>
-                  {answer.improvements.map((t) => (
-                    <li key={t}>{t}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {answer.example && (
-              <section className="panel">
-                <h4>A stronger version</h4>
-                <p className="saved-example">{answer.example}</p>
-              </section>
-            )}
-          </>
+          <Panes
+            key={`a${answer.id}`}
+            label="Parts of this answer"
+            items={[
+              {
+                id: "scores",
+                label: "Scores",
+                node: (
+                  <section className="panel">
+                    <p className="eyebrow">
+                      {day(answer.at)} · {answer.written ? "written" : "spoken"} · attempt {answer.attempt}
+                    </p>
+                    <h3>{answer.question}</h3>
+                    <div className="saved-scoreboard">
+                      <div className={`saved-average ${tone(answer.average)}`}>
+                        <b>{answer.average.toFixed(1)}</b>
+                        <span>{answer.passed ? "Passed" : "out of 5"}</span>
+                      </div>
+                      <div className="score-bars">
+                        {answer.scores.map((s) => (
+                          <Bar key={s.id} {...s} />
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                ),
+              },
+              { id: "answer", label: "Answer", node: <section className="panel"><p className="saved-you">{answer.text}</p></section> },
+              answer.strengths.length > 0 && {
+                id: "worked",
+                label: "Worked",
+                node: <section className="panel"><ul>{answer.strengths.map((t) => <li key={t}>{t}</li>)}</ul></section>,
+              },
+              answer.improvements.length > 0 && {
+                id: "change",
+                label: "Change",
+                node: <section className="panel"><ul>{answer.improvements.map((t) => <li key={t}>{t}</li>)}</ul></section>,
+              },
+              !!answer.example && { id: "example", label: "Stronger", node: <section className="panel"><p className="saved-example">{answer.example}</p></section> },
+            ]}
+          />
         )}
         {interview && (
-          <>
-            <section className="panel">
-              <p className="eyebrow">Interview · {day(interview.at)}</p>
-              <div className="saved-talk">
-                {interview.turns.map((t, n) => (
-                  <p
-                    key={n}
-                    className={
-                      t.role === "candidate" ? "saved-you" : "saved-her"
-                    }
-                  >
-                    <b>{t.role === "candidate" ? "You" : "Interviewer"}</b>
-                    {t.text}
-                  </p>
-                ))}
-              </div>
-            </section>
-            {interview.review && (
-              <section className="panel">
-                <h4>How it went</h4>
-                <p className="saved-review">{interview.review}</p>
-              </section>
-            )}
-          </>
+          <Panes
+            key={`i${interview.id}`}
+            label="Parts of this interview"
+            items={[
+              {
+                id: "talk",
+                label: "Conversation",
+                node: (
+                  <section className="panel">
+                    <p className="eyebrow">Interview · {day(interview.at)}</p>
+                    <div className="saved-talk">
+                      {interview.turns.map((t, n) => (
+                        <p key={n} className={t.role === "candidate" ? "saved-you" : "saved-her"}>
+                          <b>{t.role === "candidate" ? "You" : "Interviewer"}</b>
+                          {t.text}
+                        </p>
+                      ))}
+                    </div>
+                  </section>
+                ),
+              },
+              !!interview.review && { id: "review", label: "How it went", node: <section className="panel"><p className="saved-review">{interview.review}</p></section> },
+            ]}
+          />
         )}
         {(answer || interview) && (
           <p className="saved-delete">

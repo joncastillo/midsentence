@@ -1,3 +1,4 @@
+import { Panes } from '../Panes'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
@@ -146,7 +147,6 @@ export function Drill({
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [level, setLevel] = useState(0)
-  const [showTranscript, setShowTranscript] = useState(false)
   const face = useFaceSignals()
   const recorder = useRef<{ stop: () => Promise<Blob>; cancel: () => void; draft: () => Promise<TimedWord[] | null> | null } | null>(null)
   const [handsFree, setHandsFree] = useState(() => localStorage.getItem('ms.handsfree') !== 'off')
@@ -186,7 +186,6 @@ export function Drill({
       const r = await practiceApi.attemptWritten(section.id, group.id, question.id, typed)
       setResult(r)
       setHistory((h) => [...h, r.average])
-      setShowTranscript(false)
       setPhase('feedback')
       onScored()
       if (r.spoken) void say(r.spoken) // the advice is said aloud for a written answer too
@@ -463,7 +462,6 @@ export function Drill({
       const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
       setResult(r)
       setHistory((h) => [...h, r.average])
-      setShowTranscript(false)
       setPhase('feedback')
       onScored()
       if (r.spoken) void say(r.spoken)
@@ -707,6 +705,10 @@ export function Drill({
               </p>
             </div>
           </div>
+          <Panes
+            label="Parts of the feedback"
+            items={[
+              { id: 'scores', label: 'Scores', node: (<>
           <ul className="scores">
             {result.scores.map((s, row) => (
               <li key={s.id} className={`tone-${s.score >= 4 ? 'good' : s.score === 3 ? 'improve' : 'bad'}`} style={{ '--row': row } as CSSProperties}>
@@ -724,6 +726,8 @@ export function Drill({
               </li>
             ))}
           </ul>
+              </>) },
+              { id: 'advice', label: 'Advice', node: (<>
           <div className="columns">
             <div className="fb-block">
               <h4 className="tone-good">
@@ -746,6 +750,8 @@ export function Drill({
               {result.example}
             </p>
           )}
+              </>) },
+              (!result.written || result.presence_notes.length > 0) && { id: 'delivery', label: result.written ? 'On camera' : 'Delivery', node: (<>
           <div className="columns">
             {!result.written && (
             <div className="fb-block">
@@ -766,10 +772,10 @@ export function Drill({
               </div>
             )}
           </div>
-          <button className="link" aria-expanded={showTranscript} onClick={() => setShowTranscript((v) => !v)}>
-            {showTranscript ? 'Hide' : 'Show'} what I heard
-          </button>
-          {showTranscript && <p className="transcript">{result.transcript}</p>}
+              </>) },
+              { id: 'heard', label: 'Heard', node: <p className="transcript">{result.transcript}</p> },
+            ]}
+          />
           <div className="feedback-actions">
             {!result.passed && result.attempt < result.max_attempts && (
               <button className="primary big" onClick={tryAgain}>
