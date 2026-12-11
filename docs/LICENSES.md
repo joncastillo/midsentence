@@ -23,6 +23,7 @@ Animation, clothing and set assets are added to this table when they are brought
 | SoulX-FlashHead (code) | Apache-2.0 | Interviewer's face. Lite VAE is LTX-Video 0.9: Open RAIL-M. |
 | wav2vec2-base-960h | Apache-2.0 | Audio features for FlashHead. |
 | Kokoro 82M + kokoro-onnx | Apache-2.0 / MIT | Interviewer's voice in the drill. Uses espeak-ng (GPL-3.0) through `espeakng-loader` for phonemes. |
+| `inno-kokoro` 0.4.0 (remsky) and its weights `remsky/kokoro-inno-clone-tuner` | Code and adapter Apache-2.0; the baked speaker encoder CC BY-SA 3.0 (from microsoft/unispeech-sat-base-plus-sv, CC BY-SA 3.0; VoxCeleb ResNet34-LM, CC BY 4.0) | Makes a Kokoro voice pack from the chosen Fish voice's sample for `make text` (user, 2026-12-12; the user has permission to clone that voice). Weights fetched once from Hugging Face. |
 | faster-whisper / Whisper large-v3-turbo | MIT | Transcription of answers. CTranslate2 MIT. |
 | Qwen3 14B via Ollama | Apache-2.0 (model), MIT (Ollama) | Coach. Check the model card of whichever tag is configured. |
 | MediaPipe `pose_landmarker_lite.task`, `hand_landmarker.task` | Apache-2.0 | Posture and hands in the browser; same folder. |

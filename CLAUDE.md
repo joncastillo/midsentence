@@ -240,7 +240,13 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 - `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face/start`, `/face/create`, `/voice*` and the face socket are refused (409; the drawn faces can still be listed, chosen and deleted),
   `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), `/transcribe`
-  runs Whisper on the processor only, so the graphics card is not used at all. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
+  runs Whisper on the processor only, so the graphics card is not used at all. It speaks too (user, 2026-12-12):
+  `POST /speak` (relayed as `/api/companion/speak`) gives a WAV in Kokoro on the processor with a pack cloned from the
+  chosen Fish voice's 15 s sample by `inno-kokoro` (`practice/clonevoice.py`, `data/avatar/voices/<fish id>.npy`, made once
+  in the background at start or on `/voice/use`; the user has permission to clone "indian Lady Voice"), else as Emma.
+  `/health` says `voice` (`name`, `cloned`). The page asks it sentence by sentence before its own Kokoro and the device's
+  speech when a companion is found without a face (`practice/companionVoice.ts`). A shallow clone by the tool's own account
+  (about a third of the identity, English only). Measured: 4.7 s of speech made in 0.9 s; never heard through a page. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
   Disconnect works for it too (user, 2026-12-11): `midsentence_companion_off` on the device stops the page looking for the
   companion and sends `model=off`, so `companionCoach`/`companionWriter` return null and Llama writes; Connect clears it. Not tried in a page.
   The site reaching a `--text` companion through the tunnel was checked with the operator key (`/api/companion/health`). Tried on a test port without a tunnel (health and the 409s); never with a page.

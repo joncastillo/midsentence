@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import base64
 import importlib.util
+import io
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ import shutil
 import subprocess
 import threading
 import time
+import wave
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -42,7 +44,7 @@ from . import duplex_live, tied
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
-from .practice import fishvoice, tts
+from .practice import clonevoice, fishvoice, tts
 
 log = logging.getLogger("midsentence.companion")
 
@@ -72,6 +74,10 @@ class FaceWish(BaseModel):
 class VoiceChoice(BaseModel):
     id: str = Field(max_length=64, pattern="^[0-9a-f]*$")   # empty: back to the built-in voice
     title: str = Field(default="", max_length=80)
+
+
+class Speak(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
 
 
 class FaceChoice(BaseModel):
@@ -277,8 +283,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
-    # `text_only` (user, 2026-12-11): Claude Code, no face, no voice. It hears spoken answers with Whisper on the processor
-    # (user, 2026-12-12), so the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
+    # `text_only` (user, 2026-12-11): Claude Code, no face. It hears spoken answers with Whisper and speaks with Kokoro (a
+    # clone of the chosen Fish voice), both on the processor (user, 2026-12-12), so the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
     claude = shutil.which("claude") if replies == "claude" else None
     told: dict[str, Any] = {}   # filled when the site answers a registration
     card_gb = duplex_choice.gpu_total_gb()
@@ -293,9 +299,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     # Full-duplex voice (duplex_live.py): only on a rented machine, the size chosen once the site has said its ceiling.
     live = duplex_live.DuplexRunner(REPO_ROOT / "remote" / "duplex.sh", "none", card_gb)
 
-    def kokoro(text: str) -> tuple[bytes, int]:
+    def kokoro(text: str, voice: Any = None) -> tuple[bytes, int]:
+        """Kokoro on this machine; `voice` a cloned pack (clonevoice.py) or None for the built-in voice."""
         p = cfg.practice
-        return tts.synthesise(text, cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
+        return tts.synthesise(text, cfg.paths.resolve(p.tts_dir), p.tts_voice if voice is None else voice, p.tts_speed)
 
     codex = bridge.find_codex()
     names = [*bridge.MODELS, *([bridge.CODEX] if bridge.codex_ready(codex) else [])]
@@ -406,7 +413,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # Only what needs the graphics card or a voice is refused: the faces already drawn can still be looked at, chosen and deleted.
         # Hearing stays (user, 2026-12-12: without it a spoken answer needs the site's daily allowance): on the processor.
         if text_only and request.url.path.startswith(("/face/start", "/face/create", "/voice")):
-            return JSONResponse({"detail": "This companion only writes and hears (started with --text): no face or voice."}, status_code=409)
+            return JSONResponse({"detail": "This companion has no face and its voice is not chosen here (started with --text)."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
         if origin and origin in bridge.ALLOWED:
             response.headers.update({
@@ -427,6 +434,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
+                # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
+                "voice": spoken_voice()[1],
                 # The pairing code, only for a page open on this computer (never through the tunnel): it is what lets
                 # another device use this companion.
                 **({"pair_code": pair_code} if pair_code and request.headers.get("origin") in bridge.ALLOWED else {})}
@@ -630,7 +639,59 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def voice_use(body: VoiceChoice) -> dict[str, Any]:
         fishvoice.choose(voice_file, body.id, body.title)
         tie()
+        clone_soon()
         return voice_state()
+
+    # ---- Her voice without the face (user, 2026-12-12, for `make text`): Kokoro on the processor with a clone of the
+    # chosen Fish voice (clonevoice.py; the user has permission to clone it), else the built-in Kokoro voice. The page
+    # asks /speak sentence by sentence when no face is loaded. Nothing of the text is logged.
+    voices_dir = original.parent / "voices"
+    cloning: dict[str, Any] = {"busy": None, "failed": {}}
+
+    def spoken_voice() -> tuple[Any, dict[str, Any]]:
+        """(Kokoro's voice: a pack or None for the built-in one, what /health says about it)."""
+        v = fishvoice.chosen(voice_file)
+        pack = clonevoice.load(voices_dir, v["id"]) if v else None
+        if pack is not None:
+            return pack, {"name": v["title"], "cloned": True}
+        state = "cloning" if v and cloning["busy"] == v["id"] else cloning["failed"].get(v["id"]) if v else None
+        return None, {"name": "Emma", "cloned": False, **({"clone": state} if state else {})}
+
+    def clone_soon() -> None:
+        """Makes the chosen voice's pack in the background when it has none (once: about 2 s, plus the tuner's 40 MB the first time)."""
+        v = fishvoice.chosen(voice_file)
+        if not v or cloning["busy"] or clonevoice.load(voices_dir, v["id"]) is not None or v["id"] in cloning["failed"]:
+            return
+
+        def run() -> None:
+            cloning["busy"] = v["id"]
+            try:
+                clonevoice.make(voices_dir, v["id"])
+            except Exception as e:  # noqa: BLE001 - no Fish key, no network, a sample too short: Emma speaks instead
+                cloning["failed"][v["id"]] = f"failed: {str(e)[:120]}"
+                log.warning("voice: the clone of %s could not be made (%s)", v["title"], type(e).__name__)
+            finally:
+                cloning["busy"] = None
+        threading.Thread(target=run, daemon=True).start()
+
+    if text_only:
+        clone_soon()
+
+    @app.post("/speak")
+    async def speak(body: Speak) -> Response:
+        """One sentence or a few, in her voice, as a WAV file (PCM16 mono)."""
+        pack, _ = spoken_voice()
+        try:
+            pcm, rate = await asyncio.to_thread(kokoro, body.text, pack)
+        except Exception as e:  # noqa: BLE001 - the page falls back to its own voice
+            raise HTTPException(502, detail=f"Could not speak here: {type(e).__name__}") from e
+        out = io.BytesIO()
+        with wave.open(out, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(pcm)
+        return Response(out.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     @app.get("/face/picture")
     def face_picture() -> dict[str, Any]:
@@ -804,7 +865,7 @@ def main() -> None:
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside the face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
-    p.add_argument("--text", action="store_true", help="Claude Code only: no face, no voice; spoken answers are heard by Whisper on the processor, so the graphics card is not used")
+    p.add_argument("--text", action="store_true", help="Claude Code, no face: Whisper hears and Kokoro speaks (a clone of the chosen Fish voice) on the processor; the graphics card is not used")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()

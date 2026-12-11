@@ -24,7 +24,9 @@ export const AWAY = '/api/companion' // the same companion, asked through the si
 export const bridge = { base: HERE }
 export const faceSocket = () => (bridge.base === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${bridge.base.replace('http', 'ws')}/face`)
 export type Duplex = { chosen?: string; running?: boolean; stage?: string }
-export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site'; duplex?: Duplex }
+export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site'; duplex?: Duplex; voice?: CompanionVoice }
+/** The voice the companion speaks with when no face is loaded (`/speak`): a clone of the chosen Fish voice, or Emma. */
+export type CompanionVoice = { name: string; cloned: boolean; clone?: string }
 
 /**
  * Where the companion is, as the site rules it: a machine rented from the site when there is one (never the PC as well:
@@ -180,8 +182,9 @@ export type Link = {
   slow: boolean // her face is connected but far behind: the graphics card is busy with something else
   note: string | null // why the last try failed, in words for the person
   duplex: Duplex | null // the full-duplex voice model on the companion (a rented machine only): which, and whether it is running
+  voice: CompanionVoice | null // its own voice without the face (older companions have none)
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null, duplex: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null, duplex: null, voice: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -208,7 +211,7 @@ export async function findCompanion(waitMs: number): Promise<boolean> {
     const d = await bridgeHealth(waitMs)
     // A companion that writes no replies (a rented machine, or one started with --replies none) offers no models.
     const speaksOnly = d.replies === 'site'
-    set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null, duplex: d.duplex ?? null })
+    set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null, duplex: d.duplex ?? null, voice: d.voice ?? null })
     return true
   } catch {
     if (waitMs <= 5000) return false

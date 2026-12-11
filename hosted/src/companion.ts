@@ -17,7 +17,7 @@ const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the
 const KEY = 'companion'
 const FRESH_S = 150
 // voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
-const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe'])
+const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe', 'speak'])
 const DESCRIBED = /^describe\/[0-9a-f]{16}$/ // GET: how a project description from its code is getting on
 const READS = new Set(['duplex', 'health', 'voice', 'voice/list'])
 const RENTED_PATHS = new Set(['duplex', 'health', 'face/start', 'face/stop']) // a rented machine writes no replies
@@ -109,7 +109,9 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
       signal: AbortSignal.timeout(isHealth ? 6000 : 95000),
     })
     if (isHealth && !r.ok) return json({ ok: false })
-    return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+    // /speak answers with a WAV file; everything else is JSON.
+    const type = sub === 'speak' && r.ok ? 'audio/wav' : 'application/json'
+    return new Response(r.body, { status: r.status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } })
   } catch {
     return isHealth ? json({ ok: false }) : json({ detail: reg.rented ? 'The rented machine did not answer.' : 'The PC did not answer.' }, 502)
   }

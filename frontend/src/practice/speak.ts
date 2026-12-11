@@ -1,8 +1,10 @@
-// The interviewer's voice on the hosted address when no companion is connected: Kokoro (emma) made in this browser where it
+// The interviewer's voice on the hosted address when no face is connected: the companion's own voice when it has one
+// (companionVoice.ts), else Kokoro (emma) made in this browser where it
 // is loaded and fast enough (kokoroVoice.ts), else the visitor's own device speaks, which costs nothing and works on phones.
 // On the PC the voice comes from the backend with the animated face instead (practiceApi.say).
 
 import { browserVoiceReady, loadBrowserVoice, sayInBrowser, stopBrowserVoice } from './kokoroVoice'
+import { companionSpeaks, sayOnCompanion, stopCompanionVoice } from './companionVoice'
 import { playback } from '../phoneAudio'
 
 const PREFERRED = [/Sonia/i, /Libby/i, /Google UK English Female/i, /Serena/i, /Kate/i, /Martha/i, /Stephanie/i, /Female/i]
@@ -21,6 +23,7 @@ function pickVoice(): SpeechSynthesisVoice | undefined {
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 
 export function stopSpeaking(): void {
+  stopCompanionVoice()
   stopBrowserVoice()
   if (canSpeak()) speechSynthesis.cancel()
 }
@@ -31,6 +34,12 @@ export function stopSpeaking(): void {
  */
 export async function speak(text: string): Promise<void> {
   if (!text.trim()) return
+  // The companion's own voice first (a cloned Kokoro voice on that computer), when it is connected without a face.
+  if (companionSpeaks()) {
+    const left = await sayOnCompanion(text)
+    if (left === '') return
+    if (left !== null) text = left // it stopped answering part way: the rest another way
+  }
   if (browserVoiceReady()) {
     if (canSpeak()) speechSynthesis.cancel()
     if (await sayInBrowser(text)) return

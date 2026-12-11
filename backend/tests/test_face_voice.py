@@ -13,6 +13,7 @@ def test_a_face_brings_its_voice(tmp_path, monkeypatch):
     cfg = load_config()
     cfg.avatar.portrait = str(tmp_path / "portrait.png")
     monkeypatch.setattr(companion, "load_config", lambda: cfg)
+    monkeypatch.setattr(companion.clonevoice, "make", lambda folder, voice_id, audio=None: folder)   # no Fish download here
     (tmp_path / "portrait.png").write_bytes(b"default")
     made = tmp_path / "candidates"
     made.mkdir()
@@ -47,3 +48,52 @@ def test_a_face_brings_its_voice(tmp_path, monkeypatch):
     assert {m["id"]: m["voice"] for m in h["made"]} == {a: "Voice of A", b: None}
     post("/face/delete", {"id": a})
     assert not (made / f"{a}.voice.json").exists()
+
+
+def test_speak_uses_the_cloned_voice(tmp_path, monkeypatch):
+    """`make text` speaks with Kokoro and a pack cloned from the chosen Fish voice (user, 2026-12-12), else as Emma."""
+    import io
+    import wave
+
+    import numpy as np
+
+    cfg = load_config()
+    cfg.avatar.portrait = str(tmp_path / "portrait.png")
+    monkeypatch.setattr(companion, "load_config", lambda: cfg)
+    (tmp_path / "portrait.png").write_bytes(b"default")
+    asked = []
+
+    def fake_make(folder, voice_id, audio=None):
+        asked.append(voice_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        np.save(companion.clonevoice.pack_path(folder, voice_id), np.full((510, 1, 256), 0.5, dtype=np.float32))
+        return folder
+
+    spoken = []
+
+    def fake_tts(text, folder, voice, speed=1.0):
+        spoken.append(voice if isinstance(voice, str) else "pack")
+        return b"\x00\x00" * 2400, 24000
+
+    monkeypatch.setattr(companion.clonevoice, "make", fake_make)
+    monkeypatch.setattr(companion.tts, "synthesise", fake_tts)
+    (tmp_path / "voice.json").write_text('{"id": "' + "c" * 32 + '", "title": "Chosen"}')
+    app = companion.create_app("sonnet", text_only=True)
+    c = TestClient(app, headers=ORIGIN)
+    for _ in range(50):   # the clone is made in the background at start
+        if c.get("/health").json()["voice"].get("cloned"):
+            break
+        import time
+        time.sleep(0.05)
+    assert asked == ["c" * 32]
+    assert c.get("/health").json()["voice"] == {"name": "Chosen", "cloned": True}
+    r = c.post("/speak", json={"text": "Tell me about yourself."})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    with wave.open(io.BytesIO(r.content)) as w:
+        assert (w.getframerate(), w.getnframes()) == (24000, 2400)
+    assert spoken == ["pack"]
+    (tmp_path / "voice.json").unlink()   # no voice chosen: the built-in one
+    assert c.get("/health").json()["voice"] == {"name": "Emma", "cloned": False}
+    c.post("/speak", json={"text": "Hello."})
+    assert spoken[-1] == cfg.practice.tts_voice
+    assert c.post("/speak", json={"text": ""}).status_code == 422
