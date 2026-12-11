@@ -3120,3 +3120,9 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .questions li, .questions .question { min-width: 0; max-width: 100%; }
 .questions .question .marquee.marquee-on { flex: 1 1 0; }
 .pane-tabs button .marquee.marquee-on { max-width: 14rem; }
+
+/* The question hidden: the interviewer takes the room it leaves (user, 2026-12-12). */
+.drill .drill-main.q-hidden .drill-stage { flex: 1 1 0; max-height: none; min-height: 12rem; }
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-main.q-hidden > .drill-stage { flex: 1 1 0; height: auto; min-height: 10rem; max-height: none; width: auto; max-width: 100%; aspect-ratio: 4 / 3; }
+}

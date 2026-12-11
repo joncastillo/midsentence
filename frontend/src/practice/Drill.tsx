@@ -783,7 +783,7 @@ export function Drill({
         </Marquee>
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
-        <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''}`}>
+        <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''} ${hideQ ? 'q-hidden' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
               {follow?.asking ? `Follow-up ${follow.turns.length + 1} of 2` : 'Your question'} <ModelInfo />
