@@ -119,6 +119,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Daily allowance**: checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
   connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, on the
   graphics card (about 2 GB; once more on the processor if the card fails; the site waits 60 s). Never run with real speech.
+- **The (i)** beside "Your question" (`ModelInfo` in `Drill.tsx`, `/api/practice/models?model=`): a Conversation line
+  (duplex voice when the companion's `/health` says `duplex.running`, which nothing sets yet, else turn by turn with who
+  writes each line: Claude Code and its model, or the free Llama), then coach, hearing, voice (the face's own Fish voice
+  when it has one) and face. Never looked at in a page.
 - **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit
   (`.tight`, `.tightest`); the panel's height is measured to the real tab bar.
