@@ -205,6 +205,13 @@ export function Drill({
   const [roomH, setRoomH] = useState(0) // the question panels' height on a phone (set below)
   // The question's words can be hidden, to answer from listening alone (user, 2026-12-12); kept on this device.
   const [hideQ, setHideQ] = useState(() => localStorage.getItem('ms.hideq') === 'on')
+  // Your own picture can be hidden too (user, 2026-12-12): only from view, the camera keeps scoring.
+  const [hideMe, setHideMe] = useState(() => localStorage.getItem('ms.hideme') === 'on')
+  const toggleMe = () =>
+    setHideMe((h) => {
+      localStorage.setItem('ms.hideme', h ? 'off' : 'on')
+      return !h
+    })
   const toggleQ = () =>
     setHideQ((h) => {
       localStorage.setItem('ms.hideq', h ? 'off' : 'on')
@@ -904,7 +911,14 @@ export function Drill({
             ) : (
               <NeuralInterviewer autoStart off={!interviewerOn} />
             )}
-            {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
+            {face.status === 'on' && (
+              <>
+                <video ref={face.videoRef} className={`selfview ${hideMe ? 'is-hidden' : ''}`} muted playsInline />
+                <button type="button" className="me-toggle" onClick={toggleMe} aria-pressed={hideMe} aria-label={hideMe ? 'Show my picture' : 'Hide my picture'} title={hideMe ? 'Show my picture' : 'Hide my picture (the camera keeps watching for the scores)'}>
+                  <Icon name={hideMe ? 'eyeOff' : 'eye'} />
+                </button>
+              </>
+            )}
           </div>
           {/* Phones only: to the Options panel, at the foot on the right (user, 2026-12-12). */}
           {phase !== 'feedback' && (

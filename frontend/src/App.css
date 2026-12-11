@@ -3126,3 +3126,8 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 @media (max-width: 44.99em) {
   .drill .drill-swipe:not(.is-done) .drill-main.q-hidden > .drill-stage { flex: 1 1 0; height: auto; min-height: 10rem; max-height: none; width: auto; max-width: 100%; aspect-ratio: 4 / 3; }
 }
+
+/* Hide your own picture: out of sight only, still playing, so the camera keeps scoring (user, 2026-12-12). */
+.selfview.is-hidden { opacity: 0; pointer-events: none; }
+.drill .me-toggle { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 3; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; min-height: 0; padding: 0; border-radius: 50%; background: var(--surface-strong); border: 1px solid var(--border); color: var(--text); box-shadow: none; }
+.drill .me-toggle svg { width: 1rem; height: 1rem; }
