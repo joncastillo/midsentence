@@ -3069,10 +3069,19 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 /* Phones: "Options" and "Back to the question" sit at the foot of their panel, on the right (user, 2026-12-12). */
 @media (max-width: 44.99em) {
   .drill .drill-swipe:not(.is-done) .drill-main > .to-options { order: 99; align-self: flex-end; margin: var(--space-2) var(--space-4) var(--space-3) auto; }
+  /* The Options panel keeps its own layout and slides as before; the link stays in sight at its foot even while the
+     panel's own content scrolls. */
   .drill .drill-swipe:not(.is-done) .drill-options { display: flex; flex-direction: column; gap: var(--space-3); }
-  .drill .drill-swipe:not(.is-done) .drill-options > .to-main { order: 99; align-self: flex-end; margin-top: auto; }
+  .drill .drill-swipe:not(.is-done) .drill-options > .to-main { order: 99; align-self: flex-end; margin-top: auto; position: sticky; bottom: 0; z-index: 1; padding: 0.35rem 0.75rem; border-radius: var(--radius-sm, 6px); background: var(--surface-strong); box-shadow: var(--shadow-1); }
 }
 
 /* Project form: a folder box and the "Describe it with Claude Code" button on one row. */
 .describe-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .describe-row input { flex: 1 1 16rem; min-width: 0; }
+
+/* Follow-up questions and answers, in the feedback. */
+.followups { display: grid; gap: var(--space-3); }
+.followup { display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius-sm, 6px); background: var(--sunken); }
+.followup p { margin: 0; }
+.followup-q { font-weight: 600; }
+.followup-a { color: var(--muted); white-space: pre-wrap; }

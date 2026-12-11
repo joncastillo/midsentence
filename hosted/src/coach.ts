@@ -293,6 +293,50 @@ Return JSON: {"advice": ["..."], "ideal": "..."}`
   return { advice, ideal, neurons }
 }
 
+/**
+ * The interviewer's follow-up questions after an answer (user, 2026-12-12: at least two after every answer, spoken or
+ * written). Judges the last follow-up answer, if any, and writes the next probing question when one is still due.
+ */
+export async function interviewFollowUp(
+  ai: Runner,
+  asked: { question: Question; section: string },
+  profile: { resume: string; job_description: string; context?: string },
+  answer: string,
+  turns: { q: string; a: string }[],
+  wantNext: boolean,
+): Promise<{ judged: { score: number; note: string } | null; next: string; neurons: number }> {
+  const last = turns.length ? turns[turns.length - 1] : null
+  const user = `You are interviewing a candidate for this job. You asked (section: ${asked.section}): "${asked.question.text}"
+
+Their answer:
+${answer.slice(0, 6000) || '(nothing)'}
+
+${turns.length ? `Your follow-up questions so far and their answers:\n${turns.map((t, i) => `Follow-up ${i + 1}: ${t.q}\nAnswer: ${t.a || '(nothing)'}`).join('\n\n')}\n\n` : ''}Job description:
+${(profile.job_description || '(not given)').slice(0, 3000)}
+
+Candidate's resume:
+${(profile.resume || '(not given)').slice(0, 3000)}
+
+${last ? `First judge the answer to the last follow-up ("${last.q}"): "score" 1 to 5 (5 = specific, honest, fully answers it) and "note", one sentence on what was good or missing.` : 'There is no follow-up answer to judge yet: "judged" is {"score": 0, "note": ""}.'}
+${wantNext ? `Then write "next": the next follow-up question a real interviewer would ask now, probing what they said: a detail they skipped, their own part as distinct from the team's, a number or result, a trade-off, what they would do differently, or a claim to check. One or two spoken sentences, asking one thing, never a repeat of an earlier question.` : '"next" is an empty string.'}
+
+Return JSON: {"judged": {"score": 3, "note": "..."}, "next": "..."}`
+  const { data, neurons } = await chat(ai, 'You are a sharp but fair interviewer. Reply with one JSON object and nothing else.', user, 0.5, 600, {
+    type: 'object',
+    properties: {
+      judged: { type: 'object', properties: { score: { type: 'integer', minimum: 0, maximum: 5 }, note: { type: 'string' } }, required: ['score', 'note'] },
+      next: { type: 'string' },
+    },
+    required: ['judged', 'next'],
+  })
+  const j = data.judged as { score?: unknown; note?: unknown } | null | undefined
+  const score = Math.round(Number(j?.score))
+  const judged = last && j && score >= 1 && score <= 5 ? { score, note: String(j.note ?? '').trim().slice(0, 400) } : null
+  const next = wantNext ? String(data.next ?? '').trim().slice(0, 600) : ''
+  if (wantNext && !next) throw new CoachError('The interviewer wrote no follow-up question. Try again.')
+  return { judged, next, neurons }
+}
+
 /** A follow-up question about the advice for one interview question, answered as the same coach (user, 2026-12-12). */
 export async function adviceFollowUp(
   ai: Runner,

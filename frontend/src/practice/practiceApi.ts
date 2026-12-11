@@ -63,6 +63,7 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+export type FollowTurn = { q: string; a: string; score?: number | null; note?: string }
 export type FollowUp = { q: string; a: string; by: string; at: string; why?: string }
 
 export type RegenState = {
@@ -119,6 +120,12 @@ export const practiceApi = {
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   /** Scores a typed answer (the hosted address): the same coach, no voice and no delivery score. */
+  /** The interviewer's follow-ups after an answer (hosted only): judges the last follow-up answer and asks the next. */
+  followUp: (sectionId: string, groupId: string, questionId: string, answer: string, turns: FollowTurn[]) =>
+    call<{ judged: { score: number; note: string } | null; next: string; total: number; written_by: string; fallback_reason?: string }>(
+      '/api/practice/followup',
+      jsonBody('POST', { section: sectionId, group: groupId, question: questionId, answer, turns, model: coachModel() }),
+    ),
   attemptWritten: (sectionId: string, groupId: string, questionId: string, text: string) => {
     const form = new FormData()
     form.set('section_id', sectionId)

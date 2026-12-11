@@ -5,7 +5,7 @@ import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
-import { practiceApi, type AttemptResult, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
+import { practiceApi, type AttemptResult, type FollowTurn, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { AdviceChat } from './AdviceChat'
 
 const NO_TURNS: FollowUp[] = []
@@ -148,6 +148,11 @@ export function Drill({
   const [phase, setPhase] = useState<Phase>('ready')
   const [result, setResult] = useState<AttemptResult | null>(null)
   const [history, setHistory] = useState<number[]>([])
+  // Follow-ups (user, 2026-12-12): after every answer, spoken or written, the interviewer asks two follow-up questions
+  // about it before the feedback is shown. `asking` is the one waiting for an answer ('' when all are answered).
+  const [follow, setFollow] = useState<{ answer: string; turns: FollowTurn[]; asking: string; by: string; why: string } | null>(null)
+  const followNow = useRef(follow)
+  followNow.current = follow
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [level, setLevel] = useState(0)
@@ -202,7 +207,7 @@ export function Drill({
     const watch = new ResizeObserver(() => fit())
     watch.observe(box)
     return () => watch.disconnect()
-  }, [question.id, question.text, writing])
+  }, [question.id, question.text, writing, follow?.asking])
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
     if (adviceBusy || (!again && advice?.id === question.id)) return
@@ -239,18 +244,54 @@ export function Drill({
     hush()
     setError(null)
     setPhase('scoring')
+    const f = followNow.current
+    if (f?.asking) return void nextFollow(f.answer, [...f.turns, { q: f.asking, a: typed.trim() }])
     try {
       const r = await practiceApi.attemptWritten(section.id, group.id, question.id, typed)
-      setResult(r)
-      setHistory((h) => [...h, r.average])
-      setPhase('feedback')
-      onScored()
-      if (r.spoken) void say(r.spoken) // the advice is said aloud for a written answer too
+      scored(r, typed.trim())
     } catch (e) {
       setError((e as Error).message)
       setPhase('ready')
     }
   }
+  /** The answer is scored: on the site the follow-ups come first, then the feedback (the PC app goes straight to it). */
+  const scored = (r: AttemptResult, answer: string) => {
+    setResult(r)
+    setHistory((h) => [...h, r.average])
+    onScored()
+    if (!browserVoice) {
+      setPhase('feedback')
+      if (r.spoken) void say(r.spoken)
+      return
+    }
+    void nextFollow(answer, [], r)
+  }
+  /** Judges the last follow-up answer and asks the next; after the last one the feedback is shown and its advice said. */
+  const nextFollow = async (answer: string, turns: FollowTurn[], fresh?: AttemptResult) => {
+    setPhase('scoring')
+    setTyped('')
+    try {
+      const r = await practiceApi.followUp(section.id, group.id, question.id, answer, turns)
+      const judged = r.judged ? turns.map((t, i) => (i === turns.length - 1 ? { ...t, ...r.judged } : t)) : turns
+      setFollow({ answer, turns: judged, asking: r.next, by: r.written_by, why: r.fallback_reason ?? '' })
+      if (r.next) {
+        setPhase('ready')
+        const mine = ++turn.current
+        void say(r.next).then(() => {
+          if (mine === turn.current && auto.current.handsFree && !writingNow.current) void startAnswer(true)
+        })
+        return
+      }
+    } catch (e) {
+      setError(`The follow-up questions stopped: ${(e as Error).message}`)
+      setFollow((f) => (f ? { ...f, asking: '' } : f))
+    }
+    setPhase('feedback')
+    const spoken = (fresh ?? resultNow.current)?.spoken
+    if (spoken) void say(spoken)
+  }
+  const resultNow = useRef(result)
+  resultNow.current = result
   const interruptions = useRef(0)
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
   const bodyNow = useRef<{ touching: boolean; slouching: boolean } | null>(null) // null: posture and hands are not being read
@@ -334,6 +375,7 @@ export function Drill({
   useEffect(() => {
     setPhase('ready')
     setResult(null)
+    setFollow(null)
     setHistory([])
     setError(null)
     setStopped(null)
@@ -550,13 +592,22 @@ export function Drill({
     const blob = await active.stop()
     const summary = face.endAnswer()
     setPhase('scoring')
+    const f = followNow.current
+    if (f?.asking) {
+      // A follow-up answer: only its words are needed.
+      try {
+        const words = drafted ? await drafted : null
+        const text = words?.length ? words.map((w) => w.text).join(' ') : (await practiceApi.transcribe(blob)).text
+        return void nextFollow(f.answer, [...f.turns, { q: f.asking, a: text.trim() }])
+      } catch (e) {
+        setError((e as Error).message)
+        setPhase('ready')
+        return
+      }
+    }
     try {
       const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
-      setResult(r)
-      setHistory((h) => [...h, r.average])
-      setPhase('feedback')
-      onScored()
-      if (r.spoken) void say(r.spoken)
+      scored(r, r.transcript)
     } catch (e) {
       setError((e as Error).message)
       setPhase('ready')
@@ -579,6 +630,7 @@ export function Drill({
   /** Another go at the same question: in hands-free mode the microphone opens straight away. */
   const tryAgain = () => {
     hush()
+    setFollow(null)
     setPhase('ready')
     if (handsFree) void startAnswer()
   }
@@ -685,9 +737,9 @@ export function Drill({
         <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
-              Your question <ModelInfo />
+              {follow?.asking ? `Follow-up ${follow.turns.length + 1} of 2` : 'Your question'} <ModelInfo />
             </p>
-            <h3 className="question-text" ref={questionText}>{question.text}</h3>
+            <h3 className="question-text" ref={questionText}>{follow?.asking || question.text}</h3>
             {question.code && (
               <pre className="question-code" aria-label="Code for this question">
                 <code>{question.code}</code>
@@ -716,7 +768,7 @@ export function Drill({
                 {phase === 'ready' && begun && (
                   <button className="primary big" onClick={() => void startAnswer()}>
                     <Icon name="mic" />
-                    {history.length ? 'Try again' : handsFree ? 'Answer now' : 'Answer'}
+                    {follow?.asking ? 'Answer the follow-up' : history.length ? 'Try again' : handsFree ? 'Answer now' : 'Answer'}
                   </button>
                 )}
                 {phase === 'recording' && (
@@ -819,7 +871,7 @@ export function Drill({
             {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
             {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
             <div className="actions">
-              <button onClick={ask} disabled={phase !== 'ready'}>
+              <button onClick={() => (follow?.asking ? void say(follow.asking) : ask())} disabled={phase !== 'ready'}>
                 <Icon name="sound" />
                 Hear the question
               </button>
@@ -925,6 +977,29 @@ export function Drill({
             ))}
           </ul>
               </>) },
+              ...(follow && follow.turns.length
+                ? [
+                    {
+                      id: 'followups',
+                      label: 'Follow-ups',
+                      node: (
+                        <div className="followups">
+                          {follow.turns.map((t, i) => (
+                            <div key={i} className="followup">
+                              <p className="eyebrow">Follow-up {i + 1}{t.score ? `: ${t.score}/5` : ''}</p>
+                              <p className="followup-q">{t.q}</p>
+                              <p className="followup-a">{t.a || '(no answer)'}</p>
+                              {t.note && <p className={`followup-note tone-${(t.score ?? 0) >= 4 ? 'good' : 'improve'}`}>{t.note}</p>}
+                            </div>
+                          ))}
+                          <p className="muted small-text">
+                            Asked by {follow.by === 'companion' ? 'Claude Code on the companion' : `the free Llama${follow.why ? ` (not Claude Code: ${follow.why})` : ''}`}. Kept with this answer.
+                          </p>
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
               { id: 'advice', label: 'Advice', node: (<>
           <div className="columns">
             <div className="fb-block">

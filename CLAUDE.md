@@ -111,6 +111,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   in the advice row (`followups`, 30 kept) and start afresh on Regenerate.
 - **Uploading** shows each step with a clock under the box: reading the file, then Claude Code laying it out (a second
   request, `POST /api/practice/document/layout`).
+- **Follow-up questions** (user, 2026-12-12; hosted only): after every answer, spoken or written, in both question tabs,
+  the interviewer asks two follow-ups about it (`interviewFollowUp` in `coach.ts`, `POST /api/practice/followup`; Claude
+  Code first, else Llama), each answered the same way (spoken ones go through `/transcribe`), judged 1 to 5 with a note;
+  then the feedback shows, with a Follow-ups part, and they are kept in that attempt's `feedback_json.followups`. Main
+  scoring and passing are unchanged. Never run: the daily allowance was used up when it was built.
 - **Projects: Describe it with Claude Code** (user, 2026-12-12; companion `POST /describe`, `GET /describe/<id>`, relayed
   as `/api/companion/describe...`; `describe_codebase` in `scripts/claude_bridge.py`): the companion shallow-clones a
   GitHub/GitLab/Bitbucket address with its own git sign-in into `data/describe/<id>` (removed after) or reads a folder on
@@ -118,7 +123,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   What stands out; secrets are told off and patterns redacted. Fills the description box (now up to 12,000 characters);
   the person saves. Claude Code's read-only flags were tried on a folder; the job itself never run.
 - **Question screen**: the question's words shrink until the panel fits (`questionText` in `Drill.tsx`); on a phone
-  Options and Back to the question sit at the foot of their panels on the right. Neither looked at in a page.
+  Options sits under her picture on the right and Back to the question is pinned at the foot of the Options panel (seen
+  in iPhone-size WebKit).
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.

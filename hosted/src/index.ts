@@ -5,7 +5,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
@@ -476,6 +476,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   if (path === 'advice' && request.method === 'POST') return advise(request, env, user)
   if (path === 'advice/ask' && request.method === 'POST') return adviceAsk(request, env, user)
+  if (path === 'followup' && request.method === 'POST') return followUp(request, env, user)
   if (path === 'writer' && request.method === 'GET') {
     // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.
     const model = await companionWriter(env, asking(user), new URL(request.url).searchParams.get('model') ?? '')
@@ -566,6 +567,56 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
   }
+}
+
+const FOLLOW_UPS = 2 // after every answer, spoken or written (user, 2026-12-12)
+
+/**
+ * The interviewer's follow-ups after an answer: judges the last follow-up answer and asks the next, until FOLLOW_UPS are
+ * answered; then they are kept with that answer's attempt row (feedback_json.followups). Claude Code first, else Llama.
+ */
+async function followUp(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; answer?: unknown; turns?: unknown; model?: unknown } | null
+  if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
+  const answer = typeof b.answer === 'string' ? b.answer.slice(0, 8000) : ''
+  const turns = (Array.isArray(b.turns) ? b.turns : [])
+    .slice(0, FOLLOW_UPS)
+    .map((t) => ({ q: String((t as { q?: unknown }).q ?? '').slice(0, 600), a: String((t as { a?: unknown }).a ?? '').slice(0, 6000), score: (t as { score?: unknown }).score, note: (t as { note?: unknown }).note }))
+  const profile = await loadProfile(env, user.id)
+  const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
+  if (!found) return fail(404, 'Unknown question')
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const model = typeof b.model === 'string' ? b.model : ''
+  const wantNext = turns.length < FOLLOW_UPS
+  const asked = { question: withCode(found.question), section: found.section.title }
+  const own = await companionCoach(env, asking(user), model, 60000).catch(() => null)
+  let made: Awaited<ReturnType<typeof interviewFollowUp>> | null = null
+  let by = 'llama'
+  let why = whyNot(model, own)
+  try {
+    if (own)
+      try {
+        made = await interviewFollowUp(own as never, asked, profile, answer, turns, wantNext)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (!made) made = await interviewFollowUp(env.AI as never, asked, profile, answer, turns, wantNext)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  if (!wantNext) {
+    // All answered: kept with the newest attempt at this question (the one they follow).
+    const done = turns.map((t, i) => (i === turns.length - 1 && made.judged ? { q: t.q, a: t.a, ...made.judged } : { q: t.q, a: t.a, score: Number(t.score) || null, note: String(t.note ?? '') }))
+    await env.DB.prepare(
+      "UPDATE midsentence_attempts SET feedback_json = json_set(feedback_json, '$.followups', json(?)) WHERE id = (SELECT id FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? ORDER BY id DESC LIMIT 1)",
+    )
+      .bind(JSON.stringify(done), user.id, b.section, b.group, b.question)
+      .run()
+  }
+  return json({ judged: made.judged, next: made.next, total: FOLLOW_UPS, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) })
 }
 
 /**
