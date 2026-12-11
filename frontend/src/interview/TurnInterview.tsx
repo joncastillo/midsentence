@@ -4,21 +4,23 @@ import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
 import { startLive } from './liveTalk'
+import { NeuralInterviewer, type FaceFeed, type Hello } from './NeuralInterviewer'
 
 // The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
 // next line and the device says it. Nothing here needs a GPU.
 
 type Turn = { role: 'candidate' | 'interviewer'; text: string }
 type ModelChoice = { id: string; label: string; provider: string; available: boolean }
-type Phase = 'idle' | 'thinking' | 'speaking' | 'listening' | 'transcribing' | 'connecting' | 'live'
+type Phase = 'idle' | 'face' | 'thinking' | 'speaking' | 'listening' | 'transcribing' | 'connecting' | 'live'
 const MODE_KEY = 'ms.talk.mode'
 
 const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to her
 const MIN_SPEECH_S = 0.5
 const SPEECH_LEVEL = 0.07 // same guess as the practice drill
 const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
-const BRIDGE = 'http://127.0.0.1:8766' // scripts/claude_bridge.py: Claude Code on the visitor's own computer
+const BRIDGE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // scripts/claude_bridge.py: Claude Code on the visitor's own computer
 const KEY = 'ms.talk.model'
+const FACE_KEY = 'ms.talk.face' // 'off' = still picture even when this computer can animate her
 const HEAR_KEY = 'ms.talk.hearing' // 'browser' = the browser's own speech recognition (instant), 'site' = Whisper on the site
 
 // The browser's own recognition writes the words while you speak, so nothing is waited for after your pause.
@@ -84,6 +86,13 @@ export function TurnInterview() {
   const popNow = useRef<Window | null>(null)
   popNow.current = pop
   const lastLine = useRef<HTMLDivElement | null>(null)
+  // Her animated face (SoulX-FlashHead on this computer's GPU, through the companion). Voice and frames arrive together.
+  const [faceOffered, setFaceOffered] = useState(false)
+  const [faceOn, setFaceOn] = useState(() => localStorage.getItem(FACE_KEY) !== 'off')
+  const [faceLive, setFaceLive] = useState(false)
+  const feed = useRef<FaceFeed>({ hello: null, onSlice: null, onFlush: null }).current
+  const faceWs = useRef<WebSocket | null>(null)
+  const faceDone = useRef<(() => void) | null>(null) // ends the wait for her current line
   const pauseNow = useRef(pause)
   pauseNow.current = pause
   const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
@@ -122,6 +131,7 @@ export function TurnInterview() {
       alive = false
       run.current++
       stopSpeaking()
+      closeFace()
       endLive.current?.()
       mic.current?.getTracks().forEach((t) => t.stop())
     }
@@ -131,7 +141,8 @@ export function TurnInterview() {
   const findBridge = async (waitMs: number) => {
     try {
       // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
-      const d = (await (await fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as { ok?: boolean; model?: string }
+      const d = (await (await fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as { ok?: boolean; model?: string; face?: object }
+      setFaceOffered(!!d.face)
       if (!d.ok) throw new Error('not the bridge')
       const id = `code:${d.model ?? 'sonnet'}`
       const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code)`
@@ -158,6 +169,89 @@ export function TurnInterview() {
           : 'Nothing answered on this computer. Start the bridge (python scripts/claude_bridge.py) and, if the browser asks, allow the site to reach this computer.',
       )
     }
+  }
+
+  /** Loads her face on this computer's GPU and opens the socket her voice and frames arrive on. False when it cannot. */
+  const openFace = async (mine: number): Promise<boolean> => {
+    type Face = { connected: boolean; error: string | null }
+    try {
+      let face = await call<Face>(`${BRIDGE}/face/start`, {})
+      const began = Date.now()
+      while (!face.connected) {
+        if (mine !== run.current) return false
+        if (face.error || Date.now() - began > 180000) throw new Error(face.error ?? 'Her face took too long to start.')
+        await new Promise((r) => setTimeout(r, 1500))
+        face = (await call<{ face: Face }>(`${BRIDGE}/health`)).face
+      }
+      const ws = new WebSocket(`${BRIDGE.replace('http', 'ws')}/face`)
+      ws.binaryType = 'arraybuffer'
+      let said = false // she has been given all of her line; the next silent slice means she has finished saying it
+      await new Promise<void>((resolve, reject) => {
+        ws.onerror = () => reject(new Error('The connection to her face failed.'))
+        ws.onclose = () => {
+          faceDone.current?.()
+          reject(new Error('The connection to her face closed.'))
+        }
+        ws.onmessage = (e) => {
+          if (typeof e.data === 'string') {
+            const m = JSON.parse(e.data) as { type: string; epoch?: number }
+            if (m.type === 'hello') {
+              feed.hello = m as unknown as Hello
+              resolve()
+            } else if (m.type === 'flush') feed.onFlush?.(m.epoch ?? 0)
+            else if (m.type === 'said') said = true
+            return
+          }
+          const data = e.data as ArrayBuffer
+          feed.onSlice?.(data)
+          if (said && faceDone.current) {
+            const n = new DataView(data).getUint32(0, true)
+            const header = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))) as { speech: boolean }
+            if (!header.speech) {
+              said = false
+              faceDone.current()
+            }
+          }
+        }
+      })
+      faceWs.current = ws
+      setFaceLive(true)
+      return true
+    } catch (e) {
+      setError(`${e instanceof Error ? e.message : 'Her face could not start.'} Carrying on with her picture and this device's voice.`)
+      return false
+    }
+  }
+
+  /** She says the line with her own voice and face; resolves when she has finished or was interrupted. */
+  const faceSay = (text: string) =>
+    new Promise<void>((resolve) => {
+      const guard = setTimeout(() => faceDone.current?.(), 5000 + text.length * 110) // never wait for ever
+      faceDone.current = () => {
+        clearTimeout(guard)
+        faceDone.current = null
+        resolve()
+      }
+      faceWs.current?.send(JSON.stringify({ type: 'say', text }))
+    })
+
+  const closeFace = () => {
+    faceDone.current?.()
+    if (faceWs.current) {
+      faceWs.current.onclose = null
+      faceWs.current.close()
+      faceWs.current = null
+      // Her face holds about 8 GB of this computer's graphics memory: give it back when the interview ends.
+      void fetch(`${BRIDGE}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
+    }
+    feed.hello = null
+    setFaceLive(false)
+  }
+
+  const interrupt = () => {
+    stopSpeaking()
+    if (faceWs.current?.readyState === WebSocket.OPEN) faceWs.current.send(JSON.stringify({ type: 'stop' }))
+    faceDone.current?.()
   }
 
   /** Records until you pause (or press Done); resolves with the recording, or null when nothing was said. */
@@ -278,6 +372,12 @@ export function TurnInterview() {
       return
     }
     mic.current = stream
+    let animated = false
+    if (faceOffered && faceOn) {
+      setPhase('face')
+      animated = await openFace(mine)
+      if (mine !== run.current) return closeFace()
+    }
     const history: Turn[] = []
     const add = (t: Turn) => {
       history.push(t)
@@ -294,7 +394,7 @@ export function TurnInterview() {
         if (mine !== run.current) break
         add({ role: 'interviewer', text })
         setPhase('speaking')
-        await speak(text)
+        await (animated && faceWs.current ? faceSay(text) : speak(text))
         if (mine !== run.current) break
         let said = ''
         while (!said && mine === run.current) {
@@ -318,6 +418,7 @@ export function TurnInterview() {
     endLive.current?.()
     run.current++
     stopSpeaking()
+    closeFace()
     endTurn.current?.()
     mic.current?.getTracks().forEach((t) => t.stop())
     mic.current = null
@@ -357,6 +458,7 @@ export function TurnInterview() {
   const live = phase !== 'idle'
   const status: Record<Phase, string> = {
     idle: '',
+    face: 'Waking her up… the first time takes about twenty seconds.',
     thinking: 'She is thinking…',
     speaking: 'She is speaking. Tap Interrupt to cut in.',
     listening: 'Listening. Pause when you have finished.',
@@ -373,9 +475,13 @@ export function TurnInterview() {
   return (
     <div className="interview">
       <p className="lede">A mock interview, one turn at a time. She asks, you answer aloud, and a pause hands the turn back to her.</p>
-      <div className="stream neural">
-        <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
-      </div>
+      {faceLive ? (
+        <NeuralInterviewer feed={feed} autoStart />
+      ) : (
+        <div className="stream neural">
+          <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions interview-actions">
         {!live && (
@@ -391,7 +497,7 @@ export function TurnInterview() {
             <span className="mic" aria-label="Microphone level">
               <span style={{ width: `${Math.min(100, level * 140)}%` }} />
             </span>
-            {phase === 'speaking' && <button onClick={stopSpeaking}>Interrupt</button>}
+            {phase === 'speaking' && <button onClick={interrupt}>Interrupt</button>}
             {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
             <button onClick={stop}>End the interview</button>
           </>
@@ -447,6 +553,21 @@ export function TurnInterview() {
                 {bridgeNote && <p className="error small-text" role="alert">{bridgeNote}</p>}
               </div>
             )}
+            {faceOffered && (
+              <label className="talk-model">
+                <span>Her face</span>
+                <select
+                  value={faceOn ? 'on' : 'off'}
+                  onChange={(e) => {
+                    setFaceOn(e.target.value === 'on')
+                    localStorage.setItem(FACE_KEY, e.target.value)
+                  }}
+                >
+                  <option value="on">Animated, with her own voice (uses this computer's graphics card)</option>
+                  <option value="off">Still picture, this device's voice</option>
+                </select>
+              </label>
+            )}
             {BrowserRecognition && (
               <label className="talk-model">
                 <span>Hearing you</span>
@@ -484,7 +605,7 @@ export function TurnInterview() {
       {(() => {
         const controls = live && (
           <div className="actions">
-            {phase === 'speaking' && <button onClick={stopSpeaking}>Interrupt</button>}
+            {phase === 'speaking' && <button onClick={interrupt}>Interrupt</button>}
             {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
             <button onClick={stop}>End the interview</button>
           </div>

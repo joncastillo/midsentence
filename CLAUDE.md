@@ -434,7 +434,17 @@ in everything a person sees (user, same day); code, package and folder names sta
   "Open the conversation in its own window": captions and buttons in a Document Picture-in-Picture window (stays on top in
   Chrome), plain pop-up elsewhere. **Pitfall: `scrollIntoView` returns a promise in current Chrome; returned from a
   `useEffect` it crashes the page on clean-up.** The bridge must be restarted to pick up changes to it.
-  The face in this mode is still a still: a moving one needs her splat head (LAM on the GPU) and a voice that arrives as audio.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+  The face in this mode is still a still: a moving one needs her splat head (LAM on the GPU) and a voice that arrives as audio.- **Companion: her FlashHead face in the turn-based interview on this PC (user, 2026-12-11: "still allow soulx-flashhead, if
+  app is run in desktop").** `make companion` (= `uv run --project backend python -m midsentence.companion`, 127.0.0.1:8766)
+  replaces the plain bridge: same `/health`, `/warm`, `/reply` (it loads `scripts/claude_bridge.py` for the Claude Code logic
+  and the allowed origins), plus `/face/start|stop` (the FlashHead worker through `NeuralAvatar`) and `WS /face`
+  (`{type:say,text}` → Kokoro `bf_emma` sentence by sentence → worker; slices and `flush` back; `said` when all of her line
+  has been handed over; `{type:stop}` interrupts). No accounts: allowed origins only. Page: Settings → "Her face" appears when
+  `/health` has `face`; Start loads the worker (18 s measured), `NeuralInterviewer` plays the slices, her turn ends at the
+  first silent slice after `said`, End unloads the worker (the 8 GB go back). Measured on the 4090 with nothing else on it:
+  reply 1.3-1.5 s, first voice+face slice 1.5 s after her line is ready (2.7 s on the first line: Kokoro loads), render 326 ms,
+  ~700 KB a slice. Seen in headless Chromium on the local copy (test build with `VITE_BRIDGE` pointing at a spare port); the
+  user had not yet tried it. The plain `scripts/claude_bridge.py` still works alone (no face).- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic

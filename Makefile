@@ -1,4 +1,4 @@
-.PHONY: dev test install
+.PHONY: dev test install companion
 
 install:
 	uv sync --project backend
@@ -10,3 +10,6 @@ dev:
 test:
 	uv run --project backend pytest backend/tests -q
 	pnpm --dir frontend run build
+
+companion:
+	uv run --project backend python -m midsentence.companion
