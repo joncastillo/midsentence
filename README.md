@@ -1,10 +1,11 @@
 # MidSentence
 
-An interview coach that talks. It asks a question out loud, listens to the answer, scores it and says what to fix, then
-asks again until the answer is right. The questions come from the candidate's resume and the job they are applying for.
+Interview practice with a lifelike interviewer.
 
-For the real thing there is a mock interview: a back-and-forth conversation with hints when stuck and a write-up at the
-end.
+- Generates interview questions from a supplied resume and job description.
+- Asks each one out loud, listens to the spoken answer, scores it and gives advice. Retry until it passes.
+- Mock interview mode: a full back-and-forth, with hints along the way and a review at the end.
+- Interviewer face and voice can run on the PC or on a rented GPU.
 
 It runs in two ways from one codebase:
 
