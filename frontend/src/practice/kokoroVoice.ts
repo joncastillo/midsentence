@@ -9,11 +9,28 @@ import { pageAudio, playback } from '../phoneAudio'
 const KEY = 'midsentence_browser_voice' // 'on' | 'off'; unset = on for computers
 const FIRST_SOUND_MS = 3500 // longer than this for the first sentence and the device's speech says the line instead
 
-type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'progress'; loaded: number; total: number } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
+type Out = { type: 'ready' } | { type: 'built' } | { type: 'failed'; why: string } | { type: 'progress'; loaded: number; total: number } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
 
 let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
 let failure = '' // why it gave way, for the (i)
 let got = { loaded: 0, total: 0 } // the model's download so far
+let built = false // the model is in memory, the test line is being made
+type Engine = 'webgpu' | 'wasm'
+let engine: Engine = 'wasm'
+// An engine that could not set Kokoro up on this device is not tried again for a week (user, 2026-12-12: an iPhone 14
+// downloaded the 92 MB processor build and never finished setting it up, two minutes each visit).
+const BROKEN = 'ms.kokoro.broken'
+const WEEK = 7 * 864e5
+const broken = (): Partial<Record<Engine, number>> => {
+  try {
+    return JSON.parse(localStorage.getItem(BROKEN) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+const markBroken = (e: Engine) => localStorage.setItem(BROKEN, JSON.stringify({ ...broken(), [e]: Date.now() }))
+const usable = (e: Engine) => Date.now() - (broken()[e] ?? 0) > WEEK
+const ENGINE_WORDS: Record<Engine, string> = { webgpu: 'the graphics chip', wasm: 'the processor' }
 let stall: ReturnType<typeof setTimeout> | undefined
 const STALL_MS = 120_000 // no progress for this long while loading: it gave up (Safari can drop a big download quietly)
 const MB = (n: number) => Math.round(n / 1e6)
@@ -24,7 +41,6 @@ let run = 0
 let onAudio: ((m: Out) => void) | null = null
 let playing: AudioBufferSourceNode[] = []
 
-const phone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
 const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
 
 export function browserVoiceWanted(): boolean {
@@ -46,46 +62,68 @@ export const browserVoiceNote = () =>
       ? ''
       : state === 'failed'
         ? failure || 'could not load here'
-        : got.total && got.loaded >= got.total
-          ? `downloaded ${MB(got.total)} MB, setting up`
-          : got.total
-            ? `still downloading, ${MB(got.loaded)} of ${MB(got.total)} MB`
-            : 'still downloading (about 90 MB, once)'
+        : built
+          ? `set up on ${ENGINE_WORDS[engine]}, making a test line`
+          : got.total && got.loaded >= got.total
+            ? `downloaded ${MB(got.total)} MB, setting up on ${ENGINE_WORDS[engine]}`
+            : got.total
+              ? `still downloading for ${ENGINE_WORDS[engine]}, ${MB(got.loaded)} of ${MB(got.total)} MB`
+              : `still downloading for ${ENGINE_WORDS[engine]} (${engine === 'webgpu' ? 'about 330' : 'about 90'} MB, once)`
 
 /** Starts fetching the model, once. Safe to call often. */
 export function loadBrowserVoice(): void {
   if (state !== 'idle' || !browserVoiceWanted()) return
-  state = 'loading'
-  try {
-    worker = new Worker(new URL('./kokoroWorker.ts', import.meta.url), { type: 'module' })
-  } catch {
-    state = 'failed'
-    failure = 'this browser cannot run it'
-    return
+  // The graphics chip where the browser offers one (WebGPU, about 330 MB once, phones included since an iPhone 14 could
+  // not set up the processor build; user, 2026-12-12), else the processor (WebAssembly, 92 MB). Each is tried in turn.
+  const engines = (['webgpu', 'wasm'] as Engine[]).filter((e) => (e === 'wasm' || 'gpu' in navigator) && usable(e))
+  const reasons: string[] = []
+  const attempt = (i: number) => {
+    if (i >= engines.length) {
+      state = 'failed'
+      failure = reasons.join('; ') || 'could not be set up on this device before (tried again in a week)'
+      return
+    }
+    engine = engines[i]
+    got = { loaded: 0, total: 0 }
+    built = false
+    state = 'loading'
+    let w: Worker
+    try {
+      w = new Worker(new URL('./kokoroWorker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      state = 'failed'
+      failure = 'this browser cannot run it'
+      return
+    }
+    worker = w
+    const fail = (why: string) => {
+      if (worker !== w || state !== 'loading') return
+      clearTimeout(stall)
+      w.terminate()
+      worker = null
+      markBroken(engine)
+      reasons.push(`${ENGINE_WORDS[engine]}: ${why}`)
+      attempt(i + 1)
+    }
+    const giveUp = () =>
+      fail(built ? 'set up, but the test line never finished' : got.total && got.loaded >= got.total ? 'downloaded, but could not set it up' : `the download stopped${got.total ? ` at ${MB(got.loaded)} of ${MB(got.total)} MB` : ''}`)
+    const watch = () => {
+      clearTimeout(stall)
+      stall = setTimeout(giveUp, STALL_MS)
+    }
+    watch()
+    w.onmessage = (e: MessageEvent<Out>) => {
+      const m = e.data
+      if (m.type === 'progress') return (got = { loaded: m.loaded, total: m.total }), watch()
+      if (m.type === 'built') return (built = true), watch()
+      if (m.type === 'ready') return clearTimeout(stall), (state = 'ready')
+      if (m.type === 'failed') return fail(`could not load (${m.why.slice(0, 80)})`)
+      onAudio?.(m)
+    }
+    w.onerror = () => fail('could not load')
+    w.postMessage({ type: 'load', device: engine })
   }
-  const giveUp = () => {
-    if (state !== 'loading') return
-    state = 'failed'
-    failure = got.total && got.loaded >= got.total ? 'downloaded, but this device could not set it up' : `the download stopped${got.total ? ` at ${MB(got.loaded)} of ${MB(got.total)} MB` : ''}`
-    worker?.terminate()
-  }
-  const watch = () => {
-    clearTimeout(stall)
-    stall = setTimeout(giveUp, STALL_MS)
-  }
-  watch()
-  worker.onmessage = (e: MessageEvent<Out>) => {
-    const m = e.data
-    if (m.type === 'progress') return (got = { loaded: m.loaded, total: m.total }), watch()
-    if (m.type === 'ready' || m.type === 'failed') clearTimeout(stall)
-    if (m.type === 'ready') state = 'ready'
-    else if (m.type === 'failed') (state = 'failed'), (failure = `could not load here (${m.why.slice(0, 80)})`)
-    else onAudio?.(m)
-  }
-  worker.onerror = () => ((state = 'failed'), (failure = 'could not load here'))
-  // The graphics card where the browser offers one (several times faster), else plain WebAssembly.
-  // A phone always takes the small build (90 MB): the graphics-card build is 310 MB.
-  worker.postMessage({ type: 'load', device: 'gpu' in navigator && !phone() ? 'webgpu' : 'wasm' })
+  attempt(0)
 }
 
 export function stopBrowserVoice(): void {

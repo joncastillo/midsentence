@@ -26,6 +26,7 @@ self.onmessage = (e: MessageEvent<In>) => {
       // rest, and on a phone it alone used to miss the first-sound limit (user, 2026-12-12).
       .then(async (made) => {
         tts = made
+        self.postMessage({ type: 'built' }) // the model is in memory; the test line is next
         await made.generate('Hello.', { voice: 'bf_emma' }).catch(() => null)
         self.postMessage({ type: 'ready' })
       })
