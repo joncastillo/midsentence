@@ -2165,3 +2165,7 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
 @media (min-width: 72em) { .app-header { flex-wrap: nowrap; } .account { flex: none; } .tab { padding-inline: 0.75rem; } }
 @media (max-width: 30em) { .account-name { display: none; } }
 @media (max-width: 56.24em) { .tab.active::before { display: none; } }
+
+/* The graphics card is shared with something heavy: she cannot keep up (companion.ts, GPU_BUSY). */
+.gpu-busy { border-color: var(--warn); color: var(--text); font-weight: 500; }
+.gpu-busy::before { content: ''; flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--warn); }

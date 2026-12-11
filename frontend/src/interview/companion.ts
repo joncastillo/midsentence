@@ -44,7 +44,9 @@ export type CompanionFace = {
 }
 
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
-export async function openCompanionFace(wanted: () => boolean = () => true, onLost: () => void = () => {}): Promise<CompanionFace | null> {
+export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so her face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and her still picture."
+
+export async function openCompanionFace(wanted: () => boolean = () => true, onLost: () => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
   let face = await post<State>('/face/start')
   const began = Date.now()
@@ -53,7 +55,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     if (face.error || Date.now() - began > 75000) {
       // Usually the graphics card is full (another program holds it): stop trying, so it is not left half loaded.
       void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
-      throw new Error(face.error ?? "Her face took too long to load. The PC's graphics card is probably busy with something else.")
+      throw new Error(face.error ?? "GPU busy: her face took too long to load. Another program is probably using the PC's graphics card (ComfyUI, a game, another model). Stop it and connect again.")
     }
     await new Promise((r) => setTimeout(r, 1500))
     face = ((await (await fetch(`${bridge.base}/health`)).json()) as { face: State }).face
@@ -63,9 +65,23 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
   ws.binaryType = 'arraybuffer'
   let said = false // she has been given all of her line; the next silent slice means she has finished saying it
   let done: (() => void) | null = null
+  // She sends a slice of 0.96 s about every 0.96 s, speaking or not. When they come much slower, the graphics card is being
+  // shared with something heavy and she cannot be heard properly: the page says so (GPU_BUSY) until the pace returns.
+  let last = 0
+  let gaps: number[] = []
+  let slow = false
+  const judge = (now: boolean) => now !== slow && onPace((slow = now))
+  const pace = () => {
+    const t = performance.now()
+    if (last) gaps = [...gaps.slice(-3), t - last]
+    last = t
+    if (gaps.length >= 3) judge(gaps.reduce((a, b) => a + b, 0) / gaps.length > 1500)
+  }
+  const watch = setInterval(() => last && performance.now() - last > 4000 && judge(true), 1000)
   await new Promise<void>((resolve, reject) => {
     ws.onerror = () => reject(new Error('The connection to her face failed.'))
     ws.onclose = () => {
+      clearInterval(watch)
       done?.()
       reject(new Error('The connection to her face closed.'))
     }
@@ -80,6 +96,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
         return
       }
       const data = e.data as ArrayBuffer
+      pace()
       feed.onSlice?.(data)
       if (said && done) {
         const n = new DataView(data).getUint32(0, true)
@@ -91,6 +108,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     }
   })
   ws.onclose = () => {
+    clearInterval(watch)
     done?.()
     onLost()
   }
@@ -115,6 +133,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     },
     close: (unload = true) => {
       done?.()
+      clearInterval(watch)
       ws.onclose = null
       ws.close()
       if (unload) void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
@@ -131,9 +150,10 @@ export type Link = {
   hasFace: boolean // it can animate her (the plain bridge cannot)
   face: CompanionFace | null // loaded and connected
   waking: boolean
+  slow: boolean // her face is connected but far behind: the graphics card is busy with something else
   note: string | null // why the last try failed, in words for the person
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, face: null, waking: false, note: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, face: null, waking: false, slow: false, note: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -197,7 +217,7 @@ export function wakeFace(): Promise<CompanionFace | null> {
   if (link.face) return Promise.resolve(link.face)
   if (waking) return waking
   set({ waking: true, note: null })
-  waking = openCompanionFace(undefined, () => set({ face: null }))
+  waking = openCompanionFace(undefined, () => set({ face: null, slow: false }), (slow) => set({ slow }))
     .then((face) => {
       set({ face, waking: false })
       return face
@@ -212,6 +232,6 @@ export function wakeFace(): Promise<CompanionFace | null> {
 /** Lets her go and gives the graphics memory back. */
 export function sleepFace() {
   link.face?.close(true)
-  set({ face: null })
+  set({ face: null, slow: false })
 }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => link.face?.close(true))
