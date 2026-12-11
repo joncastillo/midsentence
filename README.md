@@ -3,9 +3,9 @@
 Interview practice with a lifelike interviewer.
 
 - Generates interview questions from a supplied resume and job description.
-- Asks each one out loud, listens to the spoken answer, scores it and gives advice. Retry until it passes.
-- Mock interview mode: a full back-and-forth, with hints along the way and a review at the end.
-- Interviewer face and voice can run on the PC or on a rented GPU.
+- Coaches interviewing skills by scoring spoken answers and suggesting improvements.
+- Mock interviews with hints and a final review.
+- Runs the interviewer's face and voice on a local PC or a rented GPU.
 
 It runs in two ways from one codebase:
 
