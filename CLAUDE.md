@@ -253,8 +253,8 @@ in `midsentence_settings`) so the site can read the README of their private proj
 - Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11, and its
   code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
   `midsentence_session`.
-- Git-ignored files the build needs from this PC: `frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`,
-  `hosted/assets/clone_emmainterviewer.wav`.
+- The default face is committed (`frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`; user, 2026-12-12). The
+  git-ignored file the build still needs from this PC: `hosted/assets/clone_emmainterviewer.wav`.
 - Local copy: `npx wrangler dev` in `hosted/` (restart it after rebuilding the frontend; its AI calls are real and count
   against Cloudflare's allowance; `.dev.vars` needs `LOCAL_DEV=1`).
 

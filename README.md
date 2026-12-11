@@ -7,6 +7,8 @@ Interview practice with a lifelike interviewer.
 - Mock interviews with hints and a final review.
 - Runs the interviewer's face and voice on a local PC or a rented GPU.
 
+![A practice question with the interviewer's default face](docs/screenshot.png)
+
 It runs in two ways from one codebase:
 
 - **Hosted site** (`hosted/`): a Cloudflare Worker with a D1 database. Works on a phone.
