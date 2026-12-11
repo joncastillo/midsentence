@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, usd, type Blocked, type HistoryRow, type Offer, type OffersResponse, type RentalStatus } from '../api'
 import { HistoryChart, OfferChart } from './charts'
 
-type SortKey = 'est_session_cost' | 'rate' | 'inet_down' | 'reliability' | 'gpu_name' | 'country'
+type SortKey = 'est_session_cost' | 'rate' | 'inet_down' | 'reliability' | 'gpu_name' | 'country' | 'inet_down_cost' | 'inet_up_cost' | 'storage_cost'
 
 const LIMIT_LABEL: Record<string, string> = {
   max_dph_total: 'price over cap',
@@ -191,15 +191,16 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
             <thead>
               <tr>
                 {th('gpu_name', 'GPU')}
-                {th('country', 'Region')}
-                <th>Type</th>
+                {th('country', 'From')}
+                <th title="On demand or interruptible">Type</th>
                 {th('rate', '$/h')}
-                {th('est_session_cost', 'Est. session')}
-                {th('inet_down', 'Down Mb/s')}
-                {th('reliability', 'Reliability')}
+                {th('est_session_cost', 'Session')}
+                {th('inet_down', 'Mb/s')}
+                {th('reliability', 'Reliab.')}
                 <th>CUDA</th>
-                <th>Storage $/GB/mo</th>
-                <th>Down $/GB</th>
+                {th('inet_down_cost', 'Down $/GB')}
+                {th('inet_up_cost', 'Up $/GB')}
+                {th('storage_cost', 'Disk $/GB/mo')}
                 {showExcluded && <th>Excluded by</th>}
               </tr>
             </thead>
@@ -207,15 +208,22 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
               {rows.slice(0, 150).map((o) => (
                 <tr key={o.key} className={`${o.key === chosen?.key ? 'selected' : ''} ${o.eligible ? '' : 'excluded'}`} onClick={() => setSelected(o.key)}>
                   <td>{o.gpu_name}</td>
-                  <td>{o.geolocation}</td>
-                  <td>{o.type === 'interruptible' ? 'interruptible' : 'on demand'}</td>
+                  <td title={o.geolocation ?? 'Region unknown'}>
+                    {/^[A-Z]{2}$/.test(o.country) ? <span className={`fi fi-${o.country.toLowerCase()} flag`} role="img" aria-label={o.geolocation ?? o.country} /> : <span className="muted">?</span>}
+                  </td>
+                  <td title={o.type === 'interruptible' ? 'Interruptible: cheaper, but the host can take the machine back at any moment' : 'On demand: yours until you destroy it'}>
+                    <svg className="offer-type" viewBox="0 0 12 12" role="img" aria-label={o.type === 'interruptible' ? 'Interruptible' : 'On demand'}>
+                      {o.type === 'interruptible' ? <path d="M6 0.8 11.2 6 6 11.2 0.8 6Z" fill="none" stroke="currentColor" strokeWidth="1.4" /> : <circle cx="6" cy="6" r="4.6" fill="currentColor" />}
+                    </svg>
+                  </td>
                   <td>{o.rate.toFixed(3)}</td>
                   <td>{usd(o.est_session_cost)}</td>
                   <td>{Math.round(o.inet_down ?? 0)}</td>
                   <td>{(o.reliability * 100).toFixed(1)}%</td>
                   <td>{o.cuda_max_good}</td>
-                  <td>{o.storage_cost?.toFixed(3)}</td>
-                  <td>{o.inet_down_cost?.toFixed(4)}</td>
+                  <td>{o.inet_down_cost?.toFixed(4) ?? '?'}</td>
+                  <td>{o.inet_up_cost?.toFixed(4) ?? '?'}</td>
+                  <td>{o.storage_cost?.toFixed(3) ?? '?'}</td>
                   {showExcluded && (
                     <td className="why">
                       {o.rejections.map((r) => (

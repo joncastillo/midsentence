@@ -7,7 +7,7 @@ import type { HistoryRow, Offer } from '../api'
 
 echarts.use([ScatterChart, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, MarkAreaComponent, CanvasRenderer])
 
-const C = { ok: '#6fd3a0', out: '#6b7383', sel: '#ffd27a', axis: '#9aa3b2', grid: 'rgba(255,255,255,0.07)', limit: '#ff8f8f' }
+const C = { ok: '#6fcf97', out: '#5e5e5e', sel: '#ffffff', axis: '#8c8c8c', grid: 'rgba(255,255,255,0.09)', limit: '#ff8a80' }
 const axisStyle = {
   axisLine: { lineStyle: { color: C.grid } },
   axisLabel: { color: C.axis },
@@ -66,13 +66,13 @@ export function OfferChart(props: {
       borderWidth: 2,
     },
   })
-  const xMax = Math.max(maxRate * 1.6, ...offers.map((o) => o.rate)) * 1.02
+  const xMax = Math.ceil(Math.max(maxRate * 1.6, ...offers.map((o) => o.rate)) * 1.02 * 10) / 10
   const option: echarts.EChartsCoreOption = {
     animationDuration: 300,
     grid: { left: 64, right: 24, top: 58, bottom: 78 },
     legend: { bottom: 0, left: 'center', textStyle: { color: C.axis }, itemStyle: { color: C.axis } }, // below the plot: at the top it covered the axis title on a phone
     tooltip: {
-      backgroundColor: 'rgba(20,24,32,0.95)',
+      backgroundColor: 'rgba(10,10,10,0.97)',
       borderColor: C.grid,
       textStyle: { color: '#e8eaee', fontSize: 12 },
       formatter: (p: { data: { offer: Offer } }) => {
@@ -82,7 +82,8 @@ export function OfferChart(props: {
           `<b>${o.gpu_name}</b> · ${o.geolocation ?? '?'}`,
           `$${o.rate.toFixed(3)}/h ${o.type === 'interruptible' ? '(min bid)' : ''} · est. session $${o.est_session_cost.toFixed(2)}`,
           `Down ${Math.round(o.inet_down ?? 0)} Mb/s · reliability ${(o.reliability * 100).toFixed(1)}%`,
-          `CUDA ${o.cuda_max_good} · storage $${o.storage_cost?.toFixed(3)}/GB/mo · download $${o.inet_down_cost?.toFixed(4)}/GB`,
+          `Download $${o.inet_down_cost?.toFixed(4) ?? '?'}/GB · upload $${o.inet_up_cost?.toFixed(4) ?? '?'}/GB · storage $${o.storage_cost?.toFixed(3) ?? '?'}/GB/mo`,
+          `CUDA ${o.cuda_max_good}`,
           `${o.verification}`,
           `<span style="color:${o.eligible ? C.ok : C.limit}">${why}</span>`,
         ].join('<br>')
@@ -131,13 +132,13 @@ export function HistoryChart({ rows }: { rows: HistoryRow[] }) {
     g.push([r.fetched_at, r.min_rate])
     groups.set(r.gpu_name, g)
   }
-  const palette = ['#8fb8ff', '#6fd3a0', '#ffd27a', '#d59bff', '#ff9d8a', '#7fe0e6', '#c9d36a', '#f5a8d0']
+  const palette = ['#ffffff', '#8c8c8c', '#6fcf97', '#c9b27a', '#ff8a80', '#7fb4c9', '#b9a0d6', '#d6d6d6']
   const option: echarts.EChartsCoreOption = {
     // The legend sits under the plot and scrolls sideways when there are many GPU types; on top it wrapped over the
     // axis title and the lines.
     grid: { left: 52, right: 16, top: 14, bottom: 64 },
     legend: { type: 'scroll', bottom: 4, left: 8, right: 8, itemWidth: 14, itemHeight: 8, textStyle: { color: C.axis, fontSize: 12 }, pageIconColor: C.axis, pageTextStyle: { color: C.axis } },
-    tooltip: { trigger: 'axis', backgroundColor: 'rgba(20,24,32,0.95)', borderColor: C.grid, textStyle: { color: '#e8eaee', fontSize: 12 } },
+    tooltip: { trigger: 'axis', backgroundColor: 'rgba(10,10,10,0.97)', borderColor: C.grid, textStyle: { color: '#e8eaee', fontSize: 12 } },
     xAxis: { type: 'time', ...axisStyle },
     yAxis: { type: 'value', scale: true, ...axisStyle, axisLabel: { color: C.axis, formatter: (v: number) => `$${v.toFixed(2)}` } },
     series: [...groups.entries()].map(([name, data], i) => ({
