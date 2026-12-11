@@ -170,6 +170,9 @@ export function TurnInterview() {
   const findBridge = async (waitMs: number) => {
     // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
     if (!(await findCompanion(waitMs))) return
+    offerBridge(waitMs)
+  }
+  const offerBridge = (waitMs = 0) => {
     const { model: usual, models: names } = companionLink()
     if (!names.length) return setModels((list) => list.filter((m) => !m.id.startsWith('code:'))) // voice and face only: the site's models write her lines
     const where = bridge.base === AWAY ? ' on your PC' : ''
@@ -182,12 +185,23 @@ export function TurnInterview() {
     setModels((list) => [...list.filter((m) => !m.id.startsWith('code:')), ...offered])
     const saved = localStorage.getItem(KEY)
     const id = saved && offered.some((m) => m.id === saved) ? saved : `code:${usual ?? 'sonnet'}`
-    if (waitMs > 5000 || !saved || saved === id) {
+    // The companion writes her lines whenever it is connected (user, 2026-12-11: companion first, then the free model),
+    // unless a paid model on the site was chosen on purpose. A saved free-model choice no longer keeps Claude Code out
+    // (user, 2026-12-12: on an iPhone the interview stayed on the used-up free model with the companion connected).
+    const paidChoice = !!saved && !/^(code|local):/.test(saved) && saved !== 'llama'
+    if (waitMs > 5000 || !paidChoice) {
       setModel(id)
       if (waitMs > 5000) localStorage.setItem(KEY, id)
       warmBridge(id)
     }
   }
+
+  // The companion often answers after the first quick look (through the tunnel from a phone, or Connect pressed later):
+  // its models are offered whenever it connects.
+  const offered = link.found ? link.models.join(',') : ''
+  useEffect(() => {
+    if (offered) offerBridge()
+  }, [offered]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Hints for her latest question, or the review of the whole interview, from the same model that writes her lines. */
   const coach = async (kind: 'hints' | 'review', history: Turn[]): Promise<string> => {
