@@ -5,6 +5,7 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
+import { companionFace, companionRegister, companionRoute } from './companion'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -526,6 +527,10 @@ export default {
       if (!member) return fail(401, 'Sign in first')
       return liveRoute(request, env, await interviewerPrompt(env, member.id))
     }
+    if (path === '/ws/companion/face') {
+      if (!isOperator(request, env) && !(await sessionUser(request, env))?.is_admin) return fail(403, 'Only the administrator can do this.')
+      return companionFace(request, env)
+    }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
     if (!path.startsWith('/api/')) {
       const page = await env.ASSETS.fetch(request)
@@ -543,7 +548,9 @@ export default {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
       if (path === '/api/runtime') return await runtimeRoute(request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
+      if (path === '/api/companion') return await companionRegister(request, env)
       if (isOperator(request, env)) {
+        if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env)
         // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
         if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env)
         if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
@@ -568,6 +575,11 @@ export default {
         if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+      }
+      if (path.startsWith('/api/companion/')) {
+        // The owner's PC: their Claude Code account and their graphics card. Nobody else may spend those.
+        if (!user.is_admin) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
+        return await companionRoute(path.slice(15), request, env)
       }
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
       if (path === '/api/interview/turn' && request.method === 'POST') {

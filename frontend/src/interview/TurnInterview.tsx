@@ -18,7 +18,27 @@ const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to he
 const MIN_SPEECH_S = 0.5
 const SPEECH_LEVEL = 0.07 // same guess as the practice drill
 const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
-const BRIDGE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // scripts/claude_bridge.py: Claude Code on the visitor's own computer
+const HERE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // the companion (or the plain bridge) on this computer
+const AWAY = '/api/companion' // the same companion on the owner's PC, asked through the site: a page open on a phone
+let BRIDGE = HERE
+const faceSocket = () => (BRIDGE === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${BRIDGE.replace('http', 'ws')}/face`)
+type BridgeHealth = { ok?: boolean; model?: string; face?: object }
+/** This computer first; failing that, the owner's PC through the site. */
+async function bridgeHealth(waitMs: number): Promise<BridgeHealth> {
+  try {
+    const d = (await (await fetch(`${HERE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as BridgeHealth
+    if (d.ok) {
+      BRIDGE = HERE
+      return d
+    }
+  } catch {
+    /* not on this computer */
+  }
+  const d = (await (await fetch(`${AWAY}/health`, { signal: AbortSignal.timeout(8000) })).json()) as BridgeHealth
+  if (!d.ok) throw new Error('no companion')
+  BRIDGE = AWAY
+  return d
+}
 const KEY = 'ms.talk.model'
 const FACE_KEY = 'ms.talk.face' // 'off' = still picture even when this computer can animate her
 const HEAR_KEY = 'ms.talk.hearing' // 'browser' = the browser's own speech recognition (instant), 'site' = Whisper on the site
@@ -141,11 +161,10 @@ export function TurnInterview() {
   const findBridge = async (waitMs: number) => {
     try {
       // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
-      const d = (await (await fetch(`${BRIDGE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as { ok?: boolean; model?: string; face?: object }
+      const d = await bridgeHealth(waitMs)
       setFaceOffered(!!d.face)
-      if (!d.ok) throw new Error('not the bridge')
       const id = `code:${d.model ?? 'sonnet'}`
-      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code)`
+      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code${BRIDGE === AWAY ? ' on your PC' : ''})`
       setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
       const saved = localStorage.getItem(KEY)
       if (waitMs > 5000 || !saved || saved === id) {
@@ -183,7 +202,7 @@ export function TurnInterview() {
         await new Promise((r) => setTimeout(r, 1500))
         face = (await call<{ face: Face }>(`${BRIDGE}/health`)).face
       }
-      const ws = new WebSocket(`${BRIDGE.replace('http', 'ws')}/face`)
+      const ws = new WebSocket(faceSocket())
       ws.binaryType = 'arraybuffer'
       let said = false // she has been given all of her line; the next silent slice means she has finished saying it
       await new Promise<void>((resolve, reject) => {

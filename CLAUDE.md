@@ -444,7 +444,19 @@ in everything a person sees (user, same day); code, package and folder names sta
   first silent slice after `said`, End unloads the worker (the 8 GB go back). Measured on the 4090 with nothing else on it:
   reply 1.3-1.5 s, first voice+face slice 1.5 s after her line is ready (2.7 s on the first line: Kokoro loads), render 326 ms,
   ~700 KB a slice. Seen in headless Chromium on the local copy (test build with `VITE_BRIDGE` pointing at a spare port); the
-  user had not yet tried it. The plain `scripts/claude_bridge.py` still works alone (no face).- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+  user had not yet tried it. The plain `scripts/claude_bridge.py` still works alone (no face).
+  - **The companion starts the tunnel itself (user, 2026-12-11: "it should"), so a phone can use it.** At start it runs
+    `cloudflared tunnel run` with the `midsentence-gpu` token (environment, not command line; log and pid in `data/logs/companion_tunnel.*`),
+    opens a second door on 127.0.0.1:8001 (where the tunnel delivers; a byte pipe to its own port) and tells the site a token made
+    for that run: `PUT /api/companion` every minute with the operator key (`hosted/src/companion.ts`, row `companion` in
+    `midsentence_settings`, stale after 150 s). The site passes `/api/companion/health|warm|reply|face/start|face/stop` and
+    `/ws/companion/face` to the PC with that token, **administrator only** (their Claude Code account and graphics card; the
+    operator key also works, for tests). The page tries this computer first and then the site (`bridgeHealth`); through the site the
+    model reads "Claude Sonnet (Claude Code on your PC)". **One far end per tunnel:** the site answers 409 while a machine is rented
+    and the companion then stops its cloudflared. `--no-tunnel` keeps it local. Checked through the live site with the operator
+    key: health, a reply in 1.5 s, the face socket opens, no key → 401/403. **Her face frames through the tunnel were not run**
+    (the user's own companion held the face worker at the time: a second companion's worker crashes, exit 3221225477), nor a
+    real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic

@@ -4,8 +4,12 @@
 
 It is `scripts/claude_bridge.py` (her replies from Claude Code) plus her animated face: her line is spoken with the
 local Kokoro voice and drawn by the SoulX-FlashHead worker on this computer's GPU, and the page gets voice and frames
-together. Nothing off this computer can reach it (127.0.0.1), there are no accounts, and only the pages listed in the
-bridge's ALLOWED may use it.
+together. It listens on 127.0.0.1 only, there are no accounts, and only the pages listed in the bridge's ALLOWED may use it.
+
+Phone access: it also starts the project's private tunnel (cloudflared, token in data/keys) and tells the site a random
+token made for this run, so the site's administrator can use the same companion from a page open on another device.
+The site refuses that while a machine is rented (the tunnel has one far end), and the tunnel is then let go.
+`--no-tunnel` keeps everything on this computer.
 """
 
 from __future__ import annotations
@@ -15,12 +19,17 @@ import asyncio
 import importlib.util
 import json
 import logging
+import os
 import re
+import secrets
 import shutil
+import subprocess
+import threading
 import time
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
@@ -50,15 +59,119 @@ class Ask(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=bridge.MAX_TURNS)
 
 
-def create_app(model: str) -> FastAPI:
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> None:
+    """Keeps the site told that this companion is here, and the tunnel up while the site accepts it."""
+    keys = REPO_ROOT / "data" / "keys"
+    exe = shutil.which("cloudflared")
+    try:
+        tunnel_token = (keys / "gpu_tunnel_token.txt").read_text().strip()
+        operator = (keys / "hosted_runtime_key.txt").read_text().strip()
+    except OSError:
+        tunnel_token = operator = ""
+    if not (exe and tunnel_token and operator):
+        print("Phone access: off (needs cloudflared and the two key files in data/keys).", flush=True)
+        return
+    logfile = REPO_ROOT / "data" / "logs" / "companion_tunnel.log"
+    logfile.parent.mkdir(parents=True, exist_ok=True)
+    pidfile = logfile.with_suffix(".pid")
+    if os.name == "nt" and pidfile.exists():
+        # A companion whose window was closed leaves its cloudflared behind, still holding the tunnel: stop that one
+        # (only if that process id is still a cloudflared).
+        subprocess.run(["taskkill", "/F", "/PID", pidfile.read_text().strip() or "0", "/FI", "IMAGENAME eq cloudflared.exe"],
+                       capture_output=True, check=False)
+        pidfile.unlink(missing_ok=True)
+    proc: subprocess.Popen | None = None
+    last = ""
+
+    def note(text: str) -> None:
+        nonlocal last
+        if text != last:
+            print(f"Phone access: {text}", flush=True)
+            last = text
+
+    def drop() -> None:
+        nonlocal proc
+        if proc and proc.poll() is None:
+            proc.terminate()
+        proc = None
+        pidfile.unlink(missing_ok=True)
+
+    with httpx.Client(base_url=site, timeout=15, headers={"Authorization": f"Bearer {operator}", "User-Agent": "midsentence-companion"}) as http:
+        try:
+            while True:
+                try:
+                    r = http.put("/api/companion", json={"token": token, "model": model})
+                    if r.status_code == 409:
+                        drop()
+                        note("off while a rented machine is using the tunnel.")
+                    elif r.is_success:
+                        if proc is None or proc.poll() is not None:
+                            # The token goes in the environment, not on the command line, and the log goes to a file
+                            # (a pipe nobody reads stalls cloudflared on Windows).
+                            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--logfile", str(logfile), "run"],
+                                                    env={**os.environ, "TUNNEL_TOKEN": tunnel_token},
+                                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                            pidfile.write_text(str(proc.pid))
+                        note(f"on. The administrator can use this companion from {site} on any device.")
+                    else:
+                        drop()
+                        note(f"off, the site answered {r.status_code}.")
+                except httpx.HTTPError as e:
+                    note(f"the site could not be reached ({type(e).__name__}); trying again every minute.")
+                if stop.wait(60):
+                    break
+        finally:
+            drop()
+            try:
+                http.delete("/api/companion")
+            except httpx.HTTPError:
+                pass
+
+
+async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    except (ConnectionError, OSError):
+        pass
+    finally:
+        writer.close()
+
+
+def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "") -> FastAPI:
     claude = shutil.which("claude")
     cfg = load_config()
+    token = secrets.token_urlsafe(32)   # for requests that come through the tunnel; made again at every start
+
+    def may_use(headers: Any) -> bool:
+        if headers.get("origin") in bridge.ALLOWED:
+            return True
+        return tunnel_port is not None and secrets.compare_digest(headers.get("authorization", "").encode(), f"Bearer {token}".encode())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.neural = NeuralAvatar(lambda: cfg)
         app.state.neural.start()
+        stop, door = threading.Event(), None
+        if tunnel_port is not None:
+            async def through(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+                # The tunnel's end on this computer: the same server, asked through a second door.
+                try:
+                    r2, w2 = await asyncio.open_connection("127.0.0.1", port)
+                except OSError:
+                    return writer.close()
+                await asyncio.gather(_pipe(reader, w2), _pipe(r2, writer))
+            try:
+                door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
+                threading.Thread(target=tunnel_loop, args=(site, model, token, stop), daemon=True).start()
+            except OSError:
+                print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         yield
+        stop.set()
+        if door:
+            door.close()
+        await asyncio.sleep(0.5 if door else 0)   # time for the thread to tell the site and stop cloudflared
         await app.state.neural.close()   # also stops the face worker if this process started it
         proc = bridge.warm["proc"]
         if proc and proc.poll() is None:
@@ -69,13 +182,15 @@ def create_app(model: str) -> FastAPI:
     @app.middleware("http")
     async def only_our_pages(request: Request, call_next):
         # A page from any other site could otherwise spend the owner's Claude allowance or start the GPU: no listed Origin, no answer.
+        # The site itself comes through the tunnel with this run's token instead of an Origin.
         origin = request.headers.get("origin")
-        if origin not in bridge.ALLOWED:
+        if not may_use(request.headers):
             return JSONResponse({"detail": "This page may not use the companion."}, status_code=403)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
-        response.headers.update({
-            "Access-Control-Allow-Origin": origin, "Vary": "Origin", "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Private-Network": "true"})
+        if origin and origin in bridge.ALLOWED:
+            response.headers.update({
+                "Access-Control-Allow-Origin": origin, "Vary": "Origin", "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Private-Network": "true"})
         return response
 
     def face_state() -> dict[str, Any]:
@@ -120,7 +235,7 @@ def create_app(model: str) -> FastAPI:
     @app.websocket("/face")
     async def face(ws: WebSocket) -> None:
         """Slices (voice + frames) out, as the worker makes them. In: {"type":"say","text"} and {"type":"stop"}."""
-        if ws.headers.get("origin") not in bridge.ALLOWED:
+        if not may_use(ws.headers):
             return await ws.close(code=4403)
         await ws.accept()
         neural: NeuralAvatar = app.state.neural
@@ -177,9 +292,13 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Claude Code replies and her animated face for the interview page, on this computer.")
     p.add_argument("--port", type=int, default=8766)
     p.add_argument("--model", default="sonnet")
+    p.add_argument("--no-tunnel", action="store_true", help="this computer only: do not start the tunnel for other devices")
+    p.add_argument("--tunnel-port", type=int, default=8001, help="where the tunnel delivers on this computer")
+    p.add_argument("--site", default="https://midsentence.joncastillo.dev")
     a = p.parse_args()
-    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: Claude Code {a.model}; face: SoulX-FlashHead). Ctrl+C stops it.")
-    uvicorn.run(create_app(a.model), host="127.0.0.1", port=a.port, log_level="warning")
+    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: Claude Code {a.model}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site)
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":
