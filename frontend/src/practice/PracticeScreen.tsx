@@ -58,6 +58,24 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
     [kind, load],
   )
   const busyRef = useRef<string | null>(null)
+  // Phones (user, 2026-12-12): no "All sections" link; a swipe to the right on the section goes back, as on a question.
+  const swipeStart = useRef<{ x: number; y: number; at: number } | null>(null)
+  const swipeBegin = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    const from = e.target as HTMLElement
+    // Not from something that scrolls sideways itself (the groups' tabs, a row that slides).
+    let sideways = false
+    for (let el: HTMLElement | null = from; el && el !== e.currentTarget; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 4 && getComputedStyle(el).overflowX !== 'visible') sideways = true
+    swipeStart.current = e.touches.length === 1 && !sideways && !from.closest('input, textarea, select, .pane-tabs') ? { x: t.clientX, y: t.clientY, at: performance.now() } : null
+  }
+  const swipeEnd = (e: React.TouchEvent) => {
+    const s0 = swipeStart.current
+    swipeStart.current = null
+    const t = e.changedTouches[0]
+    if (!s0 || !t) return
+    const dx = t.clientX - s0.x
+    if (dx > 80 && Math.abs(t.clientY - s0.y) < dx * 0.5 && performance.now() - s0.at < 800) setWhere(null)
+  }
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
@@ -226,7 +244,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
 
   if (section) {
     return (
-      <div className="practice practice-section">
+      <div className="practice practice-section" onTouchStart={swipeBegin} onTouchEnd={swipeEnd}>
         <button className="link back" onClick={() => setWhere(null)}>
           <Icon name="back" />
           All sections
@@ -239,18 +257,8 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
           <Art ids={[section.id]} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        {section.kind === 'generated' ? (
-          profileNote(true) ?? (
-            <p className="muted">
-              Written from the resume and job description in your profile.{' '}
-              <button className="link" onClick={onProfile}>
-                Change them
-              </button>
-            </p>
-          )
-        ) : (
-          profileNote(false)
-        )}
+        {/* Only a note that asks for something: the profile is missing, or changed since these were written (user, 2026-12-12). */}
+        {profileNote(section.kind === 'generated')}
         <Panes
           side
           label="Groups of questions"

@@ -3136,6 +3136,7 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
    question panel, just above Options, clear of the question's words. */
 @media (max-width: 44.99em) {
   .drill > .link.back { display: none; }
+  .practice-section > .link.back { display: none; }
   .drill .drill-swipe:not(.is-done) .drill-main .drill-question { display: contents; }
   .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > :not(.drill-actions) { order: 1; flex-shrink: 0; }
   .drill .drill-swipe:not(.is-done) .drill-main > .to-options { flex-shrink: 0; }
@@ -3153,3 +3154,10 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .rent-advanced { margin-bottom: var(--space-2); }
 .rental-failed { color: var(--danger); background: none; border: 0; font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 0 0.4rem; }
 .rent-quick-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Phones: the Options panel fits without scrolling (user, 2026-12-12: the scrolling panel came up blank on an iPhone). */
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-options { gap: var(--space-2); }
+  .drill .drill-swipe:not(.is-done) .drill-options > label.handsfree { min-height: 2.75rem; padding-block: 0; margin: 0; align-items: center; }
+  .drill .drill-swipe:not(.is-done) .drill-options > .tip { padding-block: var(--space-2); }
+}

@@ -1032,25 +1032,30 @@ export function Drill({
           <section className="panel drill-options">
             <h4>Options</h4>
             {browserVoice && (
-              <label className="handsfree">
+              <label className="handsfree" title="No voice: the answer is scored the same way, without delivery">
                 <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setError(null), setWriting(e.target.checked))} />
-                <span>Write my answer instead of saying it (no voice, scored the same way without delivery)</span>
+                <span>Write my answer instead</span>
               </label>
             )}
-            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : 'The microphone opens once the question has been asked, and the answer ends when you stop talking'}>
               <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
-              <span>Listen automatically: the microphone opens once the question has been asked, and the answer ends when I stop talking</span>
+              <span>Listen automatically</span>
             </label>
-            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+            <label
+              className={`handsfree ${writing ? 'is-off' : ''}`}
+              title={
+                writing
+                  ? 'Not used while you write your answer'
+                  : 'When fillers, rushing, wandering eyes, a hand at your face or slouching pile up, the interviewer says what to change. ' +
+                    (duplexReady && liveVoice
+                      ? 'With the live voice it stops you mid-answer.'
+                      : 'Stopping you mid-answer needs the live voice, which needs more graphics memory than this machine has.')
+              }
+            >
               <input type="checkbox" checked={coaching} disabled={writing} onChange={(e) => toggleCoaching(e.target.checked)} />
-              <span>
-                Live coach: when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, the interviewer says what to change.{' '}
-                {duplexReady && liveVoice
-                  ? 'With the live voice it stops me mid-answer and we start again.'
-                  : 'It gives its notes when my turn ends: stopping me mid-answer needs the live voice, and there is not enough graphics memory for it here.'}
-              </span>
+              <span>Live coach{duplexReady && liveVoice ? ': stops me mid-answer' : ': notes when my turn ends'}</span>
             </label>
-            <label className={`handsfree ${writing || !duplexReady ? 'is-off' : ''}`} title={duplexReady ? undefined : 'Needs a rented machine with a 32 GB graphics card or larger'}>
+            <label className={`handsfree ${writing || !duplexReady ? 'is-off' : ''}`} title={`${duplexText(link.duplex)}. The interviewer hears you while talking, so you can cut in.`}>
               <input
                 type="checkbox"
                 checked={duplexReady && liveVoice}
@@ -1060,11 +1065,11 @@ export function Drill({
                   localStorage.setItem('ms.livevoice', e.target.checked ? 'on' : 'off')
                 }}
               />
-              <span>Live voice (full duplex): {duplexText(link.duplex)}. The interviewer hears me while talking, so I can cut in.</span>
+              <span>Live voice{duplexReady ? `: ${duplexText(link.duplex)}` : ': off (needs a rented GPU)'}</span>
             </label>
-            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : 'Watches your eye contact, posture and hands. The video stays on this device.'}>
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
-              <span>Camera: watch my eye contact, posture and hands. The video stays on this device.</span>
+              <span>Camera: eyes, posture, hands</span>
             </label>
             {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
             {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
