@@ -228,7 +228,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   const passed = all.reduce((n, x) => n + x.c.done, 0)
   const total = all.reduce((n, x) => n + x.c.total, 0)
   return (
-    <div className="practice practice-home">
+    <div className={`practice practice-home home-${kind}`}>
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}

@@ -188,6 +188,12 @@ in `midsentence_settings`) so the site can read the README of their private proj
 `?model=` when questions are written), then pairing, then short instructions. Opus and Fable get 90 s to score. Never run
 against a real companion.
 
+**Staying connected** (user, 2026-12-11): leaving the page only hangs up (`pagehide` no longer unloads her); a browser
+that was connected (`midsentence_companion_on`) connects again by itself after a reload; only Disconnect unloads at once.
+The companion unloads her itself after ten minutes with no page on `/face` (`FACE_IDLE_S`, not on a rented machine). A
+page on the computer that runs a pairing-mode companion claims its code by itself, once per code (`midsentence_pair_auto`).
+None of this was run against a real companion.
+
 ### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)
 
 Which companion a signed-in **device** uses (the session cookie's hash, not the account). `target()` in
@@ -259,6 +265,8 @@ screen the browser window shows the main picture (`art/forest.jpg`, a lamp-lit g
 of focus and the app is a rounded window floating on it (`#root`, `--window-gap`, `--window-radius`) with the sharp
 picture inside; panes are forest-green glass; section cards carry their picture across the top. Phones keep the whole
 screen. The name and the two question screens' title are in a script face (Imperial Script, `--font-brand`).
+Customized questions on a wide screen: the four sections are a row of picture cards under the title, no progress panel
+(`.home-generated`; user, 2026-12-11).
 **A picture for each tab** (user, 2026-12-11): `data-screen` on the root picks `art/bg_<tab>_<dark|light>.jpg` in `index.css`
 (profile, interviewer, custom, interview, progress; Generic questions keeps the forest room by design; the Interview
 and Progress ones were never looked at in the page). An open question cross-fades the window's picture into its own (`Drill.tsx` sets

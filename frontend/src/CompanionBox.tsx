@@ -3,7 +3,7 @@ import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { useRented } from './RentalHud'
-import { companionLink, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, companionWanted, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
  * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
@@ -25,7 +25,11 @@ export function CompanionBox() {
   }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
   useEffect(() => {
-    void findCompanion(1500) // a quiet look: on a phone, or with nothing running, silence is the normal answer
+    // A quiet look: on a phone, or with nothing running, silence is the normal answer. A browser that was connected
+    // before the reload connects again by itself.
+    void findCompanion(1500).then((found) => {
+      if (found && companionWanted() && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
+    })
   }, [])
 
   const connect = async () => {

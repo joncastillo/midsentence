@@ -7,6 +7,7 @@ const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`
 
 /** This browser keeps the last pairing code it used (user, 2026-12-11), so the box is filled in next time. */
 const LAST = 'midsentence_pair_code'
+const AUTO = 'midsentence_pair_auto' // the code of this computer's own companion that was claimed without asking
 
 /**
  * Pairing, inside the companion's hover panel (user, 2026-12-11: no button or popup of its own). A companion has a pairing
@@ -27,7 +28,24 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
       .then(setPairing, () => setPairing(null))
     fetch(`${HERE}/health`, { signal: AbortSignal.timeout(2500) })
       .then((r) => r.json() as Promise<{ pair_code?: string }>)
-      .then((d) => setLocal(d.pair_code ?? null), () => setLocal(null))
+      .then(
+        (d) => {
+          setLocal(d.pair_code ?? null)
+          // The computer that runs the companion uses it without typing its own code: claimed once for each new code,
+          // so a phone that takes it over later is not taken back from.
+          if (d.pair_code && localStorage.getItem(AUTO) !== d.pair_code) {
+            localStorage.setItem(AUTO, d.pair_code)
+            void fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: d.pair_code }) })
+              .then((r) => {
+                if (!r.ok) localStorage.removeItem(AUTO) // not announced to the site yet: tried again on the next look
+                return fetch('/api/pair')
+              })
+              .then((r) => (r.ok ? (r.json() as Promise<Pairing>) : null))
+              .then(setPairing, () => {})
+          }
+        },
+        () => setLocal(null),
+      )
   }
   useEffect(() => {
     load()

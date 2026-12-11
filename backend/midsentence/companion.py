@@ -170,6 +170,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                 pass
 
 
+FACE_IDLE_S = 600   # her face is unloaded after this long with no page connected to it (not on a rented machine)
 PAIR_LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # as hosted/src/pair.ts: no 0/O, 1/I/L, U
 
 
@@ -317,6 +318,19 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                     threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented, told), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
+        app.state.pages, app.state.page_left = 0, time.monotonic()
+        idle = None
+        if not rented:
+            # A page that reloads keeps her loaded and comes straight back; one that never comes back (a closed tab) must
+            # not hold the graphics memory for ever: with no page on her face for ten minutes she is unloaded.
+            async def unload_when_left() -> None:
+                while True:
+                    await asyncio.sleep(30)
+                    n = app.state.neural
+                    if n.worker_running and app.state.pages == 0 and time.monotonic() - app.state.page_left > FACE_IDLE_S:
+                        log.info("face: no page has used her for %d minutes, unloading", FACE_IDLE_S // 60)
+                        await asyncio.to_thread(n.stop_worker)
+            idle = asyncio.create_task(unload_when_left())
         watch = None
         if rented:
             # Nobody presses Connect on a rented machine before it counts as ready: her face is loaded now, and the
@@ -341,6 +355,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         yield
         if watch:
             watch.cancel()
+        if idle:
+            idle.cancel()
         stop.set()
         if door:
             door.close()
@@ -434,6 +450,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/face/start")
     def face_start() -> dict[str, Any]:
         """Loads her face on the GPU (about 8 GB, about a minute). Safe to call again."""
+        app.state.page_left = time.monotonic()
         # A ComfyUI that has finished its pictures still holds their models (15 GB and more): with them her face runs fifty
         # times too slowly and never connects. Idle, it is asked to let go first.
         if not app.state.neural.worker_running and portrait.release():
@@ -616,6 +633,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 await (ws.send_bytes(message) if isinstance(message, bytes) else ws.send_text(message))
 
         out = asyncio.create_task(outward())
+        app.state.pages += 1
         try:
             while True:
                 data = json.loads(await ws.receive_text())
@@ -634,6 +652,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             if speaking:
                 speaking.cancel()
             neural.unsubscribe(queue)
+            app.state.pages -= 1
+            app.state.page_left = time.monotonic()
 
     return app
 

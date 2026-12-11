@@ -239,6 +239,10 @@ export function launchCompanion() {
   setTimeout(() => frame.remove(), 3000)
 }
 
+/** Set while this browser is connected to her (user, 2026-12-11): a reload connects again by itself; Disconnect clears it. */
+const STAY = 'midsentence_companion_on'
+export const companionWanted = () => localStorage.getItem(STAY) === '1'
+
 let waking: Promise<CompanionFace | null> | null = null
 /** Loads her face (once: a second caller waits for the same one). Throws with a message when it cannot. */
 export function wakeFace(): Promise<CompanionFace | null> {
@@ -248,6 +252,7 @@ export function wakeFace(): Promise<CompanionFace | null> {
   waking = openCompanionFace(undefined, () => set({ face: null, slow: false }), (slow) => set({ slow }))
     .then((face) => {
       set({ face, waking: false })
+      if (face) localStorage.setItem(STAY, '1')
       return face
     })
     .catch((e: Error) => {
@@ -259,7 +264,10 @@ export function wakeFace(): Promise<CompanionFace | null> {
 }
 /** Lets her go and gives the graphics memory back. */
 export function sleepFace() {
+  localStorage.removeItem(STAY)
   link.face?.close(true)
   set({ face: null, slow: false })
 }
-if (typeof window !== 'undefined') window.addEventListener('pagehide', () => link.face?.close(true))
+// Leaving the page (a reload, another address, a closed tab) only hangs up: she stays loaded on the companion, which
+// unloads her itself after ten minutes with no page. Only Disconnect unloads her at once.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => link.face?.close(false))
