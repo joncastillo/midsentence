@@ -2707,7 +2707,7 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
    The browser window shows the main picture far out of focus; the app is a rounded window floating on it with the
    sharp picture inside. Panes are forest-green glass (tokens in index.css). Phones keep the whole screen. */
 :root { --window-gap: clamp(0.75rem, 2.4vw, 2.25rem); --window-radius: 26px; }
-body::before { inset: -8%; background: var(--window-art) center / cover no-repeat, var(--solid); filter: blur(42px) saturate(1.15) brightness(0.85); }
+body::before { inset: -8%; background: var(--window-art) center / cover no-repeat, var(--solid); filter: blur(42px); }
 :root[data-theme='dark'] .muted, :root[data-theme='dark'] .saved-meta { color: #c4d0c8; }
 @media (min-width: 56.25em) {
   #root:has(.shell) { position: relative; height: calc(100dvh - 2 * var(--window-gap)); margin: var(--window-gap); border-radius: var(--window-radius); overflow: hidden; background: var(--window-art) center / cover no-repeat, var(--solid); box-shadow: 0 0 0 5px var(--bezel), 0 0 0 6px rgb(128 128 128 / 0.25), 0 40px 90px -20px rgb(0 0 0 / 0.7); isolation: isolate; }
@@ -2758,7 +2758,6 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 /* Light theme (user, 2026-12-11: "terrible"): its own bright picture, white frosted panes, forest-green ink and
    selection. What is written straight on the picture takes its colour from --on-art. */
 .wordmark, .home-title, main > .page-title, .link.back, .saved-back { color: var(--on-art); text-shadow: var(--on-art-shadow); }
-@media (min-width: 56.25em) { :root:not([data-theme='dark']) body::before { filter: blur(42px) saturate(1.1) brightness(1.02); } }
 :root:not([data-theme='dark']) .muted, :root:not([data-theme='dark']) .saved-meta { color: var(--muted); }
 :root:not([data-theme='dark']) .panel, :root:not([data-theme='dark']) .drill-top, :root:not([data-theme='dark']) .section-card, :root:not([data-theme='dark']) .account, :root:not([data-theme='dark']) .tabs, :root:not([data-theme='dark']) .pane-tabs { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7), 0 12px 30px -14px rgb(20 40 30 / 0.35); }
 
@@ -2808,7 +2807,6 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 #root:has(.shell), body::before { transition: background-image 0.7s ease; }
 @media (prefers-reduced-motion: reduce) { #root:has(.shell), body::before { transition: none; } }
 /* A question's picture is a pale drawing: behind dark glass it is dimmed so the panes keep their contrast. */
-@media (min-width: 56.25em) { :root[data-theme='dark'][data-backdrop='question'] #root:has(.shell)::after { background: rgb(6 18 12 / 0.55); transition: background-color 0.7s ease; } }
 
 .companion-model { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 .companion-model select { width: 100%; }
@@ -2892,3 +2890,59 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .saved-split { display: flex; gap: var(--space-1); margin: 0 0 var(--space-3); padding: 3px; border-radius: var(--radius-md); background: var(--sunken); width: max-content; }
 .saved-split button { border: 0; background: none; padding: 0.35rem 0.9rem; border-radius: var(--radius-sm); font-weight: 600; color: var(--muted); box-shadow: none; }
 .saved-split button.active { background: var(--surface-strong); color: var(--text); box-shadow: var(--shadow-1); }
+
+/* Slower cross-fades, and every card and panel arriving one after another (user, 2026-12-11). The entrance uses
+   `backwards` so nothing keeps a transform once it has arrived (a transform would capture fixed dialogs inside). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 700ms; animation-timing-function: ease-in-out; }
+#root:has(.shell), body::before { transition: background-image 1.6s ease-in-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  main :is(.panel, .section-card, .home-title, .page-title, .graph-row, .question, .regen-wrap, .link.back, .panes-tabs, .saved-item) { animation: arrive 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--arrive, 0ms); }
+  /* Siblings follow each other... */
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(1) { --arrive: 80ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(2) { --arrive: 190ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(3) { --arrive: 300ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(4) { --arrive: 410ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(5) { --arrive: 520ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(6) { --arrive: 630ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(7) { --arrive: 740ms; }
+  main :is(.panel, .section-card, .graph-row, .question, .saved-item):nth-child(n + 8) { --arrive: 850ms; }
+  /* ...and the known screens keep their reading order: title, cards, then the panel at the foot. */
+  main .practice-home .home-title, main > .page-title, main .link.back { --arrive: 0ms; }
+  main .practice-home .regen-wrap { --arrive: 120ms; }
+  main .practice-home .section-card:nth-child(n) { --arrive: calc(200ms + var(--n, 0) * 120ms); }
+  main .practice-home .sections > :nth-child(1) { --n: 0; }
+  main .practice-home .sections > :nth-child(2) { --n: 1; }
+  main .practice-home .sections > :nth-child(3) { --n: 2; }
+  main .practice-home .sections > :nth-child(4) { --n: 3; }
+  main .practice-home .sections > :nth-child(5) { --n: 4; }
+  main .practice-home .sections > :nth-child(6) { --n: 5; }
+  main .practice-home .home-progress { --arrive: 820ms; }
+  main .drill .drill-main { --arrive: 120ms; }
+  main .drill .drill-options, main .drill .drill-swipe > :nth-child(2) { --arrive: 320ms; }
+  main .modal .panel { animation: rise var(--dur-2) var(--ease) both; }
+}
+
+/* Pictures are shown as painted (user, 2026-12-11): no tint, brightness, contrast or saturation change in either theme.
+   Only the blur behind panes and around the window remains. */
+@media (prefers-reduced-motion: no-preference) {
+  main .questions > li:nth-child(1) > .question { --arrive: 80ms; }
+  main .questions > li:nth-child(2) > .question { --arrive: 170ms; }
+  main .questions > li:nth-child(3) > .question { --arrive: 260ms; }
+  main .questions > li:nth-child(4) > .question { --arrive: 350ms; }
+  main .questions > li:nth-child(5) > .question { --arrive: 440ms; }
+  main .questions > li:nth-child(6) > .question { --arrive: 530ms; }
+  main .questions > li:nth-child(7) > .question { --arrive: 620ms; }
+  main .questions > li:nth-child(n + 8) > .question { --arrive: 710ms; }
+}
+
+/* A question's picture is a pale drawing. It is shown as painted; in the dark theme the panes over it are made denser
+   and the words that sit straight on the picture turn dark, so everything stays readable. */
+:root[data-theme='dark'][data-backdrop='question'] { --surface: rgb(26 44 35 / 0.86); --on-art: #13231a; --on-art-shadow: 0 0 12px rgb(255 255 255 / 0.7); }
+/* Options: the two buttons share one row, so the list above never runs out of room. */
+.drill-options .actions { display: flex; flex-wrap: nowrap; gap: var(--space-2); }
+.drill-options .actions > button { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: var(--space-2); white-space: nowrap; }
+.drill-options { align-content: start; }
+.drill-options > * { flex: none; }
+.drill-options .actions > button { font-size: var(--text-sm); gap: 0.35rem; }
+.drill-options .actions > button:first-child { flex: 1.9 1 0; }

@@ -275,6 +275,8 @@ stays at the foot (user, 2026-12-11; last blocks of `App.css`).
 (profile, interviewer, custom, interview, progress; Generic questions keeps the forest room by design; the Interview
 and Progress ones were never looked at in the page). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
 `--window-art`, `data-backdrop='question'`) and back on the way out.
+**Pictures are never altered** (user, 2026-12-11): no tint, brightness, contrast or saturation on any picture or behind
+any pane, in either theme (`--backdrop-tint` is transparent, `--glass-blur` is blur only).
 **Light theme (user, 2026-12-11: "light mode is terrible"):** its own picture (`art/forest_light.jpg`, a pale timber and
 glass room in a birch forest; `--window-art` is set per theme in `index.css`), pale green-white glass, deep green for
 selection, dark text on the picture (`--on-art`). The icon (`Icons.tsx`, `favicon.svg`, `logo.svg`) is a green square
@@ -285,7 +287,8 @@ name sits on the picture top left in a display serif (`--font-brand`, used only 
 controls are a glass bar top right and the tabs a second glass bar on the next line (the foot bar on a phone). Practice
 opens with the picture left open, the three sections as a column of panels down the right and a progress panel along
 the foot (`.practice-home`). Screens
-cross-fade (`go()` in `App.tsx`). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
+cross-fade (`go()` in `App.tsx`, 0.7 s; the background picture 1.6 s) and every card and panel arrives one after another
+(`arrive` keyframes, last block of `App.css`; user, 2026-12-11). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
 blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a painted gold icon ("simple and
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
 professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
