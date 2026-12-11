@@ -6,12 +6,13 @@
  */
 :root {
   color-scheme: light;
-  --bg: #e8ebf3;
+  --bg: #e3e9f8;
   --surface: rgb(255 255 255 / 0.6); /* glass: what lies behind shows through, blurred */
   --surface-strong: rgb(250 251 254 / 0.9); /* popups and dialogs: text over text must stay readable */
   --solid: #ffffff; /* where nothing may show through (native menus) */
   --sunken: rgb(24 30 56 / 0.07); /* tracks, wells, quiet fills */
-  --backdrop-tint: rgb(236 239 248 / 0.45); /* laid over the blurred painting behind every page */
+  --backdrop-tint: rgb(222 230 252 / 0.5); /* laid over the blurred painting behind every page */
+  --foil: 0.3; /* how strongly the rough foil texture shows on a pane */
   --glass-shine: rgb(255 255 255 / 0.85); /* the lit top edge of a pane */
   --glass-rim: rgb(255 255 255 / 0.55);
   --text: #14161c;
@@ -40,7 +41,7 @@
   --on-stage: #ffffff;
   --scrim: rgb(15 17 21 / 0.55);
   --shadow-rgb: 20 24 40;
-  --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(var(--shadow-rgb) / 0.08), 0 12px 28px -10px rgb(var(--shadow-rgb) / 0.22);
+  --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 2px 4px rgb(var(--shadow-rgb) / 0.1), 0 18px 34px -12px rgb(var(--shadow-rgb) / 0.34), 0 44px 80px -36px rgb(var(--shadow-rgb) / 0.4);
   --shadow-2: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 4px 8px rgb(var(--shadow-rgb) / 0.08), 0 28px 56px -16px rgb(var(--shadow-rgb) / 0.34);
   --press: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 0 rgb(var(--shadow-rgb) / 0.2), 0 4px 0 -1px var(--accent-hover), 0 12px 22px -8px rgb(61 91 217 / 0.55); /* a raised key */
   --glass-blur: blur(22px) saturate(1.7);
@@ -98,14 +99,14 @@
 /* Dark theme: chosen with the switch, or the system's when nothing was chosen. Keep both lists the same. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0d13; --surface: rgb(30 34 48 / 0.55); --surface-strong: rgb(22 25 35 / 0.92); --solid: #191c23; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
-  --backdrop-tint: rgb(9 11 17 / 0.6); --glass-shine: rgb(255 255 255 / 0.16); --glass-rim: rgb(255 255 255 / 0.07);
+  --bg: #070b24; --surface: rgb(18 28 78 / 0.55); --surface-strong: rgb(12 18 52 / 0.93); --solid: #0e1540; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
+  --backdrop-tint: rgb(6 10 40 / 0.72); --glass-shine: rgb(190 205 255 / 0.2); --glass-rim: rgb(170 190 255 / 0.09); --foil: 0.15;
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
   --accent: #8098ff; --accent-hover: #9db0ff; --on-accent: #0d1020; --accent-edge: #8098ff;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;
   --danger: #ff8a80; --danger-soft: #3a1614; --rec: #ff5a4d; --notice-bg: rgb(128 152 255 / 0.1); --stage: #000000; --scrim: rgb(0 0 0 / 0.7);
   --shadow-rgb: 0 0 0;
-  --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 30px -10px rgb(0 0 0 / 0.6);
+  --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 2px 4px rgb(0 0 0 / 0.45), 0 20px 38px -12px rgb(0 0 4 / 0.75), 0 50px 90px -36px rgb(0 0 10 / 0.85);
   --shadow-2: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 4px 10px rgb(0 0 0 / 0.45), 0 30px 60px -16px rgb(0 0 0 / 0.75);
   --press: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 1px 0 rgb(0 0 0 / 0.4), 0 4px 0 -1px #5b72d6, 0 12px 24px -8px rgb(128 152 255 / 0.45);
 }

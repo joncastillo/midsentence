@@ -179,39 +179,11 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
     )
   }
 
-  // Where to pick up: the first question not passed yet.
-  const started = Object.keys(progress).length > 0
-  const next = (() => {
-    for (const s of course.sections)
-      for (const g of s.groups) {
-        const i = g.questions.findIndex((q) => !progress[key(s.id, g.id, q.id)]?.passed)
-        if (i >= 0) return { s, g, i, p: progress[key(s.id, g.id, g.questions[i].id)] }
-      }
-    return null
-  })()
-
   return (
     <div className="practice">
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
-      {next && (
-        <section className="panel hero">
-          <div className="hero-text">
-            <p className="eyebrow">{started ? 'Continue' : 'Start here'}</p>
-            <h3>{next.s.title}</h3>
-            <p className="muted">
-              {next.g.title} · question {next.i + 1} of {next.g.questions.length}
-              {next.p ? ` · best so far ${next.p.best.toFixed(1)}` : ''}
-            </p>
-            <p className="hero-question">{next.g.questions[next.i].text}</p>
-            <button className="primary big" onClick={() => setWhere({ section: next.s.id, group: next.g.id, question: next.g.questions[next.i].id })}>
-              {started ? 'Resume practice' : 'Start practising'}
-            </button>
-          </div>
-          <Art className="hero-art" ids={[next.g.questions[next.i].id, `g_${next.g.id}`, next.s.id]} />
-        </section>
-      )}
       <div className="sections">
         {course.sections.map((s, i) => {
           const c = count(s)

@@ -2202,6 +2202,14 @@ body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: v
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .modal .panel::before { content: none; }
+/* Rough foil: a crumpled-foil texture (art/foil.png, tiles, transparent glints and creases) over every pane's glass,
+   on its own layer so its strength (--foil) never touches the text. Popups carry it fainter, under their own fill. */
+.topbar::after, .panel::after, .drill-top::after, .section-card::after, .face-pick::after, .rental-pop::after, .info-pop::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: url('/art/foil.png') 0 0 / 340px; opacity: var(--foil);
+}
+.rental-pop, .info-pop { isolation: isolate; }
+.rental-pop::after, .info-pop::after, .modal .panel::after { opacity: calc(var(--foil) * 0.5); }
 .topbar { box-shadow: var(--shadow-1); border-bottom-color: transparent; }
 .panel, .drill-top, .section-card, .face-pick { border-color: transparent; box-shadow: var(--shadow-1); }
 .rental-pop, .info-pop, .modal .panel { background: var(--surface-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-2); border-color: transparent; }
@@ -2285,18 +2293,53 @@ button.primary:disabled { box-shadow: none; transform: none; }
 .companion-sync button { min-height: 2rem; padding: 0 0.6rem; font-size: var(--fs-xs); }
 .companion-sync span { font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 4.5rem; text-align: center; }
 
-/* Progress: saved interviews and practice answers. */
-.saved { display: grid; gap: var(--space-4); }
-.saved-row { border-top: 1px solid var(--border); }
-.saved-head { display: grid; gap: 0.15rem; width: 100%; padding: var(--space-3) 0; text-align: left; background: none; border: 0; box-shadow: none; border-radius: 0; min-height: var(--tap); }
-.saved-title { font-weight: 600; }
+/* Progress: a list of saved answers and interviews on the left, the chosen one on the right with score bars and the
+   coach's comments. On a phone the list is the screen and the chosen one covers it. */
+.saved { display: grid; grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.saved-list { display: grid; gap: 0.15rem; padding: var(--space-3); max-height: calc(100dvh - 11rem); overflow-y: auto; position: sticky; top: 7rem; }
+.saved-list h4 { margin: var(--space-3) var(--space-2) var(--space-1); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.saved-totals { display: flex; gap: var(--space-4); margin: 0; padding: var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+.saved-totals b { display: block; font-size: var(--fs-xl); color: var(--text); font-family: var(--font-mono); }
+.saved-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.1rem var(--space-3); align-items: center; width: 100%; padding: var(--space-2); text-align: left; background: none; border: 0; box-shadow: none; border-radius: var(--radius-md, 0.75rem); min-height: var(--tap); }
+.saved-item:hover { background: var(--sunken); }
+.saved-item.active { background: var(--brand-soft); }
+.saved-item .saved-score { grid-row: span 2; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border-radius: 50%; font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); background: var(--sunken); }
+.saved-item > :not(.saved-score) { grid-column: 2; }
+.saved-item:not(:has(.saved-score)) > * { grid-column: 1 / -1; }
+.saved-title { font-weight: 600; font-size: var(--fs-sm); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .saved-meta { font-size: var(--fs-xs); color: var(--muted); }
-.saved-meta .good { color: var(--good); }
-.saved-body { display: grid; gap: var(--space-2); padding-bottom: var(--space-4); justify-items: start; }
-.saved-body p { margin: 0; }
-.saved-you, .saved-review { white-space: pre-wrap; }
-.saved-her { color: var(--muted); }
-.saved-scores { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); }
+.saved-score.good, .saved-average.good b { color: var(--good); }
+.saved-score.fair, .saved-average.fair b { color: var(--warn); }
+.saved-score.low, .saved-average.low b { color: var(--bad); }
+.saved-detail { display: grid; gap: var(--space-3); align-content: start; min-height: 20rem; }
+.saved-detail :is(h3, h4, p, ul) { margin: 0; }
+.saved-detail h4 { margin-top: var(--space-2); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.saved-detail ul { padding-left: 1.1rem; display: grid; gap: var(--space-1); }
+.saved-back { display: none; justify-self: start; }
+.saved-scoreboard { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: center; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--sunken); }
+.saved-average { display: grid; justify-items: center; min-width: 5.5rem; }
+.saved-average b { font-family: var(--font-mono); font-size: 3rem; line-height: 1; }
+.saved-average span { font-size: var(--fs-xs); color: var(--muted); }
+.score-bars { display: grid; gap: var(--space-2); }
+.score-bar { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(3rem, 1fr) 2rem; gap: var(--space-3); align-items: center; font-size: var(--fs-sm); }
+.score-bar b { font-family: var(--font-mono); text-align: right; }
+.score-track { height: 0.5rem; border-radius: var(--radius-pill); background: var(--sunken); overflow: hidden; }
+.score-track i { display: block; height: 100%; border-radius: inherit; }
+.score-track i.good { background: var(--good); } .score-track i.fair { background: var(--warn); } .score-track i.low { background: var(--bad); }
+.saved-you, .saved-review, .saved-example { white-space: pre-wrap; line-height: 1.6; }
+.saved-example { padding: var(--space-3) var(--space-4); border-left: 3px solid var(--brand); background: var(--brand-soft); border-radius: 0 var(--radius-md, 0.75rem) var(--radius-md, 0.75rem) 0; }
+.saved-talk { display: grid; gap: var(--space-3); }
+.saved-talk p b { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.saved-talk .saved-you { padding-left: var(--space-3); border-left: 3px solid var(--brand); }
+.saved-delete { margin-top: var(--space-3); }
+@media (max-width: 52em) {
+  .saved { grid-template-columns: minmax(0, 1fr); }
+  .saved-list { position: static; max-height: none; }
+  .saved:not(.is-reading) .saved-detail, .saved.is-reading .saved-list { display: none; }
+  .saved-back { display: inline-flex; }
+  .saved-scoreboard { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .score-bar { grid-template-columns: minmax(5rem, 8rem) minmax(2rem, 1fr) 2rem; }
+}
 
 /* Interviewer: choosing her voice. */
 .voices { display: grid; gap: var(--space-3); }
@@ -2307,3 +2350,46 @@ button.primary:disabled { box-shadow: none; transform: none; }
 .voice-name { display: grid; flex: 1 1 auto; min-width: 0; }
 .voice-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .voice-list button { flex: none; min-height: 2.25rem; padding: 0 0.8rem; font-size: var(--fs-sm); }
+
+/* Header: the brand and the account controls on one line; on a wide screen the tabs are a second line under them (on a
+   phone they are the bar at the foot). Nothing in the first line wraps: the wordmark and labels give way first. */
+.app-header { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'brand account' 'tabs tabs'; align-items: center; gap: 0 var(--space-3); padding-block: var(--space-2) 0; }
+.brand { grid-area: brand; }
+.account { grid-area: account; justify-self: end; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; }
+.account > * { flex: none; }
+.signout { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.signout svg { display: none; }
+@media (min-width: 56.25em) {
+  .tabs { grid-area: tabs; justify-self: start; margin: var(--space-1) 0 var(--space-2) calc(var(--space-3) * -1); }
+}
+@media (max-width: 56.24em) {
+  .app-header { padding-block: var(--space-2); }
+  .account { gap: var(--space-1); }
+  .signout svg { display: block; }
+  .signout span { display: none; }
+  .signout { min-width: var(--tap); min-height: var(--tap); justify-content: center; text-decoration: none; }
+}
+@media (max-width: 26em) { .wordmark { display: none; } }
+
+/* One screen fades into the next (App.tsx go()). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: ease; }
+
+/* Text: headings balance their lines, running text avoids orphans and never runs wider than is comfortable to read. */
+h1, h2, h3, h4, .question-text, .saved-title { text-wrap: balance; }
+p, li, label { text-wrap: pretty; }
+.panel p, .panel li, .drill-options label, .saved-body p { max-width: 68ch; }
+.panel > h3, .panel > h4 { margin: 0 0 var(--space-2); letter-spacing: -0.01em; }
+.panel p { line-height: 1.55; }
+.page-title { margin-bottom: 0; }
+.muted.small-text, .small-text { line-height: 1.45; }
+
+/* Cards float: a pane that can be pressed lifts further under the pointer. */
+.panel, .drill-top, .section-card, .face-pick { box-shadow: var(--shadow-1); }
+
+/* The name, very large and very faint, fills the header behind its controls. Its own box clips it, so the header's
+   popups are not clipped with it. */
+.topbar-word { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: grid; place-items: center; }
+.topbar-word b { font-size: clamp(3rem, 12.5vw, 12rem); font-weight: 800; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; color: var(--text); opacity: 0.09; transform: translateY(6%); user-select: none; }
+
+.brand-mark { width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); object-fit: cover; }
+.signin-card .brand-mark { width: 4rem; height: 4rem; border-radius: 1rem; }

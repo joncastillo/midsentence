@@ -20,7 +20,7 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
     return json({
       answers: answers.results.map((a) => {
         const scores = JSON.parse(a.scores_json) as { id: string; title: string; score: number }[]
-        const feedback = JSON.parse(a.feedback_json) as { improvements?: string[]; strengths?: string[] }
+        const feedback = JSON.parse(a.feedback_json) as { improvements?: string[]; strengths?: string[]; example?: string }
         return {
           id: a.id,
           question: a.question_text,
@@ -32,6 +32,7 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
           passed: !!a.passed,
           strengths: feedback.strengths ?? [],
           improvements: feedback.improvements ?? [],
+          example: feedback.example ?? '',
           at: a.created_at,
         }
       }),

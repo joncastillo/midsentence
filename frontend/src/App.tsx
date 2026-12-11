@@ -1,5 +1,6 @@
 import { SavedScreen } from './progress/SavedScreen'
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
@@ -15,7 +16,7 @@ import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Interviewer', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
@@ -103,6 +104,14 @@ export default function App() {
   if (user === undefined) return null
   if (user === null) return <SignIn onUser={setUser} />
 
+  /** Changes the screen; the old one cross-fades into the new where the browser supports view transitions. */
+  const go = (next: Screen) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+    if (next === screen) return
+    if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(() => flushSync(() => setScreen(next)))
+    else setScreen(next)
+  }
+
   return (
     <>
       <a className="skip" href="#main">
@@ -110,6 +119,9 @@ export default function App() {
       </a>
       {/* The bar spans the window; its contents line up with the page below. */}
       <div className="topbar">
+        <span className="topbar-word" aria-hidden="true">
+          <b>MidSentence</b>
+        </span>
         <header className="app-header">
           <div className="brand">
             <Logo />
@@ -117,7 +129,7 @@ export default function App() {
           </div>
           <nav className="tabs" aria-label="Screens">
             {screens.map((s) => (
-              <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => setScreen(s)}>
+              <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
                 <Icon name={TAB[s].icon} />
                 <span className="tab-label">{TAB[s].label}</span>
               </button>
@@ -149,8 +161,11 @@ export default function App() {
               </svg>
             </button>
             <span className="account-name">{user.name}</span>
-            <button className="link" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Practice')))}>
-              Sign out
+            <button className="link signout" aria-label="Sign out" title="Sign out" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Practice')))}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4" />
+              </svg>
+              <span>Sign out</span>
             </button>
           </div>
         </header>

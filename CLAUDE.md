@@ -206,9 +206,14 @@ Light and dark themes, tokens in `frontend/src/index.css` (`:root` and `:root[da
 person's choice from the header switch, else the system's). A top bar across the window, pill tabs, rounded cards with
 soft shadows, one blue accent, Inter throughout (mono only for numbers and keys). Never name a colour in `App.css` except
 through a token, or one theme breaks. The current rules are the "Direction B" block at the end of `App.css`.
-Colour arrives through painted pictures made with Krea in a flat geometric gouache style (`frontend/public/art/<id>.jpg`,
-shown by `frontend/src/Art.tsx`; `HAVE` lists the ids that exist: sections by id, groups as `g_<id>`, questions by id).
-Only the three sections are painted so far; the rest need the card free (her face unloaded).
+Since 2026-12-11 (user: "visually spectacular", "no need to do geometric", "dark midnight blue", "rough foil glass
+texture", "make cards float"): the dark theme is midnight blue; every pane carries a crumpled-foil texture
+(`public/art/foil.png` on the pane's `::after`, strength `--foil`); shadows are deep; the header is one line (brand left,
+controls right) with the tabs as a second line on wide screens, and the name very large and faint behind it
+(`.topbar-word`); screens cross-fade (`go()` in `App.tsx`, view transitions). Pictures are cinematic scenes painted by
+Krea, one per section, group (`g_<id>`) and question: `python scripts/paint_art.py` (system Python with Pillow, ComfyUI
+open; about 20 s each; skips what exists) writes `frontend/public/art/<id>.jpg` and `frontend/src/artList.json`, which
+`Art.tsx` reads. The icon (`public/icon.png`, favicon, apple-touch-icon) is painted too. Practice has no Continue panel.
 The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
 still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
 taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.

@@ -91,13 +91,6 @@ export function Icon({ name }: { name: IconName }) {
 
 /** The brand mark: a speech bubble that stops on a dash, mid-sentence. */
 export function Logo() {
-  return (
-    // An opening quotation mark, and the dash where the sentence is cut off, running off the edge.
-    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" fill="#000" />
-      <path d="M13 5.5C8.5 7 5 10.5 5 15a4.2 4.2 0 1 0 4.2-4.2c-.4 0-.8.05-1.1.15C8.8 9.2 10.6 7.8 13.6 7Z" fill="#e8e8e8" />
-      <path d="M25 5.5C20.5 7 17 10.5 17 15a4.2 4.2 0 1 0 4.2-4.2c-.4 0-.8.05-1.1.15.7-1.75 2.5-3.15 5.5-3.95Z" fill="#e8e8e8" />
-      <rect x="5" y="23.5" width="27" height="3.5" fill="#ff5a3c" />
-    </svg>
-  )
+  // Painted with Krea (gold foil quotation marks on midnight blue): frontend/public/icon.png.
+  return <img className="brand-mark" src="/icon.png" alt="" width={256} height={256} />
 }
