@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { keepRunning } from '../phoneAudio'
+import { keepRunning, onMicClosed, onTap } from '../phoneAudio'
 
 export type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
 /** On the hosted address the face arrives on the interview's own socket; useInterview hands it over through this. */
@@ -37,10 +37,10 @@ export function NeuralInterviewer({
 
   useEffect(() => {
     if (!started) return
-    const audio = new AudioContext({ latencyHint: 'interactive' })
-    const gain = audio.createGain()
+    let audio = new AudioContext({ latencyHint: 'interactive' })
+    let gain = audio.createGain()
     gain.connect(audio.destination)
-    const unkeep = keepRunning(audio) // a phone pauses it while the microphone is open
+    let unkeep = keepRunning(audio) // a phone pauses it while the microphone is open
     const frames: Frame[] = []
     const sources = new Set<AudioBufferSourceNode>()
     let hello: Hello | null = null
@@ -140,6 +140,27 @@ export function NeuralInterviewer({
       void audio.resume() // a phone may start it suspended
     } else connect()
 
+    // An iPhone can leave an audio clock silent for good once the microphone has been open (user, 2026-12-12: her voice
+    // was gone after answering). When the microphone closes, a fresh one takes over; any tap wakes the current one.
+    const rebuild = () => {
+      if (closed) return
+      for (const s of sources) s.stop()
+      sources.clear()
+      frames.splice(0).forEach((f) => f.image.close())
+      unkeep()
+      void audio.close().catch(() => {})
+      audio = new AudioContext({ latencyHint: 'interactive' })
+      gain = audio.createGain()
+      gain.connect(audio.destination)
+      unkeep = keepRunning(audio)
+      nextAt = 0
+      void audio.resume().catch(() => {})
+    }
+    const offMic = onMicClosed(rebuild)
+    const offTap = onTap(() => {
+      if (audio.state !== 'running') void audio.resume().catch(() => {})
+    })
+
     const draw = () => {
       raf = requestAnimationFrame(draw)
       const now = audio.currentTime
@@ -167,6 +188,8 @@ export function NeuralInterviewer({
     return () => {
       closed = true
       unkeep()
+      offMic()
+      offTap()
       if (feed) feed.onSlice = feed.onFlush = null
       clearTimeout(retry)
       clearInterval(report)

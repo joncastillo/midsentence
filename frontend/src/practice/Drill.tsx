@@ -859,7 +859,13 @@ export function Drill({
                     Start
                   </button>
                 )}
-                {phase === 'ready' && begun && (
+                {phase === 'ready' && begun && handsFree && !error && (
+                  <p className="scoring" role="status">
+                    Listening starts when the question ends
+                  </p>
+                )}
+                {/* Hands-free needs no button (user, 2026-12-12): listening starts by itself; it shows only when that failed. */}
+                {phase === 'ready' && begun && (!handsFree || error) && (
                   <button className="primary big" onClick={() => void startAnswer()}>
                     <Icon name="mic" />
                     {follow?.asking ? 'Answer the follow-up' : history.length ? 'Try again' : handsFree ? 'Answer now' : 'Answer'}
