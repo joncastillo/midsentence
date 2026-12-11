@@ -13,17 +13,41 @@ const PLAIN = [/Daniel/i, /Samantha/i, /Karen/i, /Moira/i, /Tessa/i, /Arthur/i]
 // Apple's novelty and Eloquence voices (user, 2026-12-12: "I only hear a robotic voice" on an iPhone): never chosen.
 const ROBOTIC = /\b(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Kathy|Fred)\b/i
 
+// An iPhone names a downloaded voice plainly ("Karen") and says Premium or Enhanced only in its address
+// (com.apple.voice.premium.en-AU.Karen; user, 2026-12-12: Karen Premium was passed over for a compact Daniel).
+const quality = (v: SpeechSynthesisVoice) => (/premium/i.test(v.voiceURI + v.name) ? 'Premium' : /enhanced|neural|natural/i.test(v.voiceURI + v.name) ? 'Enhanced' : '')
+const CHOSEN = 'ms.devicevoice' // the voice picked in the companion box (its voiceURI); unset = chosen here
+
+/** The device's English voices, the better ones first, for the picker in the companion box. */
+export function deviceVoices(): { uri: string; label: string }[] {
+  if (!canSpeak()) return []
+  const rank = (v: SpeechSynthesisVoice) => (quality(v) === 'Premium' ? 0 : quality(v) ? 1 : 2)
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.toLowerCase().startsWith('en') && !ROBOTIC.test(v.name))
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+    .map((v) => ({ uri: v.voiceURI, label: `${v.name} (${v.lang.replace('_', '-')})${quality(v) ? `, ${quality(v)}` : ''}` }))
+}
+export const chosenDeviceVoice = () => localStorage.getItem(CHOSEN) ?? ''
+export const setDeviceVoice = (uri: string) => (uri ? localStorage.setItem(CHOSEN, uri) : localStorage.removeItem(CHOSEN))
+
 function pickVoice(): SpeechSynthesisVoice | undefined {
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en') && !ROBOTIC.test(v.name))
+  const all = speechSynthesis.getVoices()
+  const mine = all.find((v) => v.voiceURI === chosenDeviceVoice())
+  if (mine) return mine
+  const voices = all.filter((v) => v.lang.toLowerCase().startsWith('en') && !ROBOTIC.test(v.name))
   const british = voices.filter((v) => /en[-_]gb/i.test(v.lang))
-  // A downloaded Enhanced or Premium voice beats every compact one.
-  const better = voices.filter((v) => /enhanced|premium|neural|natural/i.test(v.name))
-  for (const pool of [better.filter((v) => british.includes(v)), better, british, voices])
-    for (const want of [...PREFERRED, ...PLAIN]) {
-      const hit = pool.find((v) => want.test(v.name))
-      if (hit) return hit
-    }
-  return better[0] ?? british[0] ?? voices[0]
+  // A downloaded Premium voice beats an Enhanced one, which beats every compact one, whatever its accent.
+  const better = [...voices.filter((v) => quality(v) === 'Premium'), ...voices.filter((v) => quality(v) === 'Enhanced')]
+  const named = (pools: SpeechSynthesisVoice[][]) => {
+    for (const pool of pools)
+      for (const want of [...PREFERRED, ...PLAIN]) {
+        const hit = pool.find((v) => want.test(v.name))
+        if (hit) return hit
+      }
+  }
+  // Any downloaded voice before a compact one, even one not named in the lists above.
+  return named([better.filter((v) => british.includes(v)), better]) ?? better[0] ?? named([british, voices]) ?? british[0] ?? voices[0]
 }
 
 /** The device voice that would speak now, for the (i). */

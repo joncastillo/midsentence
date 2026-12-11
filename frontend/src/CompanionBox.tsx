@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
+import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
 import { useRented } from './RentalHud'
 import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
@@ -17,6 +18,16 @@ export function CompanionBox() {
   const [address, setAddress] = useState(HERE)
   const [badAddress, setBadAddress] = useState(false)
   const [ownVoice, setOwnVoice] = useState(browserVoiceWanted)
+  // The device's own voice, the last resort (user, 2026-12-12): chosen here, else the best English one it has.
+  const [voices, setVoices] = useState(deviceVoices)
+  const [deviceVoice, setDeviceVoiceNow] = useState(chosenDeviceVoice)
+  useEffect(() => {
+    if (typeof speechSynthesis === 'undefined') return
+    const fill = () => setVoices(deviceVoices())
+    speechSynthesis.addEventListener('voiceschanged', fill) // some browsers fill the list late
+    fill()
+    return () => speechSynthesis.removeEventListener('voiceschanged', fill)
+  }, [])
   const [sync, setSync] = useState(() => Number(localStorage.getItem('midsentence_lipsync_ms') ?? 0) || 0)
   const nudge = (by: number) => {
     const v = Math.max(-400, Math.min(400, sync + by))
@@ -226,6 +237,22 @@ export function CompanionBox() {
             <b>Without the companion</b>, make the interviewer's own voice (Kokoro) in this browser: a 90 to 310 MB download, once. Where the device is too slow for it, the system's voice speaks.
           </span>
         </label>
+        {voices.length > 0 && (
+          <label className="device-voice">
+            <span>Device voice</span>
+            <select
+              value={voices.some((v) => v.uri === deviceVoice) ? deviceVoice : ''}
+              onChange={(e) => (setDeviceVoice(e.target.value), setDeviceVoiceNow(e.target.value))}
+            >
+              <option value="">Best available</option>
+              {voices.map((v) => (
+                <option key={v.uri} value={v.uri}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {link.note && <p className="error" role="alert">{link.note}</p>}
       </div>
     </div>

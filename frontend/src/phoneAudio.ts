@@ -46,6 +46,25 @@ export function onTap(callback: () => void): () => void {
   }
 }
 
+let shared: AudioContext | null = null
+/**
+ * One audio clock for the voices made on the page (Kokoro here, the companion's /speak). A phone starts a clock made
+ * outside a tap paused and lets it run only from a tap (user, 2026-12-12), so it is made at the first tap and woken
+ * again by every later one.
+ */
+export function pageAudio(): AudioContext {
+  shared ??= new AudioContext()
+  if (shared.state !== 'running') void shared.resume().catch(() => {})
+  return shared
+}
+if (typeof window !== 'undefined' && typeof AudioContext !== 'undefined') {
+  onTap(() => {
+    const first = !shared
+    pageAudio()
+    if (first && shared) keepRunning(shared)
+  })
+}
+
 /** Keeps an audio clock running: a phone pauses it ("interrupted", "suspended") around the microphone. */
 export function keepRunning(audio: AudioContext): () => void {
   const wake = () => {

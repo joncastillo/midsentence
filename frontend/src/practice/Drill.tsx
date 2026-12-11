@@ -13,7 +13,7 @@ import { Marquee } from '../Marquee'
 
 const NO_TURNS: FollowUp[] = []
 import { speak, stopSpeaking, systemVoiceName } from './speak'
-import { browserVoiceNote, browserVoiceReady } from './kokoroVoice'
+import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
 import { addBody, addLook, addSmile, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
@@ -194,6 +194,11 @@ export function Drill({
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
   const [narrating, setNarrating] = useState(false) // she is reading the advice aloud
+  // Kokoro in this browser starts downloading as soon as a question opens on the site, not at the first line she says
+  // (user, 2026-12-12: on an iPhone the first questions were always the robotic system voice).
+  useEffect(() => {
+    if (browserVoice) loadBrowserVoice()
+  }, [browserVoice])
   // Kept with the account on the site for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
   useEffect(() => {
     let live = true

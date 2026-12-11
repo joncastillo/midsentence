@@ -1,4 +1,4 @@
-import { playback } from '../phoneAudio'
+import { pageAudio, playback } from '../phoneAudio'
 // Her own voice (Kokoro, emma) made in the browser, for when no companion is connected. The device's built-in speech stays
 // the last resort: while the model is still arriving, where it is switched off, and on a device too slow to keep up.
 
@@ -14,7 +14,8 @@ type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'audio'
 let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
 let failure = '' // why it gave way, for the (i)
 let worker: Worker | null = null
-let ctx: AudioContext | null = null
+let misses = 0 // first sentences too slow in a row
+const MISSES_TO_GIVE_UP = 2
 let run = 0
 let onAudio: ((m: Out) => void) | null = null
 let playing: AudioBufferSourceNode[] = []
@@ -85,10 +86,8 @@ export function sayInBrowser(text: string): Promise<boolean> {
   stopBrowserVoice()
   const id = run
   const parts = sentences(text)
-  ctx ??= new AudioContext()
   playback() // an iPhone may still be on the earpiece from the microphone
-  void ctx.resume()
-  const audio = ctx
+  const audio = pageAudio()
   return new Promise((resolve) => {
     let next = 0 // when the next sentence may begin, on the audio clock
     let got = 0
@@ -99,8 +98,12 @@ export function sayInBrowser(text: string): Promise<boolean> {
     }
     const wait = setTimeout(() => {
       if (got) return
-      state = 'failed' // too slow here: the system's voice from now on
-      failure = 'too slow on this device (the first sentence took over 3.5 s)'
+      // Too slow for this line: the system's voice says it. Twice in a row and it is the system's voice for the visit
+      // (user, 2026-12-12: one slow first sentence on an iPhone used to switch Kokoro off at once).
+      if (++misses >= MISSES_TO_GIVE_UP) {
+        state = 'failed'
+        failure = `too slow on this device (the first sentence took over ${FIRST_SOUND_MS / 1000} s, twice)`
+      }
       stopBrowserVoice()
       end(false)
     }, FIRST_SOUND_MS)
@@ -108,6 +111,7 @@ export function sayInBrowser(text: string): Promise<boolean> {
       if (m.type === 'error') return end(m.id === -1 || got > 0) // cut off counts as said; a failure before any sound does not
       if (m.type !== 'audio' || m.id !== id || id !== run) return
       got++
+      misses = 0
       const buffer = audio.createBuffer(1, m.audio.length, m.rate)
       buffer.copyToChannel(m.audio as Float32Array<ArrayBuffer>, 0)
       const source = audio.createBufferSource()

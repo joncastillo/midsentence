@@ -12,7 +12,13 @@ self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'load') {
     KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: m.device === 'webgpu' ? 'fp32' : 'q8', device: m.device })
-      .then((made) => ((tts = made), self.postMessage({ type: 'ready' })))
+      // One short line made before saying ready: the first run sets the model up and is several times slower than the
+      // rest, and on a phone it alone used to miss the first-sound limit (user, 2026-12-12).
+      .then(async (made) => {
+        tts = made
+        await made.generate('Hello.', { voice: 'bf_emma' }).catch(() => null)
+        self.postMessage({ type: 'ready' })
+      })
       .catch((err: unknown) => self.postMessage({ type: 'failed', why: err instanceof Error ? err.message.slice(0, 200) : 'could not load' }))
     return
   }

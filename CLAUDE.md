@@ -221,7 +221,11 @@ on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so 
 (first sound must come within 3.5 s, once, or the system voice takes over for the visit). The system voice never picks Apple's novelty and
 Eloquence voices (Rocko, Grandpa, Eddy...; user, 2026-12-12: "only a robotic voice" on an iPhone) and prefers an Enhanced or
 Premium one, then Daniel, Samantha and the like (`pickVoice` in `speak.ts`); the (i) names the device voice and why Kokoro
-is not speaking there (`browserVoiceNote`). The WebGPU path never finished loading in the headless test.
+is not speaking there (`browserVoiceNote`). Kokoro in the browser (user, 2026-12-12, iPhone): starts downloading when a question opens, makes one
+short line before saying ready (the first run is the slow one), gives way to the system voice for a line that misses 3.5 s and
+only for the visit after two such misses in a row, and plays on one audio clock started by a tap (`pageAudio` in
+`phoneAudio.ts`, shared with the companion's /speak). A device voice can be chosen in the companion box (`ms.devicevoice`);
+an iPhone's Premium or Enhanced voice is recognised by its address (com.apple.voice.premium...), not its name. The WebGPU path never finished loading in the headless test.
 A member can store a GitHub token (`/api/interview/projects/github`, sealed like the rental key under `github:<user id>`
 in `midsentence_settings`) so the site can read the README of their private projects; it is never sent back to a page.
 

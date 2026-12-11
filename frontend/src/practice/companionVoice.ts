@@ -3,9 +3,8 @@
 // this browser and the device's own speech. The next sentence is made while the current one plays.
 
 import { bridge, companionLink } from '../interview/companion'
-import { playback } from '../phoneAudio'
+import { pageAudio, playback } from '../phoneAudio'
 
-let ctx: AudioContext | null = null
 let run = 0
 let playing: AudioBufferSourceNode | null = null
 let wake: (() => void) | null = null
@@ -51,10 +50,8 @@ export async function sayOnCompanion(text: string): Promise<string | null> {
   stopCompanionVoice()
   const id = run
   const parts = sentences(text)
-  ctx ??= new AudioContext()
   playback() // an iPhone may still be on the earpiece from the microphone
-  void ctx.resume()
-  const audio = ctx
+  const audio = pageAudio()
   let next = clip(parts[0])
   for (let i = 0; i < parts.length; i++) {
     const wav = await next

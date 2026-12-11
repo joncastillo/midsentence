@@ -3172,3 +3172,7 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .saved-chat { margin-top: 0; min-height: 0; height: 100%; }
 .saved-chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .saved-chat .term { flex: 1 1 auto; max-height: none; min-height: 8rem; }
+
+/* Companion box: the device voice picker (user, 2026-12-12). */
+.device-voice { display: flex; flex-direction: column; gap: var(--space-1); }
+.device-voice select { max-width: 100%; }
