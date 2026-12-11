@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from './Icons'
+import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { useRented } from './RentalHud'
 import { companionLink, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
@@ -47,6 +48,8 @@ export function CompanionBox() {
     }
   }
   const on = !!link.face
+  const [chosen, setChosen] = useState(() => (localStorage.getItem('ms.talk.model') ?? '').replace(/^code:/, '')) // the Claude Code model for her lines and the scoring
+  const [pairing, setPairing] = useState(false) // a pairing code is in play: this computer's companion has one, or this device holds one
   // Her voice, asked once she is on: the Fish Audio voice chosen for this face, or Kokoro. A rented machine does not say.
   const [voice, setVoice] = useState<string | null>(null)
   useEffect(() => {
@@ -58,10 +61,10 @@ export function CompanionBox() {
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   const busy = looking || link.waking
-  const tone = on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const tone = pairing && !busy ? 'pairing' : on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
+  const state = pairing && !busy ? (on ? 'Pairing on, her face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
-    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${open ? 'open' : ''}`} tabIndex={0}>
+    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0}>
       {state && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
@@ -78,10 +81,31 @@ export function CompanionBox() {
           Connect companion
         </button>
       )}
-      <button className="rental-gear" aria-label="About the companion and its address" aria-expanded={open} title="About the companion and its address" onClick={() => setOpen(!open)}>
+      <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => setOpen(!open)}>
         <Icon name="settings" />
       </button>
       <div className="rental-pop companion-pop" role="tooltip">
+        <strong className="companion-heading">Companion settings</strong>
+        {link.models.length > 0 && (
+          <label className="companion-model">
+            <strong>Model</strong>
+            <select
+              value={link.models.includes(chosen) ? chosen : (link.model ?? link.models[0])}
+              onChange={(e) => {
+                setChosen(e.target.value)
+                localStorage.setItem('ms.talk.model', `code:${e.target.value}`)
+              }}
+            >
+              {link.models.map((m) => (
+                <option key={m} value={m}>
+                  {m === 'codex' ? 'Codex' : `Claude ${cap(m)}`}
+                </option>
+              ))}
+            </select>
+            <span className="muted">Writes her lines in the interview and scores your practice answers, through Claude Code on the PC.</span>
+          </label>
+        )}
+        <PairBox onState={setPairing} />
         {on && (
           <>
             <strong>In use now</strong>
@@ -89,7 +113,7 @@ export function CompanionBox() {
               <dt>Runs on</dt>
               <dd>{link.where === 'vast' ? 'Rented machine' : 'Your PC'}</dd>
               <dt>Her lines</dt>
-              <dd>{link.model ? (link.model === 'codex' ? 'Codex' : `Claude ${cap(link.model)} (Claude Code)`) : "The site's models"}</dd>
+              <dd>{link.model ? ((link.models.includes(chosen) ? chosen : link.model) === 'codex' ? 'Codex' : `Claude ${cap(link.models.includes(chosen) ? chosen : link.model)} (Claude Code)`) : "The site's models"}</dd>
               <dt>Voice</dt>
               <dd>{voice ?? 'Kokoro (emma)'}</dd>
               <dt>Face</dt>
@@ -100,31 +124,30 @@ export function CompanionBox() {
           </>
         )}
         <strong>The companion</strong>
-        <p>
-          A small program on your PC. It gives the interviewer her moving face and her own voice, drawn by the PC's graphics card, and writes her replies with Claude Code. Without it
-          she is a still picture and this device's voice reads her lines.
-        </p>
-        <p>
-          <b>It needs:</b> a Windows PC with an NVIDIA graphics card that has about 8 GB of graphics memory free, and Claude Code (or OpenAI Codex) installed and signed in on
-          that PC.
-        </p>
-        <p>
-          <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code> in that folder.
-        </p>
-        <ol>
+        <p>A program on your own computer: Claude Code there writes her lines and scores answers, and a graphics card gives her a moving face and her own voice.</p>
+        <ul className="companion-how">
           <li>
-            On the PC, open a terminal in the MidSentence folder, run <code>make companion</code> and leave it open. Or skip this: once{' '}
-            <code>python scripts/register_companion_link.py</code> has been run on the PC, Connect starts it for you after the browser asks.
+            <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code>.
           </li>
-          <li>Press Connect companion. Her face takes about twenty seconds to load.</li>
-          <li>Use Practice or the Interview as usual. She stays connected as you move between them.</li>
-          <li>Press Disconnect when you have finished: that gives back about 8 GB of graphics memory.</li>
-        </ol>
-        <p>On a phone: press the key button on the PC's page, show the pairing code, and enter it under the key button on the phone.</p>
-        <p>
-          <b>Or rent one:</b> "Rent GPU server now" starts the same companion on a rented machine. It gives her face and voice to the device that rented it (another device takes over by
-          entering its pairing code), and the site's own models write her lines. While a machine is rented, the companion is that machine: the PC's is not used at the same time.
-        </p>
+          <li>
+            <b>Start:</b> <code>make companion</code>, leave it open, press Connect companion (her face loads in about twenty seconds; Disconnect frees the memory).
+          </li>
+          <li>
+            <b>From another device:</b> <code>make pair</code> (or <code>make companion ARGS=--pair</code>) prints an 8-letter pairing code, also shown above on that computer. Enter it
+            above on the phone. On a computer that is not the owner's, plain <code>make companion</code> pairs by itself.
+          </li>
+          <li>
+            <b>Other options:</b> <code>ARGS="--replies none"</code> (the site writes her lines), <code>--no-tunnel</code> (this computer only), <code>--port 8767</code>.
+          </li>
+          <li>
+            <b>Needs:</b> Claude Code (or Codex) signed in for her lines. Her face and voice need an NVIDIA card with about 8 GB free; on a Mac or an AMD card they are not
+            built yet, so she stays a still picture with the device's voice.
+          </li>
+          <li>
+            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for her face and voice; the site writes her lines, and the PC's companion is not
+            used meanwhile.
+          </li>
+        </ul>
         <form
           className="companion-address"
           onSubmit={(e) => {

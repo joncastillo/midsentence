@@ -1,8 +1,8 @@
 import { Panes } from '../Panes'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
-import { Art } from '../Art'
+import { artUrl, Art } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
@@ -506,6 +506,19 @@ export function Drill({
     { label: 'Hands', state: camera && face.body ? (face.body.touching ? 'warn' : 'ok') : 'off', title: camera ? 'Hands away from your face' : needCamera },
   ]
   const goTo = (panel: 0 | 1) => swipe.current?.scrollTo({ left: panel * swipe.current.clientWidth, behavior: 'smooth' })
+  // The window's picture cross-fades into this question's picture, and back to the tab's own on the way out.
+  const backdrop = artUrl([question.id, `g_${group.id}`, section.id])
+  useLayoutEffect(() => {
+    if (!backdrop) return
+    const root = document.documentElement
+    root.style.setProperty('--window-art', `url('${backdrop}')`)
+    root.dataset.backdrop = 'question'
+    return () => {
+      root.style.removeProperty('--window-art')
+      delete root.dataset.backdrop
+    }
+  }, [backdrop])
+
   return (
     <div className={`drill is-${phase}`}>
       <button className="link back" onClick={onBack}>

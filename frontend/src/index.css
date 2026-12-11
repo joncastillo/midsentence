@@ -6,21 +6,25 @@
  */
 :root {
   color-scheme: light;
-  --bg: #e4ece6;
-  --surface: rgb(238 247 241 / 0.64); /* glass: what lies behind shows through, blurred */
-  --surface-strong: rgb(244 250 246 / 0.94); /* popups and dialogs: text over text must stay readable */
+  --on-art: #12261b; /* the name and titles written straight on the picture */
+  --on-art-shadow: 0 1px 16px rgb(255 255 255 / 0.85);
+  --bezel: rgb(255 255 255 / 0.92); /* the floating window's frame */
+  --window-art: url('/art/forest_light.jpg');
+  --bg: #eef3ee;
+  --surface: rgb(252 254 251 / 0.72); /* glass: what lies behind shows through, blurred */
+  --surface-strong: rgb(252 254 252 / 0.96); /* popups and dialogs: text over text must stay readable */
   --solid: #ffffff; /* where nothing may show through (native menus) */
-  --sunken: rgb(24 30 56 / 0.07); /* tracks, wells, quiet fills */
-  --backdrop-tint: rgb(240 242 246 / 0.3); /* laid over the blurred painting behind every page */
+  --sunken: rgb(20 50 34 / 0.07); /* tracks, wells, quiet fills */
+  --backdrop-tint: rgb(255 255 255 / 0.08); /* laid over the blurred painting behind every page */
   --glass-shine: rgb(255 255 255 / 0.85); /* the lit top edge of a pane */
   --glass-rim: rgb(255 255 255 / 0.55);
-  --text: #14161c;
-  --muted: #5d6472; /* 5.6:1 on bg */
-  --border: rgb(24 30 56 / 0.1); /* hairlines */
-  --edge: #8a91a0; /* control boundaries: 3.1:1 on surface */
-  --brand: #3350cf; /* links, focus, selected: 6.2:1 on surface */
-  --brand-strong: #2a41ad;
-  --brand-soft: rgb(61 91 217 / 0.12);
+  --text: #13231a;
+  --muted: #4a5b51; /* 5.6:1 on bg */
+  --border: rgb(20 50 34 / 0.12); /* hairlines */
+  --edge: #7f9186; /* control boundaries: 3.1:1 on surface */
+  --brand: #1e6a48; /* links, focus, selected: 6.2:1 on surface */
+  --brand-strong: #17573a;
+  --brand-soft: rgb(30 106 72 / 0.14);
   --on-brand: #ffffff;
   --accent: #e8752f; /* fill of the primary action: the one warm colour */
   --accent-hover: #d2621f;
@@ -35,16 +39,16 @@
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --rec: #d93025;
-  --notice-bg: rgb(61 91 217 / 0.08);
+  --notice-bg: rgb(30 106 72 / 0.08);
   --stage: #0f1115;
   --on-stage: #ffffff;
   --scrim: rgb(15 17 21 / 0.55);
-  --shadow-rgb: 20 24 40;
+  --shadow-rgb: 20 40 30;
   --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 2px 4px rgb(var(--shadow-rgb) / 0.1), 0 18px 34px -12px rgb(var(--shadow-rgb) / 0.34), 0 44px 80px -36px rgb(var(--shadow-rgb) / 0.4);
   --shadow-2: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 4px 8px rgb(var(--shadow-rgb) / 0.08), 0 28px 56px -16px rgb(var(--shadow-rgb) / 0.34);
-  --press: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 0 rgb(var(--shadow-rgb) / 0.2), 0 4px 0 -1px var(--accent-hover), 0 12px 22px -8px rgb(61 91 217 / 0.55); /* a raised key */
+  --press: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 0 rgb(var(--shadow-rgb) / 0.2), 0 4px 0 -1px var(--accent-hover), 0 12px 22px -8px rgb(20 40 30 / 0.4); /* a raised key */
   --glass-blur: blur(14px) saturate(1.3);
-  --shadow-3: 0 0 0 3px rgb(61 91 217 / 0.35);
+  --shadow-3: 0 0 0 3px rgb(30 106 72 / 0.35);
 
   /* ---- type ---- */
   --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -98,6 +102,7 @@
 /* Dark theme: chosen with the switch, or the system's when nothing was chosen. Keep both lists the same. */
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --on-art: #fff; --on-art-shadow: 0 2px 20px rgb(0 0 0 / 0.6); --bezel: rgb(8 16 12 / 0.9); --window-art: url('/art/forest.jpg');
   --bg: #0d1611; --surface: rgb(44 70 56 / 0.5); --surface-strong: rgb(24 40 32 / 0.95); --solid: #1a2b23; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #b4c2b9; --border: rgb(255 255 255 / 0.1); --edge: #7d9086;
   --backdrop-tint: rgb(6 18 12 / 0.16); --glass-shine: rgb(255 255 255 / 0.2); --glass-rim: rgb(255 255 255 / 0.12);
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
@@ -198,3 +203,11 @@ canvas {
     scroll-behavior: auto !important;
   }
 }
+
+/* A picture for each tab (user, 2026-12-11). Generic questions keeps the forest room; the administrator's Models and Settings too. */
+:root[data-screen='Profile'] { --window-art: url('/art/bg_profile_light.jpg'); }
+:root[data-theme='dark'][data-screen='Profile'] { --window-art: url('/art/bg_profile_dark.jpg'); }
+:root[data-screen='Interviewer'] { --window-art: url('/art/bg_interviewer_light.jpg'); }
+:root[data-theme='dark'][data-screen='Interviewer'] { --window-art: url('/art/bg_interviewer_dark.jpg'); }
+:root[data-screen='Custom'] { --window-art: url('/art/bg_custom_light.jpg'); }
+:root[data-theme='dark'][data-screen='Custom'] { --window-art: url('/art/bg_custom_dark.jpg'); }

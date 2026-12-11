@@ -20,7 +20,7 @@ def timed(text: str, gap: float = 0.1, word_s: float = 0.3, start: float = 0.5) 
 def test_course_file_is_valid_and_comprehensive():
     course = load_curriculum()
     ids = [s.id for s in course.sections]
-    assert ids[:4] == ["elevator_pitch", "behavioral", "tailored", "technical"]
+    assert ids[:5] == ["elevator_pitch", "behavioral", "custom_intro", "custom_behavioral", "technical"]
     behavioural = course.section("behavioral")
     assert len(behavioural.groups) >= 15 and sum(len(g.questions) for g in behavioural.groups) >= 100
     assert course.section("technical").kind == "generated"

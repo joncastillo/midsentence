@@ -308,9 +308,15 @@ const BOM = String.fromCharCode(65279)
 async function practice(path: string, request: Request, env: Env, user: User): Promise<Response> {
   if (path === 'course' && request.method === 'GET') {
     const profile = await loadProfile(env, user.id)
-    const generated = JSON.parse(profile.generated_json) as Record<string, unknown>
+    const generated = JSON.parse(profile.generated_json) as Generated
+    const basis = await basisOf(profile)
+    // The groups whose questions were not written from the profile as it is now (never written counts too).
+    const stale: string[] = []
     const data = structuredClone(course) as unknown as { sections: { id: string; kind: string; groups: { id: string; questions: unknown }[] }[] }
-    for (const s of data.sections) if (s.kind === 'generated') for (const g of s.groups) g.questions = generated[`${s.id}/${g.id}`] ?? []
+    for (const s of data.sections) if (s.kind === 'generated') for (const g of s.groups) {
+      g.questions = generated[`${s.id}/${g.id}`] ?? []
+      if (generated._basis?.[`${s.id}/${g.id}`] !== basis) stale.push(`${s.id}/${g.id}`)
+    }
     const rows = await env.DB.prepare(
       'SELECT section_id AS s, group_id AS g, question_id AS q, COUNT(*) AS n, MAX(average) AS best, MAX(passed) AS passed FROM midsentence_attempts WHERE user_id = ? GROUP BY section_id, group_id, question_id',
     )
@@ -319,7 +325,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const progress = Object.fromEntries(
       rows.results.map((r) => [`${r.s}/${r.g}/${r.q}`, { attempts: r.n, best: Math.round(r.best * 100) / 100, passed: !!r.passed }]),
     )
-    return json({ course: data, progress, profile: publicProfile(profile) })
+    return json({ course: data, progress, profile: publicProfile(profile), stale })
   }
   if (path === 'profile' && request.method === 'PUT') {
     const body = (await request.json().catch(() => null)) as { resume?: unknown; job_description?: unknown; context?: unknown } | null
@@ -417,13 +423,15 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   // The visitor's own device speaks (see frontend/src/practice/speak.ts); nothing to do here.
   if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
-  if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user)
+  if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
   if (path === 'transcribe' && request.method === 'POST') return transcribeNow(request, env, user)
   return fail(404, 'Not found')
 }
 
-type Generated = Record<string, unknown> & { _serial?: number }
+type Generated = Record<string, unknown> & { _serial?: number; _basis?: Record<string, string> }
+/** What the generated questions were written from: they are out of date once any of the three texts changes. */
+const basisOf = async (p: Profile) => (await sha256(`${p.resume}\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16)
 
 function findQuestion(generated: Generated, sectionId: string, groupId: string, questionId: string) {
   const section = COURSE.sections.find((s) => s.id === sectionId)
@@ -435,7 +443,7 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
 }
 
 /** Writes this group's questions from the resume and the job description. Replaces the group's previous questions. */
-async function generate(where: string, env: Env, user: User): Promise<Response> {
+async function generate(where: string, env: Env, user: User, model = ''): Promise<Response> {
   const [sectionId, groupId] = where.split('/')
   const section = COURSE.sections.find((s) => s.id === sectionId)
   const group = section?.groups.find((g) => g.id === groupId)
@@ -443,11 +451,22 @@ async function generate(where: string, env: Env, user: User): Promise<Response> 
   if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const profile = await loadProfile(env, user.id)
   const generated = JSON.parse(profile.generated_json) as Generated
-  const avoid = Object.entries(generated).flatMap(([name, qs]) => (name === '_serial' ? [] : (qs as Question[]).map((q) => q.text)))
+  const avoid = Object.entries(generated).flatMap(([name, qs]) => (name.startsWith('_') ? [] : (qs as Question[]).map((q) => q.text)))
   const serial = Number(generated._serial ?? 0) + 1 // new ids, so progress on replaced questions is not inherited
   let made: Awaited<ReturnType<typeof generateQuestions>>
+  // Written by the companion's Claude Code when it is there (the administrator's own account), else by the free Llama;
+  // and by the Llama too whenever the companion does not answer.
+  const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
+  let writtenBy = 'llama'
   try {
-    made = await generateQuestions(env.AI as never, group, profile, avoid)
+    try {
+      if (!own) throw new Error('no companion')
+      made = await generateQuestions(own as never, group, profile, avoid)
+      writtenBy = 'companion'
+    } catch (e) {
+      if (own) console.log('generate: the companion did not write the questions, the free model does', String((e as Error).message).slice(0, 120))
+      made = await generateQuestions(env.AI as never, group, profile, avoid)
+    }
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -456,8 +475,9 @@ async function generate(where: string, env: Env, user: User): Promise<Response> 
   const questions = made.questions.map((q) => ({ ...q, id: `${q.id}_v${serial}` }))
   generated[`${sectionId}/${groupId}`] = questions
   generated._serial = serial
+  generated._basis = { ...generated._basis, [`${sectionId}/${groupId}`]: await basisOf(profile) }
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
-  return json({ questions })
+  return json({ questions, written_by: writtenBy })
 }
 
 /** Timed words sent back by the page. They are the person's own practice data: checked for shape and size, not honesty. */
@@ -556,7 +576,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   }
   // The coach: the companion on the owner's PC when it is there (administrator only: it is their Claude Code account),
   // else the free Llama; and the Llama too whenever the companion fails.
-  const own = await companionCoach(env, asking(user)).catch(() => null)
+  const own = await companionCoach(env, asking(user), String(form?.get('coach_model') ?? '')).catch(() => null)
   let coachedBy = 'llama'
   try {
     if (own) {

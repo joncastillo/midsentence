@@ -2706,11 +2706,11 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
 /* ===== Floating window over a soft layer (user's reference picture again, 2026-12-11) =====
    The browser window shows the main picture far out of focus; the app is a rounded window floating on it with the
    sharp picture inside. Panes are forest-green glass (tokens in index.css). Phones keep the whole screen. */
-:root { --window-gap: clamp(0.75rem, 2.4vw, 2.25rem); --window-radius: 26px; --window-art: url('/art/forest.jpg'); }
+:root { --window-gap: clamp(0.75rem, 2.4vw, 2.25rem); --window-radius: 26px; }
 body::before { inset: -8%; background: var(--window-art) center / cover no-repeat, var(--solid); filter: blur(42px) saturate(1.15) brightness(0.85); }
 :root[data-theme='dark'] .muted, :root[data-theme='dark'] .saved-meta { color: #c4d0c8; }
 @media (min-width: 56.25em) {
-  #root:has(.shell) { position: relative; height: calc(100dvh - 2 * var(--window-gap)); margin: var(--window-gap); border-radius: var(--window-radius); overflow: hidden; background: var(--window-art) center / cover no-repeat, var(--solid); box-shadow: 0 0 0 5px rgb(8 16 12 / 0.9), 0 0 0 6px rgb(255 255 255 / 0.12), 0 40px 90px -20px rgb(0 0 0 / 0.7); isolation: isolate; }
+  #root:has(.shell) { position: relative; height: calc(100dvh - 2 * var(--window-gap)); margin: var(--window-gap); border-radius: var(--window-radius); overflow: hidden; background: var(--window-art) center / cover no-repeat, var(--solid); box-shadow: 0 0 0 5px var(--bezel), 0 0 0 6px rgb(128 128 128 / 0.25), 0 40px 90px -20px rgb(0 0 0 / 0.7); isolation: isolate; }
   #root:has(.shell)::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--backdrop-tint); pointer-events: none; }
   body::after { display: none; }
   .topbar::before { display: none; } /* no band across the window: the name and the bars sit on the picture */
@@ -2754,3 +2754,75 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .regen { flex: none; min-height: 2.1rem; padding: 0 0.8rem; font-size: var(--fs-sm); }
 .practice-section .section-head > div { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .practice-home .home-regen { justify-self: start; align-self: start; background: var(--surface-strong); }
+
+/* Light theme (user, 2026-12-11: "terrible"): its own bright picture, white frosted panes, forest-green ink and
+   selection. What is written straight on the picture takes its colour from --on-art. */
+.wordmark, .home-title, main > .page-title, .link.back, .saved-back { color: var(--on-art); text-shadow: var(--on-art-shadow); }
+@media (min-width: 56.25em) { :root:not([data-theme='dark']) body::before { filter: blur(42px) saturate(1.1) brightness(1.02); } }
+:root:not([data-theme='dark']) .muted, :root:not([data-theme='dark']) .saved-meta { color: var(--muted); }
+:root:not([data-theme='dark']) .panel, :root:not([data-theme='dark']) .drill-top, :root:not([data-theme='dark']) .section-card, :root:not([data-theme='dark']) .account, :root:not([data-theme='dark']) .tabs, :root:not([data-theme='dark']) .pane-tabs { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7), 0 12px 30px -14px rgb(20 40 30 / 0.35); }
+
+/* Three picture cards in the column: the pictures keep their height and the summaries give way. */
+@media (min-width: 56.25em) {
+  .practice-home .section-card { display: flex; flex-direction: column; min-height: 0; }
+  .practice-home .section-card > :not(.section-art) { flex: none; }
+  .practice-home .section-art { flex: 0 1 auto; min-height: 4rem; }
+  .practice-home .sections { grid-auto-rows: minmax(0, auto); min-height: 0; }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-art { height: clamp(4rem, 11dvh, 7rem); }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-card > p.muted { display: none; }
+}
+:root:not([data-theme='dark']) .wordmark { text-shadow: 0 0 10px rgb(255 255 255 / 0.95), 0 0 22px rgb(255 255 255 / 0.9); }
+
+/* Pairing lives in the companion's hover panel; the box itself says "Pairing on" in violet. */
+.pair-panel { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.pair-panel p { margin: 0; }
+.rental-dot.pairing { background: #a78bfa; box-shadow: 0 0 0 3px rgb(167 139 250 / 0.25); }
+.companion-box.is-pairing .companion-state { color: #a78bfa; font-weight: 600; }
+:root:not([data-theme='dark']) .companion-box.is-pairing .companion-state { color: #6d4fd6; }
+:root:not([data-theme='dark']) .rental-dot.pairing { background: #6d4fd6; }
+
+/* The header's hover panels open over the tab bar and stay inside the window. */
+.account { z-index: 40; }
+.tabs { z-index: 1; }
+.rental-pop { max-height: min(34rem, calc(100dvh - 9rem)); overflow-y: auto; }
+.wordmark { -webkit-text-stroke: 0.35px currentColor; }
+
+/* A score node carries a small sign of how the answer was given: a microphone (spoken) or a pencil (written). */
+.node-a { width: 2.5rem; height: 2.5rem; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+.node-a svg { opacity: 0.85; }
+@media (min-width: 56.25em) {
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-top { display: none; }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-card { padding-bottom: var(--space-3); gap: 0.35rem; }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-card :is(h3, .tally, .bar) { margin-block: 0; }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card) .section-art { min-height: 3rem; margin-bottom: var(--space-1); }
+}
+
+/* More attempts than fit: the branch is dragged sideways, and fades at the side that has more. */
+.graph-tries { flex: 1 1 0; cursor: grab; user-select: none; touch-action: pan-x; overscroll-behavior-x: contain; }
+.graph-tries:active { cursor: grabbing; }
+.graph-tries.more-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 2.2rem); mask-image: linear-gradient(to left, transparent, #000 2.2rem); }
+.graph-tries.more-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem); mask-image: linear-gradient(to right, transparent, #000 2.2rem); }
+.graph-tries.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.2rem, #000 calc(100% - 2.2rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.2rem, #000 calc(100% - 2.2rem), transparent); }
+
+/* The picture behind the window cross-fades when it changes (a tab's own, or the open question's). */
+#root:has(.shell), body::before { transition: background-image 0.7s ease; }
+@media (prefers-reduced-motion: reduce) { #root:has(.shell), body::before { transition: none; } }
+/* A question's picture is a pale drawing: behind dark glass it is dimmed so the panes keep their contrast. */
+@media (min-width: 56.25em) { :root[data-theme='dark'][data-backdrop='question'] #root:has(.shell)::after { background: rgb(6 18 12 / 0.55); transition: background-color 0.7s ease; } }
+
+.companion-model { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.companion-model select { width: 100%; }
+.companion-heading { display: block; margin-bottom: var(--space-2); font-size: var(--text-sm); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.companion-model select { padding: 0.4rem 0.5rem; }
+@media (min-width: 56.25em) {
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card ~ .section-card) { gap: var(--space-2); }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card ~ .section-card) .section-art { height: clamp(2.5rem, 7dvh, 4.5rem); min-height: 2.5rem; }
+  .practice-home .sections:has(.section-card ~ .section-card ~ .section-card ~ .section-card) .section-card { padding-bottom: var(--space-2); }
+}
+.companion-how { margin: 0; padding-left: 1.1rem; display: grid; gap: var(--space-1); }
+
+/* Hovering the Regenerate button says which model will write the questions. */
+.regen-wrap { position: relative; justify-self: start; }
+.regen-by { position: absolute; right: calc(100% + var(--space-2)); top: 0; width: 17rem; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-2); font-size: var(--text-sm); color: var(--text); opacity: 0; pointer-events: none; transition: opacity 0.15s; z-index: 5; }
+.regen-wrap:hover .regen-by, .regen-wrap:focus-within .regen-by { opacity: 1; }
+@media (max-width: 56.24em) { .regen-by { position: static; display: block; width: auto; opacity: 1; margin-top: var(--space-1); background: none; border: 0; box-shadow: none; padding: 0; color: var(--muted); } }

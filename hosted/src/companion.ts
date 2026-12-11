@@ -128,7 +128,8 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
  * its model in. Null when no such companion is registered (none, or a rented machine, which writes nothing). The caller
  * falls back to the free Llama when this one fails, and uses it for the administrator only: it is the owner's own account.
  */
-export async function companionCoach(env: Env, who: Who): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
+/** `model`: the Claude Code model the page asked for (sonnet, opus, fable, haiku, codex); the companion's usual one when empty or unknown. */
+export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
   const reg = await target(env, who)
   if (!reg || reg.rented || !reg.model) return null
   return {
@@ -139,8 +140,8 @@ export async function companionCoach(env: Env, who: Who): Promise<{ run: (model:
       const r = await reg.fetch('/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instructions, prompt: messages.find((m) => m.role === 'user')?.content ?? '' }),
-        signal: AbortSignal.timeout(40000),
+        body: JSON.stringify({ instructions, prompt: messages.find((m) => m.role === 'user')?.content ?? '', ...(/^(sonnet|opus|fable|haiku|codex)$/.test(model) ? { model } : {}) }),
+        signal: AbortSignal.timeout(waitMs || (model === 'opus' || model === 'fable' ? 90000 : 40000)),
       })
       if (!r.ok) throw new Error(`the companion answered ${r.status}`)
       return { response: ((await r.json()) as { reply?: string }).reply ?? '', usage: { neurons: 0 } }

@@ -20,7 +20,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | --- | --- |
 | Install | `make install` |
 | PC app | `make dev` (backend 8765, Vite 5173). Restart it after backend edits: reload misses them. |
-| Companion | `make companion` (`--no-tunnel` keeps it local, `--port` for a test copy) |
+| Companion | `make companion` (options in `ARGS`: `make companion ARGS=--no-tunnel`); `make pair` = with a pairing code |
 | Tests | `make test`; backend only: `uv run --project backend pytest backend/tests -q` |
 | Hosted checks | `pnpm --dir hosted run check` and `pnpm --dir hosted run test` |
 | Deploy the site | `pnpm --dir frontend run build` then `pnpm --dir hosted run deploy` |
@@ -61,8 +61,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 - **Profile**: resume, job description (with saved versions), additional context (the person's notes or research about
   this interview: `context` in `midsentence_profiles`, typed or uploaded, with instructions for making the file with
-  Claude desktop and a signed-in browser; hosted only) and a list of projects. The "This interview" section
-  (`tailored` in the curriculum) is written from all three. Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
+  Claude desktop and a signed-in browser; hosted only) and a list of projects. Customized questions (sections
+  `custom_intro` Generic Intro with the usual openers, `custom_behavioral` Behavioral Questions (STAR format), `technical`
+  Technical and Role Questions, `custom_ask` Questions for the interviewer: she invites, the candidate asks, rubric `asking`) are written from all
+  three by one button, "Regenerate all questions" (hover says which model writes them: the companion's Claude Code for
+  the administrator, else the free Llama; never tried through the companion), shown only while some group predates the profile (`stale` in the course
+  answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
   (`tidyDocument`; its answer is used only if it keeps >= 75% of the distinct words and adds < 3%).
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
@@ -89,7 +93,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
   40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. Practice answers
   are drawn as a graph (user, 2026-12-11): a node for each question, then its attempts along the branch, oldest first,
-  coloured by score; a node opens that answer. Seen only with made-up answers.
+  coloured by score, with a small microphone (spoken) or pencil (written) inside; a node opens that answer. A branch
+  with more attempts than fit is dragged sideways (mouse or finger) and opens at the newest. Seen only with made-up answers.
 - **Practice question screen**: two panels (`.drill-swipe`): the question (the question's picture across the top on a wide
   screen, the question, signal lights and button, then her face as a sub-panel at the foot; user, 2026-12-11; signal lights for fillers, pace,
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
@@ -177,6 +182,11 @@ in `midsentence_settings`) so the site can read the README of their private proj
   stop its face. Build tests with `VITE_BRIDGE=http://127.0.0.1:8767` and run a companion with `--port 8767 --no-tunnel`.
   Rebuild without it before deploying.
 
+**Model choice** (user, 2026-12-11): the companion box's panel is headed "Companion settings": the Claude Code model
+(`ms.talk.model` = `code:<name>`, shared with the interview's own chooser; sent as `coach_model` with a practice answer and
+`?model=` when questions are written), then pairing, then short instructions. Opus and Fable get 90 s to score. Never run
+against a real companion.
+
 ### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)
 
 Which companion a signed-in **device** uses (the session cookie's hash, not the account). `target()` in
@@ -187,7 +197,8 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
   throwaway tunnel (`cloudflared tunnel --url`, no account), makes an 8-letter code and tells the site every minute
   (`PUT /api/pair`, no login: code, `https://*.trycloudflare.com` address, this run's token). The site keeps the code
   only as a hash, fetches nothing but such an address, holds at most 100, and counts 10 wrong codes a day per member.
-- The code is not on show in the page (the companion's own terminal prints it in pairing mode): the key button in the header shows it on request, on the computer running the companion
+- No button or popup of its own (user, 2026-12-11): while a code is in play the companion box reads "Pairing on" in violet,
+  and its hover panel shows the code and the box to enter one (`PairBox` inside `CompanionBox`); the terminal prints it too, on the computer running the companion
   (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
   the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
 - A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting
@@ -247,6 +258,15 @@ screen the browser window shows the main picture (`art/forest.jpg`, a lamp-lit g
 of focus and the app is a rounded window floating on it (`#root`, `--window-gap`, `--window-radius`) with the sharp
 picture inside; panes are forest-green glass; section cards carry their picture across the top. Phones keep the whole
 screen. The name and the two question screens' title are in a script face (Imperial Script, `--font-brand`).
+**A picture for each tab** (user, 2026-12-11): `data-screen` on the root picks `art/bg_<tab>_<dark|light>.jpg` in `index.css`
+(painted: profile, interviewer, custom; Interview and Progress are not painted yet and keep the forest room; Generic
+questions keeps it by design). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
+`--window-art`, `data-backdrop='question'`) and back on the way out.
+**Light theme (user, 2026-12-11: "light mode is terrible"):** its own picture (`art/forest_light.jpg`, a pale timber and
+glass room in a birch forest; `--window-art` is set per theme in `index.css`), pale green-white glass, deep green for
+selection, dark text on the picture (`--on-art`). The icon (`Icons.tsx`, `favicon.svg`, `logo.svg`) is a green square
+with a speech bubble whose second line stops at an orange cursor. With three section cards in the Practice column the
+summaries and numbers are dropped and the pictures shrink so all three fit.
 Layout follows the same reference ("Layout after the user's reference picture" block): no bar across the window; the
 name sits on the picture top left in a display serif (`--font-brand`, used only for the name and Practice's title), the
 controls are a glass bar top right and the tabs a second glass bar on the next line (the foot bar on a phone). Practice

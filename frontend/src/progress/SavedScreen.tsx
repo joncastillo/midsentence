@@ -1,5 +1,5 @@
 import { Panes } from "../Panes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Score = { id: string; title: string; score: number };
 type Answer = {
@@ -48,6 +48,50 @@ function Bar({ title, score }: Score) {
       </span>
       <b>{score.toFixed(1).replace(".0", "")}</b>
     </div>
+  );
+}
+
+/** A branch's attempts. More than fit: drag them sideways (mouse or finger); it opens at the newest. A drag is not a click. */
+function Tries({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const count = Array.isArray(children) ? children.length : 1;
+  const mark = () => {
+    const el = box.current;
+    if (el) setMore({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+  };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollLeft = el.scrollWidth;
+    mark();
+  }, [count]); // only when an attempt is added or removed: picking a node must not move the branch
+  return (
+    <span
+      ref={box}
+      className={`graph-tries ${more.left ? "more-left" : ""} ${more.right ? "more-right" : ""}`}
+      onScroll={mark}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse") drag.current = { x: e.clientX, left: box.current?.scrollLeft ?? 0, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !box.current) return;
+        if (!d.moved && Math.abs(e.clientX - d.x) > 4) {
+          d.moved = true;
+          box.current.setPointerCapture(e.pointerId); // keep following the mouse outside the branch
+        }
+        if (d.moved) box.current.scrollLeft = d.left - (e.clientX - d.x);
+      }}
+      onPointerUp={() => setTimeout(() => (drag.current = null), 0)}
+      onPointerCancel={() => (drag.current = null)}
+      onClickCapture={(e) => {
+        if (drag.current?.moved) (e.stopPropagation(), e.preventDefault());
+      }}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -198,7 +242,7 @@ export function SavedScreen() {
               >
                 {b.question}
               </button>
-              <span className="graph-tries">
+              <Tries>
                 {b.tries.map((a) => (
                   <button
                     key={a.id}
@@ -207,10 +251,17 @@ export function SavedScreen() {
                     aria-label={`Attempt ${a.attempt}: ${a.average.toFixed(1)} out of 5${a.passed ? ", passed" : ""}`}
                     onClick={() => choose({ kind: "answer", id: a.id })}
                   >
+                    <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      {a.written ? (
+                        <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />
+                      ) : (
+                        <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+                      )}
+                    </svg>
                     {a.average.toFixed(1)}
                   </button>
                 ))}
-              </span>
+              </Tries>
             </div>
           ))}
         </div>

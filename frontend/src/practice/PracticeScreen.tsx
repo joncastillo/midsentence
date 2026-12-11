@@ -4,7 +4,7 @@ import { Art } from '../Art'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
-import { key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
+import { coachModel, key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
 
@@ -17,6 +17,22 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   const [avatar, setAvatar] = useState<AvatarStatus | null>(null)
 
   const load = useCallback(() => practiceApi.course().then(setData).catch((e: Error) => setError(e.message)), [])
+  // Who will write them, for the button's hover: Claude Code through the companion when the site can reach it, else the free model.
+  const [writer, setWriter] = useState('')
+  useEffect(() => {
+    if (kind !== 'generated') return
+    practiceApi
+      .models()
+      .then((m) => {
+        const chosen = coachModel()
+        setWriter(
+          m.coach.model === 'Claude Code'
+            ? `Written by Claude ${chosen ? chosen.replace(/^./, (c) => c.toUpperCase()) : ''} through Claude Code (companion on the PC); the free Llama if it does not answer.`.replace('  ', ' ')
+            : `Written by ${m.coach.model ?? 'the free model'} (free, ${m.coach.where}). Start the companion program on the PC to have Claude Code write them.`,
+        )
+      })
+      .catch(() => {})
+  }, [kind])
   useEffect(() => {
     void load()
     let alive = true
@@ -36,6 +52,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       </p>
     )
   const { progress } = data
+  const hasProfile = !!(data.profile.resume || data.profile.job_description)
   const course = { ...data.course, sections: data.course.sections.filter((s) => (s.kind === 'generated') === (kind === 'generated')) }
   const count = (s: Section, g?: Group) => {
     const groups = g ? [g] : s.groups
@@ -100,13 +117,18 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
     )
   }
 
-  /** Writes the questions of several groups again, one after another (each is one request to the model). */
-  const regenerate = async (list: { s: Section; g: Group }[]) => {
-    if (list.some((x) => x.g.questions.length) && !window.confirm(`Write ${list.length === 1 ? 'these questions' : `all ${list.length} groups of questions`} again? The current ones are replaced, and their scores no longer count toward this screen.`)) return
+  // The groups to write: those whose questions do not match the resume, job description and context as they are now.
+  // (The PC app does not say, so there every group counts.)
+  const due = data.course.sections
+    .filter((s) => s.kind === 'generated')
+    .flatMap((s) => s.groups.map((g) => ({ s, g })))
+    .filter((x) => !data.stale || data.stale.includes(`${x.s.id}/${x.g.id}`))
+  /** Writes them, one request a group. What was written stays written if a later one fails, and only the rest is due next time. */
+  const writeNew = async () => {
     setError(null)
     try {
-      for (const [i, x] of list.entries()) {
-        setBusy(list.length === 1 ? x.g.id : `Writing ${i + 1} of ${list.length}...`)
+      for (const [i, x] of due.entries()) {
+        setBusy(`Writing ${i + 1} of ${due.length}...`)
         await practiceApi.generate(x.s.id, x.g.id)
       }
     } catch (e) {
@@ -118,15 +140,6 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   }
 
   if (section) {
-    const generate = (g: Group) => {
-      setBusy(g.id)
-      setError(null)
-      practiceApi
-        .generate(section.id, g.id)
-        .then(load)
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setBusy(null))
-    }
     return (
       <div className="practice practice-section">
         <button className="link back" onClick={() => setWhere(null)}>
@@ -136,11 +149,6 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         <div className="section-head">
           <div>
             <h3 className="section-title">{section.title}</h3>
-            {section.kind === 'generated' && (
-              <button className="regen" disabled={busy !== null} onClick={() => void regenerate(section.groups.map((g) => ({ s: section, g })))}>
-                {busy?.startsWith('Writing') ? busy : 'Regenerate all'}
-              </button>
-            )}
             <p className="muted">{section.summary}</p>
           </div>
           <Art ids={[section.id]} />
@@ -182,11 +190,6 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
                   </span>
                 )}
               </header>
-              {section.kind === 'generated' && (
-                <button disabled={busy !== null} onClick={() => generate(g)}>
-                  {busy === g.id ? 'Writing questions for your role...' : g.questions.length ? 'Regenerate' : 'Write my questions'}
-                </button>
-              )}
               <ol className="questions">
                 {g.questions.map((q) => {
                   const p = progress[key(section.id, g.id, q.id)]
@@ -242,10 +245,17 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         </div>
       </section>
       <div className="sections">
-        {kind === 'generated' && (
-          <button className="regen home-regen" disabled={busy !== null} onClick={() => void regenerate(course.sections.flatMap((s) => s.groups.map((g) => ({ s, g }))))}>
-            {busy ?? 'Regenerate all questions'}
-          </button>
+        {kind === 'generated' && (due.length > 0 || busy) && hasProfile && (
+          <span className="regen-wrap">
+            <button className="regen home-regen" disabled={busy !== null} onClick={() => void writeNew()} aria-describedby="regen-by">
+              {busy ?? 'Regenerate all questions'}
+            </button>
+            {writer && (
+              <span className="regen-by" id="regen-by" role="tooltip">
+                {writer}
+              </span>
+            )}
+          </span>
         )}
         {course.sections.map((s, i) => {
           const c = count(s)

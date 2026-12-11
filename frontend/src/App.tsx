@@ -1,10 +1,9 @@
 import { SavedScreen } from './progress/SavedScreen'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect } from 'react'
 import { flushSync } from 'react-dom'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
-import { PairBox } from './PairBox'
 import { CompanionBox } from './CompanionBox'
 import { GPU_BUSY, useCompanion } from './interview/companion'
 import { Icon, Logo, type IconName } from './Icons'
@@ -37,6 +36,10 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('Practice')
+  // Each tab has its own picture behind it (index.css reads data-screen).
+  useLayoutEffect(() => {
+    document.documentElement.dataset.screen = screen
+  }, [screen])
   const [health, setHealth] = useState<Health | null>(null)
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [status, setStatus] = useState<RentalStatus | null>(null)
@@ -139,7 +142,6 @@ export default function App() {
           </nav>
           <div className="account">
             {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
-            {(health as { hosted?: boolean } | null)?.hosted && <PairBox />}
             {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
             {!health && (
               <span className="status-pill" role="status">

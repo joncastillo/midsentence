@@ -1,4 +1,4 @@
-.PHONY: dev test install companion
+.PHONY: dev test install companion pair
 
 install:
 	uv sync --project backend
@@ -11,5 +11,10 @@ test:
 	uv run --project backend pytest backend/tests -q
 	pnpm --dir frontend run build
 
+# Options go in ARGS: make companion ARGS=--pair   (or: make pair)
 companion:
-	uv run --project backend python -m midsentence.companion
+	uv run --project backend python -m midsentence.companion $(ARGS)
+
+# The companion with a pairing code and a throwaway tunnel, for use from another device without the administrator's sign-in.
+pair:
+	uv run --project backend python -m midsentence.companion --pair $(ARGS)

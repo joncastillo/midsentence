@@ -940,41 +940,61 @@ sections:
             tip: "Describe the experience that changed your view, not just the before and after opinions."
 
   # ---------------------------------------------------------------------------------------------
-  # Written for one person and one job: the resume, the job description and the "Additional context" notes in Profile.
-  - id: tailored
-    title: This interview
-    summary: "Questions for this particular interview, written from your resume, the job description and your own notes about it."
+  # Customized questions (their own tab): written for one person and one job from the resume, the job description and
+  # the "Additional context" notes in Profile. Four sections (user, 2026-12-11): Generic Intro, Behavioral Questions (STAR
+  # format), Technical and Role Questions, Questions for the interviewer.
+  - id: custom_intro
+    title: Generic Intro
+    summary: "The questions nearly every interview opens with, asked about this job and coached against your own history."
     kind: generated
-    rubric: behavioral
+    rubric: pitch
     groups:
-      - id: from_your_notes
-        title: From your notes
-        summary: "What your notes say to expect: the company, the people you will meet, the stage, the topics you want to rehearse."
-        count: 5
-        guidance: "Use the candidate's additional context first. It may name the company, the interviewer and their role, the stage of the process, topics the candidate was told to expect, or things the candidate fears being asked. Write the questions that interviewer would most plausibly ask at that stage for this job, and include any topic the candidate says they want to practise. Where the context is silent or not given, fall back on what the job description stresses most. Never invent facts about the company or the interviewer beyond what the context and the job description state."
+      - id: classics
+        title: The usual openers
+        summary: "Tell me about yourself, why you are a good fit, and the other questions you can count on."
+        count: 8
+        guidance: "Write these eight standard interview questions, in this order, one each: tell me about yourself; why are you a good fit for this role; why do you want to work here; what are your greatest strengths; what is your greatest weakness; why are you leaving your current job (or why did you leave your last one); where do you see yourself in five years; what questions do you have for us. Keep each one recognisable as the standard question, worded as an interviewer would say it aloud, and name the role or the employer from the job description or the additional context where that is natural. Make the listen_for phrases and the tip specific to this candidate: point to the resume items and the job requirements a strong answer would use."
       - id: why_this_role
         title: Why this job
         summary: "Why this role, this employer and this move, in terms of your own history."
         count: 4
-        guidance: "Ask about the candidate's motivation for this specific job and employer: why this role now, why this organisation or sector, what they would want to achieve in the first months, and how the move follows from the path on their resume. Use the employer, team or product named in the job description or in the additional context, and refer to the candidate's current or latest position by name. One question may ask what they know about the employer or its work."
+        guidance: "Ask about the candidate's motivation for this specific job and employer: why this role now, why this organisation or sector, what they would want to achieve in the first months, and how the move follows from the path on their resume. Use the employer, team or product named in the job description or in the additional context, and refer to the candidate's current or latest position by name. One question may ask what they know about the employer or its work. Do not repeat the plain questions 'why do you want to work here' or 'why are you a good fit': go one level deeper than those."
       - id: likely_concerns
         title: What they may worry about
         summary: "The doubts a reader of your resume could have for this job, asked directly."
         count: 4
         guidance: "Read the resume as a sceptical hiring manager for this job would, and ask directly about what could give them pause: short tenures or breaks between dates, a change of field or of seniority, moving from a large organisation to a small one or the reverse, a level of responsibility the job needs that the resume has not shown, or anything the candidate's additional context says they are nervous about. Be courteous and factual, quote the resume's own dates or titles, and do not ask about age, health, family or any other protected matter. Skills that are simply missing belong to another group, so do not ask about those here."
+
+  # ---------------------------------------------------------------------------------------------
+  - id: custom_behavioral
+    title: Behavioral Questions (STAR format)
+    summary: "Tell-me-about-a-time questions chosen for what this job demands and what candidates there report being asked."
+    kind: generated
+    rubric: behavioral
+    groups:
       - id: stories_for_this_job
         title: Your stories for this job
-        summary: "Tell-me-about-a-time questions aimed at what this job demands most."
+        summary: "Behavioural questions aimed at what this job demands most."
         count: 5
         guidance: "Pick the demands the job description puts most weight on, such as leading people, handling difficult customers, working to deadlines, influencing without authority or learning quickly, and ask a behavioural question for each that begins like 'Tell me about a time'. Where the resume shows a role or project that fits, point to it by name so the candidate knows which experience you expect to hear about. Each question should test a different demand."
+      - id: reported_behavioral
+        title: From your notes
+        summary: "Behavioural questions your notes say to expect from this employer, this interviewer or this stage."
+        count: 5
+        guidance: "Use the candidate's additional context first. Where it lists behavioural or values questions that candidates report being asked by this employer, ask those, close to the reported wording. Where it names the interviewer, their role, the stage of the process or the values the employer says it hires for, write the behavioural questions that person would most plausibly ask at that stage. Include any behavioural topic the candidate says they want to practise. Where the context is silent or not given, fall back on the values and working style the job description describes. Never invent facts about the employer or the interviewer beyond what the context and the job description state."
 
   # ---------------------------------------------------------------------------------------------
   - id: technical
-    title: Technical and role questions
+    title: Technical and Role Questions
     summary: "Questions written from your own resume and the job description, to test what you know and how you explain it."
     kind: generated
     rubric: technical
     groups:
+      - id: reported_technical
+        title: From your notes
+        summary: "Technical and role-knowledge questions your notes say to expect."
+        count: 5
+        guidance: "Use the candidate's additional context first. Where it lists technical, case or role-knowledge questions that candidates report being asked by this employer, ask those, close to the reported wording, and where it names topics the candidate was told to prepare or wants to rehearse, ask about those. Where the context is silent or not given, ask about the hardest technical requirement in the job description. Each question must be answerable aloud. Never invent facts about the employer beyond what the context and the job description state."
       - id: resume_deep_dive
         title: Resume deep-dive
         summary: "Explain a piece of work from your resume: the decisions, the trade-offs and exactly what you did."
@@ -1010,6 +1030,25 @@ sections:
         summary: "Explain something technical from your field to someone outside it."
         count: 3
         guidance: "Choose a technical concept, method or piece of jargon that appears in the resume or job description, and ask the candidate to explain it to a named kind of non-specialist, such as a new client, a patient's relative, a senior executive from another department or a curious friend. The question should say who the listener is and why they need to understand it. Pick topics that matter in the job and are hard to explain without jargon."
+
+  # ---------------------------------------------------------------------------------------------
+  # The candidate's own questions: she invites them, the candidate asks, and the asking is scored.
+  - id: custom_ask
+    title: Questions for the interviewer
+    summary: "Your turn to ask: practise the questions you will put to them about the role, the team and what comes next."
+    kind: generated
+    rubric: asking
+    groups:
+      - id: ask_role_and_team
+        title: About the role and the team
+        summary: "She invites your questions about the work, the team and how success is judged."
+        count: 4
+        guidance: "Each item is the interviewer inviting the candidate to ask their own questions, never a question about the candidate's past. Write four different invitations, each steering toward one subject: the day-to-day work of this role, the team and the manager, how success is judged in the first months, and the challenges the team faces now. Name the role or something specific from the job description in each, for example: Before we finish, what would you like to ask me about how the team works day to day? The candidate answers by asking two or three questions of their own."
+      - id: ask_company_and_next
+        title: About the employer and next steps
+        summary: "She invites your questions about the organisation, its direction and the rest of the process."
+        count: 3
+        guidance: "Each item is the interviewer inviting the candidate to ask their own questions, never a question about the candidate's past. Write three different invitations: one about the organisation and where it is heading, one about growth and development for someone in this role, and one closing invitation about next steps in the process. Where the additional context names the employer, the interviewer's role or the stage of the process, shape the invitation to fit it. The candidate answers by asking two or three questions of their own."
 
 # -------------------------------------------------------------------------------------------------
 rubrics:
@@ -1147,3 +1186,42 @@ rubrics:
           1: "Dense with unexplained jargon or acronyms, or so rushed and mumbled that the content is lost."
           3: "Understandable to a specialist, with some unexplained terms or long sentences that are hard to follow by ear."
           5: "Plain, well-paced speech; technical terms are explained or matched to the listener, and an example or comparison is used where it helps."
+
+  # For "Questions for the interviewer": what is scored is the candidate's own questions.
+  asking:
+    criteria:
+      - id: specific
+        title: Specific to this job
+        description: "Whether the questions could only be asked about this role, team or employer, and show the candidate has read about them."
+        anchors:
+          1: "Generic questions that fit any job, or ones the job description or website already answers."
+          3: "One question is tied to this role or employer; the others are general."
+          5: "Each question builds on something particular about the role, the team or the employer, and says what prompted it."
+      - id: insight
+        title: Shows how you think
+        description: "Whether the questions reveal what the candidate cares about in the work and how they would approach it."
+        anchors:
+          1: "Only about pay, hours or leave, or no real question at all."
+          3: "Sensible questions, but they reveal little about the candidate's priorities or approach."
+          5: "The questions show what the candidate would focus on in the job and connect to their own experience in a sentence."
+      - id: open
+        title: Open and answerable
+        description: "Whether the questions invite a real answer from this interviewer instead of yes or no, or something they cannot know."
+        anchors:
+          1: "Yes-or-no questions, several questions tangled into one, or things this interviewer could not answer."
+          3: "Mostly open, with one closed or tangled question."
+          5: "Each is a single open question this interviewer is well placed to answer."
+      - id: concision
+        title: Brief and well ordered
+        description: "Whether two or three questions are asked cleanly, the most important first, without long preambles."
+        anchors:
+          1: "One question only, a long list, or long speeches before each question."
+          3: "Two or three questions, with some rambling or no clear order."
+          5: "Two or three short questions, the most important first, each with at most one sentence of lead-in."
+      - id: delivery
+        title: Natural delivery
+        description: "Whether it sounds like a person talking to another person, at a steady pace and without sounding recited."
+        anchors:
+          1: "Read out or recited, rushed, or broken up by many fillers."
+          3: "Mostly natural, with stretches that sound rehearsed or some rushing and fillers."
+          5: "Sounds like conversation: steady pace, few fillers, real interest in the answer."

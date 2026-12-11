@@ -6,7 +6,7 @@ export type Section = { id: string; title: string; summary: string; kind: 'fixed
 export type Course = { pass_average: number; max_attempts: number; sections: Section[] }
 export type Progress = Record<string, { attempts: number; best: number; passed: boolean }>
 export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string; context?: string }
-export type CourseResponse = { course: Course; progress: Progress; profile: Profile }
+export type CourseResponse = { course: Course; progress: Progress; profile: Profile; stale?: string[] } // stale: 'section/group' whose questions predate the profile (website only)
 
 export type TimedWord = { text: string; start: number; end: number }
 export type Score = { id: string; title: string; score: number }
@@ -76,7 +76,7 @@ export const practiceApi = {
     return call<Profile>('/api/practice/document', { method: 'POST', body: form })
   },
   generate: (sectionId: string, groupId: string) =>
-    call<{ questions: Question[] }>(`/api/practice/generate/${sectionId}/${groupId}`, { method: 'POST' }),
+    call<{ questions: Question[]; written_by?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
   /** Speech to timed words, nothing stored. Called while you pause, so scoring can start the moment you have finished. */
   transcribe: (audio: Blob, signal?: AbortSignal) => {
     const form = new FormData()
@@ -92,6 +92,7 @@ export const practiceApi = {
     form.set('face', face ? JSON.stringify(face) : '')
     if (words?.length) form.set('words', JSON.stringify(words))
     else form.set('audio', audio, 'answer.webm')
+    form.append('coach_model', coachModel())
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   /** Scores a typed answer (the hosted address): the same coach, no voice and no delivery score. */
@@ -102,6 +103,7 @@ export const practiceApi = {
     form.set('question_id', questionId)
     form.set('face', '')
     form.set('written', text)
+    form.append('coach_model', coachModel())
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
@@ -113,3 +115,9 @@ export const key = (s: string, g: string, q: string) => `${s}/${g}/${q}`
 /** A saved version of a resume or job description. */
 export type SavedDocument = { id: number; kind: 'resume' | 'job_description'; name: string; text: string; updated_at: string }
 
+
+/** The Claude Code model chosen in the companion box (shared with the interview's own choice), or '' for the companion's usual one. */
+export const coachModel = () => {
+  const saved = localStorage.getItem('ms.talk.model') ?? ''
+  return saved.startsWith('code:') ? saved.slice(5) : ''
+}
