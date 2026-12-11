@@ -16,7 +16,7 @@ import { speak, stopSpeaking } from './speak'
 import { browserVoiceReady } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
-import { addBody, addLook, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+import { addBody, addLook, addSmile, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
@@ -360,6 +360,7 @@ export function Drill({
   const interruptions = useRef(0)
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
   const bodyNow = useRef<{ touching: boolean; slouching: boolean } | null>(null) // null: posture and hands are not being read
+  const smileNow = useRef<number | null>(null) // null: the camera is off or sees no face
 
   // Her animated face and own voice, when the companion is connected from the header (the hosted address only).
   const link = useCompanion()
@@ -571,6 +572,8 @@ export function Drill({
     let stretchSpoke = 0
     let looked = 0
     let lookSamples = 0
+    let smiling = 0
+    let smileSamples = 0
     let touched = 0
     let sunk = 0
     let bodySamples = 0
@@ -600,6 +603,8 @@ export function Drill({
       stretchSpoke = 0
       if (live && lookSamples >= 20) addLook(live, looked / lookSamples)
       looked = lookSamples = 0
+      if (live && smileSamples >= 20) addSmile(live, smiling / smileSamples)
+      smiling = smileSamples = 0
       if (live && bodySamples >= 20) addBody(live, touched / bodySamples, sunk / bodySamples)
       touched = sunk = bodySamples = 0
       if (done && done.state !== 'inactive') {
@@ -649,6 +654,10 @@ export function Drill({
         if (lookNow.current !== null) {
           lookSamples += 1
           if (lookNow.current) looked += 1
+        }
+        if (smileNow.current !== null) {
+          smileSamples += 1
+          if (smileNow.current > 0.3) smiling += 1
         }
         if (bodyNow.current) {
           bodySamples += 1
@@ -763,6 +772,7 @@ export function Drill({
 
   bodyNow.current = face.status === 'on' ? face.body : null
   lookNow.current = face.status === 'on' && face.live ? face.live.facePresent && face.live.lookingAtCamera : null
+  smileNow.current = face.status === 'on' && face.live?.facePresent ? face.live.smile : null
   const toggleCoaching = (on: boolean) => {
     setCoaching(on)
     localStorage.setItem('ms.livecoach', on ? 'on' : 'off')

@@ -96,7 +96,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Live coach** (Practice, a checkbox once a question has started; `practice/liveCoach.ts`): while you answer, the
   recording is cut into 8 s stretches, each transcribed; fillers, rushing (over 195 words a minute twice) and looking away
   (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
-  most twice a question. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
+  most twice a question. Likeable and convincing (user, 2026-12-12: "interrupt, correct and advise"), checked first, each
+  stop saying what went wrong and what to do instead: two harsh words about other people ("useless", "toxic", "blame"), three
+  hedges ("I think", "kind of", "maybe", "sorry"), "we" four times and never "I" after about 25 s, no number or result after
+  about 45 s, and with the camera on no smile in about 30 s (`addSmile`, MediaPipe's smile score). Thresholds are guesses;
+  run on made-up words only. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
   the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
 - **Advice** (question screen, hosted only; user, 2026-12-11): a button beside Hear the question opens a dialog with how to
   answer it and a model answer written from the resume, job description, projects and notes (`adviseAnswer` in `coach.ts`,
