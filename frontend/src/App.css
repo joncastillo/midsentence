@@ -2675,3 +2675,16 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
 .practice-section .questions { grid-auto-rows: max-content; align-content: start; }
 .practice-section .questions li { display: block; }
 .practice-section .questions .question { padding-block: 0.55rem; }
+
+/* The question panel (user, 2026-12-11): the question's picture across the top, the question and its button, then the
+   interviewer as a sub-panel at the foot. Options stay in their own panel on the right. */
+.drill .drill-top.drill-main { display: flex; flex-direction: column; gap: 0; grid-template-columns: none; }
+.drill-art { flex: 0 1 22%; min-height: 4.5rem; max-height: 12rem; width: 100%; object-fit: cover; }
+.drill .drill-main .drill-question { flex: none; padding: var(--space-4) var(--space-5); }
+.drill .drill-main .drill-stage { flex: 1 1 0; min-height: 9rem; height: auto; width: auto; max-width: calc(100% - 2 * var(--space-5)); aspect-ratio: 4 / 3; align-self: flex-start; margin: 0 var(--space-5) var(--space-4); border-radius: var(--radius-md); overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--glass-rim); }
+.drill .drill-main .drill-stage .stream { border-radius: var(--radius-md); }
+@media (max-width: 56.24em) {
+  .drill-art { display: none; } /* a phone has no room for it: question first, her face below */
+  .drill-swipe:not(.is-done) .drill-main .drill-stage { align-self: center; margin: 0 var(--space-3) var(--space-3); min-height: 7rem; }
+  .drill .drill-main .drill-question { padding: var(--space-3) var(--space-4); }
+}

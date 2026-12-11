@@ -85,7 +85,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Progress** (hosted only, `progress/SavedScreen.tsx`, `hosted/src/saved.ts`): every practice answer (spoken or written,
   from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
   40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. No charts yet.
-- **Practice question screen**: two panels (`.drill-swipe`): the question (her picture, signal lights for fillers, pace,
+- **Practice question screen**: two panels (`.drill-swipe`): the question (the question's picture across the top on a wide
+  screen, the question, signal lights and button, then her face as a sub-panel at the foot; user, 2026-12-11; signal lights for fillers, pace,
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
   sit side by side, swiped between, each sized to the room left (`--drill-h`) so nothing scrolls. Advice is spoken after a
   written answer too. Lip sync can be nudged per device (`midsentence_lipsync_ms`, companion box).

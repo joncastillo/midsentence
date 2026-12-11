@@ -2,6 +2,7 @@ import { Panes } from '../Panes'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
+import { Art } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
@@ -515,18 +516,7 @@ export function Drill({
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
         <section className="drill-top drill-main">
-          <div className="drill-stage">
-            {moving ? (
-              <NeuralInterviewer feed={moving.feed} autoStart />
-            ) : browserVoice ? (
-              <div className="stream neural">
-                <HerPicture className="stream-canvas" />
-              </div>
-            ) : (
-              <NeuralInterviewer autoStart off={!interviewerOn} />
-            )}
-            {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
-          </div>
+          <Art className="drill-art" ids={[question.id, `g_${group.id}`, section.id]} />
           <div className="drill-question">
             <p className="eyebrow">
               Your question <ModelInfo />
@@ -609,6 +599,18 @@ export function Drill({
                 <Icon name="chevron" />
               </button>
             )}
+          </div>
+          <div className="drill-stage" aria-label="The interviewer">
+            {moving ? (
+              <NeuralInterviewer feed={moving.feed} autoStart />
+            ) : browserVoice ? (
+              <div className="stream neural">
+                <HerPicture className="stream-canvas" />
+              </div>
+            ) : (
+              <NeuralInterviewer autoStart off={!interviewerOn} />
+            )}
+            {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
           </div>
         </section>
 
