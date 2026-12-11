@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useCompanion } from './interview/companion'
-import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
+import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
 
@@ -346,15 +346,6 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           <option value="interruptible">Interruptible (can be outbid)</option>
         </select>
       </label>
-      <label title="Also chooses the graphics card. Without duplex the interviewer speaks with the Kokoro voice, turn by turn, and cannot be interrupted.">
-        <span>Duplex model size</span>
-        <select value={String(config.companion?.max_duplex ?? 'small')} onChange={(e) => choose({ companion: { max_duplex: e.target.value } })}>
-          <option value="none">None: RTX 4090 (24 GB)</option>
-          <option value="small">Small: RTX 5090 (32 GB)</option>
-          <option value="mid">Medium: RTX 6000 Ada (48 GB)</option>
-          <option value="large">Large: RTX 6000 Blackwell (96 GB)</option>
-        </select>
-      </label>
       <label className="rent-check">
         <input type="checkbox" checked={config.vast?.verified_only !== false} onChange={(e) => choose({ vast: { verified_only: e.target.checked } })} />
         <span>Verified hosts only</span>
@@ -363,6 +354,79 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
         Save limits
       </button>
       {note && <span className="muted" role="status">{note}</span>}
+    </div>
+  )
+}
+
+/**
+ * The interviewer's full-duplex model, which also decides the card (user, 2026-12-12; the site maps it in `CARDS` in
+ * hosted/src/rent.ts): None = RTX 4090, Normal = RTX 5090, Max = RTX 6000 Ada, Ultra = RTX PRO 6000 Blackwell. Card names
+ * are not shown in the simple view.
+ */
+const DUPLEX_SIZES: { value: string; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'small', label: 'Normal' },
+  { value: 'mid', label: 'Max' },
+  { value: 'large', label: 'Ultra' },
+]
+
+/** The simple rent view: the model, then one button that finds the best machine within the limits; renting is a second press. */
+function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s: string) => void; busy: boolean; onStatus: (s: RentalStatus) => void }) {
+  const [found, setFound] = useState<Offer | null>(null)
+  const [state, setState] = useState<'idle' | 'finding' | 'renting'>('idle')
+  const [note, setNote] = useState<string | null>(null)
+  const find = () => {
+    setState('finding')
+    setFound(null)
+    setNote(null)
+    api
+      .offers(size)
+      .then((o) => {
+        const best = o.offers.find((x) => x.eligible) ?? null
+        setFound(best)
+        if (!best) setNote('No server fits the limits right now. Try again in a few minutes, or look under Advanced settings.')
+      })
+      .catch((e: Error) => setNote(e.message))
+      .finally(() => setState('idle'))
+  }
+  const rent = () => {
+    if (!found) return
+    setState('renting')
+    setNote(null)
+    api
+      .rent(found.key, false, true, size)
+      .then(onStatus)
+      .catch((e: Error) => (setNote(e.message), setState('idle')))
+  }
+  return (
+    <div className="rent-quick">
+      <label>
+        <span>Interviewer duplex model</span>
+        <select value={size} onChange={(e) => (onSize(e.target.value), setFound(null), setNote(null))}>
+          {DUPLEX_SIZES.map((d) => (
+            <option key={d.value} value={d.value}>{d.label}</option>
+          ))}
+        </select>
+      </label>
+      <p className="muted rent-quick-note">
+        {size === 'none'
+          ? 'The interviewer waits for you to finish and cannot be interrupted.'
+          : 'You and the interviewer can talk over each other, as in a real conversation.'}
+      </p>
+      <button className="primary" disabled={busy || state !== 'idle'} onClick={find}>
+        {state === 'finding' ? 'Finding...' : 'Automatically find best GPU server'}
+      </button>
+      {found && (
+        <div className="rent-quick-found" role="status">
+          <span>
+            Found one at <b>{usd(found.rate, 2)} an hour</b>, in {found.geolocation || 'an unnamed place'}. Setting up takes about 20 to 30 minutes, which are billed.
+          </span>
+          <button className="primary" disabled={busy || state !== 'idle'} onClick={rent}>
+            {state === 'renting' ? 'Renting...' : 'Rent it'}
+          </button>
+        </div>
+      )}
+      {note && <p className="error" role="alert">{note}</p>}
     </div>
   )
 }
@@ -411,6 +475,9 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
   const companion = !!link.face || link.waking // her face is coming from the companion: one source at a time
   const why = companion ? 'Disconnect the companion first: the face comes from one place at a time.' : undefined
   const [limitsVersion, setLimitsVersion] = useState(0)
+  const [size, setSize] = useState(() => localStorage.getItem('ms.rentsize') || 'small')
+  const pickSize = (s: string) => (setSize(s), localStorage.setItem('ms.rentsize', s))
+  const [advanced, setAdvanced] = useState(() => !!localStorage.getItem('ms.rentadv'))
   const rented = (s: RentalStatus) => {
     onStatus(s)
     if (s.rental || s.phase !== 'failed') setOpen(false)
@@ -434,13 +501,22 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
                   Close
                 </button>
               </div>
-              <p className="muted">Nothing is rented until you press Rent on a machine below. Machines that break a limit are listed with the limit that excluded them.</p>
               {!unlocked ? (
                 <RentGate onOpen={() => setUnlocked(true)} />
               ) : (
                 <>
-                  {limits && <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />}
-                  <VastScreen key={limitsVersion} status={status} onStatus={rented} />
+                  <QuickRent size={size} onSize={pickSize} busy={!['idle', 'done', 'failed', 'preempted'].includes(status.phase)} onStatus={rented} />
+                  <label className="rent-check rent-advanced">
+                    <input type="checkbox" checked={advanced} onChange={(e) => (setAdvanced(e.target.checked), localStorage.setItem('ms.rentadv', e.target.checked ? '1' : ''))} />
+                    <span>Advanced settings</span>
+                  </label>
+                  {advanced && (
+                    <>
+                      <p className="muted">Nothing is rented until you press Rent. Machines that break a limit are listed with the limit that excluded them.</p>
+                      {limits && <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />}
+                      <VastScreen key={limitsVersion} status={status} onStatus={rented} size={size} />
+                    </>
+                  )}
                 </>
               )}
             </div>

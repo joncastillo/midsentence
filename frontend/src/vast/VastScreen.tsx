@@ -23,7 +23,7 @@ const LIMIT_LABEL: Record<string, string> = {
   blocklist: 'failed speed test before',
 }
 
-export function VastScreen({ status, onStatus }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void }) {
+export function VastScreen({ status, onStatus, size }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void; size?: string }) {
   const [data, setData] = useState<OffersResponse | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [blocked, setBlocked] = useState<Blocked[]>([])
@@ -38,7 +38,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
     setLoading(true)
     setError(null)
     try {
-      const [o, h, b] = await Promise.all([api.offers(), api.history(), api.blocklist()])
+      const [o, h, b] = await Promise.all([api.offers(size), api.history(), api.blocklist()])
       setData(o)
       setHistory(h)
       setBlocked(b)
@@ -47,7 +47,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [size])
 
   useEffect(() => {
     void refresh()
@@ -72,7 +72,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
   async function rent(offer: Offer, speedtestOnly: boolean, confirmed: boolean) {
     setError(null)
     try {
-      onStatus(await api.rent(offer.key, speedtestOnly, confirmed))
+      onStatus(await api.rent(offer.key, speedtestOnly, confirmed, size))
       setConfirm(null)
     } catch (e) {
       setError((e as Error).message)

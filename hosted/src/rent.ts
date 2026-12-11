@@ -100,9 +100,11 @@ async function kv(env: Env, key: string, value?: string): Promise<string | null>
   return (await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>())?.value ?? null
 }
 
-export async function loadSettings(env: Env): Promise<Settings> {
+/** `size`: the duplex model the person chose for this rental (any member may choose; the other limits stay the administrator's). */
+export async function loadSettings(env: Env, size?: string | null): Promise<Settings> {
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
   const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
+  if (size && CARDS[size]) companion.max_duplex = size as Settings['companion']['max_duplex']
   const card = CARDS[companion.max_duplex] ?? CARDS.small
   return { vast: { ...DEFAULTS.vast, ...saved.vast, ...card }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
 }
@@ -158,8 +160,8 @@ async function blocklist(env: Env): Promise<Set<number>> {
   return new Set(((await env.DB.prepare('SELECT machine_id FROM midsentence_blocklist').all<{ machine_id: number }>()).results ?? []).map((r) => r.machine_id))
 }
 
-async function offers(env: Env): Promise<Response> {
-  const settings = await loadSettings(env)
+async function offers(env: Env, size: string | null): Promise<Response> {
+  const settings = await loadSettings(env, size)
   // Vast's search answers differently seconds apart, so two looks are merged.
   const seen = new Map<string, Offer>()
   for (let look = 0; look < 4; look++) for (const o of await search(env, settings.vast)) seen.set(offerKey(o), o)
@@ -255,13 +257,13 @@ async function unlock(request: Request, env: Env): Promise<Response> {
 async function rent(request: Request, env: Env, own: boolean, userId: number): Promise<Response> {
   if (!env.VAST_API_KEY || !env.TUNNEL_TOKEN) return fail(503, 'Renting is not set up on the site (a key is missing).')
   if (await loadRuntime(env)) return fail(409, 'A machine is already rented. Destroy it first.')
-  const body = (await request.json().catch(() => null)) as { offer_key?: string; speedtest_only?: boolean } | null
+  const body = (await request.json().catch(() => null)) as { offer_key?: string; speedtest_only?: boolean; size?: string } | null
   // The PC has a "speed test only" button; here the model download is the speed test, so that request must not rent anything.
   if (body?.speedtest_only) return fail(409, 'On the site the model download is the speed test. Use Rent.')
   const known = JSON.parse((await kv(env, 'last_offers')) ?? '{}') as Record<string, [number, unknown]>
   const picked = body?.offer_key ? known[body.offer_key] : undefined
   if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed. Refresh the offers.')
-  const settings = await loadSettings(env)
+  const settings = await loadSettings(env, body.size)
   const type = body.offer_key.split(':')[0]
   const offer = await fresh(env, settings.vast, type, picked[0], picked[1])
   if (!offer) return fail(409, 'That machine is no longer on offer. Refresh and pick another.')
@@ -288,7 +290,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const t = now()
   const details = JSON.stringify({
     gpu: offer.gpu_name, location: offer.geolocation, pricing: isBid ? 'interruptible' : 'on demand', download_usd_gb: offer.inet_down_cost ?? null, upload_usd_gb: offer.inet_up_cost ?? null,
-    kind: 'companion', stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
+    kind: 'companion', duplex: settings.companion.max_duplex, stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
   })
   await env.DB.prepare(
     'INSERT OR REPLACE INTO midsentence_runtime (id, url, token, model, voice, instance_id, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, report_key) VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -317,7 +319,11 @@ async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
 export async function machineRoute(path: string, request: Request, env: Env): Promise<Response> {
   const r = await machineOf(request, env)
   if (!r) return fail(410, 'This machine is not the current rental.')
-  if (path === 'companion' && request.method === 'PUT') return machineCompanion(request, env, (await loadSettings(env)).companion.max_duplex)
+  if (path === 'companion' && request.method === 'PUT') {
+    // The duplex size chosen when it was rented; rentals made before that was recorded get the site's setting.
+    const chosen = (JSON.parse(r.details || '{}') as { duplex?: string }).duplex
+    return machineCompanion(request, env, chosen ?? (await loadSettings(env)).companion.max_duplex)
+  }
   if (path === 'file/face.jpg') {
     // The face the owner chose in the Interviewer tab, when there is one: the machine then animates it, not the built-in portrait.
     const own = await kv(env, 'face_jpg')
@@ -381,6 +387,15 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
       return json(await loadSettings(env))
     }
     if (path === '/api/vast/status') return json(IDLE_STATUS)
+    // What Vast says about the current rental (administrator): its state and last message, for when it has not reported yet.
+    if (path === '/api/vast/machine' && who.admin) {
+      const r = await loadRuntime(env)
+      if (!r) return json({ rented: false })
+      const shown = await vast<{ instances?: Record<string, unknown> | null }>(env, 'GET', `/instances/${r.instance_id}/`)
+      const i = shown.data?.instances ?? {}
+      const pick = ['actual_status', 'intended_status', 'cur_state', 'status_msg', 'gpu_name', 'inet_down', 'disk_space', 'start_date']
+      return json({ rented: true, since_s: now() - r.started_at, last_report_s: now() - r.heartbeat_at, vast: Object.fromEntries(pick.map((k) => [k, i[k] ?? null])) })
+    }
     if (path.startsWith('/api/vast/blocklist/') && !who.admin) return fail(403, 'Only the administrator can do this.')
     let own = false
     if (!who.operator) {
@@ -390,7 +405,7 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
       env = { ...env, VAST_API_KEY: pass.key }
     }
     if (path === '/api/vast/unlock' && request.method === 'POST') return await unlock(request, env)
-    if (path === '/api/vast/offers') return await offers(env)
+    if (path === '/api/vast/offers') return await offers(env, new URL(request.url).searchParams.get('size'))
     if (path === '/api/vast/history') return json((await env.DB.prepare('SELECT * FROM midsentence_price_history ORDER BY fetched_at DESC LIMIT 600').all()).results.reverse())
     if (path === '/api/vast/blocklist') return json(((await env.DB.prepare('SELECT machine_id, mbps, at FROM midsentence_blocklist').all<{ machine_id: number; mbps: number; at: number }>()).results ?? []).map((b) => ({ machine_id: b.machine_id, median_mbps: b.mbps, p10_mbps: b.mbps, reason: 'model download too slow', created_at: new Date(b.at * 1000).toISOString() })))
     if (path.startsWith('/api/vast/blocklist/') && request.method === 'DELETE') {

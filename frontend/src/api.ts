@@ -151,11 +151,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }),
-  offers: () => json<OffersResponse>('/api/vast/offers'),
+  offers: (size?: string) => json<OffersResponse>(size ? `/api/vast/offers?size=${encodeURIComponent(size)}` : '/api/vast/offers'),
   history: () => json<HistoryRow[]>('/api/vast/history'),
   status: () => json<RentalStatus>('/api/vast/status'),
-  rent: (offer_key: string | null, speedtest_only: boolean, confirmed: boolean) =>
-    post<RentalStatus>('/api/vast/rent', { offer_key, speedtest_only, confirmed }),
+  rent: (offer_key: string | null, speedtest_only: boolean, confirmed: boolean, size?: string) =>
+    post<RentalStatus>('/api/vast/rent', { offer_key, speedtest_only, confirmed, ...(size ? { size } : {}) }),
   keepalive: () => post<RentalStatus>('/api/vast/keepalive'),
   shutdown: (action: 'destroy' | 'stop') => post<RentalStatus>('/api/vast/shutdown', { action }),
   orphans: () => json<Orphan[]>('/api/vast/orphans'),

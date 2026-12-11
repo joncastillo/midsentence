@@ -3143,3 +3143,11 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > .drill-actions { order: 98; flex-shrink: 0; display: grid; gap: var(--space-2); margin-top: auto; padding: var(--space-2) 0 0; position: static; background: none; border: 0; box-shadow: none; }
   .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > .drill-actions > button.primary { position: static; margin: 0; }
 }
+
+/* Rent dialog, simple view (user, 2026-12-12): the interviewer's duplex model, one find button, Advanced settings for the rest. */
+.rent-quick { display: grid; gap: var(--space-3); max-width: 30rem; margin-bottom: var(--space-3); }
+.rent-quick label { display: grid; gap: 0.2rem; font-size: var(--fs-xs); color: var(--muted); }
+.rent-quick select { min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.rent-quick-note { margin: 0; }
+.rent-quick-found { display: grid; gap: var(--space-2); }
+.rent-advanced { margin-bottom: var(--space-2); }
