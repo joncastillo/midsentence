@@ -719,6 +719,12 @@ export function Drill({
               <span>Back to the question</span>
             </button>
             <h4>Options</h4>
+            {browserVoice && (
+              <label className="handsfree">
+                <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setError(null), setWriting(e.target.checked))} />
+                <span>Write my answer instead of saying it (no voice, scored the same way without delivery)</span>
+              </label>
+            )}
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
               <span>Listen automatically: the microphone opens when she has asked, and the answer ends when I stop talking</span>
@@ -733,12 +739,6 @@ export function Drill({
             </label>
             {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
             {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
-            {browserVoice && (
-              <label className="handsfree">
-                <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setError(null), setWriting(e.target.checked))} />
-                <span>Write my answer instead of saying it (no voice, scored the same way without delivery)</span>
-              </label>
-            )}
             <div className="actions">
               <button onClick={ask} disabled={phase !== 'ready'}>
                 <Icon name="sound" />
