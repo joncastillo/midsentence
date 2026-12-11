@@ -3017,3 +3017,18 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   main:not(#none) :is(.panel, .section-card, .drill-top) { animation-name: arrive-glass; animation-duration: 0.7s; }
   main:not(#none) .modal .panel { animation-name: rise; animation-duration: var(--dur-2); }
 }
+
+/* Section cards show their whole description (user, 2026-12-11): the row may be taller and the picture gives way. */
+@media (min-width: 56.25em) and (min-height: 50em) {
+  .practice-home.practice-home .sections { max-height: 31rem; }
+  .practice-home.practice-home .sections:has(> :not(.section-card)) { max-height: 34rem; }
+  .practice-home.practice-home .sections:not(#none) .section-card > p.muted { display: block; -webkit-line-clamp: unset; overflow: visible; flex: none; max-height: none; }
+  .practice-home.practice-home .sections:not(#none) .section-card .section-art { flex: 1 1 2rem; min-height: 2rem; height: auto; }
+  .practice-home.practice-home .sections .section-card :is(h3, .tally, .bar) { flex: none; }
+}
+/* A shorter window gives the cards the room: a smaller title, a tighter page. */
+@media (min-width: 56.25em) and (max-height: 62em) {
+  .practice-home.practice-home .home-title { font-size: clamp(2.5rem, 7dvh, 6rem); padding-bottom: 0; }
+  .practice-home.practice-home { row-gap: var(--space-2); }
+  .practice-home.practice-home .home-progress { padding-block: var(--space-2); }
+}
