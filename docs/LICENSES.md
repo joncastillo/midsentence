@@ -62,3 +62,4 @@ No real person's voice is cloned without their agreement.
 | --- | --- | --- |
 | Inter, JetBrains Mono, Fraunces (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Self-hosted with the site: text, labels, headings. |
 | `@anthropic-ai/sdk`, `@msgpack/msgpack` | MIT / ISC | Used by the Worker (`talk.ts`, `fish.ts`). |
+| Sign-in photograph (`frontend/public/signin.jpg`) | Generated locally with Krea 2 | Same terms as the interviewer portrait: non-commercial. |

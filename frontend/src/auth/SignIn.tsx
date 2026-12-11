@@ -55,6 +55,7 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
 
   return (
     <div className="signin">
+      <img className="signin-photo" src="/signin.jpg" alt="" width={832} height={1024} />
       <form className="panel signin-card" onSubmit={submit}>
         <div className="brand">
           <Logo />

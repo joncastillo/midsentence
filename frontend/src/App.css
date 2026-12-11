@@ -2098,3 +2098,10 @@ button.question .badge { font-family: var(--font-mono); text-transform: uppercas
 .signin-card .brand { justify-content: center; text-align: center; }
 .drill-question > .eyebrow { padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 .drill-question .question-text { color: #1c1c1c; }
+/* Sign-in: a photograph beside the sheet (second reference). Phones show the sheet alone. */
+.signin-photo { display: none; }
+@media (min-width: 45em) {
+  .signin { grid-template-columns: auto auto; gap: 0; place-items: stretch; place-content: center; }
+  .signin-photo { display: block; width: min(26rem, 42vw); height: auto; min-height: 32rem; object-fit: cover; align-self: stretch; }
+  .signin-card { width: 26rem; align-content: center; animation: none; }
+}
