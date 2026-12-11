@@ -179,11 +179,34 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
     )
   }
 
+  const all = course.sections.map((s) => ({ s, c: count(s) }))
+  const passed = all.reduce((n, x) => n + x.c.done, 0)
+  const total = all.reduce((n, x) => n + x.c.total, 0)
   return (
-    <div className="practice">
+    <div className="practice practice-home">
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
+      <h2 className="home-title">Practice</h2>
+      <section className="panel home-progress" aria-label="Your progress">
+        <div className="home-total">
+          <b>{passed}</b>
+          <span>of {total} answers passed</span>
+        </div>
+        <div className="home-bars">
+          {all.map(({ s, c }) => (
+            <div key={s.id} className="home-bar">
+              <span>{s.title}</span>
+              <span className="bar" aria-hidden="true">
+                <span style={{ width: c.total ? `${(100 * c.done) / c.total}%` : 0 }} />
+              </span>
+              <b>
+                {c.done}/{c.total}
+              </b>
+            </div>
+          ))}
+        </div>
+      </section>
       <div className="sections">
         {course.sections.map((s, i) => {
           const c = count(s)

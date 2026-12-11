@@ -2417,3 +2417,81 @@ button.section-card:hover:not(:disabled) { transform: translateY(-3px); box-shad
 .rental-rent, .rental-gear, .rental-box { border-radius: var(--radius-md); }
 .app-header .tabs { min-width: 0; overflow: hidden; }
 @media (min-width: 56.25em) and (max-width: 70em) { .wordmark { display: none; } .tab { padding-inline: 0.6rem; } }
+
+/* ==================================================================================================================
+   Layout after the user's reference picture (2026-12-11): the photograph is the page. The name sits on it top left in
+   a display serif; the tabs and the controls are two glass bars top right, with no bar across the window. Practice
+   opens like the reference: the picture left open, a column of glass panels down the right, a wide panel along the foot.
+   ================================================================================================================== */
+:root { --font-brand: 'Didot', 'Bodoni 72', 'Bodoni MT', 'Playfair Display', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; }
+.shell, .app-header { max-width: 84rem; }
+.topbar { position: relative; z-index: 30; background: none; box-shadow: none; border: 0; }
+.topbar::before { content: none; }
+.app-header { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-3); padding-block: var(--space-4) var(--space-2); min-height: 0; }
+.brand { margin-right: auto; gap: var(--space-3); }
+.brand-mark { width: 2.25rem; height: 2.25rem; }
+.wordmark { display: block; font-family: var(--font-brand); font-size: 1.9rem; font-weight: 500; letter-spacing: 0.01em; color: #fff; text-shadow: 0 2px 18px rgb(0 0 0 / 0.55); }
+:root:not([data-theme='dark']) .wordmark { color: var(--text); text-shadow: 0 1px 12px rgb(255 255 255 / 0.7); }
+.account { position: relative; isolation: isolate; padding: 0.35rem 0.6rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-rim), 0 10px 30px -12px rgb(0 0 0 / 0.5); }
+.account::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
+.rental-box { box-shadow: none; background: var(--sunken); }
+main > .page-title { font-size: var(--fs-xl); text-shadow: 0 1px 14px rgb(0 0 0 / 0.5); }
+:root:not([data-theme='dark']) main > .page-title { text-shadow: none; }
+main:has(.practice-home) > .page-title { display: none; }
+.home-title { margin: 0; font-family: var(--font-brand); font-weight: 500; font-size: clamp(2.5rem, 7vw, 5rem); line-height: 1; color: #fff; text-shadow: 0 2px 24px rgb(0 0 0 / 0.6); }
+:root:not([data-theme='dark']) .home-title { color: var(--text); text-shadow: 0 1px 16px rgb(255 255 255 / 0.8); }
+.home-progress { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-5); align-items: center; }
+.home-total { display: grid; }
+.home-total b { font-size: 2.5rem; line-height: 1; font-weight: 700; }
+.home-total span { font-size: var(--fs-xs); color: var(--muted); }
+.home-bars { display: grid; gap: var(--space-2); }
+.home-bar { display: grid; grid-template-columns: minmax(7rem, 14rem) minmax(3rem, 1fr) 3.5rem; gap: var(--space-3); align-items: center; font-size: var(--fs-sm); }
+.home-bar b { text-align: right; font-family: var(--font-mono); font-weight: 500; }
+.practice-home .section-art { display: none; }
+.practice-home .section-card { padding: var(--space-4) var(--space-5); }
+.practice-home .section-card h3 { font-size: var(--fs-lg); }
+@media (min-width: 56.25em) {
+  .tabs { position: relative; isolation: isolate; flex: none; padding: 0.3rem; gap: 0.15rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-rim), 0 10px 30px -12px rgb(0 0 0 / 0.5); overflow: visible; }
+  .tabs::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
+  .tab.active, .tab.active:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .practice-home { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); grid-template-rows: auto 1fr auto; gap: var(--space-4); min-height: calc(100dvh - 8.5rem); align-items: start; }
+  .practice-home > :not(.home-title, .home-progress, .sections) { grid-column: 1 / -1; }
+  .practice-home .home-title { grid-column: 1; grid-row: 2; align-self: start; padding-top: var(--space-4); }
+  .practice-home .sections { grid-column: 2; grid-row: 2 / 4; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-self: stretch; align-content: start; }
+  .practice-home .home-progress { grid-column: 1; grid-row: 3; align-self: end; }
+}
+@media (max-width: 56.24em) {
+  .app-header { padding-block: var(--space-3) var(--space-1); gap: var(--space-2); }
+  .account { padding: 0.2rem 0.3rem; gap: 0.15rem; min-width: 0; }
+  .account .rental-box { min-width: 0; }
+  .wordmark { font-size: 1.5rem; }
+  .practice-home .home-title { font-size: 2.5rem; }
+  .home-progress { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .home-bar { grid-template-columns: minmax(5rem, 9rem) minmax(2rem, 1fr) 3.2rem; }
+}
+@media (max-width: 26em) { .wordmark { display: none; } }
+/* Header, two lines on a wide screen: the name and the controls, then the tabs as their own glass bar underneath.
+   On a phone the tabs stay the bar at the foot and the first line never wraps. */
+@media (min-width: 56.25em) {
+  .app-header { flex-wrap: wrap; row-gap: var(--space-3); }
+  .app-header .tabs { order: 3; flex: 0 0 auto; margin-right: auto; }
+  .app-header .brand { flex: 1 1 auto; }
+  .app-header::after { content: ''; order: 2; flex-basis: 100%; height: 0; }
+  .rental-rent, .companion-connect { font-size: var(--fs-sm); padding: 0 0.8rem; }
+  .rental-rent::after, .companion-connect::after { content: none; }
+}
+@media (max-width: 56.24em) {
+  .app-header { flex-wrap: nowrap; }
+  .brand { min-width: 0; }
+  .wordmark { overflow: hidden; text-overflow: ellipsis; }
+  .practice-home, .saved, .sections { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: var(--space-4); }
+  main { padding-bottom: var(--space-4); }
+}
+@media (max-width: 34em) { .wordmark { display: none; } }
+@media (max-width: 34em) {
+  .rental-rent, .companion-connect { padding: 0 0.45rem; }
+  .rental-rent::after, .companion-connect::after { font-size: 0.8125rem; }
+  .account .theme-switch, .account .signout { min-width: 2.25rem; }
+  .account { flex: 0 1 auto; }
+}

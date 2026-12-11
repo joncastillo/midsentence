@@ -211,7 +211,11 @@ booking dashboard over a jungle photograph): a sharp picture fills the window be
 `art/office.jpg`, with `art/behavioral.jpg` showing until that is painted), panes are dark tinted glass with a light
 blur (`--surface`, `--glass-blur` 14px) and a thin light rim, corners are squared (`--radius-*` 4 to 8 px, pills
 included), small quiet uppercase labels, one warm accent (orange) on a flat primary button, blue-violet for selection.
-The header is one line: logo and name, tabs, controls (short names "Companion" / "Rent GPU" below 100em). Screens
+Layout follows the same reference ("Layout after the user's reference picture" block): no bar across the window; the
+name sits on the picture top left in a display serif (`--font-brand`, used only for the name and Practice's title), the
+controls are a glass bar top right and the tabs a second glass bar on the next line (the foot bar on a phone). Practice
+opens with the picture left open, the three sections as a column of panels down the right and a progress panel along
+the foot (`.practice-home`). Screens
 cross-fade (`go()` in `App.tsx`). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
 blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a painted gold icon ("simple and
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
