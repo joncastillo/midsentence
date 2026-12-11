@@ -241,6 +241,56 @@ Return JSON with exactly these keys:
   }
 }
 
+/**
+ * Before answering: how to approach this question, and a model answer in the candidate's own voice built only from what
+ * they gave (resume, job description, their projects, their notes about this interview). Hosted only.
+ */
+export async function adviseAnswer(
+  ai: Runner,
+  asked: { question: Question; section: string; rubric: Criterion[]; projects: string },
+  profile: { resume: string; job_description: string; context?: string },
+): Promise<{ advice: string[]; ideal: string; neurons: number }> {
+  const [lo, hi] = asked.question.target_seconds
+  const user = `The interview question (section: ${asked.section}): "${asked.question.text}"
+A strong answer contains: ${JSON.stringify(asked.question.listen_for)}
+It is scored on: ${asked.rubric.map((c) => `${c.title} (${c.description})`).join('; ')}
+Spoken length to aim for: ${lo} to ${hi} seconds (about ${Math.round((lo * 2.4) / 10) * 10} to ${Math.round((hi * 2.4) / 10) * 10} words).
+
+Job description:
+${(profile.job_description || '(not given)').slice(0, 4000)}
+
+Candidate's resume:
+${(profile.resume || '(not given)').slice(0, 5000)}
+
+Candidate's projects:
+${asked.projects || '(none given)'}
+
+Additional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):
+${(profile.context || '(not given)').slice(0, 3000)}
+
+Write two things.
+1. "advice": three to five short points on how to answer this question well: the structure to use, which of this
+   candidate's own experiences or projects to draw on (name them), what this employer is likely listening for, and one
+   mistake to avoid. Each point one or two sentences, addressed to the candidate as "you".
+2. "ideal": a model answer in the first person, as this candidate would say it aloud, inside the length above. Use only
+   facts found in the resume, the projects and the additional context: never invent an employer, a number, a result or a
+   date. Where a strong answer needs a detail that is not given, write it in square brackets for the candidate to fill
+   in, for example [the result, with a number]. Plain spoken sentences, no bullet points, no headings.
+   If the question invites the candidate to ask their own questions, the model answer is two or three questions they
+   could ask, each with a short lead-in.
+
+Return JSON: {"advice": ["..."], "ideal": "..."}`
+  const { data, neurons } = await chat(ai, 'You are an interview coach preparing a candidate for one question. You are specific and honest. Reply with one JSON object and nothing else.', user, 0.5, 1100, {
+    type: 'object',
+    properties: { advice: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'string' } }, ideal: { type: 'string' } },
+    required: ['advice', 'ideal'],
+  })
+  const advice = Array.isArray(data.advice) ? data.advice.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.replace(/^[\s,;:.-]+/, '').replace(/^./, (c) => c.toUpperCase()).slice(0, 500)).slice(0, 5) : []
+  const ideal = typeof data.ideal === 'string' ? data.ideal.trim().slice(0, 4000) : ''
+  if (!advice.length || !ideal) throw new CoachError('The coach could not write advice for this question. Try again.')
+  return { advice, ideal, neurons }
+}
+
 export async function generateQuestions(
   ai: Runner,
   group: { id: string; title: string; guidance: string; count: number | null },

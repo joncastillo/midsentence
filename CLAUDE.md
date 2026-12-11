@@ -79,6 +79,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
   most twice a question. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
   the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
+- **Advice** (question screen, hosted only; user, 2026-12-11): a button beside Hear the question opens a dialog with how to
+  answer it and a model answer written from the resume, job description, projects and notes (`adviseAnswer` in `coach.ts`,
+  `POST /api/practice/advice`; the device's companion first, then Llama; nothing stored; details not found are left in
+  square brackets). Tried once with the free Llama on a made-up profile; not in the PC app.
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.
@@ -92,7 +96,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress** (hosted only, `progress/SavedScreen.tsx`, `hosted/src/saved.ts`): every practice answer (spoken or written,
   from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
-  40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. Practice answers
+  40 kept) to read again and delete. Answers are two lists, Generic and Customized (by `section_id`). Deleting an answer also removes it from that question's progress. Practice answers
   are drawn as a graph (user, 2026-12-11): a node for each question, then its attempts along the branch, oldest first,
   coloured by score, with a small microphone (spoken) or pencil (written) inside; a node opens that answer. A branch
   with more attempts than fit is dragged sideways (mouse or finger) and opens at the newest. Seen only with made-up answers.

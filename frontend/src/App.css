@@ -2875,3 +2875,20 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 /* Voice-only options while the answer is written: greyed out and not clickable. */
 .handsfree.is-off { opacity: 0.45; cursor: not-allowed; }
 .handsfree.is-off input { cursor: not-allowed; }
+
+/* Advice before answering: a dialog over the question screen; its own text scrolls, the page does not. */
+.modal.advice-modal { place-items: center; }
+.modal .panel.advice-panel { width: min(46rem, 100%); max-height: min(82dvh, 46rem); overflow-y: auto; display: grid; gap: var(--space-3); align-content: start; text-align: left; background: var(--surface-strong); }
+.advice-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.advice-head h2 { margin: 0; }
+.advice-question { margin: 0; font-weight: 600; font-size: var(--fs-lg); }
+.advice-body { display: grid; gap: var(--space-2); }
+.advice-body h3 { margin: var(--space-2) 0 0; font-size: var(--text-sm); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.advice-body ul { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--space-1); }
+.advice-body p { margin: 0; line-height: 1.55; }
+.drill-side .actions, .drill .actions { flex-wrap: wrap; }
+
+/* Progress: Generic and Customized as two lists. */
+.saved-split { display: flex; gap: var(--space-1); margin: 0 0 var(--space-3); padding: 3px; border-radius: var(--radius-md); background: var(--sunken); width: max-content; }
+.saved-split button { border: 0; background: none; padding: 0.35rem 0.9rem; border-radius: var(--radius-sm); font-weight: 600; color: var(--muted); box-shadow: none; }
+.saved-split button.active { background: var(--surface-strong); color: var(--text); box-shadow: var(--shadow-1); }

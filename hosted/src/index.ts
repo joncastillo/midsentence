@@ -3,7 +3,7 @@
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviseAnswer, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
@@ -409,6 +409,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     }
     return fail(404, 'Not found')
   }
+  if (path === 'advice' && request.method === 'POST') return advise(request, env, user)
   if (path === 'writer' && request.method === 'GET') {
     // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.
     const model = await companionWriter(env, asking(user), new URL(request.url).searchParams.get('model') ?? '')
@@ -445,6 +446,40 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
   const list = section.kind === 'generated' ? ((generated[`${sectionId}/${groupId}`] as Question[] | undefined) ?? []) : group.questions
   const question = list.find((q) => q.id === questionId)
   return question ? { section, group, question } : null
+}
+
+/**
+ * Advice before answering and a model answer for one question, from the member's resume, job description, projects and
+ * notes. Written by the device's companion when it answers, else by the free Llama. Nothing is stored.
+ */
+async function advise(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown } | null
+  if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
+  const profile = await loadProfile(env, user.id)
+  const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
+  if (!found) return fail(404, 'Unknown question')
+  if (!profile.resume && !profile.job_description) return fail(409, 'Add your resume or the job description in Profile first: the advice is written from them.')
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const asked = { question: found.question, section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000) }
+  const own = await companionCoach(env, asking(user), typeof b.model === 'string' ? b.model : '', 90000).catch(() => null)
+  try {
+    let made: Awaited<ReturnType<typeof adviseAnswer>> | null = null
+    let by = 'llama'
+    if (own) {
+      try {
+        made = await adviseAnswer(own as never, asked, profile)
+        by = 'companion'
+      } catch {
+        made = null // the companion did not answer: the free model does
+      }
+    }
+    if (!made) made = await adviseAnswer(env.AI as never, asked, profile)
+    await spend(env, made.neurons)
+    return json({ advice: made.advice, ideal: made.ideal, written_by: by })
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
 }
 
 /** Writes this group's questions from the resume and the job description. Replaces the group's previous questions. */

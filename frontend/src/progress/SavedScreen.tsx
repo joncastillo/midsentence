@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 type Score = { id: string; title: string; score: number };
 type Answer = {
   id: number;
+  section?: string; // the course section it was asked in
   question: string;
   attempt: number;
   text: string;
@@ -22,6 +23,7 @@ type Interview = {
   review: string;
   at: string;
 };
+const GENERIC = new Set(["elevator_pitch", "behavioral"]); // the fixed course's sections; every other section is customized
 type Saved = { answers: Answer[]; interviews: Interview[] };
 type Pick = { kind: "answer" | "interview"; id: number };
 
@@ -100,6 +102,7 @@ export function SavedScreen() {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
+  const [part, setPart] = useState<"generic" | "custom">("generic");
   const [sure, setSure] = useState(false); // Delete has been pressed once
   const [reading, setReading] = useState(false); // phone: the detail covers the list
 
@@ -179,14 +182,16 @@ export function SavedScreen() {
   const is = (kind: Pick["kind"], id: number) =>
     pick?.kind === kind && pick.id === id;
   // One branch a question, most recently practised first; its attempts in the order they were made.
+  // Two lists (user, 2026-12-11): the fixed course, and the questions written for this person and job.
+  const answers = saved.answers.filter((a) => GENERIC.has(a.section ?? "") === (part === "generic"));
   const byQuestion = new Map<string, Answer[]>();
-  for (const a of saved.answers) byQuestion.set(a.question, [...(byQuestion.get(a.question) ?? []), a]);
+  for (const a of answers) byQuestion.set(a.question, [...(byQuestion.get(a.question) ?? []), a]);
   const branches = [...byQuestion.entries()]
     .map(([question, tries]) => ({ question, tries: [...tries].sort((x, y) => x.at.localeCompare(y.at)) }))
     .sort((x, y) => y.tries[y.tries.length - 1].at.localeCompare(x.tries[x.tries.length - 1].at));
-  const passed = saved.answers.filter((a) => a.passed).length;
-  const mean = saved.answers.length
-    ? saved.answers.reduce((n, a) => n + a.average, 0) / saved.answers.length
+  const passed = answers.filter((a) => a.passed).length;
+  const mean = answers.length
+    ? answers.reduce((n, a) => n + a.average, 0) / answers.length
     : 0;
 
   return (
@@ -195,9 +200,16 @@ export function SavedScreen() {
         className="panel saved-list"
         aria-label="Saved answers and interviews"
       >
+        <p className="saved-split" role="tablist" aria-label="Which questions">
+          {([["generic", "Generic"], ["custom", "Customized"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={part === id} className={part === id ? "active" : ""} onClick={() => setPart(id)}>
+              {label}
+            </button>
+          ))}
+        </p>
         <p className="saved-totals">
           <span>
-            <b>{saved.answers.length}</b> answers
+            <b>{answers.length}</b> answers
           </span>
           <span>
             <b>{passed}</b> passed
@@ -225,7 +237,7 @@ export function SavedScreen() {
           </button>
         ))}
         <h4>Questions and your attempts</h4>
-        {!saved.answers.length && (
+        {!answers.length && (
           <p className="muted small-text">
             Each answer you give in Practice, spoken or written, is saved here
             with its scores.

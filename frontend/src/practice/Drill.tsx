@@ -161,6 +161,25 @@ export function Drill({
   const [tally, setTally] = useState<Tally | null>(null)
   const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
   const [writing, setWriting] = useState(false) // the answer is typed instead of spoken
+  // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
+  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string } | null>(null)
+  const [adviceOpen, setAdviceOpen] = useState(false)
+  const [adviceBusy, setAdviceBusy] = useState(false)
+  const [adviceError, setAdviceError] = useState<string | null>(null)
+  const askAdvice = async () => {
+    setAdviceOpen(true)
+    if (advice?.id === question.id || adviceBusy) return
+    setAdviceBusy(true)
+    setAdviceError(null)
+    try {
+      const made = await practiceApi.advice(section.id, group.id, question.id)
+      setAdvice({ id: question.id, ...made })
+    } catch (e) {
+      setAdviceError((e as Error).message)
+    } finally {
+      setAdviceBusy(false)
+    }
+  }
   // On a phone the question and its options are two panels side by side, each exactly as tall as the room left on the
   // screen, so nothing needs scrolling: swipe (or the Options link) moves between them.
   const swipe = useRef<HTMLDivElement | null>(null)
@@ -521,6 +540,44 @@ export function Drill({
 
   return (
     <div className={`drill is-${phase}`}>
+      {adviceOpen && (
+        <div className="modal advice-modal" role="dialog" aria-modal="true" aria-label="Advice for this question" onClick={(e) => e.target === e.currentTarget && setAdviceOpen(false)}>
+          <div className="panel advice-panel">
+            <header className="advice-head">
+              <h2>Advice</h2>
+              <button className="link" onClick={() => setAdviceOpen(false)}>
+                Close
+              </button>
+            </header>
+            <p className="advice-question">{question.text}</p>
+            {adviceBusy && (
+              <p className="scoring" role="status">
+                <span className="spinner" aria-hidden="true" />
+                Reading your profile and writing advice...
+              </p>
+            )}
+            {adviceError && <p className="error" role="alert">{adviceError}</p>}
+            {advice?.id === question.id && !adviceBusy && (
+              <div className="advice-body">
+                <h3>How to answer it</h3>
+                <ul>
+                  {advice.advice.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+                <h3>A model answer from your own history</h3>
+                {advice.ideal.split(/\n+/).map((para) => (
+                  <p key={para}>{para}</p>
+                ))}
+                <p className="muted small-text">
+                  Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : 'the free Llama'} from your resume, job description, projects and notes. Parts in [square
+                  brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <button className="link back" onClick={onBack}>
         <Icon name="back" />
         <span>
@@ -658,6 +715,12 @@ export function Drill({
                 <Icon name="sound" />
                 Hear the question
               </button>
+              {browserVoice && (
+                <button onClick={() => void askAdvice()} title="How to answer this question, and a model answer written from your resume, job description, projects and notes">
+                  <Icon name="spark" />
+                  Advice
+                </button>
+              )}
             </div>
             {question.tip && (
               <p className="tip">

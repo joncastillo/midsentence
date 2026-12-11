@@ -10,10 +10,10 @@ const KEEP_INTERVIEWS = 40 // per person; the oldest go when a new one is saved
 export async function savedRoute(path: string, request: Request, env: Env, userId: number): Promise<Response> {
   if (path === '' && request.method === 'GET') {
     const answers = await env.DB.prepare(
-      'SELECT id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
+      'SELECT id, section_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
     )
       .bind(userId)
-      .all<{ id: number; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; created_at: string }>()
+      .all<{ id: number; section_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; created_at: string }>()
     const interviews = await env.DB.prepare('SELECT id, turns_json, review, created_at FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?')
       .bind(userId, KEEP_INTERVIEWS)
       .all<{ id: number; turns_json: string; review: string; created_at: string }>()
@@ -23,6 +23,7 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
         const feedback = JSON.parse(a.feedback_json) as { improvements?: string[]; strengths?: string[]; example?: string }
         return {
           id: a.id,
+          section: a.section_id,
           question: a.question_text,
           attempt: a.attempt_no,
           text: a.transcript,
