@@ -96,8 +96,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   are drawn as a graph (user, 2026-12-11): a node for each question, then its attempts along the branch, oldest first,
   coloured by score, with a small microphone (spoken) or pencil (written) inside; a node opens that answer. A branch
   with more attempts than fit is dragged sideways (mouse or finger) and opens at the newest. Seen only with made-up answers.
-- **Practice question screen**: two panels (`.drill-swipe`): the question (the question's picture across the top on a wide
-  screen, the question, signal lights and button, then her face as a sub-panel at the foot; user, 2026-12-11; signal lights for fillers, pace,
+- **Practice question screen**: two panels (`.drill-swipe`): the question (centred on a wide screen: the question, her face
+  in the middle, signal lights, button; no picture strip since the question's picture is the window's background; user, 2026-12-11; signal lights for fillers, pace,
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
   sit side by side, swiped between, each sized to the room left (`--drill-h`) so nothing scrolls. Advice is spoken after a
   written answer too. Lip sync can be nudged per device (`midsentence_lipsync_ms`, companion box).

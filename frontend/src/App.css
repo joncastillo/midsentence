@@ -2857,3 +2857,21 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
   .practice-home.practice-home .sections .section-card :is(h3, .tally, .bar) { margin-block: 0; }
 }
 @media (min-width: 56.25em) and (max-height: 50em) { .practice-home.practice-home .sections .section-card > p.muted { display: none; } }
+
+/* Question panel (user, 2026-12-11): no picture strip (the question's picture is the window's background now). On a wide
+   screen everything is centred: the question, her face in the middle taking the room, then the lights and the button. */
+@media (min-width: 56.25em) {
+  .drill .drill-top.drill-main { align-items: center; text-align: center; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-5); }
+  .drill .drill-main .drill-question { display: contents; }
+  .drill .drill-main .drill-question > .eyebrow { order: 1; margin: 0; justify-content: center; }
+  .drill .drill-main .question-text { order: 2; margin: 0; max-width: 30ch; font-size: clamp(1.5rem, 2.3vw, 2.125rem); line-height: 1.2; text-wrap: balance; }
+  .drill .drill-main .drill-stage { order: 3; flex: 1 1 0; min-height: 9rem; max-height: 27rem; height: auto; width: auto; max-width: 100%; aspect-ratio: 4 / 3; align-self: center; margin: 0; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-2), 0 0 0 1px var(--border); }
+  .drill .drill-main .lights { order: 4; margin: 0; justify-content: center; }
+  .drill .drill-main .drill-question > :is(.error, .coach-stopped) { order: 5; margin: 0; }
+  .drill .drill-main .drill-actions { order: 6; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin: 0; }
+  .drill .drill-main .drill-actions > button.primary { min-width: 14rem; justify-content: center; }
+  .drill .drill-main .written { order: 6; width: min(100%, 44rem); text-align: left; }
+}
+/* Voice-only options while the answer is written: greyed out and not clickable. */
+.handsfree.is-off { opacity: 0.45; cursor: not-allowed; }
+.handsfree.is-off input { cursor: not-allowed; }

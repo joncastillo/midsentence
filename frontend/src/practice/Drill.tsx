@@ -2,7 +2,7 @@ import { Panes } from '../Panes'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
-import { artUrl, Art } from '../Art'
+import { artUrl } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
@@ -529,7 +529,6 @@ export function Drill({
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
         <section className="drill-top drill-main">
-          <Art className="drill-art" ids={[question.id, `g_${group.id}`, section.id]} />
           <div className="drill-question">
             <p className="eyebrow">
               Your question <ModelInfo />
@@ -634,16 +633,16 @@ export function Drill({
               <span>Back to the question</span>
             </button>
             <h4>Options</h4>
-            <label className="handsfree">
-              <input type="checkbox" checked={handsFree} onChange={(e) => toggleHandsFree(e.target.checked)} />
+            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+              <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
               <span>Listen automatically: the microphone opens when she has asked, and the answer ends when I stop talking</span>
             </label>
-            <label className="handsfree">
-              <input type="checkbox" checked={coaching} onChange={(e) => toggleCoaching(e.target.checked)} />
+            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+              <input type="checkbox" checked={coaching} disabled={writing} onChange={(e) => toggleCoaching(e.target.checked)} />
               <span>Live coach: she stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
             </label>
-            <label className="handsfree">
-              <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
+            <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
+              <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
               <span>Camera: watch my eye contact, posture and hands. The video stays on this device.</span>
             </label>
             {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
