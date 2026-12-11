@@ -123,7 +123,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (duplex voice when the companion's `/health` says `duplex.running`, which nothing sets yet, else turn by turn with who
   writes each line: Claude Code and its model, or the free Llama), then coach, hearing, voice (the face's own Fish voice
   when it has one) and face. Never looked at in a page.
-- **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`); on a phone the
+- **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`; hidden, the picture grows);
+  an eye at the corner of your own picture hides it from view only (`ms.hideme`, the camera keeps scoring);
+  iPhone audio (`phoneAudio.ts`): `navigator.audioSession` back to playback after the microphone closes and the face's
+  audio clock resumed when paused (the face's voice went silent after Answer; fix not yet heard on the phone); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit
   (`.tight`, `.tightest`); the panel's height is measured to the real tab bar.
 - **Projects: Describe it with Claude Code** (user, 2026-12-12; companion `POST /describe`, `GET /describe/<id>`, relayed
