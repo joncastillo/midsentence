@@ -6,9 +6,9 @@
  */
 :root {
   color-scheme: light;
-  --bg: #eceef2;
-  --surface: rgb(255 255 255 / 0.58); /* glass: what lies behind shows through, blurred */
-  --surface-strong: rgb(250 251 254 / 0.9); /* popups and dialogs: text over text must stay readable */
+  --bg: #e4ece6;
+  --surface: rgb(238 247 241 / 0.64); /* glass: what lies behind shows through, blurred */
+  --surface-strong: rgb(244 250 246 / 0.94); /* popups and dialogs: text over text must stay readable */
   --solid: #ffffff; /* where nothing may show through (native menus) */
   --sunken: rgb(24 30 56 / 0.07); /* tracks, wells, quiet fills */
   --backdrop-tint: rgb(240 242 246 / 0.3); /* laid over the blurred painting behind every page */
@@ -98,8 +98,8 @@
 /* Dark theme: chosen with the switch, or the system's when nothing was chosen. Keep both lists the same. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #121316; --surface: rgb(22 26 30 / 0.52); --surface-strong: rgb(28 30 34 / 0.95); --solid: #1c1e22; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
-  --backdrop-tint: rgb(10 12 14 / 0.28); --glass-shine: rgb(255 255 255 / 0.2); --glass-rim: rgb(255 255 255 / 0.12);
+  --bg: #0d1611; --surface: rgb(44 70 56 / 0.5); --surface-strong: rgb(24 40 32 / 0.95); --solid: #1a2b23; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #b4c2b9; --border: rgb(255 255 255 / 0.1); --edge: #7d9086;
+  --backdrop-tint: rgb(6 18 12 / 0.16); --glass-shine: rgb(255 255 255 / 0.2); --glass-rim: rgb(255 255 255 / 0.12);
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
   --accent: #f0803c; --accent-hover: #f59355; --on-accent: #1a1006; --accent-edge: #f0803c;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;

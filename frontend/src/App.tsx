@@ -17,19 +17,20 @@ import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
 }
 
 // Short labels so five tabs fit a 320 px screen.
-const TAB: Record<Screen, { label: string; icon: IconName }> = {
-  Practice: { label: 'Practice', icon: 'practice' },
+const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
+  Practice: { label: 'Generic questions', short: 'Generic', icon: 'practice' },
+  Custom: { label: 'Customized questions', short: 'Custom', icon: 'practice' },
   'Mock interview': { label: 'Interview', icon: 'interview' },
   Profile: { label: 'Profile', icon: 'profile' },
   Progress: { label: 'Progress', icon: 'progress' },
-  Interviewer: { label: 'Interviewer', icon: 'profile' },
+  Interviewer: { label: 'Interviewer', short: 'Face', icon: 'profile' },
   Models: { label: 'Models', icon: 'models' },
   Settings: { label: 'Settings', icon: 'settings' },
 }
@@ -129,7 +130,10 @@ export default function App() {
             {screens.map((s) => (
               <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
                 <Icon name={TAB[s].icon} />
-                <span className="tab-label">{TAB[s].label}</span>
+                <span className="tab-label">
+                  <span className="tab-long">{TAB[s].label}</span>
+                  <span className="tab-short">{TAB[s].short ?? TAB[s].label}</span>
+                </span>
               </button>
             ))}
           </nav>
@@ -185,7 +189,8 @@ export default function App() {
             </p>
           )}
           {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
-          {screen === 'Practice' && <PracticeScreen onProfile={() => setScreen('Profile')} />}
+          {screen === 'Practice' && <PracticeScreen key="fixed" kind="fixed" onProfile={() => setScreen('Profile')} />}
+          {screen === 'Custom' && <PracticeScreen key="generated" kind="generated" onProfile={() => setScreen('Profile')} />}
           {screen === 'Profile' && <ProfileScreen />}
           {screen === 'Progress' && <SavedScreen />}
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}

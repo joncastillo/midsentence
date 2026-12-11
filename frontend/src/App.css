@@ -2688,3 +2688,39 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
   .drill-swipe:not(.is-done) .drill-main .drill-stage { align-self: center; margin: 0 var(--space-3) var(--space-3); min-height: 7rem; }
   .drill .drill-main .drill-question { padding: var(--space-3) var(--space-4); }
 }
+
+/* Tab names: the full one on a wide screen, the short one in a phone's foot bar. */
+.tab-short { display: none; }
+@media (max-width: 56.24em) { .tab-long { display: none; } .tab-short { display: inline; } }
+/* Additional context: how to make the file. */
+.context-how { font-size: var(--fs-sm); }
+.context-how summary { cursor: pointer; color: var(--accent-text, var(--text)); font-weight: 600; }
+.context-how ol { margin: var(--space-2) 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.context-prompt { max-height: 9rem; overflow: auto; margin: 0 0 var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--sunken); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; }
+
+/* The name and the title of the two question screens in a formal script (user, 2026-12-11): Imperial Script, OFL. */
+:root { --font-brand: 'Imperial Script', 'Snell Roundhand', 'Apple Chancery', cursive; }
+.wordmark { font-size: 2.6rem; font-weight: 400; letter-spacing: 0; line-height: 1; padding-right: 0.3em; }
+.home-title { font-weight: 400; font-size: clamp(3rem, 8vw, 6rem); letter-spacing: 0; line-height: 1.1; padding: 0 0.2em 0.1em 0; }
+
+/* ===== Floating window over a soft layer (user's reference picture again, 2026-12-11) =====
+   The browser window shows the main picture far out of focus; the app is a rounded window floating on it with the
+   sharp picture inside. Panes are forest-green glass (tokens in index.css). Phones keep the whole screen. */
+:root { --window-gap: clamp(0.75rem, 2.4vw, 2.25rem); --window-radius: 26px; --window-art: url('/art/forest.jpg'); }
+body::before { inset: -8%; background: var(--window-art) center / cover no-repeat, var(--solid); filter: blur(42px) saturate(1.15) brightness(0.85); }
+:root[data-theme='dark'] .muted, :root[data-theme='dark'] .saved-meta { color: #c4d0c8; }
+@media (min-width: 56.25em) {
+  #root:has(.shell) { position: relative; height: calc(100dvh - 2 * var(--window-gap)); margin: var(--window-gap); border-radius: var(--window-radius); overflow: hidden; background: var(--window-art) center / cover no-repeat, var(--solid); box-shadow: 0 0 0 5px rgb(8 16 12 / 0.9), 0 0 0 6px rgb(255 255 255 / 0.12), 0 40px 90px -20px rgb(0 0 0 / 0.7); isolation: isolate; }
+  #root:has(.shell)::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--backdrop-tint); pointer-events: none; }
+  body::after { display: none; }
+  .topbar::before { display: none; } /* no band across the window: the name and the bars sit on the picture */
+  .shell, .app-header { max-width: none; padding-inline: clamp(1.25rem, 2.6vw, 2.5rem); }
+  .shell { padding-bottom: clamp(1rem, 2.2vw, 1.75rem); }
+  .app-header { padding-block: clamp(0.9rem, 1.8vw, 1.5rem) var(--space-2); }
+  /* Section cards are pictures with their text on glass underneath. */
+  .practice-home .section-card { padding: 0 0 var(--space-4); overflow: hidden; }
+  .practice-home .section-card > :not(.section-art) { margin-inline: var(--space-5); }
+  .practice-home .section-art { display: block; aspect-ratio: auto; height: clamp(4.5rem, 15dvh, 9rem); margin: 0 0 var(--space-3); background: var(--sunken); }
+  .practice-home .section-art .art { width: 100%; height: 100%; object-fit: cover; }
+}
+@media (max-width: 56.24em) { body::before { inset: 0; filter: none; } }

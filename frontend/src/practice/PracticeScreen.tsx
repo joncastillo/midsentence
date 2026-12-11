@@ -8,7 +8,8 @@ import { key, practiceApi, type CourseResponse, type Group, type Section } from 
 
 type Where = { section: string; group?: string; question?: string }
 
-export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
+/** Generic questions (the fixed sections) or Customized questions (the sections written from the person's profile). */
+export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kind: 'fixed' | 'generated' }) {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [where, setWhere] = useState<Where | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +35,8 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
         {error ?? 'Loading your course...'}
       </p>
     )
-  const { course, progress } = data
+  const { progress } = data
+  const course = { ...data.course, sections: data.course.sections.filter((s) => (s.kind === 'generated') === (kind === 'generated')) }
   const count = (s: Section, g?: Group) => {
     const groups = g ? [g] : s.groups
     const all = groups.flatMap((x) => x.questions.map((q) => key(s.id, x.id, q.id)))
@@ -197,7 +199,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
-      <h2 className="home-title">Practice</h2>
+      <h2 className="home-title">{kind === 'generated' ? 'Customized questions' : 'Generic questions'}</h2>
       <section className="panel home-progress" aria-label="Your progress">
         <div className="home-total">
           <b>{passed}</b>
@@ -237,7 +239,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
               </span>
               <p className="tally">
                 {complete && <Icon name="check" />}
-                {c.total ? `${c.done} of ${c.total} answers passed` : 'Made from your resume and the job description'}
+                {c.total ? `${c.done} of ${c.total} answers passed` : 'Not written yet'}
               </p>
             </button>
           )

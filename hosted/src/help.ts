@@ -184,10 +184,11 @@ export async function projectsContext(env: Env, userId: number, room: number): P
 }
 
 /** The coach's instructions with this person's material, and the request itself. Any language model can take the pair. */
-export async function helpPrompt(env: Env, userId: number, profile: { resume: string; job_description: string }, turns: Turn[], review = false): Promise<{ instructions: string; prompt: string }> {
+export async function helpPrompt(env: Env, userId: number, profile: { resume: string; job_description: string; context?: string }, turns: Turn[], review = false): Promise<{ instructions: string; prompt: string }> {
   let context = ''
   if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
   if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 5000)}\n`
+  if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
   context += await projectsContext(env, userId, 14000)
   const said = (review ? turns.slice(-40) : turns.slice(-8))
     .map((t) => `${t.role === 'candidate' ? 'Candidate' : 'Interviewer'}: ${review ? t.text.slice(0, 1500) : t.text}`)

@@ -180,20 +180,20 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
   return fail(404, 'Not found')
 }
 
-type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string; generated_json: string }
-const EMPTY: Profile = { resume: '', resume_name: '', job_description: '', job_description_name: '', generated_json: '{}' }
+type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string; context: string; generated_json: string }
+const EMPTY: Profile = { resume: '', resume_name: '', job_description: '', job_description_name: '', context: '', generated_json: '{}' }
 const loadProfile = async (env: Env, id: number) =>
-  (await env.DB.prepare('SELECT resume, resume_name, job_description, job_description_name, generated_json FROM midsentence_profiles WHERE user_id = ?')
+  (await env.DB.prepare('SELECT resume, resume_name, job_description, job_description_name, context, generated_json FROM midsentence_profiles WHERE user_id = ?')
     .bind(id)
     .first<Profile>()) ?? EMPTY
 const publicProfile = ({ generated_json: _g, ...rest }: Profile) => rest
 async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
   await env.DB.prepare(
-    'INSERT INTO midsentence_profiles (user_id, resume, resume_name, job_description, job_description_name, generated_json) VALUES (?,?,?,?,?,?) ' +
+    'INSERT INTO midsentence_profiles (user_id, resume, resume_name, job_description, job_description_name, context, generated_json) VALUES (?,?,?,?,?,?,?) ' +
       'ON CONFLICT(user_id) DO UPDATE SET resume = excluded.resume, resume_name = excluded.resume_name, job_description = excluded.job_description, ' +
-      "job_description_name = excluded.job_description_name, generated_json = excluded.generated_json, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+      "job_description_name = excluded.job_description_name, context = excluded.context, generated_json = excluded.generated_json, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
   )
-    .bind(id, p.resume, p.resume_name, p.job_description, p.job_description_name, p.generated_json)
+    .bind(id, p.resume, p.resume_name, p.job_description, p.job_description_name, p.context, p.generated_json)
     .run()
 }
 
@@ -292,6 +292,7 @@ async function interviewerPrompt(env: Env, userId: number): Promise<string> {
   let context = ''
   if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
   if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
+  if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
   return INTERVIEWER + context + (await projectsContext(env, userId, 5000))
 }
 
@@ -321,13 +322,14 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     return json({ course: data, progress, profile: publicProfile(profile) })
   }
   if (path === 'profile' && request.method === 'PUT') {
-    const body = (await request.json().catch(() => null)) as { resume?: unknown; job_description?: unknown } | null
+    const body = (await request.json().catch(() => null)) as { resume?: unknown; job_description?: unknown; context?: unknown } | null
     const resume = typeof body?.resume === 'string' ? body.resume : ''
     const jd = typeof body?.job_description === 'string' ? body.job_description : ''
-    if (resume.length > MAX_TEXT || jd.length > MAX_TEXT) return fail(422, 'That text is too long.')
+    if (resume.length > MAX_TEXT || jd.length > MAX_TEXT || (typeof body?.context === 'string' && body.context.length > MAX_TEXT)) return fail(422, 'That text is too long.')
     const old = await loadProfile(env, user.id)
     const next = {
       ...old,
+      context: typeof body?.context === 'string' ? body.context : old.context, // a page that does not send it leaves it as it was
       resume,
       job_description: jd,
       resume_name: resume === old.resume ? old.resume_name : '',
@@ -340,7 +342,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const form = await request.formData().catch(() => null)
     const kind = form?.get('kind')
     const file = form?.get('file') as unknown
-    if ((kind !== 'resume' && kind !== 'job_description') || !(file instanceof File)) return fail(422, 'Choose a file.')
+    if ((kind !== 'resume' && kind !== 'job_description' && kind !== 'context') || !(file instanceof File)) return fail(422, 'Choose a file.')
     if (file.size > 4_000_000) return fail(422, 'That file is too large.')
     let text: string
     if (/\.(txt|md|text)$/i.test(file.name)) text = await file.text()
@@ -357,7 +359,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     if (!text) return fail(422, 'No text was found in that file.')
     // A converted PDF or Word file is full of leftovers (page numbers, table pipes, broken lines): a language model lays it out as clean text.
     let tidied = false
-    if (/\.(pdf|docx)$/i.test(file.name) && (await allowanceLeft(env))) {
+    if (kind !== 'context' && /\.(pdf|docx)$/i.test(file.name) && (await allowanceLeft(env))) {
       const clean = await tidyDocument(env, kind === 'resume' ? 'resume' : 'job description', text)
       if (clean) {
         text = clean.text.slice(0, MAX_TEXT)
@@ -365,7 +367,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
         await spend(env, clean.neurons)
       }
     }
-    const next = { ...(await loadProfile(env, user.id)), [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) } as Profile
+    // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
+    const next = (kind === 'context' ? { ...(await loadProfile(env, user.id)), context: text } : { ...(await loadProfile(env, user.id)), [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile
     await saveProfile(env, user.id, next)
     return json({ ...publicProfile(next), tidied })
   }
@@ -732,6 +735,7 @@ export default {
         let context = ''
         if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
         if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 3000)}\n`
+        if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
         context += await projectsContext(env, user.id, 4000)
         const r = await loadRuntime(env)
         return json({ instructions: INTERVIEWER + context, voice: r?.voice || 'emma', language: 'en' })

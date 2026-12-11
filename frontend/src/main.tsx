@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
+import '@fontsource/imperial-script/latin-400.css' // the name and the page title only (--font-brand)
 import 'flag-icons/css/flag-icons.min.css'
 import './index.css'
 import App from './App.tsx'

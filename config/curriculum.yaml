@@ -940,6 +940,35 @@ sections:
             tip: "Describe the experience that changed your view, not just the before and after opinions."
 
   # ---------------------------------------------------------------------------------------------
+  # Written for one person and one job: the resume, the job description and the "Additional context" notes in Profile.
+  - id: tailored
+    title: This interview
+    summary: "Questions for this particular interview, written from your resume, the job description and your own notes about it."
+    kind: generated
+    rubric: behavioral
+    groups:
+      - id: from_your_notes
+        title: From your notes
+        summary: "What your notes say to expect: the company, the people you will meet, the stage, the topics you want to rehearse."
+        count: 5
+        guidance: "Use the candidate's additional context first. It may name the company, the interviewer and their role, the stage of the process, topics the candidate was told to expect, or things the candidate fears being asked. Write the questions that interviewer would most plausibly ask at that stage for this job, and include any topic the candidate says they want to practise. Where the context is silent or not given, fall back on what the job description stresses most. Never invent facts about the company or the interviewer beyond what the context and the job description state."
+      - id: why_this_role
+        title: Why this job
+        summary: "Why this role, this employer and this move, in terms of your own history."
+        count: 4
+        guidance: "Ask about the candidate's motivation for this specific job and employer: why this role now, why this organisation or sector, what they would want to achieve in the first months, and how the move follows from the path on their resume. Use the employer, team or product named in the job description or in the additional context, and refer to the candidate's current or latest position by name. One question may ask what they know about the employer or its work."
+      - id: likely_concerns
+        title: What they may worry about
+        summary: "The doubts a reader of your resume could have for this job, asked directly."
+        count: 4
+        guidance: "Read the resume as a sceptical hiring manager for this job would, and ask directly about what could give them pause: short tenures or breaks between dates, a change of field or of seniority, moving from a large organisation to a small one or the reverse, a level of responsibility the job needs that the resume has not shown, or anything the candidate's additional context says they are nervous about. Be courteous and factual, quote the resume's own dates or titles, and do not ask about age, health, family or any other protected matter. Skills that are simply missing belong to another group, so do not ask about those here."
+      - id: stories_for_this_job
+        title: Your stories for this job
+        summary: "Tell-me-about-a-time questions aimed at what this job demands most."
+        count: 5
+        guidance: "Pick the demands the job description puts most weight on, such as leading people, handling difficult customers, working to deadlines, influencing without authority or learning quickly, and ask a behavioural question for each that begins like 'Tell me about a time'. Where the resume shows a role or project that fits, point to it by name so the candidate knows which experience you expect to hear about. Each question should test a different demand."
+
+  # ---------------------------------------------------------------------------------------------
   - id: technical
     title: Technical and role questions
     summary: "Questions written from your own resume and the job description, to test what you know and how you explain it."

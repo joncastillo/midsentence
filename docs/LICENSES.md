@@ -69,3 +69,5 @@ No real person's voice is cloned without their agreement.
 | The logo | Drawn in code for this project | Ours. |
 
 - **Fish Audio voices** (optional, the Interviewer tab): public voice models on Fish Audio's service, spoken with its free model `s3-pro-free` under Fish Audio's terms of service. Each voice belongs to whoever published it; do not choose one that imitates a real person who has not agreed.
+
+- Imperial Script (font, Robert Leuschke; `@fontsource/imperial-script`): SIL Open Font License 1.1. Used for the name and the question screens' title.

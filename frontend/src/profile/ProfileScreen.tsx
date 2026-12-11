@@ -12,7 +12,7 @@ async function call<T>(path: string, body?: unknown, method = body === undefined
 }
 
 /** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview. */
-const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['projects', 'Projects']] as const
+const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['context', 'Additional context'], ['projects', 'Projects']] as const
 
 export function ProfileScreen() {
   const [data, setData] = useState<CourseResponse | null>(null)
@@ -31,7 +31,7 @@ export function ProfileScreen() {
   return (
     <div className="panes profile-page">
       <div className="pane-tabs" role="tablist" aria-label="Parts of your profile">
-        {PARTS.map(([id, label]) => (
+        {PARTS.filter(([id]) => id !== 'context' || data.profile.context !== undefined).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={id === part} className={id === part ? 'pane-tab on' : 'pane-tab'} onClick={() => setPart(id)}>
             {label}
           </button>
@@ -39,7 +39,7 @@ export function ProfileScreen() {
       </div>
       {/* Both stay mounted, so what was typed in one part is still there after a look at another. */}
       <div className="pane-body" hidden={part === 'projects'}>
-        <DocumentsEditor data={data} onSaved={load} show={part === 'resume' ? 'resume' : 'job_description'} />
+        <DocumentsEditor data={data} onSaved={load} show={part === 'projects' ? 'job_description' : part} />
       </div>
       <div className="pane-body" hidden={part !== 'projects'}>
         <ProjectsEditor />
@@ -173,13 +173,28 @@ function ProjectsEditor() {
   )
 }
 
-function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSaved: () => unknown; show: 'resume' | 'job_description' }) {
+const RESEARCH_PROMPT = `I have an interview at [COMPANY] for the job of [JOB TITLE] in [COUNTRY OR CITY].
+Using the browser, where I am signed in, search Glassdoor (Interviews section), Reddit, Blind and LinkedIn for what
+candidates report about interviewing there for this job or ones like it, from the last three years.
+
+Write a document with these parts:
+1. The interview process: the stages, who conducts each one, how long each takes.
+2. Questions candidates say they were asked, word for word where given, grouped as behavioural, technical or role
+   knowledge, and about the company. After each, give the source and the year.
+3. What interviewers there are said to value, and reasons candidates say they were rejected.
+4. Facts about the company worth knowing in the interview: products, customers, recent news, stated values.
+
+Use only what the pages say. Mark anything uncertain. Do not include the names of people who posted.
+Save the result as a PDF.`
+
+function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSaved: () => unknown; show: 'resume' | 'job_description' | 'context' }) {
   const [resume, setResume] = useState(data.profile.resume)
   const [jd, setJd] = useState(data.profile.job_description)
+  const [context, setContext] = useState(data.profile.context ?? '')
   const [names, setNames] = useState({ resume: data.profile.resume_name, job_description: data.profile.job_description_name })
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const dirty = resume !== data.profile.resume || jd !== data.profile.job_description
+  const dirty = resume !== data.profile.resume || jd !== data.profile.job_description || context !== (data.profile.context ?? '')
   // Saved versions (null = this address does not keep versions, so the controls stay hidden).
   const [docs, setDocs] = useState<SavedDocument[] | null>(null)
   const [picked, setPicked] = useState<{ resume: number; job_description: number }>({ resume: 0, job_description: 0 })
@@ -238,7 +253,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
     )
   }
 
-  const upload = (kind: 'resume' | 'job_description', file: File | undefined) => {
+  const upload = (kind: 'resume' | 'job_description' | 'context', file: File | undefined) => {
     if (!file) return
     setError(null)
     setMessage(null)
@@ -247,6 +262,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
       .then((p) => {
         setResume(p.resume)
         setJd(p.job_description)
+        setContext(p.context ?? '')
         setNames({ resume: p.resume_name, job_description: p.job_description_name })
         setMessage((p as { tidied?: boolean }).tidied ? `Read ${file.name} and tidied its layout. Check the text below.` : `Read ${file.name}. Check the text below.`)
         onSaved()
@@ -255,7 +271,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
   }
   const save = () =>
     practiceApi
-      .saveProfile({ resume, job_description: jd })
+      .saveProfile({ resume, job_description: jd, context })
       .then((p) => {
         setNames({ resume: p.resume_name, job_description: p.job_description_name })
         setMessage('Saved')
@@ -281,7 +297,32 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
 
   return (
     <section className="panel profile fill">
-      {show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
+      {show === 'context' ? (
+        <div className="doc-field">
+          <div className="doc-head">
+            <label htmlFor="doc-context">Additional context</label>
+            <label className="upload">
+              <Icon name="upload" />
+              Upload PDF, Word or text
+              <input className="visually-hidden" type="file" aria-label="Upload additional context as PDF, Word or text" accept=".pdf,.docx,.txt,.md,text/plain,application/pdf" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} />
+            </label>
+          </div>
+          <details className="context-how">
+            <summary>How to make this file with Claude</summary>
+            <ol>
+              <li>Open the Claude desktop app and give it access to a browser in which you are signed in to the places where people post interview questions: Glassdoor, Reddit, Blind, LinkedIn, the company's own careers pages.</li>
+              <li>Paste the request below, with the company and the job filled in.</li>
+              <li>Ask it to save the result as a PDF, then upload that PDF here and press Save.</li>
+            </ol>
+            <pre className="context-prompt">{RESEARCH_PROMPT}</pre>
+            <button type="button" onClick={() => void navigator.clipboard.writeText(RESEARCH_PROMPT).then(() => setMessage('Request copied.'))}>
+              Copy the request
+            </button>
+          </details>
+          <textarea id="doc-context" rows={8} maxLength={40000} value={context} placeholder="Or type or paste here: the company, who you will meet, the stage, questions other candidates were asked, topics you want to rehearse." onChange={(e) => (setContext(e.target.value), setMessage(null))} />
+          <p className="muted small-text">Customized questions are written from this, your resume and the job description. The coach and the interviewer read it too.</p>
+        </div>
+      ) : show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         {message && <span className="muted" role="status">{message}</span>}

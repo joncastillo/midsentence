@@ -237,6 +237,11 @@ booking dashboard over a jungle photograph): a sharp picture fills the window be
 `art/office.jpg`, with `art/behavioral.jpg` showing until that is painted), panes are dark tinted glass with a light
 blur (`--surface`, `--glass-blur` 14px) and a thin light rim, corners are squared (`--radius-*` 4 to 8 px, pills
 included), small quiet uppercase labels, one warm accent (orange) on a flat primary button, blue-violet for selection.
+**Floating window (user, 2026-12-11, same reference again; "Floating window over a soft layer" block):** on a wide
+screen the browser window shows the main picture (`art/forest.jpg`, a lamp-lit glass meeting room in a forest) far out
+of focus and the app is a rounded window floating on it (`#root`, `--window-gap`, `--window-radius`) with the sharp
+picture inside; panes are forest-green glass; section cards carry their picture across the top. Phones keep the whole
+screen. The name and the two question screens' title are in a script face (Imperial Script, `--font-brand`).
 Layout follows the same reference ("Layout after the user's reference picture" block): no bar across the window; the
 name sits on the picture top left in a display serif (`--font-brand`, used only for the name and Practice's title), the
 controls are a glass bar top right and the tabs a second glass bar on the next line (the foot bar on a phone). Practice

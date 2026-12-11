@@ -5,7 +5,7 @@ export type Group = { id: string; title: string; summary: string; questions: Que
 export type Section = { id: string; title: string; summary: string; kind: 'fixed' | 'generated'; rubric: string; groups: Group[] }
 export type Course = { pass_average: number; max_attempts: number; sections: Section[] }
 export type Progress = Record<string, { attempts: number; best: number; passed: boolean }>
-export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string }
+export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string; context?: string }
 export type CourseResponse = { course: Course; progress: Progress; profile: Profile }
 
 export type TimedWord = { text: string; start: number; end: number }
@@ -64,12 +64,12 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
 
 export const practiceApi = {
   course: () => call<CourseResponse>('/api/practice/course'),
-  saveProfile: (text: { resume: string; job_description: string }) => call<Profile>('/api/practice/profile', jsonBody('PUT', text)),
+  saveProfile: (text: { resume: string; job_description: string; context?: string }) => call<Profile>('/api/practice/profile', jsonBody('PUT', text)),
   documents: () => call<SavedDocument[]>('/api/practice/documents'),
   saveDocument: (kind: 'resume' | 'job_description', name: string, text: string) => call<SavedDocument>('/api/practice/documents', jsonBody('POST', { kind, name, text })),
   updateDocument: (id: number, name: string, text: string) => call<SavedDocument>(`/api/practice/documents/${id}`, jsonBody('PUT', { name, text })),
   deleteDocument: (id: number) => call<{ ok: boolean }>(`/api/practice/documents/${id}`, { method: 'DELETE' }),
-  uploadDocument: (kind: 'resume' | 'job_description', file: File) => {
+  uploadDocument: (kind: 'resume' | 'job_description' | 'context', file: File) => {
     const form = new FormData()
     form.set('kind', kind)
     form.set('file', file)
