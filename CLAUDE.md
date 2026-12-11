@@ -71,9 +71,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   for `/health` at that moment, else the free Llama; after a run the page says who wrote the groups; never tried through a
   real companion), shown only while some group predates the profile (`stale` in the course
   answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
-  coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
-  (`tidyDocument`; its answer is used only if it keeps >= 97% of the distinct words and adds < 3%; it was 75% until the user found a
-  part of a job description missing, 2026-12-12; otherwise the text stays exactly as extracted).
+  coach all read them. An uploaded PDF or Word file is converted, then only the converter's marks are removed (`plainLayout` in
+  `index.ts`: table pipes and rules, heading and bold marks, image placeholders, link addresses). No model touches the words
+  (user, 2026-12-12: the free model's tidy dropped a job description's focus areas twice, even behind a 97% word check)..
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
   sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried
@@ -364,7 +364,7 @@ Say so when relevant; do not describe these as working.
 - Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
-- Tidying of a Word file or a real resume (one made-up PDF was tried).
+- `plainLayout` on a real PDF (tried on a made-up markdown sample only).
 - Direction B on the feedback, recording, review, Interviewer, Models, Settings and Vast screens (only Practice, a section,
   a question, Profile, Interview and sign-in were looked at, light and dark, in Chromium and iPhone-size WebKit).
 - The Interviewer tab's face history and default tile, and the companion freeing an idle ComfyUI before loading her face.

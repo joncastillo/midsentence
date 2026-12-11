@@ -237,46 +237,25 @@ const spend = (env: Env, neurons: number) =>
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
 
-const TIDY = `You clean up text that was extracted from a PDF or Word file. Return the same document as plain text, laid out properly.
-
-Keep every fact, name, date, number and sentence, in the original wording and order. Do not summarise, shorten, translate, comment or add anything.
-Remove what is not part of the document itself: page numbers, repeated page headers and footers, file names, export or converter notes, image placeholders, link markup, table pipes and rules, and markdown symbols such as #, * and backticks.
-Join lines that were broken in the middle of a sentence. Put each section heading on a line of its own with a blank line before it. Write list items one per line starting with "- ".
-Return only the cleaned document.`
-const TIDY_MAX_CHARS = 12000 // longer than this would not fit the model's answer in one piece: it is kept as extracted
-
-/** The extracted text laid out cleanly by the free model, or null when that failed or lost too much of the document. */
-async function tidyDocument(env: Env, what: string, text: string): Promise<{ text: string; neurons: number } | null> {
-  if (text.length > TIDY_MAX_CHARS) return null
-  try {
-    const out = (await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
-      messages: [
-        { role: 'system', content: TIDY },
-        { role: 'user', content: `The extracted text of a ${what}:\n\n${text}` },
-      ],
-      max_tokens: 4096,
-      temperature: 0,
-    })) as { response?: string; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
-    const clean = (out.choices?.[0]?.message?.content ?? out.response ?? '').trim()
-    const neurons = ((out.usage?.prompt_tokens ?? 3000) * 26668 + (out.usage?.completion_tokens ?? 3000) * 204805) / 1e6
-    // Was anything lost or made up? Compare the distinct words: leftovers (a file name, "Page 2 of 5") are few distinct
-    // words however often they repeat, so a clean copy still holds most of the original's, and nearly none of its own.
-    const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
-    const before = words(text)
-    const after = words(clean)
-    const kept = [...before].filter((w) => after.has(w)).length / Math.max(1, before.size)
-    const added = [...after].filter((w) => !before.has(w)).length / Math.max(1, after.size)
-    // Nothing may be lost (user, 2026-12-12: a whole part of a job description went missing at 75%): unless nearly every
-    // distinct word is still there, the text is kept exactly as extracted, leftovers and all.
-    if (kept < 0.97 || added > 0.03) {
-      console.log('tidy rejected: kept', kept.toFixed(2), 'added', added.toFixed(2))
-      return null
-    }
-    return { text: clean, neurons }
-  } catch (e) {
-    console.error('tidy failed', e instanceof Error ? e.message : e)
-    return null
-  }
+/** The converter's marks removed and nothing else: every word stays, in its order. */
+export function plainLayout(text: string): string {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)) // the rule under a table's head
+    .map((line) =>
+      line
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // image placeholders
+        .replace(/\[([^\]]+)\]\((?:[^)]*)\)/g, '$1') // links: the words stay
+        .replace(/^\s*\|\s*|\s*\|\s*$/g, '') // a table row's outer pipes
+        .replace(/\s*\|\s*/g, '   ') // and the ones between cells
+        .replace(/^(\s*)#{1,6}\s+/, '$1') // heading marks
+        .replace(/(\*\*|__|`)/g, '') // bold and code marks
+        .replace(/^(\s*)[*+]\s+/, '$1- ') // list marks
+        .replace(/[ \t]+$/, ''),
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /** One answer from the chosen language model, inside the day's limits: the free allowance, or the cap on paid replies. */
@@ -377,19 +356,19 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     if (!text) return fail(422, 'No text was found in that file.')
     // A converted PDF or Word file is full of leftovers (page numbers, table pipes, broken lines): a language model lays it out as clean text.
     let tidied = false
-    if (kind !== 'context' && /\.(pdf|docx)$/i.test(file.name) && (await allowanceLeft(env))) {
-      const clean = await tidyDocument(env, kind === 'resume' ? 'resume' : 'job description', text)
-      if (clean) {
-        text = clean.text.slice(0, MAX_TEXT)
-        tidied = true
-        await spend(env, clean.neurons)
-      }
+    // No language model touches the words any more (user, 2026-12-12: the model dropped a short part of a job description
+    // twice, and a short part is too few words for any share-of-words check to notice). Only the converter's marks go.
+    const extracted = text.length
+    if (kind !== 'context' && /\.(pdf|docx)$/i.test(file.name)) {
+      const clean = plainLayout(text)
+      tidied = clean !== text
+      text = clean
     }
     // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
     const before = await loadProfile(env, user.id)
     const next = await resumeChanged(env, user.id, before, (kind === 'context' ? { ...before, context: text } : { ...before, [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile)
     await saveProfile(env, user.id, next)
-    return json({ ...publicProfile(next), tidied })
+    return json({ ...publicProfile(next), tidied, chars_read: extracted, chars_kept: text.length })
   }
   // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
   if (path === 'documents' || path.startsWith('documents/')) {

@@ -264,7 +264,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
         setJd(p.job_description)
         setContext(p.context ?? '')
         setNames({ resume: p.resume_name, job_description: p.job_description_name })
-        setMessage((p as { tidied?: boolean }).tidied ? `Read ${file.name} and tidied its layout. Check the text below.` : `Read ${file.name}. Check the text below.`)
+        setMessage(`Read ${file.name}: ${((p as { chars_kept?: number }).chars_kept ?? 0).toLocaleString()} characters, every word kept. Check the text below; if a part of the file is missing, paste that part in.`)
         onSaved()
       })
       .catch((e: Error) => setError(e.message))
