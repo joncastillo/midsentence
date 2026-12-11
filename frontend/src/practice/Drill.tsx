@@ -93,10 +93,19 @@ function ModelInfo() {
   // this device (Kokoro once it has loaded here, else the system voice).
   const companion = useCompanion()
   const at = companion.where === 'vast' ? 'Companion (rented machine)' : 'Companion'
+  // The voice the companion's face speaks with: the one kept with the face in use (Fish Audio), else Kokoro's Emma.
+  const [spoken, setSpoken] = useState('Kokoro (emma)')
+  useEffect(() => {
+    if (!companion.face) return
+    fetch('/api/companion/voice', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v: { chosen?: { title?: string } | null } | null) => setSpoken(v?.chosen?.title ? `Fish Audio (${v.chosen.title})` : 'Kokoro (emma)'))
+      .catch(() => {})
+  }, [companion.face])
   const info: ModelsInfo | null = !site
     ? null
     : companion.face
-      ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)', where: at }, interviewer: { ...site.interviewer, model: 'FlashHead', where: at } }
+      ? { ...site, speech: { ...site.speech, model: spoken, where: at }, interviewer: { ...site.interviewer, model: 'FlashHead', where: at } }
       : browserVoiceReady() && site.speech?.where === 'This device'
         ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)' } }
         : site
