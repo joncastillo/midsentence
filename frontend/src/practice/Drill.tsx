@@ -161,6 +161,8 @@ export function Drill({
   const [tally, setTally] = useState<Tally | null>(null)
   const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
   const [writing, setWriting] = useState(false) // the answer is typed instead of spoken
+  const writingNow = useRef(false)
+  writingNow.current = writing
   // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
   const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string } | null>(null)
   const [adviceOpen, setAdviceOpen] = useState(false)
@@ -265,7 +267,7 @@ export function Drill({
     const mine = ++turn.current
     void say(question.text).then(() => {
       // No tap needed: the browser asks for the microphone once (or remembers), and the Answer button stays as a fallback.
-      if (mine === turn.current && auto.current.handsFree) void startAnswer(true)
+      if (mine === turn.current && auto.current.handsFree && !writingNow.current) void startAnswer(true) // never while the answer is written: she only reads the question
     })
   }
 
@@ -733,7 +735,7 @@ export function Drill({
             {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
             {browserVoice && (
               <label className="handsfree">
-                <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setWriting(e.target.checked))} />
+                <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setError(null), setWriting(e.target.checked))} />
                 <span>Write my answer instead of saying it (no voice, scored the same way without delivery)</span>
               </label>
             )}
