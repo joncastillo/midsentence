@@ -65,12 +65,6 @@ class SophonRealtime:
             "type": "input_audio_buffer.append", "audio": base64.b64encode(f32le).decode("ascii"),
             "format": "pcm_f32le", "sample_rate_hz": self.input_rate}))
 
-    async def set_instructions(self, instructions: str) -> None:
-        """Takes effect from the next reply. The voice cannot change once audio has started."""
-        assert self._ws is not None
-        self.instructions = instructions
-        await self._ws.send(json.dumps({"type": "session.update", "session": self._session()}))
-
     async def events(self) -> AsyncIterator[Event]:
         assert self._ws is not None
         async for raw in self._ws:

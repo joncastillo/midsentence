@@ -150,7 +150,3 @@ export function verdict(t: Tally): { kind: Kind; say: string; shown: string } | 
   return null
 }
 
-/** The running tally, for the page while you speak. */
-export function chips(t: Tally, camera: boolean): string[] {
-  return [t.fillers ? `Fillers ${t.fillers}` : 'No fillers', t.fast ? 'A little fast' : 'Pace steady', t.hedges ? 'Hedging' : 'Sounds sure', ...(camera && t.windows ? [t.away ? 'Eyes drifting' : 'Eyes on camera'] : []), ...(camera && t.bodyWindows ? [t.touch ? 'Hand at face' : t.slouch ? 'Sinking' : 'Posture steady'] : [])]
-}

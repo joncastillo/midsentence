@@ -22,7 +22,6 @@ const VAST = 'https://console.vast.ai/api/v0'
 const SITE = 'https://midsentence.joncastillo.dev'
 const IMAGE = 'vastai/base-image:cuda-13.2.1-auto'
 const LABEL = 'midsentence'
-export const VOICE = 'clone_emmainterviewer'
 export const MODEL_BYTES = 8.6e9 // what the machine downloads: her face model (SoulX-FlashHead Lite and wav2vec)
 const SETUP_MINUTES = 60 // a machine that is not ready by then is destroyed
 const START_MINUTES = 12 // Vast must have started the machine, and our set-up reported once, by then (the image is 7.4 GB)

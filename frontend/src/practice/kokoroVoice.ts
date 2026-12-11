@@ -57,7 +57,6 @@ export function setBrowserVoice(on: boolean): void {
   if (on) loadBrowserVoice()
   else stopBrowserVoice()
 }
-export const browserVoiceState = () => (browserVoiceWanted() ? state : 'off')
 export const browserVoiceReady = () => state === 'ready' && browserVoiceWanted()
 /** Why Kokoro in this browser is not speaking, in words for the (i), or '' when it is. */
 export const browserVoiceNote = () =>

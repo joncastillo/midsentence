@@ -12,8 +12,6 @@ const DARK = new Set<string>(dark as string[])
 // Until its own picture is painted, a newer place borrows a related one.
 const STAND_IN: Record<string, string> = { custom_intro: 'elevator_pitch', custom_ask: 'custom_intro', g_ask_role_and_team: 'custom_intro', g_ask_company_and_next: 'custom_intro', custom_behavioral: 'behavioral', g_classics: 'g_core_pitch', g_reported_behavioral: 'behavioral', g_reported_technical: 'technical' }
 
-export const hasArt = (...ids: string[]) => ids.some((id) => HAVE.has(id))
-
 const pick = (ids: string[]) => ids.find((i) => HAVE.has(i)) ?? ids.map((i) => STAND_IN[i]).find((i) => i && HAVE.has(i))
 
 /** True while the dark theme is on; follows the header's switch. */
