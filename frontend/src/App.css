@@ -2996,3 +2996,6 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .drill .drill-main.is-writing .written { flex: 1 1 0; min-height: 10rem; display: flex; flex-direction: column; gap: var(--space-3); width: min(100%, 56rem); }
 .drill .drill-main.is-writing .written > textarea { flex: 1 1 0; min-height: 8rem; width: 100%; resize: none; font-size: 1.0625rem; line-height: 1.6; }
 .drill .drill-main.is-writing .written > button { align-self: center; flex: none; }
+
+/* Advice read aloud: a stop button in the dialog's head while she reads. */
+.advice-head .advice-stop { margin-left: auto; border-color: var(--accent); color: var(--accent); }

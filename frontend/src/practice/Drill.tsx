@@ -264,14 +264,30 @@ export function Drill({
   }
 
   /** Reads the advice and the model answer aloud in her voice (user, 2026-12-11); pressing again stops her. */
-  const narrate = () => {
+  const narrate = (from?: string) => {
     turn.current++ // a question being asked no longer opens the microphone afterwards
     hush()
-    if (narrating || !advice) return setNarrating(false)
+    if ((narrating && from === undefined) || !advice) return setNarrating(false)
     const mine = turn.current
     setNarrating(true)
-    const text = `Here is how to approach it. ${advice.advice.join(' ')} And here is a model answer. ${advice.ideal.replace(/[[\]]/g, '')}`
-    void say(text).finally(() => mine === turn.current && setNarrating(false))
+    const text = from ?? `Here is how to approach it. ${advice.advice.join(' ')} And here is a model answer. ${advice.ideal}`
+    void say(text.replace(/[[\]]/g, '')).finally(() => mine === turn.current && setNarrating(false))
+  }
+  // A double click on a word starts the reading there: the browser has just selected that word, so everything from the
+  // start of the selection to the end of the advice is read.
+  const adviceText = useRef<HTMLDivElement>(null)
+  const narrateFromWord = () => {
+    const picked = getSelection()
+    const box = adviceText.current
+    if (!picked?.rangeCount || !box || !box.contains(picked.anchorNode)) return
+    const rest = document.createRange()
+    rest.setStart(picked.getRangeAt(0).startContainer, picked.getRangeAt(0).startOffset)
+    rest.setEnd(box, box.childNodes.length)
+    // Paragraphs and points have no space between them in the page's text: one is put back so words do not run together.
+    const text = [...rest.cloneContents().querySelectorAll('li, p, h3')].map((n) => n.textContent?.trim() ?? '').filter(Boolean)
+    const first = rest.toString().trim()
+    const whole = text.length ? text.join('. ').replace(/([.!?:])\. /g, '$1 ') : first
+    if (whole) narrate(whole)
   }
   const closeAdvice = () => {
     if (narrating) {
@@ -581,6 +597,11 @@ export function Drill({
           <div className="panel advice-panel">
             <header className="advice-head">
               <h2>Advice</h2>
+              {narrating && (
+                <button className="advice-stop" onClick={() => narrate()}>
+                  Stop narration
+                </button>
+              )}
               <button className="link" onClick={closeAdvice}>
                 Close
               </button>
@@ -595,6 +616,7 @@ export function Drill({
             {adviceError && <p className="error" role="alert">{adviceError}</p>}
             {advice?.id === question.id && !adviceBusy && (
               <div className="advice-body">
+                <div ref={adviceText} className="advice-text" onDoubleClick={narrateFromWord} title="Double click a word to have her read from there">
                 <h3>How to answer it</h3>
                 <ul>
                   {advice.advice.map((a) => (
@@ -605,12 +627,13 @@ export function Drill({
                 {advice.ideal.split(/\n+/).map((para) => (
                   <p key={para}>{para}</p>
                 ))}
+                </div>
                 <p className="muted small-text">
                   Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : 'the free Llama'} from your resume, job description, projects and notes. Parts in [square
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
                 </p>
                 <p className="actions">
-                  <button onClick={narrate} title="She reads the advice and the model answer aloud">
+                  <button onClick={() => narrate()} title="She reads the advice and the model answer aloud. Double click a word to start there.">
                     <Icon name="sound" />
                     {narrating ? 'Stop reading' : 'Read it aloud'}
                   </button>
