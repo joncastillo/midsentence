@@ -119,12 +119,11 @@ export default function App() {
       </a>
       {/* The bar spans the window; its contents line up with the page below. */}
       <div className="topbar">
-        <span className="topbar-word" aria-hidden="true">
-          <Logo />
-          <b>MIDSENTENCE</b>
-        </span>
         <header className="app-header">
-          <h1 className="visually-hidden">MidSentence</h1>
+          <div className="brand">
+            <Logo />
+            <h1 className="wordmark">MidSentence</h1>
+          </div>
           <nav className="tabs" aria-label="Screens">
             {screens.map((s) => (
               <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>

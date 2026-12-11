@@ -206,13 +206,17 @@ Light and dark themes, tokens in `frontend/src/index.css` (`:root` and `:root[da
 person's choice from the header switch, else the system's). A top bar across the window, pill tabs, rounded cards with
 soft shadows, one blue accent, Inter throughout (mono only for numbers and keys). Never name a colour in `App.css` except
 through a token, or one theme breaks. The current rules are the "Direction B" block at the end of `App.css`.
-Since 2026-12-11 (user: "visually spectacular", "no need to do geometric", "dark midnight blue", "rough foil glass
-texture", "make cards float"): the dark theme is neutral dark grey (the user tried midnight blue and called it ugly the same day: "more professional"); every pane is frosted glass: its blur plus a fine grain
-(`public/art/frost.png` on the pane's `::after`, strength `--foil`; a crumpled-foil texture there was rejected as "crap"); shadows are deep; the header is one line (tabs left, controls right; on a phone the controls only) and has no brand in the
-foreground: the logo and MIDSENTENCE sit large and faint behind it (`.topbar-word`); screens cross-fade (`go()` in `App.tsx`, view transitions). Pictures are cinematic scenes painted by
-Krea, one per section, group (`g_<id>`) and question: `python scripts/paint_art.py` (system Python with Pillow, ComfyUI
-open; about 20 s each; skips what exists) writes `frontend/public/art/<id>.jpg` and `frontend/src/artList.json`, which
-`Art.tsx` reads. The logo is a plain SVG mark (`Logo` in `Icons.tsx`, `public/favicon.svg`): a painted gold icon was rejected ("simple and professional"). Practice has no Continue panel.
+**Current look (2026-12-11, "Photo glass" block at the end of `App.css`)**, after a reference picture from the user (a
+booking dashboard over a jungle photograph): a sharp picture fills the window behind everything (`body::before`:
+`art/office.jpg`, with `art/behavioral.jpg` showing until that is painted), panes are dark tinted glass with a light
+blur (`--surface`, `--glass-blur` 14px) and a thin light rim, corners are squared (`--radius-*` 4 to 8 px, pills
+included), small quiet uppercase labels, one warm accent (orange) on a flat primary button, blue-violet for selection.
+The header is one line: logo and name, tabs, controls (short names "Companion" / "Rent GPU" below 100em). Screens
+cross-fade (`go()` in `App.tsx`). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
+blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a painted gold icon ("simple and
+professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
+professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
+system Python with Pillow, ComfyUI open, about 20 s each on a free card, writes `frontend/src/artList.json`).
 The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
 still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
 taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.

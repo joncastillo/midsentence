@@ -7,12 +7,11 @@
 :root {
   color-scheme: light;
   --bg: #eceef2;
-  --surface: rgb(255 255 255 / 0.6); /* glass: what lies behind shows through, blurred */
+  --surface: rgb(255 255 255 / 0.58); /* glass: what lies behind shows through, blurred */
   --surface-strong: rgb(250 251 254 / 0.9); /* popups and dialogs: text over text must stay readable */
   --solid: #ffffff; /* where nothing may show through (native menus) */
   --sunken: rgb(24 30 56 / 0.07); /* tracks, wells, quiet fills */
-  --backdrop-tint: rgb(238 240 244 / 0.62); /* laid over the blurred painting behind every page */
-  --foil: 0.12; /* how strongly the frost grain shows on a pane */
+  --backdrop-tint: rgb(240 242 246 / 0.3); /* laid over the blurred painting behind every page */
   --glass-shine: rgb(255 255 255 / 0.85); /* the lit top edge of a pane */
   --glass-rim: rgb(255 255 255 / 0.55);
   --text: #14161c;
@@ -23,10 +22,10 @@
   --brand-strong: #2a41ad;
   --brand-soft: rgb(61 91 217 / 0.12);
   --on-brand: #ffffff;
-  --accent: #3d5bd9; /* fill of the primary action */
-  --accent-hover: #2f48b5;
-  --on-accent: #ffffff;
-  --accent-edge: #3d5bd9;
+  --accent: #e8752f; /* fill of the primary action: the one warm colour */
+  --accent-hover: #d2621f;
+  --on-accent: #1a1006;
+  --accent-edge: #e8752f;
   --accent-ink: #17633a; /* "passed" text */
   --accent-graphic: #2a9159;
   --accent-soft: #e3f4ea;
@@ -44,7 +43,7 @@
   --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 2px 4px rgb(var(--shadow-rgb) / 0.1), 0 18px 34px -12px rgb(var(--shadow-rgb) / 0.34), 0 44px 80px -36px rgb(var(--shadow-rgb) / 0.4);
   --shadow-2: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 4px 8px rgb(var(--shadow-rgb) / 0.08), 0 28px 56px -16px rgb(var(--shadow-rgb) / 0.34);
   --press: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 0 rgb(var(--shadow-rgb) / 0.2), 0 4px 0 -1px var(--accent-hover), 0 12px 22px -8px rgb(61 91 217 / 0.55); /* a raised key */
-  --glass-blur: blur(22px) saturate(1.7);
+  --glass-blur: blur(14px) saturate(1.3);
   --shadow-3: 0 0 0 3px rgb(61 91 217 / 0.35);
 
   /* ---- type ---- */
@@ -66,10 +65,10 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
-  --radius-pill: 999px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 6px; /* chips and buttons are squared, as in the reference the user gave (2026-12-11) */
 
   /* ---- motion ---- */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -99,10 +98,10 @@
 /* Dark theme: chosen with the switch, or the system's when nothing was chosen. Keep both lists the same. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #121316; --surface: rgb(40 42 48 / 0.62); --surface-strong: rgb(28 30 34 / 0.95); --solid: #1c1e22; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
-  --backdrop-tint: rgb(16 17 20 / 0.82); --glass-shine: rgb(255 255 255 / 0.12); --glass-rim: rgb(255 255 255 / 0.06); --foil: 0.12;
+  --bg: #121316; --surface: rgb(22 26 30 / 0.52); --surface-strong: rgb(28 30 34 / 0.95); --solid: #1c1e22; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
+  --backdrop-tint: rgb(10 12 14 / 0.28); --glass-shine: rgb(255 255 255 / 0.2); --glass-rim: rgb(255 255 255 / 0.12);
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
-  --accent: #8098ff; --accent-hover: #9db0ff; --on-accent: #0d1020; --accent-edge: #8098ff;
+  --accent: #f0803c; --accent-hover: #f59355; --on-accent: #1a1006; --accent-edge: #f0803c;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;
   --danger: #ff8a80; --danger-soft: #3a1614; --rec: #ff5a4d; --notice-bg: rgb(128 152 255 / 0.1); --stage: #000000; --scrim: rgb(0 0 0 / 0.7);
   --shadow-rgb: 0 0 0;

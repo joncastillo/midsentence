@@ -2190,7 +2190,7 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
    ================================================================================================================== */
 /* The body itself must be clear, or it paints over the picture behind it. */
 body { background: transparent; }
-body::before { content: ''; position: fixed; inset: -12vmax; z-index: -2; background: url('/art/technical.jpg') center / cover no-repeat; filter: blur(70px) saturate(0.55); transform: translateZ(0); }
+body::before { content: ''; position: fixed; inset: 0; z-index: -2; background: url('/art/office.jpg') center / cover no-repeat, var(--solid) url('/art/behavioral.jpg') center / cover no-repeat; transform: translateZ(0); }
 body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--backdrop-tint); }
 
 /* The blur lives on a layer behind each pane's content, never on the pane: a backdrop-filter on the pane itself would
@@ -2202,14 +2202,8 @@ body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: v
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .modal .panel::before { content: none; }
-/* Frosted glass: a fine grain (art/frost.png, tiles) over every pane's blur, on its own layer so its strength (--foil)
-   never touches the text. (A crumpled-foil texture was tried here and rejected.) */
-.topbar::after, .panel::after, .drill-top::after, .section-card::after, .face-pick::after, .rental-pop::after, .info-pop::after {
-  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: url('/art/frost.png') 0 0 / 160px; opacity: var(--foil);
-}
-.rental-pop, .info-pop { isolation: isolate; }
-.rental-pop::after, .info-pop::after, .modal .panel::after { opacity: calc(var(--foil) * 0.5); }
+/* Glass is clear: the faded office behind every page shows through each pane, blurred, with a light rim. (A foil
+   texture and a frost grain over the panes were both tried and rejected.) */
 .topbar { box-shadow: var(--shadow-1); border-bottom-color: transparent; }
 .panel, .drill-top, .section-card, .face-pick { border-color: transparent; box-shadow: var(--shadow-1); }
 .rental-pop, .info-pop, .modal .panel { background: var(--surface-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-2); border-color: transparent; }
@@ -2386,15 +2380,11 @@ p, li, label { text-wrap: pretty; }
 /* Cards float: a pane that can be pressed lifts further under the pointer. */
 .panel, .drill-top, .section-card, .face-pick { box-shadow: var(--shadow-1); }
 
-/* The logo and the name are the header's background: large, faint, behind the tabs and controls. Their own box clips
-   them, so the header's popups are not clipped with it. There is no brand in the foreground (user, 2026-12-11). */
-.topbar-word { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 0.18em; font-size: clamp(1.6rem, 5.2vw, 2.6rem); opacity: 0.1; }
-.topbar-word .brand-mark { width: 0.95em; height: 0.95em; flex: none; filter: grayscale(1); }
-.topbar-word b { font-size: 1em; font-weight: 800; letter-spacing: 0.32em; line-height: 1; white-space: nowrap; color: var(--text); user-select: none; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.app-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'tabs account'; padding-block: var(--space-2); min-height: 3.5rem; }
-@media (min-width: 56.25em) { .tabs { margin: 0 0 0 calc(var(--space-3) * -1); } }
-@media (max-width: 56.24em) { .app-header { grid-template-areas: 'account'; grid-template-columns: minmax(0, 1fr); } }
+/* Header: one line. Logo and name, the tabs, then the controls. (The name as a large background was tried and rejected.) */
+.app-header { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'brand tabs account'; gap: 0 var(--space-4); padding-block: var(--space-2); min-height: 3.5rem; }
+@media (min-width: 56.25em) { .tabs { margin: 0; } }
+@media (max-width: 56.24em) { .app-header { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'brand account'; } }
+@media (max-width: 30em) { .wordmark { display: none; } }
 
 .brand-mark { width: 2rem; height: 2rem; border-radius: 0; }
 
@@ -2403,3 +2393,27 @@ p, li, label { text-wrap: pretty; }
 .saved-detail { gap: var(--space-4); min-height: 0; }
 .saved-detail > .panel { display: grid; gap: var(--space-3); align-content: start; }
 .saved-detail > .panel > h4:first-child { margin-top: 0; }
+
+/* ==================================================================================================================
+   Photo glass (2026-12-11, after a reference picture from the user: a sharp photograph behind everything, dark tinted
+   glass panes with a light blur, squared corners, small quiet labels, one warm accent). The primary button is flat.
+   ================================================================================================================== */
+button.primary, button.primary:hover:not(:disabled) { box-shadow: none; transform: none; }
+button.primary:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+button, .tab, select, input, textarea { border-radius: var(--radius-md); }
+.panel, .drill-top, .section-card, .face-pick, .topbar { box-shadow: inset 0 0 0 1px var(--glass-rim), 0 10px 30px -12px rgb(0 0 0 / 0.5); }
+button.section-card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--glass-shine), 0 18px 40px -14px rgb(0 0 0 / 0.6); }
+.tab.active, .tab.active:hover:not(:disabled) { background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--glass-rim); color: var(--text); }
+.eyebrow, .saved-detail h4, .saved-list h4 { font-size: 0.6875rem; letter-spacing: 0.1em; }
+.page-title { font-size: var(--fs-lg); font-weight: 600; }
+.panel { padding: var(--space-4) var(--space-5); }
+.saved-item .saved-score, .light i, .rec-dot, .spinner { border-radius: 50%; }
+:root[data-theme='dark'] .muted, :root[data-theme='dark'] .saved-meta { color: #c3c8d2; }
+/* One-line header: the two header buttons use their short names below a very wide window, so the tabs always fit. */
+@media (max-width: 100em) {
+  .rental-rent { font-size: 0; padding: 0 0.6rem; } .rental-rent::after { content: 'Rent GPU'; font-size: var(--fs-sm); }
+  .companion-connect { font-size: 0; padding: 0 0.6rem; } .companion-connect::after { content: 'Companion'; font-size: var(--fs-sm); }
+}
+.rental-rent, .rental-gear, .rental-box { border-radius: var(--radius-md); }
+.app-header .tabs { min-width: 0; overflow: hidden; }
+@media (min-width: 56.25em) and (max-width: 70em) { .wordmark { display: none; } .tab { padding-inline: 0.6rem; } }
