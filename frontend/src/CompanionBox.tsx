@@ -47,6 +47,16 @@ export function CompanionBox() {
     }
   }
   const on = !!link.face
+  // Her voice, asked once she is on: the Fish Audio voice chosen for this face, or Kokoro. A rented machine does not say.
+  const [voice, setVoice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!on) return setVoice(null)
+    const read = (base: string) => fetch(`${base}/voice`, { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? (r.json() as Promise<{ chosen?: { title?: string } | null }>) : Promise.reject(new Error('no'))))
+    read(HERE)
+      .catch(() => read('/api/companion'))
+      .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (emma)'), () => setVoice('Kokoro (emma)'))
+  }, [on])
+  const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   const busy = looking || link.waking
   const tone = on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
@@ -72,6 +82,23 @@ export function CompanionBox() {
         <Icon name="settings" />
       </button>
       <div className="rental-pop companion-pop" role="tooltip">
+        {on && (
+          <>
+            <strong>In use now</strong>
+            <dl className="companion-models">
+              <dt>Runs on</dt>
+              <dd>{link.where === 'vast' ? 'Rented machine' : 'Your PC'}</dd>
+              <dt>Her lines</dt>
+              <dd>{link.model ? (link.model === 'codex' ? 'Codex' : `Claude ${cap(link.model)} (Claude Code)`) : "The site's models"}</dd>
+              <dt>Voice</dt>
+              <dd>{voice ?? 'Kokoro (emma)'}</dd>
+              <dt>Face</dt>
+              <dd>FlashHead</dd>
+              <dt>Hearing</dt>
+              <dd>faster-whisper</dd>
+            </dl>
+          </>
+        )}
         <strong>The companion</strong>
         <p>
           A small program on your PC. It gives the interviewer her moving face and her own voice, drawn by the PC's graphics card, and writes her replies with Claude Code. Without it

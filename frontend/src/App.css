@@ -2745,3 +2745,7 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .node.active { outline: 2px solid var(--brand); outline-offset: 2px; }
 .node:hover { filter: brightness(1.15); }
 .node-q { padding-block: 0; border-block: 0.35rem solid transparent; background-clip: border-box; } /* the clamp must not show a third line in the padding */
+
+/* Companion on: which models are in use, at the top of its hover panel. */
+.companion-models { margin: var(--space-2) 0 var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.companion-models dd { text-align: left; }
