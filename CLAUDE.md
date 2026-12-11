@@ -445,6 +445,18 @@ in everything a person sees (user, same day); code, package and folder names sta
   reply 1.3-1.5 s, first voice+face slice 1.5 s after her line is ready (2.7 s on the first line: Kokoro loads), render 326 ms,
   ~700 KB a slice. Seen in headless Chromium on the local copy (test build with `VITE_BRIDGE` pointing at a spare port); the
   user had not yet tried it. The plain `scripts/claude_bridge.py` still works alone (no face).
+  - **Help, projects and the review (user, 2026-12-11).** `hosted/src/help.ts`: table `midsentence_projects` (name, address,
+    description; for a public GitHub address the README is read once at save from raw.githubusercontent.com, nothing else is
+    ever fetched), `/api/interview/projects` (list, add, change, remove; 20 a person), and `POST /api/interview/help
+    {model, history, kind: hints|review, prepare}`: a coach prompt with the resume, job description and projects. `prepare`
+    returns `{instructions, prompt}` for a model on the visitor's computer: Ollama directly, Claude Code through the new
+    `/ask` on the bridge and companion (an older one without `/ask` → the free Llama). Page: a Help button while she speaks or
+    listens (hints under the conversation; the silence that ends a turn is held until the candidate speaks again), a review
+    ("Overall: N/5", went well, to improve, a line per question) when the interview ends, "Your projects" in Settings.
+    The conversation scrolls inside its own frame (`.captions` max-height; `scrollTop`, not `scrollIntoView`). Reviews are
+    not saved. Checked in Chromium on the local copy with Llama; **a local copy of the production build finds the user's own
+    companion on 8766 and will start and stop its face: build with `VITE_BRIDGE` set to a spare port for tests.**
+    The Practice tab still uses the still picture and the device's voice: it is not wired to the companion.
   - **The companion starts the tunnel itself (user, 2026-12-11: "it should"), so a phone can use it.** At start it runs
     `cloudflared tunnel run` with the `midsentence-gpu` token (environment, not command line; log and pid in `data/logs/companion_tunnel.*`),
     opens a second door on 127.0.0.1:8001 (where the tunnel delivers; a byte pipe to its own port) and tells the site a token made

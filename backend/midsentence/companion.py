@@ -59,6 +59,11 @@ class Ask(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=bridge.MAX_TURNS)
 
 
+class Question(BaseModel):
+    instructions: str = Field(min_length=1, max_length=bridge.MAX_ASK)
+    prompt: str = Field(min_length=1, max_length=bridge.MAX_ASK)
+
+
 def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> None:
     """Keeps the site told that this companion is here, and the tunnel up while the site accepts it."""
     keys = REPO_ROOT / "data" / "keys"
@@ -215,6 +220,16 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         try:
             history = [t.model_dump() for t in body.history]
             return {"reply": await asyncio.to_thread(bridge.next_line, claude, model, body.instructions, history)}
+        except RuntimeError as e:
+            raise HTTPException(502, detail=f"Claude Code could not answer: {e}") from e
+
+    @app.post("/ask")
+    async def ask(body: Question) -> dict[str, str]:
+        """Hints during the interview and the review after it: the site's instructions and request, as they are."""
+        if not claude:
+            raise HTTPException(502, detail="Claude Code (the `claude` command) was not found on this computer.")
+        try:
+            return {"reply": await asyncio.to_thread(bridge.answer_once, claude, model, body.instructions, body.prompt)}
         except RuntimeError as e:
             raise HTTPException(502, detail=f"Claude Code could not answer: {e}") from e
 

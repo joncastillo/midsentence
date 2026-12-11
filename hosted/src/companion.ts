@@ -11,7 +11,7 @@ import { isOperator, loadRuntime } from './live'
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
 const FRESH_S = 150
-const PATHS = new Set(['health', 'warm', 'reply', 'face/start', 'face/stop'])
+const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop'])
 const MAX_BODY = 200_000
 
 type Registration = { token: string; model: string; at: number }

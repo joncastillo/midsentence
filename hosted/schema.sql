@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS midsentence_price_history (
     fetched_at TEXT NOT NULL, gpu_name TEXT NOT NULL, offer_type TEXT NOT NULL, min_rate REAL NOT NULL, avg_rate REAL NOT NULL,
     n INTEGER NOT NULL, n_eligible INTEGER NOT NULL
 );
+-- A person's own projects, used to write hints during an interview. readme is read once from a public GitHub address.
+CREATE TABLE IF NOT EXISTS midsentence_projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '', readme TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS midsentence_projects_user ON midsentence_projects (user_id);
 CREATE TABLE IF NOT EXISTS midsentence_blocklist (machine_id INTEGER PRIMARY KEY, mbps REAL NOT NULL, at INTEGER NOT NULL);
 -- Saved versions of a person's resume or job description (the one in use stays in midsentence_profiles).
 CREATE TABLE IF NOT EXISTS midsentence_documents (

@@ -33,7 +33,8 @@ MAX_BODY = 200_000
 MAX_INSTRUCTIONS = 20_000
 MAX_TURNS = 80
 MAX_TURN_CHARS = 4_000
-OPENING = "(The candidate has just joined the call. Greet them in one sentence and ask your first question.)"
+MAX_ASK = 80_000  # hints and reviews carry the resume, the projects and the conversation
+OPENING ="(The candidate has just joined the call. Greet them in one sentence and ask your first question.)"
 RULE = (
     "\n\nYou are given the conversation so far. Write only your next spoken line as the interviewer: "
     "no stage directions, no labels, no markdown."
@@ -44,10 +45,10 @@ workdir = Path(tempfile.mkdtemp(prefix="midsentence_bridge_"))  # empty: Claude 
 warm: dict = {"key": None, "proc": None}  # one Claude Code already started and waiting for the next question
 
 
-def spawn(claude: str, model: str, instructions: str) -> subprocess.Popen:
+def spawn(claude: str, model: str, instructions: str, rule: str = RULE) -> subprocess.Popen:
     """Starts Claude Code and leaves it waiting on stdin: starting it is half of the wait, so it is done ahead of time."""
-    system = workdir / f"system_{hashlib.sha256(instructions.encode()).hexdigest()[:16]}.txt"
-    system.write_text(instructions + RULE, encoding="utf-8")
+    system = workdir / f"system_{hashlib.sha256((instructions + rule).encode()).hexdigest()[:16]}.txt"
+    system.write_text(instructions + rule, encoding="utf-8")
     return subprocess.Popen(
         [claude, "-p", "--model", model, "--effort", "low", "--system-prompt-file", str(system), "--tools", "",
          "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
@@ -92,6 +93,11 @@ def ask(proc: subprocess.Popen, prompt: str) -> str:
     finally:
         guard.cancel()
         proc.kill()
+
+
+def answer_once(claude: str, model: str, instructions: str, prompt: str) -> str:
+    """Any other question (hints, the review after an interview): these instructions and this request, as they are."""
+    return ask(spawn(claude, model, instructions, ""), prompt)
 
 
 def next_line(claude: str, model: str, instructions: str, history: list[dict]) -> str:
@@ -148,7 +154,7 @@ def make_handler(claude: str, model: str):
             # A page from any other site could otherwise spend the owner's Claude allowance: no listed Origin, no reply.
             if not self.origin():
                 return self.answer(403, {"detail": "This page may not use the bridge."})
-            if self.path not in ("/reply", "/warm"):
+            if self.path not in ("/reply", "/warm", "/ask"):
                 return self.answer(404)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -156,6 +162,14 @@ def make_handler(claude: str, model: str):
                     raise ValueError
                 body = json.loads(self.rfile.read(size))
                 instructions = body["instructions"]
+                if self.path == "/ask":
+                    prompt = body["prompt"]
+                    if not all(isinstance(v, str) and v.strip() for v in (instructions, prompt)) or len(instructions) > MAX_ASK or len(prompt) > MAX_ASK:
+                        raise ValueError
+                    try:
+                        return self.answer(200, {"reply": answer_once(claude, model, instructions, prompt)})
+                    except RuntimeError as e:
+                        return self.answer(502, {"detail": f"Claude Code could not answer: {e}"})
                 history = body.get("history", [])
                 if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS:
                     raise ValueError

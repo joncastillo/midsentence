@@ -1,0 +1,115 @@
+// Help during an interview: the candidate is stuck on a question and asks for hints. The hints are written from what
+// they have told the site about themselves: resume, job description, and a list of their projects (a name, an optional
+// address, a description). For a public GitHub address the site reads the project's README once, when the entry is saved.
+import type { Env } from './index'
+import type { Turn } from './talk'
+
+const MAX_PROJECTS = 20
+const MAX_DESCRIPTION = 4000
+const MAX_README = 6000
+const GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})(?:[/?#].*)?$/
+
+type Row = { id: number; name: string; url: string; description: string; readme: string }
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+const shown = (r: Row) => ({ id: r.id, name: r.name, url: r.url, description: r.description, readme_chars: r.readme.length })
+
+/** The README of a public GitHub project, or '' (private, missing, or not a GitHub address). Only GitHub is ever fetched. */
+async function readme(url: string): Promise<string> {
+  const m = GITHUB.exec(url)
+  if (!m) return ''
+  const repo = m[2].replace(/\.git$/, '')
+  for (const name of ['README.md', 'readme.md', 'README.rst', 'README']) {
+    try {
+      const r = await fetch(`https://raw.githubusercontent.com/${m[1]}/${repo}/HEAD/${name}`, { headers: { 'User-Agent': 'midsentence' }, signal: AbortSignal.timeout(6000) })
+      if (r.ok) return (await r.text()).slice(0, MAX_README)
+    } catch {
+      /* try the next spelling */
+    }
+  }
+  return ''
+}
+
+const list = async (env: Env, userId: number) =>
+  (await env.DB.prepare('SELECT id, name, url, description, readme FROM midsentence_projects WHERE user_id = ? ORDER BY id').bind(userId).all<Row>()).results
+
+/** GET list, POST add, PUT /<id> change, DELETE /<id> remove. Each person sees only their own. */
+export async function projectsRoute(sub: string, request: Request, env: Env, userId: number): Promise<Response> {
+  const id = /^\/(\d+)$/.exec(sub)?.[1]
+  if (sub === '' && request.method === 'GET') return json({ projects: (await list(env, userId)).map(shown) })
+  if (id && request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM midsentence_projects WHERE id = ? AND user_id = ?').bind(Number(id), userId).run()
+    return json({ projects: (await list(env, userId)).map(shown) })
+  }
+  if (!((sub === '' && request.method === 'POST') || (id && request.method === 'PUT'))) return json({ detail: 'Not found' }, 404)
+  const b = (await request.json().catch(() => null)) as { name?: unknown; url?: unknown; description?: unknown } | null
+  const url = typeof b?.url === 'string' ? b.url.trim() : ''
+  const description = typeof b?.description === 'string' ? b.description.trim() : ''
+  if (!b || url.length > 300 || description.length > MAX_DESCRIPTION) return json({ detail: 'That project could not be read (the description may be too long).' }, 422)
+  if (url && !/^https?:\/\/[^\s]+$/.test(url)) return json({ detail: 'The address must start with https://' }, 422)
+  if (!url && !description) return json({ detail: 'Give the project an address or a description.' }, 422)
+  const github = GITHUB.exec(url)
+  const name = (typeof b.name === 'string' && b.name.trim() ? b.name.trim() : github ? github[2].replace(/\.git$/, '') : description.split(/[.\n]/)[0]).slice(0, 80)
+  const text = await readme(url)
+  const stamp = new Date().toISOString()
+  if (id) {
+    await env.DB.prepare('UPDATE midsentence_projects SET name = ?, url = ?, description = ?, readme = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+      .bind(name, url, description, text, stamp, Number(id), userId)
+      .run()
+  } else {
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_projects WHERE user_id = ?').bind(userId).first<{ n: number }>()
+    if ((n?.n ?? 0) >= MAX_PROJECTS) return json({ detail: `At most ${MAX_PROJECTS} projects. Remove one first.` }, 409)
+    await env.DB.prepare('INSERT INTO midsentence_projects (user_id, name, url, description, readme, updated_at) VALUES (?,?,?,?,?,?)').bind(userId, name, url, description, text, stamp).run()
+  }
+  return json({ projects: (await list(env, userId)).map(shown) })
+}
+
+const COACH = `You are a quiet coach sitting beside a candidate during a mock interview. The interviewer has asked a
+question and the candidate is stuck. Write hints that help them answer the interviewer's latest question themselves.
+
+Use only what is true of this candidate: their resume and their projects, given below. Name the specific job or project
+that fits the question and one or two concrete facts from it they could mention. Never invent experience, numbers or
+results they have not stated. If nothing of theirs fits, say which kind of example to look for.
+
+Write at most four short lines, each starting with "- " and under 22 words, plain text with no other formatting:
+- what the question is really testing
+- which of their experiences or projects to use, by name, and the facts worth mentioning
+- an order to tell it in
+- a first sentence they could start with, in quotes
+`
+
+const REVIEWER = `You are an encouraging interview coach. A mock interview has just ended; you are given all of it. Review how
+the candidate answered. Judge only what they said: content, structure (situation, action, result), specifics and numbers,
+and how directly each answer met its question. Be honest and kind. Where their resume or projects below hold a stronger
+example than the one they used, name it. Never invent experience they have not stated.
+
+Write plain text with no other formatting, in exactly this shape:
+Overall: N/5
+One sentence on how the interview went.
+Went well:
+- up to three short lines
+To improve:
+- up to three short lines, each a specific thing to do differently next time
+Then, for each question they answered, one line: "Q: <the question in six words or fewer> - N/5 - <one piece of advice>"
+`
+
+/** The coach's instructions with this person's material, and the request itself. Any language model can take the pair. */
+export async function helpPrompt(env: Env, userId: number, profile: { resume: string; job_description: string }, turns: Turn[], review = false): Promise<{ instructions: string; prompt: string }> {
+  let context = ''
+  if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
+  if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 5000)}\n`
+  const projects = await list(env, userId)
+  let room = 14000 // characters for all projects together, so one long README cannot crowd out the others
+  for (const p of projects) {
+    const about = p.readme ? `From its README:\n${p.readme.slice(0, 2500)}\n` : ''
+    const entry = `\nCandidate's project "${p.name}"${p.url ? ` (${p.url})` : ''}:\n${p.description ? p.description.slice(0, 1500) + '\n' : ''}${about}`
+    if (entry.length > room) continue
+    room -= entry.length
+    context += entry
+  }
+  const said = (review ? turns.slice(-40) : turns.slice(-8))
+    .map((t) => `${t.role === 'candidate' ? 'Candidate' : 'Interviewer'}: ${review ? t.text.slice(0, 1500) : t.text}`)
+    .join('\n\n')
+  if (review) return { instructions: REVIEWER + context, prompt: `The interview:\n\n${said}\n\nYour review:` }
+  return { instructions: COACH + context, prompt: `The interview so far:\n\n${said}\n\nThe candidate is stuck on the interviewer's latest question. Your hints:` }
+}

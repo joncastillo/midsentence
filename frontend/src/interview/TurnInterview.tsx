@@ -56,8 +56,25 @@ type Recognition = {
 }
 const BrowserRecognition = (window as unknown as Record<string, (new () => Recognition) | undefined>).SpeechRecognition ?? (window as unknown as Record<string, (new () => Recognition) | undefined>).webkitSpeechRecognition
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+type Project = { id: number; name: string; url: string; description: string; readme_chars: number }
+type Draft = { id: number; name: string; url: string; description: string } // id 0 = a new project
+type Note = { loading: boolean; text: string; error?: string } // hints, or the review after the interview
+
+/** A model's plain-text answer, line by line; lines that start with a dash are shown as points. */
+function Lines({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s, i) => (/^[-•*]\s/.test(s) ? <p key={i} className="point">{s.slice(2)}</p> : <p key={i}>{s}</p>))}
+    </>
+  )
+}
+
+async function call<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+  const r = await fetch(path, method === 'GET' ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
   if (!r.ok) {
     let detail = await r.text()
     try {
@@ -105,7 +122,16 @@ export function TurnInterview() {
   const [pop, setPop] = useState<Window | null>(null) // the conversation in a window of its own
   const popNow = useRef<Window | null>(null)
   popNow.current = pop
-  const lastLine = useRef<HTMLDivElement | null>(null)
+  const frame = useRef<HTMLElement | null>(null) // the conversation scrolls inside this, never the page
+  const turnsNow = useRef<Turn[]>([])
+  turnsNow.current = turns
+  const [help, setHelp] = useState<Note | null>(null) // hints for the question she has just asked
+  const [review, setReview] = useState<Note | null>(null) // scores and advice once the interview has ended
+  const hold = useRef<'none' | 'waiting' | 'ready'>('none') // Help was pressed: a silence must not end the turn while you read
+  const [projects, setProjects] = useState<Project[]>([])
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [projectNote, setProjectNote] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   // Her animated face (SoulX-FlashHead on this computer's GPU, through the companion). Voice and frames arrive together.
   const [faceOffered, setFaceOffered] = useState(false)
   const [faceOn, setFaceOn] = useState(() => localStorage.getItem(FACE_KEY) !== 'off')
@@ -147,6 +173,9 @@ export function TurnInterview() {
       })
       .catch(() => {})
     void findBridge(1500)
+    call<{ projects: Project[] }>('/api/interview/projects')
+      .then((d) => alive && setProjects(d.projects))
+      .catch(() => {})
     return () => {
       alive = false
       run.current++
@@ -189,6 +218,63 @@ export function TurnInterview() {
       )
     }
   }
+
+  /** Hints for her latest question, or the review of the whole interview, from the same model that writes her lines. */
+  const coach = async (kind: 'hints' | 'review', history: Turn[]): Promise<string> => {
+    if (!/^(local|code):/.test(model)) return (await call<{ reply: string }>('/api/interview/help', { history, kind, model })).reply
+    // A model on this computer: the site hands over the instructions (your resume and projects) and the model is asked here.
+    const p = await call<{ instructions: string; prompt: string }>('/api/interview/help', { history, kind, prepare: true })
+    if (model.startsWith('code:')) {
+      try {
+        return (await call<{ reply: string }>(`${BRIDGE}/ask`, p)).reply
+      } catch {
+        return (await call<{ reply: string }>('/api/interview/help', { history, kind, model: 'llama' })).reply // an older bridge: the free model instead
+      }
+    }
+    const messages = [{ role: 'system', content: p.instructions }, { role: 'user', content: p.prompt }]
+    const r = await fetch(`${LOCAL}/api/chat`, { method: 'POST', body: JSON.stringify({ model: model.slice(6), messages, stream: false, think: false }) })
+    if (!r.ok) throw new Error(`The model on this computer answered with an error (${r.status}).`)
+    return (((await r.json()) as { message?: { content?: string } }).message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+  }
+
+  const askHelp = async () => {
+    hold.current = 'waiting'
+    setHelp({ loading: true, text: '' })
+    try {
+      setHelp({ loading: false, text: await coach('hints', turnsNow.current) })
+    } catch (e) {
+      setHelp({ loading: false, text: '', error: e instanceof Error ? e.message : 'No hints could be written.' })
+    }
+    hold.current = 'ready' // the turn stays open until you start speaking again
+  }
+
+  const writeReview = async (history: Turn[]) => {
+    setReview({ loading: true, text: '' })
+    try {
+      setReview({ loading: false, text: await coach('review', history) })
+    } catch (e) {
+      setReview({ loading: false, text: '', error: e instanceof Error ? e.message : 'The review could not be written.' })
+    }
+  }
+
+  const saveProject = async () => {
+    if (!draft) return
+    setSaving(true)
+    setProjectNote(null)
+    try {
+      const body = { name: draft.name, url: draft.url, description: draft.description }
+      const d = draft.id ? await call<{ projects: Project[] }>(`/api/interview/projects/${draft.id}`, body, 'PUT') : await call<{ projects: Project[] }>('/api/interview/projects', body)
+      setProjects(d.projects)
+      setDraft(null)
+    } catch (e) {
+      setProjectNote(e instanceof Error ? e.message : 'The project could not be saved.')
+    }
+    setSaving(false)
+  }
+  const removeProject = (id: number) =>
+    call<{ projects: Project[] }>(`/api/interview/projects/${id}`, {}, 'DELETE')
+      .then((d) => setProjects(d.projects))
+      .catch((e: Error) => setProjectNote(e.message))
 
   /** Loads her face on this computer's GPU and opens the socket her voice and frames arrive on. False when it cannot. */
   const openFace = async (mine: number): Promise<boolean> => {
@@ -325,8 +411,9 @@ export function TurnInterview() {
         if (peak >= SPEECH_LEVEL) {
           spoke += 0.1
           silent = 0
+          if (hold.current === 'ready') hold.current = 'none' // you have read the hints and are answering
         } else silent += 0.1
-        if (spoke >= MIN_SPEECH_S && silent >= pauseNow.current) finish()
+        if (spoke >= MIN_SPEECH_S && silent >= pauseNow.current && hold.current === 'none') finish()
       }, 100)
       endTurn.current = finish
       media.onstop = () => {
@@ -382,6 +469,9 @@ export function TurnInterview() {
     const mine = ++run.current
     setError(null)
     setTurns([])
+    setReview(null)
+    setHelp(null)
+    hold.current = 'none'
     void speak(' ') // phones allow speech only after a tap: this is the tap
     let stream: MediaStream
     try {
@@ -401,6 +491,10 @@ export function TurnInterview() {
     const add = (t: Turn) => {
       history.push(t)
       setTurns([...history])
+      if (t.role === 'interviewer') {
+        setHelp(null) // the hints were for the question before
+        hold.current = 'none'
+      }
     }
     try {
       while (mine === run.current) {
@@ -443,6 +537,11 @@ export function TurnInterview() {
     mic.current = null
     setPhase('idle')
     setLevel(0)
+    setHelp(null)
+    hold.current = 'none'
+    // The interview is over: scores and advice on what you said, if you answered anything.
+    const said = turnsNow.current
+    if (said.some((t) => t.role === 'candidate')) void writeReview(said)
   }
 
   /** Moves the conversation into a small window of its own (kept on top where the browser can do that). */
@@ -471,10 +570,15 @@ export function TurnInterview() {
   }
   useEffect(() => () => popNow.current?.close(), [])
   useEffect(() => {
-    void lastLine.current?.scrollIntoView({ block: 'nearest' }) // newer browsers return a promise here: an effect must not
-  }, [turns, heard])
+    if (frame.current) frame.current.scrollTop = frame.current.scrollHeight // the newest line, without moving the page
+  }, [turns, heard, pop])
 
   const live = phase !== 'idle'
+  const helpButton = turns.some((t) => t.role === 'interviewer') && phase !== 'thinking' && (
+    <button onClick={() => void askHelp()} disabled={help?.loading}>
+      Help
+    </button>
+  )
   const status: Record<Phase, string> = {
     idle: '',
     face: 'Waking her up… the first time takes about twenty seconds.',
@@ -518,6 +622,7 @@ export function TurnInterview() {
             </span>
             {phase === 'speaking' && <button onClick={interrupt}>Interrupt</button>}
             {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
+            {helpButton}
             <button onClick={stop}>End the interview</button>
           </>
         )}
@@ -617,6 +722,55 @@ export function TurnInterview() {
                 }}
               />
             </label>
+            <div className="talk-model projects">
+              <span>Your projects</span>
+              <p className="muted small-text">
+                The Help button and the review after an interview draw on these, with your resume. For a public GitHub address the site reads the project's README.
+              </p>
+              {projects.map((p) => (
+                <div key={p.id} className="project">
+                  <div className="project-text">
+                    <strong>{p.name}</strong>
+                    {p.url && (
+                      <a href={p.url} target="_blank" rel="noreferrer">
+                        {p.url.replace(/^https?:\/\//, '')}
+                      </a>
+                    )}
+                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '…' : p.description}</p>}
+                    {/^https:\/\/github\.com\//.test(p.url) && (
+                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used.'}</p>
+                    )}
+                  </div>
+                  <div className="actions">
+                    <button onClick={() => setDraft({ id: p.id, name: p.name, url: p.url, description: p.description })}>Edit</button>
+                    <button onClick={() => void removeProject(p.id)}>Remove</button>
+                  </div>
+                </div>
+              ))}
+              {draft ? (
+                <div className="project-form">
+                  <input aria-label="Project name" placeholder="Name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                  <input aria-label="Project address" placeholder="https://github.com/you/project (optional)" maxLength={300} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+                  <textarea
+                    aria-label="Project description"
+                    placeholder="What it is, what you did, the hard parts, results and numbers"
+                    rows={5}
+                    maxLength={4000}
+                    value={draft.description}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  />
+                  <div className="actions">
+                    <button className="primary" disabled={saving || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
+                      {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add project'}
+                    </button>
+                    <button onClick={() => setDraft(null)}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <button onClick={() => setDraft({ id: 0, name: '', url: '', description: '' })}>Add a project</button>
+              )}
+              {projectNote && <p className="error small-text" role="alert">{projectNote}</p>}
+            </div>
             <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama, or the Claude Code bridge, is running here and allows this site.</p>
           </div>
         </details>
@@ -626,6 +780,7 @@ export function TurnInterview() {
           <div className="actions">
             {phase === 'speaking' && <button onClick={interrupt}>Interrupt</button>}
             {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
+            {helpButton}
             <button onClick={stop}>End the interview</button>
           </div>
         )
@@ -633,7 +788,7 @@ export function TurnInterview() {
           <>
             {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
             {(turns.length > 0 || heard) && (
-              <section className="panel captions" aria-label="Conversation" aria-live="polite">
+              <section className="panel captions" aria-label="Conversation" aria-live="polite" ref={frame} tabIndex={0}>
                 {turns.map((t, i) => (
                   <p key={i} className={t.role === 'candidate' ? 'muted' : undefined}>
                     {t.role === 'candidate' ? 'You: ' : ''}
@@ -641,7 +796,24 @@ export function TurnInterview() {
                   </p>
                 ))}
                 {heard && <p className="muted">You: {heard}…</p>}
-                <div ref={lastLine} aria-hidden="true" />
+              </section>
+            )}
+            {help && (
+              <section className="panel hints" aria-label="Hints" aria-live="polite">
+                <div className="note-head">
+                  <strong>Hints</strong>
+                  <button className="link" onClick={() => setHelp(null)}>Hide</button>
+                </div>
+                {help.loading ? <p className="muted">Thinking of hints…</p> : help.error ? <p className="error">{help.error}</p> : <Lines text={help.text} />}
+                {!help.loading && phase === 'listening' && <p className="muted small-text">Take your time: she waits until you start speaking.</p>}
+              </section>
+            )}
+            {review && !live && (
+              <section className="panel review" aria-label="Review of the interview" aria-live="polite">
+                <div className="note-head">
+                  <strong>How it went</strong>
+                </div>
+                {review.loading ? <p className="muted">Writing your review…</p> : review.error ? <p className="error">{review.error}</p> : <Lines text={review.text} />}
               </section>
             )}
           </>

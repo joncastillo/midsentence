@@ -9,7 +9,8 @@ import { companionFace, companionRegister, companionRoute } from './companion'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
-import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply } from './talk'
+import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
+import { helpPrompt, projectsRoute } from './help'
 
 export interface Env {
   DB: D1Database
@@ -231,6 +232,24 @@ const spend = (env: Env, neurons: number) =>
     .bind(today(), neurons)
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
+
+/** One answer from the chosen language model, inside the day's limits: the free allowance, or the cap on paid replies. */
+async function answer(env: Env, model: string, system: string, turns: Turn[], maxTokens = 300): Promise<Response> {
+  const paidDay = 'paid:' + today()
+  const used = await env.DB.prepare('SELECT calls FROM midsentence_usage WHERE day = ?').bind(paidDay).first<{ calls: number }>()
+  const free = model === 'llama'
+  if (free ? !(await allowanceLeft(env)) : (used?.calls ?? 0) >= DAILY_PAID_REPLIES)
+    return fail(429, free ? USED_UP : "Today's limit for this model is reached. Pick the free one, or come back tomorrow.")
+  try {
+    const made = await reply(env, model, system, turns, maxTokens)
+    if (made.paid) await env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET calls = calls + 1').bind(paidDay).run()
+    else await spend(env, made.neurons)
+    return json({ reply: made.text })
+  } catch (e) {
+    if (e instanceof TalkError) return fail(502, e.message)
+    throw e
+  }
+}
 
 /** Her instructions with this person's job description and resume. */
 async function interviewerPrompt(env: Env, userId: number): Promise<string> {
@@ -586,20 +605,19 @@ export default {
         const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown } | null
         const turns = parseTurns(body?.history)
         if (!turns || typeof body?.model !== 'string') return fail(422, 'The conversation could not be read.')
-        const paidDay = 'paid:' + today()
-        const used = await env.DB.prepare('SELECT calls FROM midsentence_usage WHERE day = ?').bind(paidDay).first<{ calls: number }>()
-        const free = body.model === 'llama'
-        if (free ? !(await allowanceLeft(env)) : (used?.calls ?? 0) >= DAILY_PAID_REPLIES)
-          return fail(429, free ? USED_UP : "Today's limit for this model is reached. Pick the free one, or come back tomorrow.")
-        try {
-          const made = await reply(env, body.model, await interviewerPrompt(env, user.id), turns)
-          if (made.paid) await env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET calls = calls + 1').bind(paidDay).run()
-          else await spend(env, made.neurons)
-          return json({ reply: made.text })
-        } catch (e) {
-          if (e instanceof TalkError) return fail(502, e.message)
-          throw e
-        }
+        return await answer(env, body.model, await interviewerPrompt(env, user.id), turns)
+      }
+      if (path === '/api/interview/projects' || path.startsWith('/api/interview/projects/')) return await projectsRoute(path.slice(23), request, env, user.id)
+      if (path === '/api/interview/help' && request.method === 'POST') {
+        // Hints for the question she has just asked. `prepare` returns the instructions for a model on the visitor's own computer.
+        // `kind: review` is the same idea after the interview: scores and advice on the whole conversation.
+        const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown; prepare?: unknown; kind?: unknown } | null
+        const turns = parseTurns(body?.history)
+        const review = body?.kind === 'review'
+        if (!turns || !turns.some((t) => t.role === (review ? 'candidate' : 'interviewer'))) return fail(422, review ? 'There are no answers to review.' : 'There is no question to help with yet.')
+        const p = await helpPrompt(env, user.id, await loadProfile(env, user.id), turns, review)
+        if (body?.prepare) return json(p)
+        return await answer(env, typeof body?.model === 'string' ? body.model : 'llama', p.instructions, [{ role: 'candidate', text: p.prompt }], review ? 700 : 300)
       }
       if (path === '/api/interview/setup') {
         const profile = await loadProfile(env, user.id)

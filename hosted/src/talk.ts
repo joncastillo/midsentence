@@ -95,10 +95,10 @@ async function openai(env: Env, model: string, system: string, turns: Turn[]): P
   return text.trim()
 }
 
-async function llama(env: Env, system: string, turns: Turn[]): Promise<{ text: string; neurons: number }> {
+async function llama(env: Env, system: string, turns: Turn[], maxTokens: number): Promise<{ text: string; neurons: number }> {
   const out = (await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(COACH_MODEL, {
     messages: [{ role: 'system', content: system }, ...messages(turns)],
-    max_tokens: 300,
+    max_tokens: maxTokens,
     temperature: 0.6,
   })) as { response?: string; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
   const text = (out.choices?.[0]?.message?.content ?? out.response ?? '').trim()
@@ -108,7 +108,7 @@ async function llama(env: Env, system: string, turns: Turn[]): Promise<{ text: s
 }
 
 /** Her next line. `neurons` is what the free allowance was charged; `paid` says an API key was billed. */
-export async function reply(env: Env, modelId: string, system: string, turns: Turn[]): Promise<{ text: string; neurons: number; paid: boolean }> {
+export async function reply(env: Env, modelId: string, system: string, turns: Turn[], maxTokens = 300): Promise<{ text: string; neurons: number; paid: boolean }> {
   const m = TALK_MODELS.find((x) => x.id === modelId)
   if (!m || !hasKey(env, m.provider)) throw new TalkError('That model is not available here. Pick another.')
   const t0 = Date.now()
@@ -116,7 +116,7 @@ export async function reply(env: Env, modelId: string, system: string, turns: Tu
   let neurons = 0
   if (m.provider === 'anthropic') text = await claude(env, m.id, system, turns)
   else if (m.provider === 'openai') text = await openai(env, m.id, system, turns)
-  else ({ text, neurons } = await llama(env, system, turns))
+  else ({ text, neurons } = await llama(env, system, turns, maxTokens))
   console.log('talk', m.id, Date.now() - t0, 'ms', text.length, 'chars')
   if (!text) throw new TalkError('The model gave an empty answer. Try again.')
   return { text, neurons, paid: m.provider !== 'cloudflare' }
