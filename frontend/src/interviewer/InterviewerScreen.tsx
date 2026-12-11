@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HERE } from '../interview/companion'
 import { facePictureChanged, HerPicture } from './face'
 
@@ -31,6 +31,114 @@ async function toJpeg(png: string): Promise<Blob> {
   c.width = c.height = 768
   c.getContext('2d')!.drawImage(img, 0, 0, 768, 768)
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not prepare the picture.'))), 'image/jpeg', 0.85))
+}
+
+type Voice = { id: string; title: string; description: string; tags: string[]; sample: string | null; uses: number }
+type VoiceState = { available: boolean; chosen: { id: string; title: string } | null; built_in: string }
+
+/** Her voice with the companion: the built-in one, or one found by name in Fish Audio's library (free model). */
+function VoicePicker() {
+  const [state, setState] = useState<VoiceState | null>(null)
+  const [name, setName] = useState('')
+  const [page, setPage] = useState(1)
+  const [found, setFound] = useState<{ voices: Voice[]; more: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [playing, setPlaying] = useState<string | null>(null)
+  const player = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => {
+    companion<VoiceState>('/voice').then(setState, (e: Error) => setError(e.message))
+    return () => player.current?.pause()
+  }, [])
+  // The list follows the name box, a moment after the last key.
+  useEffect(() => {
+    if (!state?.available) return
+    let stale = false
+    const t = setTimeout(() => {
+      companion<{ voices: Voice[]; more: boolean }>(`/voice/list?q=${encodeURIComponent(name)}&page=${page}`).then(
+        (r) => !stale && (setFound(r), setError(null)),
+        (e: Error) => !stale && setError(e.message),
+      )
+    }, 350)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [name, page, state?.available])
+
+  const play = (v: Voice) => {
+    player.current?.pause()
+    if (playing === v.id || !v.sample) return setPlaying(null)
+    const a = new Audio(v.sample)
+    player.current = a
+    a.onended = a.onerror = () => setPlaying((p) => (p === v.id ? null : p))
+    setPlaying(v.id)
+    void a.play().catch(() => setPlaying(null))
+  }
+  const use = (id: string, title: string) => companion<VoiceState>('/voice/use', { id, title }).then(setState, (e: Error) => setError(e.message))
+
+  return (
+    <section className="panel voices">
+      <h3>Her voice</h3>
+      {state && (
+        <p>
+          In use with the companion: <b>{state.chosen ? state.chosen.title : `Emma (built in)`}</b>
+          {state.chosen && (
+            <>
+              {' '}
+              <button className="link" onClick={() => void use('', '')}>
+                Go back to Emma
+              </button>
+            </>
+          )}
+        </p>
+      )}
+      {state && !state.available && <p className="muted">To choose another voice, the PC needs a Fish Audio key (APIKEY_FISH_AUDIO) before the companion starts.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {state?.available && (
+        <>
+          <input
+            type="text"
+            aria-label="Find a voice by name"
+            placeholder="Find a voice by name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setPage(1)
+            }}
+          />
+          <p className="muted small-text">Voices from Fish Audio's public library, spoken with its free model. Choose one that is not a real person's.</p>
+          <ul className="voice-list">
+            {found?.voices.map((v) => (
+              <li key={v.id} className={state.chosen?.id === v.id ? 'in-use' : ''}>
+                <span className="voice-name">
+                  <b>{v.title || 'Unnamed'}</b>
+                  <span className="muted small-text">{v.tags.slice(0, 5).join(' · ')}</span>
+                </span>
+                <button disabled={!v.sample} onClick={() => play(v)}>
+                  {playing === v.id ? 'Stop' : 'Play sample'}
+                </button>
+                <button className="primary" disabled={state.chosen?.id === v.id} onClick={() => void use(v.id, v.title)}>
+                  {state.chosen?.id === v.id ? 'In use' : 'Use'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found && !found.voices.length && <p className="muted">No voice with that name.</p>}
+          {found && (page > 1 || found.more) && (
+            <p className="actions">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </button>
+              <button disabled={!found.more} onClick={() => setPage(page + 1)}>
+                Next
+              </button>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
 }
 
 const START = 'A woman in her mid thirties with shoulder-length dark hair, a calm attentive expression, wearing a charcoal blazer over a white top.'
@@ -169,12 +277,7 @@ export function InterviewerScreen() {
           )}
         </div>
       </section>
-      <section className="panel">
-        <h3>Her voice</h3>
-        <p className="muted">
-          With the companion she speaks with the Kokoro voice "emma"; without it this device reads her lines. Choosing other voices is not built yet.
-        </p>
-      </section>
+      <VoicePicker />
     </div>
   )
 }

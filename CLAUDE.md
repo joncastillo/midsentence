@@ -94,7 +94,15 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
   it) and the page stores a 768 px JPEG on the site (`/api/interviewer/face.jpg`, `face_jpg` in `midsentence_settings`);
   `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
-  tunnel). A rented machine still gets the built-in portrait. Voice choice is not built.
+  tunnel). A rented machine still gets the built-in portrait.
+  The companion starts ComfyUI itself when a face is asked for and none is open (`avatar.comfy_start`, `comfy_dir` in
+  `config/local.yaml`; log in `data/logs/comfyui.log`), and closes **only the one it started**: before her face loads if
+  it is idle, and when the companion exits. One the user opened is only asked to unload (`portrait.release`).
+  **Her voice** (same tab, PC only): `/voice`, `/voice/list?q=&page=`, `/voice/use` on the companion
+  (`practice/fishvoice.py`): Fish Audio's public voices found by name, sample played from Fish's own address, the chosen
+  one (`data/avatar/voice.json`) speaks her lines through the free model `s3-pro-free` (key `APIKEY_FISH_AUDIO` in the PC's
+  environment), sentence by sentence, Kokoro taking over when Fish fails. The library holds clones of real people: the
+  page says to choose one that is not; nothing enforces it.
 
 ### Who does each job (user, 2026-12-11)
 
@@ -212,6 +220,8 @@ Say so when relevant; do not describe these as working.
 - The two-panel question screen on a real phone (seen in iPhone-size WebKit only, before Start), the signal lights with a
   real voice or camera, the lip-sync nudge, and the iPhone hearing fix (noise-following silence detection).
 - An interview being saved at its end (routes tried with curl only).
+- The companion starting the real ComfyUI (stand-in only) and a Fish voice heard through her face (tried: a real search,
+  one sentence made on the free model in 1.8 s, the routes on a test companion).
 - The companion on a rented machine: `remote/companion.sh`, the new start-up script, registration through the tunnel, her
   face from there, FlashHead keeping up on any card but a 4090. Checked only: the routes on a local copy with a made-up
   rental row, and a PC companion started with `--replies none`.

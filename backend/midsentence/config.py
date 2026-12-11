@@ -138,6 +138,10 @@ class AvatarCfg(_Strict):
     worker_dir: str = ""                                      # FlashHead checkout (the worker's working directory)
     portrait: str = "data/avatar/interviewer.png"
     test_clip: str = "data/avatar/test_speech.wav"            # played by "Test speech" on the Interview screen
+    # How the companion starts ComfyUI for a new face when it is not running (avatar/portrait.py). Empty: it never does.
+    comfy_start: str = ""                                     # the whole command line
+    comfy_dir: str = ""                                       # its working directory
+    comfy_wait_s: int = Field(240, ge=10, le=900)             # how long to wait for it to answer
 
 
 class AppConfig(_Strict):

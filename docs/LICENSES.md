@@ -67,3 +67,5 @@ No real person's voice is cloned without their agreement.
 | `flag-icons` | MIT | Country flags in the offers table. |
 | Painted pictures (`frontend/public/art/`) | Made for this project with Krea 2 in the owner's ComfyUI | Ours; see the Krea 2 row for the model's terms. |
 | The logo | Drawn in code for this project | Ours. |
+
+- **Fish Audio voices** (optional, the Interviewer tab): public voice models on Fish Audio's service, spoken with its free model `s3-pro-free` under Fish Audio's terms of service. Each voice belongs to whoever published it; do not choose one that imitates a real person who has not agreed.

@@ -94,6 +94,11 @@ avatar:
   worker_dir: D:/ai_models/flashhead/SoulX-FlashHead
   portrait: data/avatar/interviewer.png
   test_clip: data/avatar/test_speech.wav
+  # The companion starts ComfyUI with this when a new face is asked for and ComfyUI is not running, and closes the one it
+  # started before her face loads and when it exits. It never closes a ComfyUI somebody else started. Set in local.yaml.
+  comfy_start: ""                # e.g. D:/Tools/ComfyUI/.venv/Scripts/python.exe -s ComfyUI/main.py --port 8188
+  comfy_dir: ""
+  comfy_wait_s: 240
 
 auth:
   registration: local            # local = accounts can only be created on this computer | invite | closed

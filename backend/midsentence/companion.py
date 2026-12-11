@@ -41,7 +41,7 @@ from . import duplex as duplex_choice
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
-from .practice import tts
+from .practice import fishvoice, tts
 
 log = logging.getLogger("midsentence.companion")
 
@@ -66,6 +66,11 @@ class Ask(BaseModel):
 
 class FaceWish(BaseModel):
     description: str = Field(min_length=3, max_length=600)
+
+
+class VoiceChoice(BaseModel):
+    id: str = Field(max_length=64, pattern="^[0-9a-f]*$")   # empty: back to the built-in voice
+    title: str = Field(default="", max_length=80)
 
 
 class FaceChoice(BaseModel):
@@ -249,6 +254,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             door.close()
         await asyncio.sleep(0.5 if door else 0)   # time for the thread to tell the site and stop cloudflared
         await app.state.neural.close()   # also stops the face worker if this process started it
+        await asyncio.to_thread(portrait.close, True)   # only a ComfyUI this process started
         proc = bridge.warm["proc"]
         if proc and proc.poll() is None:
             proc.kill()
@@ -336,7 +342,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # A ComfyUI that has finished its pictures still holds their models (15 GB and more): with them her face runs fifty
         # times too slowly and never connects. Idle, it is asked to let go first.
         if not app.state.neural.worker_running and portrait.release():
-            log.info("face: asked the idle ComfyUI to unload its models")
+            log.info("face: the idle ComfyUI gave its memory back (closed if the companion started it)")
         try:
             app.state.neural.start_worker()
         except FileNotFoundError as e:
@@ -357,6 +363,29 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # The PNG as it is: the page scales it down itself for the still picture it stores on the site.
         return {"png": base64.b64encode(path.read_bytes()).decode(), "custom": custom.exists()}
 
+    # ---- Her voice: one from Fish Audio's library (free model) instead of the built-in Kokoro one. Same rule as her face:
+    # only a page on this computer may ask.
+    voice_file = original.parent / "voice.json"
+
+    def voice_state() -> dict[str, Any]:
+        return {"available": bool(fishvoice.key()), "chosen": fishvoice.chosen(voice_file), "built_in": cfg.practice.tts_voice}
+
+    @app.get("/voice")
+    def voice() -> dict[str, Any]:
+        return voice_state()
+
+    @app.get("/voice/list")
+    async def voice_list(q: str = "", page: int = 1) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(fishvoice.search, q[:60], min(max(page, 1), 50))
+        except fishvoice.VoiceError as e:
+            raise HTTPException(502, detail=str(e)) from e
+
+    @app.post("/voice/use")
+    def voice_use(body: VoiceChoice) -> dict[str, Any]:
+        fishvoice.choose(voice_file, body.id, body.title)
+        return voice_state()
+
     @app.get("/face/picture")
     def face_picture() -> dict[str, Any]:
         current = custom if custom.exists() else original
@@ -367,6 +396,11 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/face/create")
     async def face_create(body: FaceWish) -> dict[str, Any]:
         try:
+            # ComfyUI is started here when nobody has it open (avatar.comfy_start); it is closed again before her face
+            # loads and when the companion exits. One that was already open is used as it is and never closed.
+            a = cfg.avatar
+            if await asyncio.to_thread(portrait.start, a.comfy_start, a.comfy_dir, a.comfy_wait_s, cfg.paths.resolve("data/logs/comfyui.log")):
+                log.info("face: started ComfyUI for a new portrait")
             name, path = await asyncio.to_thread(portrait.create, body.description, candidates)
         except portrait.PortraitError as e:
             raise HTTPException(502, detail=str(e)) from e
@@ -423,7 +457,14 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             p, started, sent, rate = cfg.practice, None, 0, 24000
             for part in [s for s in SENTENCE.split(text.strip()[:1500]) if s.strip()]:
                 made = time.perf_counter()
-                pcm, rate = await asyncio.to_thread(tts.synthesise, part, cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
+                picked, pcm = fishvoice.chosen(voice_file), b""
+                if picked:
+                    try:
+                        pcm, rate = await asyncio.to_thread(fishvoice.speak, part, picked["id"])
+                    except fishvoice.VoiceError as e:
+                        log.warning("voice: the chosen voice did not answer (%s); the built-in one speaks", e)
+                if not pcm:
+                    pcm, rate = await asyncio.to_thread(tts.synthesise, part, cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
                 log.info("voice: %.1f s of speech in %.0f ms", len(pcm) / 2 / rate, (time.perf_counter() - made) * 1000)
                 step = rate * 40 // 1000 * 2
                 for i in range(0, len(pcm), step):   # in real time: the worker's timeline is the clock

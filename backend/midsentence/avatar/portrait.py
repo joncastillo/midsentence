@@ -11,6 +11,9 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -32,6 +35,85 @@ class PortraitError(RuntimeError):
     pass
 
 
+# ---- ComfyUI itself: started here when nobody has it open, and only that one is ever closed here.
+_ours: subprocess.Popen | None = None
+_lock = threading.Lock()
+
+
+def running() -> bool:
+    try:
+        _get("/system_stats", 4)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def ours() -> bool:
+    """True while a ComfyUI this process started is alive."""
+    return _ours is not None and _ours.poll() is None
+
+
+def start(command: str, cwd: str = "", wait_s: float = 240, log: Path | None = None) -> bool:
+    """Starts ComfyUI and waits until it answers. False when one was already running (nothing is started then)."""
+    global _ours
+    with _lock:
+        if running():
+            return False
+        if not command.strip():
+            raise PortraitError(f"ComfyUI is not running at {COMFY}. Start it, or set avatar.comfy_start so the companion can.")
+        out = subprocess.DEVNULL
+        if log:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            out = open(log, "ab")  # noqa: SIM115 - the child keeps it
+        try:
+            _ours = subprocess.Popen(command, cwd=cwd or None, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        except OSError as e:
+            raise PortraitError(f"ComfyUI could not be started: {e}") from e
+        end = time.time() + wait_s
+        while time.time() < end:
+            if running():
+                return True
+            if _ours.poll() is not None:
+                _ours = None
+                raise PortraitError("ComfyUI stopped while starting: see data/logs/comfyui.log.")
+            time.sleep(1.5)
+        _kill()
+        raise PortraitError(f"ComfyUI did not answer within {int(wait_s)} seconds of starting.")
+
+
+def _kill() -> None:
+    global _ours
+    proc, _ours = _ours, None
+    if proc is None or proc.poll() is not None:
+        return
+    if sys.platform == "win32":   # its children (the model loader) go with it
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        proc.terminate()
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def close(force: bool = False) -> bool:
+    """Closes the ComfyUI this process started, unless it is still drawing (force: even then). Never one started by
+    somebody else. True when it was closed."""
+    with _lock:
+        if not ours():
+            return False
+        if not force:
+            try:
+                queue = json.loads(_get("/queue", 5))
+                if queue.get("queue_running") or queue.get("queue_pending"):
+                    return False
+            except (OSError, ValueError):
+                pass
+        _kill()
+        return True
+
+
 def _workflow(text: str, seed: int) -> dict:
     return {
         "10": {"class_type": "UNETLoader", "inputs": {"unet_name": UNET, "weight_dtype": "default"}},
@@ -47,8 +129,8 @@ def _workflow(text: str, seed: int) -> dict:
     }
 
 
-def _get(path: str) -> bytes:
-    with urllib.request.urlopen(COMFY + path, timeout=20) as r:
+def _get(path: str, timeout: float = 20) -> bytes:
+    with urllib.request.urlopen(COMFY + path, timeout=timeout) as r:
         return r.read()
 
 
@@ -120,7 +202,10 @@ def history(folder: Path, custom: Path) -> list[dict]:
 
 def release() -> bool:
     """Asks an idle ComfyUI to unload its models, so her face (about 8 GB) fits beside it on the card. It loads them again by
-    itself for its next picture. Does nothing while ComfyUI has work queued or is not running. True when it was asked."""
+    itself for its next picture. Does nothing while ComfyUI has work queued or is not running. True when it was asked.
+    A ComfyUI the companion started itself is closed instead, which gives back everything."""
+    if ours():
+        return close()
     try:
         queue = json.loads(_get("/queue"))
         if queue.get("queue_running") or queue.get("queue_pending"):
