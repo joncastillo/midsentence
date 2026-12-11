@@ -11,7 +11,7 @@ import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Practice', 'Mock interview', 'Profile', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {

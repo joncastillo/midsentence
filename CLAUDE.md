@@ -481,6 +481,13 @@ in everything a person sees (user, same day); code, package and folder names sta
     out of Practice's technical section and the interview's Settings. Practice shows a note with "Open your profile" while the
     resume or job description is missing. The projects text (`projectsContext` in `help.ts`) now also goes to the practice
     scorer (`evaluate`, 4,000 characters; hosted only, `practice/coach.py` has no projects) and the interviewer's instructions.
+  - **Uploaded PDF and Word files are tidied by the free model (user, 2026-12-11).** `toMarkdown` returns a `## Metadata`
+    block (format version, producer, dates), `## Contents`, a `### Page N` heading per page, and the page headers and footers
+    glued to the text: the metadata block and page headings are cut by pattern, then `tidyDocument` in `index.ts` asks Llama
+    (temperature 0, up to 12,000 characters, inside the daily allowance) to lay the rest out as plain text. Its answer is
+    used only if it holds at least 75% of the original's distinct words and adds under 3% new ones; otherwise the extracted
+    text is kept. The response carries `tidied`. Checked on a made-up two-page PDF on the local copy (2.4 s). Never log the
+    text: it is someone's resume. Profile is now the first tab; Practice is still the screen shown first.
   - **Models through the companion (user, 2026-12-11).** `/health` lists `models` (`MODELS` in the bridge: sonnet, opus,
     fable → `claude-fable-5-2`, haiku; plus `codex` when `codex login status` succeeds); `/warm`, `/reply`, `/ask` take an
     optional `model`. Codex = the CLI inside the Codex desktop app (`find_codex`), run as `codex exec --ephemeral -s read-only`

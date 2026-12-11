@@ -233,6 +233,46 @@ const spend = (env: Env, neurons: number) =>
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
 
+const TIDY = `You clean up text that was extracted from a PDF or Word file. Return the same document as plain text, laid out properly.
+
+Keep every fact, name, date, number and sentence, in the original wording and order. Do not summarise, shorten, translate, comment or add anything.
+Remove what is not part of the document itself: page numbers, repeated page headers and footers, file names, export or converter notes, image placeholders, link markup, table pipes and rules, and markdown symbols such as #, * and backticks.
+Join lines that were broken in the middle of a sentence. Put each section heading on a line of its own with a blank line before it. Write list items one per line starting with "- ".
+Return only the cleaned document.`
+const TIDY_MAX_CHARS = 12000 // longer than this would not fit the model's answer in one piece: it is kept as extracted
+
+/** The extracted text laid out cleanly by the free model, or null when that failed or lost too much of the document. */
+async function tidyDocument(env: Env, what: string, text: string): Promise<{ text: string; neurons: number } | null> {
+  if (text.length > TIDY_MAX_CHARS) return null
+  try {
+    const out = (await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+      messages: [
+        { role: 'system', content: TIDY },
+        { role: 'user', content: `The extracted text of a ${what}:\n\n${text}` },
+      ],
+      max_tokens: 4096,
+      temperature: 0,
+    })) as { response?: string; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
+    const clean = (out.choices?.[0]?.message?.content ?? out.response ?? '').trim()
+    const neurons = ((out.usage?.prompt_tokens ?? 3000) * 26668 + (out.usage?.completion_tokens ?? 3000) * 204805) / 1e6
+    // Was anything lost or made up? Compare the distinct words: leftovers (a file name, "Page 2 of 5") are few distinct
+    // words however often they repeat, so a clean copy still holds most of the original's, and nearly none of its own.
+    const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    const before = words(text)
+    const after = words(clean)
+    const kept = [...before].filter((w) => after.has(w)).length / Math.max(1, before.size)
+    const added = [...after].filter((w) => !before.has(w)).length / Math.max(1, after.size)
+    if (kept < 0.75 || added > 0.03) {
+      console.log('tidy rejected: kept', kept.toFixed(2), 'added', added.toFixed(2))
+      return null
+    }
+    return { text: clean, neurons }
+  } catch (e) {
+    console.error('tidy failed', e instanceof Error ? e.message : e)
+    return null
+  }
+}
+
 /** One answer from the chosen language model, inside the day's limits: the free allowance, or the cap on paid replies. */
 async function answer(env: Env, model: string, system: string, turns: Turn[], maxTokens = 300): Promise<Response> {
   const paidDay = 'paid:' + today()
@@ -312,14 +352,27 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     else if (/\.(pdf|docx)$/i.test(file.name)) {
       // Only the extracted text is kept, not the file.
       const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }) }])
-      text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '') // the converter puts the file name first as a heading
+      text = ((read[0] as { data?: string } | undefined)?.data ?? '')
+        .replace(/^# .*\n+/, '') // the converter puts the file name first as a heading,
+        .replace(/^\s*## Metadata\b[\s\S]*?^## Contents[ \t]*\n/m, '') // then the file's technical details (format version, producer, dates),
+        .replace(/^### Page \d+[ \t]*\n/gm, '') // and a heading for every page
     } else return fail(422, 'Use a PDF, a Word .docx or a plain text file, or paste the text into the box.')
     if (text.startsWith(BOM)) text = text.slice(1)
     text = text.trim().slice(0, MAX_TEXT)
     if (!text) return fail(422, 'No text was found in that file.')
+    // A converted PDF or Word file is full of leftovers (page numbers, table pipes, broken lines): a language model lays it out as clean text.
+    let tidied = false
+    if (/\.(pdf|docx)$/i.test(file.name) && (await allowanceLeft(env))) {
+      const clean = await tidyDocument(env, kind === 'resume' ? 'resume' : 'job description', text)
+      if (clean) {
+        text = clean.text.slice(0, MAX_TEXT)
+        tidied = true
+        await spend(env, clean.neurons)
+      }
+    }
     const next = { ...(await loadProfile(env, user.id)), [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) } as Profile
     await saveProfile(env, user.id, next)
-    return json(publicProfile(next))
+    return json({ ...publicProfile(next), tidied })
   }
   // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
   if (path === 'documents' || path.startsWith('documents/')) {
