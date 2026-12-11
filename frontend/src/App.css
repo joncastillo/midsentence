@@ -3161,3 +3161,9 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .drill .drill-swipe:not(.is-done) .drill-options > label.handsfree { min-height: 2.75rem; padding-block: 0; margin: 0; align-items: center; }
   .drill .drill-swipe:not(.is-done) .drill-options > .tip { padding-block: var(--space-2); }
 }
+
+/* Touch screens (user, 2026-12-12): a tap leaves the box hovered and focused, so only the gear (`.open`) shows the companion
+   panel there; Close and a tap outside hide it. */
+@media (hover: none) { .companion-box:not(.open) .rental-pop { display: none !important; } }
+.companion-heading-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.companion-close { min-height: 2.75rem; padding-inline: var(--space-2); }

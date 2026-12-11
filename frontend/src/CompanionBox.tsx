@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
@@ -24,6 +24,22 @@ export function CompanionBox() {
     localStorage.setItem('midsentence_lipsync_ms', String(v))
   }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
+  const boxRef = useRef<HTMLDivElement>(null)
+  // A tap anywhere outside the box closes it (user, 2026-12-12: on an iPhone the panel could not be closed).
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) close()
+    }
+    for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(type, away, { passive: true })
+    return () => {
+      for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.removeEventListener(type, away)
+    }
+  }, [open])
+  const close = () => {
+    setOpen(false)
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+  }
   useEffect(() => {
     // A quiet look: on a phone, or with nothing running, silence is the normal answer. A browser that was connected
     // before the reload connects again by itself.
@@ -77,7 +93,7 @@ export function CompanionBox() {
   const tone = pairing && !busy ? 'pairing' : on || (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = pairing && !busy ? (on ? 'Pairing on, face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
-    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0}>
+    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0} ref={boxRef}>
       {state && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
@@ -100,11 +116,16 @@ export function CompanionBox() {
           Connect companion
         </button>
       )}
-      <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => setOpen(!open)}>
+      <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="settings" />
       </button>
       <div className="rental-pop companion-pop" role="tooltip">
-        <strong className="companion-heading">Companion settings</strong>
+        <div className="companion-heading-row">
+          <strong className="companion-heading">Companion settings</strong>
+          <button type="button" className="link companion-close" onClick={(e) => (e.stopPropagation(), close())}>
+            Close
+          </button>
+        </div>
         {link.models.length > 0 && (
           <label className="companion-model">
             <strong>Model</strong>
