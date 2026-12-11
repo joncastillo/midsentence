@@ -299,7 +299,8 @@ cross-fade (`go()` in `App.tsx`, 0.7 s; the background picture 1.6 s) and every 
 until the last frame): they slide in fully frosted (`arrive-glass`); only text rows and titles fade. Her still picture and
 her moving face cross-fade on the question screen and in the interview (`.stage-moving` over the still; never seen with
 her real face). The light backgrounds were repainted as a normally exposed sunny midday (the first set was high-key and
-read as too bright, a second set too dark). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
+read as too bright, a second set too dark). Then, the same day, the user asked for a calm beach office under a blue sky instead:
+the six light pictures (`forest_light.jpg`, `bg_*_light.jpg`, names kept) are now a pale timber and glass pavilion on white sand by the sea. Practice has no Continue panel. Rejected on the way here, all the same day: midnight
 blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a painted gold icon ("simple and
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
 professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
