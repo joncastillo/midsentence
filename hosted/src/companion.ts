@@ -133,6 +133,7 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
  * device, a rented machine, one started without replies, or one that does not answer within five seconds).
  */
 export async function companionWriter(env: Env, who: Who, model = ''): Promise<string | null> {
+  if (model === 'off') return null // the device pressed Disconnect
   const reg = await target(env, who).catch(() => null)
   if (!reg || reg.rented || !reg.model) return null
   try {
@@ -148,6 +149,7 @@ export async function companionWriter(env: Env, who: Who, model = ''): Promise<s
 
 /** `model`: the Claude Code model the page asked for (sonnet, opus, fable, haiku, codex); the companion's usual one when empty or unknown. */
 export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
+  if (model === 'off') return null // the device pressed Disconnect
   const reg = await target(env, who)
   if (!reg || reg.rented || !reg.model) return null
   return {

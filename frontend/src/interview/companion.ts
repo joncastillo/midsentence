@@ -197,6 +197,11 @@ export const useCompanion = () =>
 
 /** Looks for the companion. A short wait is the quiet look at page load; a long one leaves time to answer the browser's question. */
 export async function findCompanion(waitMs: number): Promise<boolean> {
+  // Disconnected on this device (user, 2026-12-11): it is not looked for until Connect is pressed.
+  if (companionOff()) {
+    set({ found: false, model: null, models: [], hasFace: false, note: null })
+    return false
+  }
   try {
     const d = await bridgeHealth(waitMs)
     // A companion that writes no replies (a rented machine, or one started with --replies none) offers no models.
@@ -263,6 +268,18 @@ export function wakeFace(): Promise<CompanionFace | null> {
   return waking
 }
 /** Lets her go and gives the graphics memory back. */
+const OFF = 'midsentence_companion_off'
+/** This device was told not to use the companion: nothing is asked of it, and the site's own models write and score. */
+export const companionOff = () => localStorage.getItem(OFF) === '1'
+/** Disconnect: unloads her face if it is loaded and stops using the companion from this device until Connect. */
+export function disconnectCompanion() {
+  localStorage.setItem(OFF, '1')
+  sleepFace()
+  set({ found: false, model: null, models: [], hasFace: false, note: null })
+}
+/** Connect was pressed: the companion may be used again. */
+export const reconnectCompanion = () => localStorage.removeItem(OFF)
+
 export function sleepFace() {
   localStorage.removeItem(STAY)
   link.face?.close(true)

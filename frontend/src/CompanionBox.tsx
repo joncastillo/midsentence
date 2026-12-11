@@ -3,7 +3,7 @@ import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { useRented } from './RentalHud'
-import { companionLink, companionWanted, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
  * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
@@ -33,6 +33,7 @@ export function CompanionBox() {
   }, [])
 
   const connect = async () => {
+    reconnectCompanion()
     setLooking(true)
     try {
       let found = link.found || (await findCompanion(2500))
@@ -78,6 +79,11 @@ export function CompanionBox() {
       )}
       {on && (
         <button className="companion-off" onClick={sleepFace} title="Unload her face and free the graphics memory">
+          Disconnect
+        </button>
+      )}
+      {!on && !busy && link.found && !link.hasFace && (
+        <button className="companion-off" onClick={disconnectCompanion} title="Stop using Claude Code on the companion from this device: the site's free model writes and scores until you connect again">
           Disconnect
         </button>
       )}

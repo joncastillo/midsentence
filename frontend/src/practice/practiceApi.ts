@@ -130,6 +130,7 @@ export type SavedDocument = { id: number; kind: 'resume' | 'job_description'; na
 
 /** The Claude Code model chosen in the companion box (shared with the interview's own choice), or '' for the companion's usual one. */
 export const coachModel = () => {
+  if (localStorage.getItem('midsentence_companion_off') === '1') return 'off' // disconnected on this device: the site does not ask the companion
   const saved = localStorage.getItem('ms.talk.model') ?? ''
   return saved.startsWith('code:') ? saved.slice(5) : ''
 }
