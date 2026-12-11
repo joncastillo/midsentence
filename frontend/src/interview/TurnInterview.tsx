@@ -88,6 +88,7 @@ async function bridgeReply(name: string, history: Turn[]): Promise<string> {
 export function TurnInterview() {
   const [models, setModels] = useState<ModelChoice[]>([])
   const [model, setModel] = useState('')
+  const [note, setNote] = useState<string | null>(null) // why another model than the chosen one is answering
   const [phase, setPhase] = useState<Phase>('idle')
   const [turns, setTurns] = useState<Turn[]>([])
   const [level, setLevel] = useState(0)
@@ -371,11 +372,17 @@ export function TurnInterview() {
     try {
       while (mine === run.current) {
         setPhase('thinking')
-        const text = model.startsWith('code:')
-          ? await bridgeReply(model.slice(5), history)
-          : model.startsWith('local:')
-          ? await localReply(model.slice(6), history)
-          : (await call<{ reply: string }>('/api/interview/turn', { model, history })).reply
+        const fromSite = async (id: string) => (await call<{ reply: string }>('/api/interview/turn', { model: id, history })).reply
+        let text: string
+        try {
+          text = model.startsWith('code:') ? await bridgeReply(model.slice(5), history) : model.startsWith('local:') ? await localReply(model.slice(6), history) : await fromSite(model)
+        } catch (e) {
+          // The chosen model did not answer (the companion or Ollama is not running, or a key was refused): the site's free
+          // model carries on, so the interview is never silent, and the page says which model is speaking.
+          if (model === 'llama') throw e
+          text = await fromSite('llama')
+          setNote(`${models.find((m) => m.id === model)?.label ?? 'The chosen model'} did not answer, so the free model on the site is writing her lines.`)
+        }
         if (mine !== run.current) break
         add({ role: 'interviewer', text })
         setPhase('speaking')
@@ -479,6 +486,7 @@ export function TurnInterview() {
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {note && <p className="notice" role="status">{note}</p>}
       <div className="actions interview-actions">
         {!live && (
           <>

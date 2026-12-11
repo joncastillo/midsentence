@@ -26,20 +26,35 @@ export function stopSpeaking(): void {
  */
 export function speak(text: string): Promise<void> {
   if (!canSpeak() || !text.trim()) return Promise.resolve()
-  speechSynthesis.cancel()
   return new Promise((resolve) => {
-    const say = new SpeechSynthesisUtterance(text)
-    const voice = pickVoice()
-    if (voice) say.voice = voice
-    say.lang = voice?.lang ?? 'en-GB'
-    say.rate = 1
-    // Some phones never report the end: give up waiting after a generous estimate of how long the sentence takes.
-    const giveUp = setTimeout(resolve, 2500 + text.length * 90)
-    say.onend = say.onerror = () => {
+    let done = false
+    let giveUp = 0
+    const finish = () => {
+      if (done) return
+      done = true
       clearTimeout(giveUp)
       resolve()
     }
-    speechSynthesis.speak(say)
+    const attempt = (voice: SpeechSynthesisVoice | undefined, last: boolean) => {
+      speechSynthesis.cancel()
+      speechSynthesis.resume() // Chrome can be left paused by an earlier long sentence, and then says nothing at all
+      const say = new SpeechSynthesisUtterance(text)
+      if (voice) say.voice = voice
+      say.lang = voice?.lang ?? 'en-GB'
+      say.rate = 1
+      let started = false
+      say.onstart = () => (started = true)
+      say.onend = finish
+      say.onerror = () => (last || started ? finish() : attempt(undefined, true))
+      // A voice that is fetched from the network (Chrome's "Google" voices) can fail without a word or an error: if she
+      // has not begun within two seconds, say it with the device's own default voice instead.
+      if (!last) setTimeout(() => !started && !done && attempt(undefined, true), 2000)
+      // Some phones never report the end: give up waiting after a generous estimate of how long the sentence takes.
+      clearTimeout(giveUp)
+      giveUp = window.setTimeout(finish, 4500 + text.length * 90)
+      speechSynthesis.speak(say)
+    }
+    attempt(pickVoice(), false)
   })
 }
 

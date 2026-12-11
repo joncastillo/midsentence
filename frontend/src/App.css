@@ -2113,3 +2113,23 @@ button.question .badge { font-family: var(--font-mono); text-transform: uppercas
 /* The offers screen opens inside the header box: it must not inherit the box's uppercase label style. */
 .rent-modal, .rent-modal p, .rent-modal td { font-family: var(--font-body); text-transform: none; letter-spacing: normal; }
 .rent-modal { font-size: var(--fs-sm); cursor: default; }
+/* Phone tab bar: six tabs leave ~60 px each, too narrow for uppercase mono ("INTERVI-EW"). Plain small labels, never broken. */
+@media (max-width: 56.24em) {
+  .tab { font-family: var(--font-body); font-size: 0.6875rem; text-transform: none; letter-spacing: 0; }
+  .tab-label { white-space: nowrap; overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Header tabs never break a word either; in a narrow window the header boxes drop to a second row instead. */
+.tab-label { white-space: nowrap; overflow-wrap: normal; }
+@media (min-width: 56.25em) {
+  .tabs { flex: 0 0 auto; }
+  .tab { flex: none; }
+  .app-header { flex-wrap: wrap; row-gap: var(--space-2); }
+  .account { margin-left: auto; }
+}
+/* Microphone level: a row of blocks that fill as you speak, large enough to see at a glance that you are being heard. */
+.mic {
+  flex: 1 1 9rem; min-width: 7rem; max-width: 18rem; height: 1.375rem; background: color-mix(in srgb, var(--text) 22%, transparent); border: 0; /* the empty blocks stay visible on black and on the grey sheet */
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+  mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+}
+.mic > span { background: var(--text); transition: width 60ms linear; }

@@ -68,6 +68,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   the Start button; listening is hands-free after that.
 - **Interview**: turn-based. She asks, a pause (default 1.5 s) ends the candidate's turn, the words go to the chosen
   model, she speaks the reply. Help button gives hints; a review with scores is written at the end (not saved).
+  When the chosen model does not answer (companion or Ollama not running, a refused key) the free Llama writes her
+  line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress**: placeholder only.
 
 ### Hosted site
