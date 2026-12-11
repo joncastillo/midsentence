@@ -106,25 +106,11 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
       </div>
       {error && <p className="error">{error}</p>}
 
-      {limits && (
-        <section className="panel">
-          <OfferChart
-            offers={offers}
-            maxRate={limits.max_dph_total}
-            maxBid={limits.max_bid_dph}
-            minDown={limits.min_host_inet_down_mbps}
-            selected={chosen?.key ?? null}
-            onSelect={setSelected}
-          />
-          <p className="muted small-text">Green = within every limit. Size = reliability. Circle = on demand, diamond = interruptible. Click a point to select it.</p>
-        </section>
-      )}
-
       <section className="panel rent-row">
         {chosen ? (
           <>
             <div>
-              <h3>{chosen.key === top?.key ? 'Top choice' : 'Selected'}</h3>
+              <h3>{chosen.key === top?.key ? 'Best match within your limits' : 'Selected'}</h3>
               <div className="big">
                 {chosen.gpu_name} · {chosen.geolocation} · {usd(chosen.rate, 3)}/h
               </div>
@@ -139,7 +125,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
                 Speed test only
               </button>
               <button className="primary" disabled={busy || !chosen.eligible} onClick={() => ask(chosen, false)}>
-                Rent this machine
+                {chosen.key === top?.key ? 'Rent the best match' : 'Rent this machine'}
               </button>
             </div>
           </>
@@ -147,6 +133,20 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
           <p className="muted">No offer satisfies the configured limits right now. Change the limits above, tick "Show excluded offers and why" to see what rules each machine out, or try again later.</p>
         )}
       </section>
+
+      {limits && (
+        <section className="panel">
+          <OfferChart
+            offers={offers}
+            maxRate={limits.max_dph_total}
+            maxBid={limits.max_bid_dph}
+            minDown={limits.min_host_inet_down_mbps}
+            selected={chosen?.key ?? null}
+            onSelect={setSelected}
+          />
+          <p className="muted small-text">Green = within every limit. Size = reliability. Circle = on demand, diamond = interruptible. Click a point to select it.</p>
+        </section>
+      )}
 
       {status && (status.logs.length > 0 || status.attempts.length > 0) && (
         <section className="panel">

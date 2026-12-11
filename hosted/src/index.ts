@@ -5,7 +5,7 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
+import { companionCoach, companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -398,7 +398,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   if (path === 'models' && request.method === 'GET') {
     const cf = 'Cloudflare'
     return json({
-      coach: { model: COACH_MODEL, where: cf },
+      // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
+      coach: user.is_admin && (await companionCoach(env).catch(() => null)) ? { model: 'Claude Code', where: 'companion on the PC; the free Llama if it does not answer' } : { model: COACH_MODEL, where: cf },
       transcription: { model: TRANSCRIBE_MODEL, where: cf },
       interviewer: { model: 'Still picture', where: 'not animated here' },
       speech: { model: 'Built-in speech', where: 'your device' },
@@ -517,19 +518,32 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   const attemptNo = (last?.attempt_no ?? 0) + 1
   const criteria = COURSE.rubrics[section.rubric].criteria
   let judged: Awaited<ReturnType<typeof evaluate>>
+  const asked = {
+    sectionTitle: section.title,
+    question,
+    criteria,
+    transcript: heard.text,
+    delivery: spoken,
+    attempt: attemptNo,
+    passAverage: COURSE.pass_average,
+    previous: last ? (JSON.parse(last.feedback_json) as { scores?: unknown; improvements?: unknown }) : null,
+    profile,
+    projects: await projectsContext(env, user.id, 4000),
+  }
+  // The coach: the companion on the owner's PC when it is there (administrator only: it is their Claude Code account),
+  // else the free Llama; and the Llama too whenever the companion fails.
+  const own = user.is_admin ? await companionCoach(env).catch(() => null) : null
+  let coachedBy = 'llama'
   try {
-    judged = await evaluate(env.AI as never, {
-      sectionTitle: section.title,
-      question,
-      criteria,
-      transcript: heard.text,
-      delivery: spoken,
-      attempt: attemptNo,
-      passAverage: COURSE.pass_average,
-      previous: last ? (JSON.parse(last.feedback_json) as { scores?: unknown; improvements?: unknown }) : null,
-      profile,
-      projects: await projectsContext(env, user.id, 4000),
-    })
+    if (own) {
+      try {
+        judged = await evaluate(own as never, asked)
+        coachedBy = 'companion'
+      } catch (e) {
+        console.log('companion coach failed, using the free model:', e instanceof Error ? e.message.slice(0, 120) : 'error')
+        judged = await evaluate(env.AI as never, asked)
+      }
+    } else judged = await evaluate(env.AI as never, asked)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -558,6 +572,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     attempt: attemptNo,
     max_attempts: COURSE.max_attempts,
     pass_average: COURSE.pass_average,
+    coached_by: coachedBy, // 'companion' (Claude Code on the owner's PC) or 'llama' (the free model)
     transcript: heard.text,
     scores,
     average,

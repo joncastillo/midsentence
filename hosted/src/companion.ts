@@ -99,3 +99,28 @@ export async function companionFace(request: Request, env: Env): Promise<Respons
   if (reg.rented) await touch(env)
   return env.GPU.fetch(`${PC}/face`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${reg.token}` } })
 }
+
+/**
+ * The coach, written by the model on the owner's PC (Claude Code through the companion's /ask), in the shape coach.ts asks
+ * its model in. Null when no such companion is registered (none, or a rented machine, which writes nothing). The caller
+ * falls back to the free Llama when this one fails, and uses it for the administrator only: it is the owner's own account.
+ */
+export async function companionCoach(env: Env): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
+  const reg = await registered(env)
+  if (!reg || reg.rented || !reg.model) return null
+  return {
+    run: async (_model, inputs) => {
+      const messages = (inputs.messages ?? []) as { role: string; content: string }[]
+      const schema = (inputs.response_format as { json_schema?: unknown } | undefined)?.json_schema
+      const instructions = `${messages.find((m) => m.role === 'system')?.content ?? ''}\n\nAnswer with one JSON object and nothing else (no code fence, no commentary). It must match this JSON schema:\n${JSON.stringify(schema)}`
+      const r = await env.GPU.fetch(`${PC}/ask`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instructions, prompt: messages.find((m) => m.role === 'user')?.content ?? '' }),
+        signal: AbortSignal.timeout(40000),
+      })
+      if (!r.ok) throw new Error(`the companion answered ${r.status}`)
+      return { response: ((await r.json()) as { reply?: string }).reply ?? '', usage: { neurons: 0 } }
+    },
+  }
+}

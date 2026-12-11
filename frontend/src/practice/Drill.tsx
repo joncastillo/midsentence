@@ -103,7 +103,7 @@ function ModelInfo() {
               </span>
             ))
           : 'Loading…'}
-        {info && <span className="info-row info-note">Claude Code (through the companion) writes her replies in the mock interview. Practice answers are scored by the coach above.</span>}
+        {info && <span className="info-row info-note">Each job uses the companion when it is connected, and otherwise what the site has by itself: the free Llama, a still picture, this device's voice.</span>}
       </span>
     </span>
   )

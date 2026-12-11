@@ -3,7 +3,22 @@
 import { useSyncExternalStore } from 'react'
 import type { FaceFeed, Hello } from './NeuralInterviewer'
 
-export const HERE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // the companion (or the plain bridge) on this computer
+// Where this device looks for the companion: this computer unless another address was saved here (the header's companion
+// box). A page served over https may only reach http addresses on this computer or, where the browser allows it, on the
+// local network; and the companion itself listens on 127.0.0.1 only.
+const ADDRESS_KEY = 'midsentence_companion_address'
+export const DEFAULT_HERE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766'
+const okAddress = (a: string | null): a is string => !!a && /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(a)
+const savedAddress = typeof localStorage === 'undefined' ? null : localStorage.getItem(ADDRESS_KEY)
+export const HERE = okAddress(savedAddress) ? savedAddress : DEFAULT_HERE // the companion (or the plain bridge)
+/** Saves the address this device uses (empty: back to this computer). False when it is not an address. The page must reload. */
+export function saveCompanionAddress(address: string): boolean {
+  const a = address.trim().replace(/\/+$/, '')
+  if (!a || a === DEFAULT_HERE) localStorage.removeItem(ADDRESS_KEY)
+  else if (okAddress(a)) localStorage.setItem(ADDRESS_KEY, a)
+  else return false
+  return true
+}
 export const AWAY = '/api/companion' // the same companion, asked through the site: a page open on a phone
 /** Where the companion was last found. */
 export const bridge = { base: HERE }

@@ -27,7 +27,9 @@ const hasKey = (env: Env, p: Provider) => p === 'cloudflare' || !!(p === 'anthro
 
 export function modelList(env: Env) {
   const models = TALK_MODELS.map((m) => ({ id: m.id, label: m.label, provider: m.provider, available: hasKey(env, m.provider) }))
-  return { models, default: models.find((m) => m.available)!.id }
+  // Her lines come from the companion when it offers a model (the page decides that), else from the free Llama. The paid
+  // models are there to be chosen, never the default.
+  return { models, default: 'llama' }
 }
 
 export function parseTurns(raw: unknown): Turn[] | null {

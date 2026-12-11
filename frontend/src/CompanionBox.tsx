@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRented } from './RentalHud'
-import { companionLink, findCompanion, launchCompanion, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
  * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
@@ -11,6 +11,8 @@ export function CompanionBox() {
   const link = useCompanion()
   const rented = useRented()
   const [looking, setLooking] = useState(false)
+  const [address, setAddress] = useState(HERE)
+  const [badAddress, setBadAddress] = useState(false)
   useEffect(() => {
     void findCompanion(1500) // a quiet look: on a phone, or with nothing running, silence is the normal answer
   }, [])
@@ -83,6 +85,23 @@ export function CompanionBox() {
           <b>Or rent one:</b> "Rent GPU server now" starts the same companion on a rented machine. It gives her face and voice to any member, and the site's own models write her
           lines. While a machine is rented, the companion is that machine: the PC's is not used at the same time.
         </p>
+        <form
+          className="companion-address"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (saveCompanionAddress(address)) location.reload()
+            else setBadAddress(true)
+          }}
+        >
+          <label>
+            <b>Address</b> of the companion, from this device
+            <input value={address} onChange={(e) => (setAddress(e.target.value), setBadAddress(false))} placeholder={DEFAULT_HERE} spellCheck={false} autoCapitalize="off" />
+          </label>
+          <button type="submit" disabled={address.trim() === HERE}>
+            Save
+          </button>
+          {badAddress && <p className="error" role="alert">Write it as http://address:port, for example {DEFAULT_HERE}.</p>}
+        </form>
         {link.note && <p className="error" role="alert">{link.note}</p>}
       </div>
     </div>

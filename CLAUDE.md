@@ -78,6 +78,17 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
   tunnel). A rented machine still gets the built-in portrait. Voice choice is not built.
 
+### Who does each job (user, 2026-12-11)
+
+The site chooses, first choice then fallback: **LLM** = the companion (Claude Code or Codex), then the free Llama;
+**face** = the companion, then her still picture; **voice** = the companion (Kokoro on the machine that hosts it), then
+the device's speech. Paid cloud models (OpenAI, Claude) are called by the site with its own keys and only when someone
+picks them; they are never the default and their keys never go to a rented machine.
+Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
+administrator and `attempt` falls back to Llama when it fails (response field `coached_by`).
+The header's Connect companion uses the address saved on that device (`midsentence_companion_address`, default
+`http://127.0.0.1:8766`; edited at the foot of the companion box). The companion still listens on 127.0.0.1 only.
+
 ### Hosted site
 
 - Models: Workers AI `whisper-large-v3-turbo` (transcription) and `llama-3.3-70b-instruct-fp8-fast` (scoring, questions,
@@ -160,6 +171,7 @@ Say so when relevant; do not describe these as working.
   face from there, FlashHead keeping up on any card but a 4090. Checked only: the routes on a local copy with a made-up
   rental row, and a PC companion started with `--replies none`.
 - The "GPU busy" banner (built from log timings).
+- Practice scored by Claude Code through the companion (`coached_by: companion`), and the companion address box.
 - Header "Companion on" with her face loaded, and the browser's prompt for the `midsentence://` link.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).

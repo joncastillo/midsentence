@@ -2171,3 +2171,8 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
 /* The graphics card is shared with something heavy: she cannot keep up (companion.ts, GPU_BUSY). */
 .gpu-busy { border-color: var(--warn); color: var(--text); font-weight: 500; }
 .gpu-busy::before { content: ''; flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--warn); }
+
+/* The companion's address, at the foot of its explanation. */
+.companion-address { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.companion-address label { display: grid; gap: 0.25rem; flex: 1 1 14rem; font-size: var(--fs-sm); }
+.companion-address input { min-height: 2.5rem; padding: 0 0.6rem; font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius-sm); }
