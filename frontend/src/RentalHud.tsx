@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useCompanion } from './interview/companion'
-import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type Orphan, type RentalStatus, type SophonStatus } from './api'
+import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type OffersResponse, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
 
@@ -372,7 +372,7 @@ const DUPLEX_SIZES: { value: string; label: string }[] = [
 ]
 
 /** The simple rent view: the model, then one button that finds the best machine within the limits; renting is a second press. */
-function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s: string) => void; busy: boolean; onStatus: (s: RentalStatus) => void }) {
+function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; onSize: (s: string) => void; busy: boolean; onStatus: (s: RentalStatus) => void; onFound: (data: OffersResponse, key: string | null) => void }) {
   const [found, setFound] = useState<Offer | null>(null)
   const [state, setState] = useState<'idle' | 'finding' | 'renting'>('idle')
   const [note, setNote] = useState<string | null>(null)
@@ -386,6 +386,7 @@ function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s:
       .then((o) => {
         const best = o.offers.find((x) => x.eligible) ?? null
         setFound(best)
+        onFound(o, best?.key ?? null)
         if (!best) return void (setNote('No server fits the limits right now. Try again in a few minutes, or look under Advanced settings.'), setState('idle'))
         if (andRent) return rent(best)
         setState('idle')
@@ -486,6 +487,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
   const [size, setSize] = useState(() => localStorage.getItem('ms.rentsize') || 'small')
   const pickSize = (s: string) => (setSize(s), localStorage.setItem('ms.rentsize', s))
   const [advanced, setAdvanced] = useState(() => !!localStorage.getItem('ms.rentadv'))
+  const [pushed, setPushed] = useState<{ data: OffersResponse; key: string | null } | null>(null)
   const rented = (s: RentalStatus) => {
     onStatus(s)
     if (s.rental || s.phase !== 'failed') setOpen(false)
@@ -524,7 +526,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
                 <RentGate onOpen={() => setUnlocked(true)} />
               ) : (
                 <>
-                  <QuickRent size={size} onSize={pickSize} busy={!['idle', 'done', 'failed', 'preempted'].includes(status.phase)} onStatus={rented} />
+                  <QuickRent size={size} onSize={pickSize} onFound={(data, key) => setPushed({ data, key })} busy={!['idle', 'done', 'failed', 'preempted'].includes(status.phase)} onStatus={rented} />
                   <label className="rent-check rent-advanced">
                     <input type="checkbox" checked={advanced} onChange={(e) => (setAdvanced(e.target.checked), localStorage.setItem('ms.rentadv', e.target.checked ? '1' : ''))} />
                     <span>Advanced settings</span>
@@ -533,7 +535,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
                     <>
                       <p className="muted">Nothing is rented until you press Rent. Machines that break a limit are listed with the limit that excluded them.</p>
                       {limits && <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />}
-                      <VastScreen key={limitsVersion} status={status} onStatus={rented} size={size} />
+                      <VastScreen key={limitsVersion} status={status} onStatus={rented} size={size} pushed={pushed} />
                     </>
                   )}
                 </>

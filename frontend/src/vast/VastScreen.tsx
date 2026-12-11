@@ -23,7 +23,11 @@ const LIMIT_LABEL: Record<string, string> = {
   blocklist: 'failed speed test before',
 }
 
-export function VastScreen({ status, onStatus, size }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void; size?: string }) {
+/**
+ * `pushed`: offers the simple view just fetched with "Automatically find best GPU server" (user, 2026-12-12): shown here at
+ * once, with the best one selected. Graph, table and price history show only the cards the chosen duplex model rents.
+ */
+export function VastScreen({ status, onStatus, size, pushed }: { status: RentalStatus | null; onStatus: (s: RentalStatus) => void; size?: string; pushed?: { data: OffersResponse; key: string | null } | null }) {
   const [data, setData] = useState<OffersResponse | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [blocked, setBlocked] = useState<Blocked[]>([])
@@ -52,6 +56,13 @@ export function VastScreen({ status, onStatus, size }: { status: RentalStatus | 
   useEffect(() => {
     void refresh()
   }, [refresh])
+  useEffect(() => {
+    if (!pushed) return
+    setData(pushed.data)
+    setSelected(pushed.key)
+  }, [pushed])
+  const cards = useMemo(() => (data?.limits as { gpu_names?: string[] } | undefined)?.gpu_names ?? null, [data])
+  const shownHistory = useMemo(() => (cards ? history.filter((h) => cards.includes(h.gpu_name)) : history), [history, cards])
 
   const offers = useMemo(() => data?.offers ?? [], [data])
   const eligible = useMemo(() => offers.filter((o) => o.eligible), [offers])
@@ -244,7 +255,7 @@ export function VastScreen({ status, onStatus, size }: { status: RentalStatus | 
         <section className="panel">
           <h3>Price history</h3>
         <p className="muted small-text">Cheapest on-demand price for each GPU type, in dollars per hour, at each refresh.</p>
-          {history.length ? <HistoryChart rows={history} /> : <p className="muted">History builds up with each refresh.</p>}
+          {shownHistory.length ? <HistoryChart rows={shownHistory} /> : <p className="muted">History builds up with each refresh.</p>}
         </section>
         <section className="panel">
           <h3>Blocked machines</h3>
