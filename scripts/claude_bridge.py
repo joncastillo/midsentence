@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -139,6 +140,41 @@ def ask(proc: subprocess.Popen, prompt: str) -> str:
 def answer_once(claude: str, model: str, instructions: str, prompt: str) -> str:
     """Any other question (hints, the review after an interview): these instructions and this request, as they are."""
     return ask(spawn(claude, model, instructions, ""), prompt)
+
+
+DESCRIBE = """Read this codebase (it is the current folder) and write a thorough description of the project for its
+author, who will use it to talk about the project in job interviews.
+
+Look at the README and other docs, the folder layout, the build and dependency files, the entry points and the main
+modules, enough to understand it properly. Do not read secret files (.env, keys, credentials, tokens) and never copy a
+secret, password, key, token, e-mail address or other personal data into what you write.
+
+Write plain text, 500 to 1100 words, with exactly these headings, each on its own line:
+What it is
+Goals
+Architecture
+Technical stack
+What stands out
+Under each heading, short paragraphs or lines starting with "- ". Be concrete: name the components, how data flows
+between them, the languages, frameworks, services and tools, and the parts that are hard, clever or well made (design
+decisions, performance, testing, reliability, security). Only state what the code and docs show; where something
+important cannot be told from the code (users, numbers, results, who built which part), write it in [square brackets]
+for the author to fill in. No preamble and no closing remarks: start with the first heading."""
+
+SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)")
+
+
+def describe_codebase(claude: str, model: str, folder: str, timeout_s: int = 900) -> str:
+    """Claude Code reads a codebase with read-only tools (Read, Glob, Grep) and describes it (user, 2026-12-12)."""
+    done = subprocess.run(
+        [claude, "-p", "--model", model, "--tools", "Read,Glob,Grep", "--allowedTools", "Read,Glob,Grep",
+         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "text"],
+        input=DESCRIBE, capture_output=True, text=True, encoding="utf-8", cwd=folder, timeout=timeout_s,
+    )
+    text = (done.stdout or "").strip()
+    if done.returncode != 0 or not text:
+        raise RuntimeError(f"Claude Code stopped (exit {done.returncode})")
+    return SECRET.sub("[removed]", text)
 
 
 def conversation(history: list[dict]) -> str:

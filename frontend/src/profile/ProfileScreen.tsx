@@ -72,6 +72,41 @@ function ProjectsEditor() {
     }
     setSaving(false)
   }
+  // "Describe it with Claude Code" (user, 2026-12-12): the companion copies the code (or reads a folder on its computer)
+  // and Claude Code writes what it is, its goals, architecture, stack and what stands out. Minutes: the page asks every 3 s.
+  const [folder, setFolder] = useState('')
+  const [describing, setDescribing] = useState<{ step: string; since: number } | null>(null)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!describing) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [describing])
+  const describe = async () => {
+    if (!draft || describing) return
+    setProjectNote(null)
+    setDescribing({ step: 'Asking the companion...', since: Date.now() })
+    try {
+      const model = (localStorage.getItem('ms.talk.model') ?? '').replace(/^code:/, '')
+      let job = await call<{ id: string; status: string; step: string; text: string; error: string }>('/api/companion/describe', {
+        url: folder.trim() ? '' : draft.url.trim(),
+        folder: folder.trim(),
+        ...(/^(sonnet|opus|fable|haiku)$/.test(model) ? { model } : {}),
+      })
+      while (job.status === 'running') {
+        setDescribing((d) => (d ? { ...d, step: job.step || 'Working...' } : d))
+        await new Promise((r) => setTimeout(r, 3000))
+        job = await call(`/api/companion/describe/${job.id}`)
+      }
+      if (job.status !== 'done') throw new Error(`Claude Code could not describe it: ${job.error || 'it stopped'}.`)
+      setDraft((d) => (d ? { ...d, description: job.text.slice(0, 12000) } : d))
+      setProjectNote('Written by Claude Code from the code. Read it, fill in the parts in [square brackets], then save.')
+    } catch (e) {
+      setProjectNote(e instanceof Error ? e.message : 'The description could not be written.')
+    } finally {
+      setDescribing(null)
+    }
+  }
   const removeProject = (id: number) =>
     call<{ projects: Project[] }>(`/api/interview/projects/${id}`, {}, 'DELETE')
       .then((d) => setProjects(d.projects))
@@ -125,12 +160,36 @@ function ProjectsEditor() {
                     aria-label="Project description"
                     placeholder="What it is, what you did, the hard parts, results and numbers"
                     rows={5}
-                    maxLength={4000}
+                    maxLength={12000}
+                    readOnly={!!describing}
                     value={draft.description}
                     onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                   />
+                  <div className="describe-row">
+                    <input
+                      aria-label="Folder on the companion's computer"
+                      placeholder="Or a folder on the companion's computer, e.g. D:\code\project (optional)"
+                      maxLength={500}
+                      value={folder}
+                      onChange={(e) => setFolder(e.target.value)}
+                    />
+                    <button
+                      disabled={!!describing || !(folder.trim() || /^https:\/\/(github\.com|gitlab\.com|bitbucket\.org)\//.test(draft.url.trim()))}
+                      onClick={() => void describe()}
+                      title="The companion copies the code (with its computer's own git sign-in) or reads the folder, and Claude Code writes what the project is, its goals, architecture, technical stack and what stands out. Takes a few minutes."
+                    >
+                      Describe it with Claude Code
+                    </button>
+                  </div>
+                  {describing && (
+                    <p className="upload-status" role="status" aria-live="polite">
+                      <span className="spinner" aria-hidden="true" />
+                      <span>{describing.step}</span>
+                      <span className="upload-clock">{Math.floor((Date.now() - describing.since) / 1000)} s</span>
+                    </p>
+                  )}
                   <div className="actions">
-                    <button className="primary" disabled={saving || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
+                    <button className="primary" disabled={saving || !!describing || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
                       {saving ? 'Saving...' : draft.id ? 'Save changes' : 'Add project'}
                     </button>
                     <button onClick={() => setDraft(null)}>Cancel</button>
@@ -194,6 +253,23 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
   const [names, setNames] = useState({ resume: data.profile.resume_name, job_description: data.profile.job_description_name })
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // What an upload is doing right now, shown under that box with a running clock (user, 2026-12-12).
+  type Kind = 'resume' | 'job_description' | 'context'
+  const [working, setWorking] = useState<{ kind: Kind; step: string; since: number } | null>(null)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!working) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [working])
+  const status = (kind: Kind) =>
+    working?.kind === kind && (
+      <p className="upload-status" role="status" aria-live="polite">
+        <span className="spinner" aria-hidden="true" />
+        <span>{working.step}</span>
+        <span className="upload-clock">{Math.floor((Date.now() - working.since) / 1000)} s</span>
+      </p>
+    )
   const dirty = resume !== data.profile.resume || jd !== data.profile.job_description || context !== (data.profile.context ?? '')
   // Saved versions (null = this address does not keep versions, so the controls stay hidden).
   const [docs, setDocs] = useState<SavedDocument[] | null>(null)
@@ -253,25 +329,45 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
     )
   }
 
-  const upload = (kind: 'resume' | 'job_description' | 'context', file: File | undefined) => {
-    if (!file) return
+  const upload = (kind: Kind, file: File | undefined) => {
+    if (!file || working) return
     setError(null)
     setMessage(null)
-    practiceApi
-      .uploadDocument(kind, file)
-      .then((p) => {
-        setResume(p.resume)
-        setJd(p.job_description)
-        setContext(p.context ?? '')
-        setNames({ resume: p.resume_name, job_description: p.job_description_name })
-        {
-          const r = p as { chars_kept?: number; formatted_by?: string }
-          const how = r.formatted_by === 'companion' ? 'laid out by Claude Code, every word checked' : `plain layout, every word kept (Claude Code ${(r.formatted_by ?? '').replace(/^(not done|refused): /, '') || 'did not lay it out'})`
-          setMessage(`Read ${file.name}: ${(r.chars_kept ?? 0).toLocaleString()} characters, ${how}. Check the text below; if a part of the file is missing, paste that part in.`)
-        }
+    const show = (p: Awaited<ReturnType<typeof practiceApi.uploadDocument>>) => {
+      setResume(p.resume)
+      setJd(p.job_description)
+      setContext(p.context ?? '')
+      setNames({ resume: p.resume_name, job_description: p.job_description_name })
+    }
+    const kb = Math.max(1, Math.round(file.size / 1024))
+    setWorking({ kind, step: `Reading ${file.name} (${kb} KB): uploading and taking out the text...`, since: Date.now() })
+    void (async () => {
+      try {
+        const p = (await practiceApi.uploadDocument(kind, file)) as Awaited<ReturnType<typeof practiceApi.uploadDocument>> & { chars_kept?: number; layout_due?: boolean }
+        show(p)
         onSaved()
-      })
-      .catch((e: Error) => setError(e.message))
+        const read = `Read ${file.name}: ${(p.chars_kept ?? 0).toLocaleString()} characters, saved.`
+        if (!p.layout_due) {
+          setMessage(`${read} Check the text below; if a part of the file is missing, paste that part in.`)
+          return
+        }
+        setMessage(read)
+        setWorking({ kind, step: `${read} Claude Code is laying out the text (usually 20 to 60 seconds; the plain text is already saved, and is kept unless every word survives)...`, since: Date.now() })
+        const l = await practiceApi.layoutDocument(kind)
+        show(l)
+        onSaved()
+        const why = (l.formatted_by ?? '').replace(/^(not done|refused): /, '')
+        setMessage(
+          l.formatted_by === 'companion'
+            ? `${read} Laid out by Claude Code, every word checked. Check the text below.`
+            : `${read} Plain layout kept, every word as extracted (Claude Code did not lay it out: ${why || 'no answer'}). Check the text below.`,
+        )
+      } catch (e) {
+        setError((e as Error).message)
+      } finally {
+        setWorking(null)
+      }
+    })()
   }
   const save = () =>
     practiceApi
@@ -290,11 +386,12 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
         <label className="upload">
           <Icon name="upload" />
           Upload PDF, Word or text
-          <input className="visually-hidden" type="file" aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.docx,.txt,.md,.rtf,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
+          <input className="visually-hidden" type="file" disabled={!!working} aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.docx,.txt,.md,.rtf,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
         </label>
       </div>
+      {status(kind)}
       {names[kind] && <p className="muted">From {names[kind]}</p>}
-      <textarea id={`doc-${kind}`} rows={8} value={value} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
+      <textarea id={`doc-${kind}`} rows={8} value={value} readOnly={working?.kind === kind} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
       {versions(kind, label, value, set)}
     </div>
   )
@@ -308,7 +405,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
             <label className="upload">
               <Icon name="upload" />
               Upload PDF, Word or text
-              <input className="visually-hidden" type="file" aria-label="Upload additional context as PDF, Word or text" accept=".pdf,.docx,.txt,.md,text/plain,application/pdf" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} />
+              <input className="visually-hidden" type="file" disabled={!!working} aria-label="Upload additional context as PDF, Word or text" accept=".pdf,.docx,.txt,.md,text/plain,application/pdf" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} />
             </label>
           </div>
           <details className="context-how">
@@ -323,7 +420,8 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
               Copy the request
             </button>
           </details>
-          <textarea id="doc-context" rows={8} maxLength={40000} value={context} placeholder="Or type or paste here: the company, who you will meet, the stage, questions other candidates were asked, topics you want to rehearse." onChange={(e) => (setContext(e.target.value), setMessage(null))} />
+          {status('context')}
+          <textarea id="doc-context" rows={8} maxLength={40000} value={context} readOnly={working?.kind === 'context'} placeholder="Or type or paste here: the company, who you will meet, the stage, questions other candidates were asked, topics you want to rehearse." onChange={(e) => (setContext(e.target.value), setMessage(null))} />
           <p className="muted small-text">Customized questions are written from this, your resume and the job description. The coach and the interviewer read it too.</p>
         </div>
       ) : show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}

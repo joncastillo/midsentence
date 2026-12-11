@@ -63,6 +63,22 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+export type FollowUp = { q: string; a: string; by: string; at: string; why?: string }
+
+export type RegenState = {
+  status: 'idle' | 'running' | 'done' | 'failed'
+  step: string
+  done: number
+  total: number
+  by: Record<string, number>
+  why: string
+  caps: string[]
+  error: string
+  updated: string
+  removed: { title: string; text: string; why: string }[]
+  pruned_by: string
+}
+
 export const practiceApi = {
   course: () => call<CourseResponse>('/api/practice/course'),
   saveProfile: (text: { resume: string; job_description: string; context?: string }) => call<Profile>('/api/practice/profile', jsonBody('PUT', text)),
@@ -74,9 +90,14 @@ export const practiceApi = {
     const form = new FormData()
     form.set('kind', kind)
     form.set('file', file)
-    form.set('model', coachModel()) // Claude Code on the companion lays the text out
     return call<Profile>('/api/practice/document', { method: 'POST', body: form })
   },
+  /** "Regenerate all questions" on the server (hosted only): start it, or read how far it has got. */
+  regenerate: () => call<RegenState>(`/api/practice/regenerate?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
+  regenState: () => call<RegenState>('/api/practice/regenerate'),
+  /** Claude Code on the companion lays out the uploaded text now saved for this kind (hosted only; can take a minute or more). */
+  layoutDocument: (kind: 'resume' | 'job_description' | 'context') =>
+    call<Profile & { formatted_by?: string; chars_kept?: number }>('/api/practice/document/layout', jsonBody('POST', { kind, model: coachModel() })),
   generate: (sectionId: string, groupId: string) =>
     call<{ questions: Question[]; written_by?: string; fallback_reason?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
   /** Speech to timed words, nothing stored. Called while you pause, so scoring can start the moment you have finished. */
@@ -120,8 +141,11 @@ export const practiceApi = {
   /** The capabilities the job description or notes say are assessed (the behavioural groups follow them). Hosted only. */
   capabilities: () => call<{ names: string[]; fresh: boolean }>(`/api/practice/capabilities?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
   /** The advice already kept for this question, if any. */
+  /** A follow-up question about the kept advice; the answer is kept with it. */
+  adviceAsk: (sectionId: string, groupId: string, questionId: string, ask: string) =>
+    call<FollowUp>('/api/practice/advice/ask', jsonBody('POST', { section: sectionId, group: groupId, question: questionId, ask, model: coachModel() })),
   keptAdvice: (sectionId: string, groupId: string, questionId: string) =>
-    call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string; fallback_reason?: string }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
+    call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string; fallback_reason?: string; followups?: FollowUp[] }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
   /** Who would write the customized questions right now (the site asks the companion). */
   writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),
 }

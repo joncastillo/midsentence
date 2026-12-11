@@ -67,7 +67,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   Claude desktop and a signed-in browser; hosted only) and a list of projects. Customized questions (sections
   `custom_intro` Generic Intro with the usual openers, `custom_behavioral` Behavioral Questions (STAR format), `technical`
   Technical and Role Questions, `custom_ask` Questions for the interviewer: she invites, the candidate asks, rubric `asking`) are written from all
-  three by one button, "Regenerate all questions" (hover says which model will write them: `/api/practice/writer` asks the device's companion
+  three by one button, "Regenerate all questions" (on the site a Cloudflare Workflow, `RegenWorkflow` in `index.ts`,
+  progress in table `midsentence_regen`: leaving or reloading the page does not stop it; user, 2026-12-12; then a last step,
+  `pruneQuestions`, drops near-duplicates and questions this interview is unlikely to ask, two kept a group, and the page
+  lists what went) (hover says which model will write them: `/api/practice/writer` asks the device's companion
   for `/health` at that moment, else the free Llama; after a run the page says who wrote the groups; never tried through a
   real companion), shown only while some group predates the profile (`stale` in the course
   answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
@@ -103,6 +106,19 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (table `midsentence_advice`, one row a question; `again: true` writes it anew); the button shows the kept one (green then) and the dialog has
   Regenerate and Read it aloud (her voice reads the points and the model answer; never heard). The user wants a person's data in the database, not on the device (2026-12-11). Regenerating a group deletes the advice kept
   for it; a different resume (`resumeChanged`) removes every written question and all kept advice. Saved answers stay.
+- **Advice follow-ups** (user, 2026-12-12; `AdviceChat.tsx`, `POST /api/practice/advice/ask`, `adviceFollowUp` in
+  `coach.ts`): a terminal-like box under the advice; Claude Code on the companion answers, else Llama; the turns are kept
+  in the advice row (`followups`, 30 kept) and start afresh on Regenerate.
+- **Uploading** shows each step with a clock under the box: reading the file, then Claude Code laying it out (a second
+  request, `POST /api/practice/document/layout`).
+- **Projects: Describe it with Claude Code** (user, 2026-12-12; companion `POST /describe`, `GET /describe/<id>`, relayed
+  as `/api/companion/describe...`; `describe_codebase` in `scripts/claude_bridge.py`): the companion shallow-clones a
+  GitHub/GitLab/Bitbucket address with its own git sign-in into `data/describe/<id>` (removed after) or reads a folder on
+  its computer, and Claude Code with Read, Glob and Grep only writes What it is, Goals, Architecture, Technical stack,
+  What stands out; secrets are told off and patterns redacted. Fills the description box (now up to 12,000 characters);
+  the person saves. Claude Code's read-only flags were tried on a folder; the job itself never run.
+- **Question screen**: the question's words shrink until the panel fits (`questionText` in `Drill.tsx`); on a phone
+  Options and Back to the question sit at the foot of their panels on the right. Neither looked at in a page.
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.

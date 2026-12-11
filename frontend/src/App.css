@@ -3044,3 +3044,35 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .drill .drill-main.has-code .question-text { font-size: clamp(1.05rem, 1.6vw, 1.35rem); line-height: 1.4; }
 .drill .drill-main.has-code .question-code { flex: 1 1 auto; min-height: 10rem; max-height: none; }
 .drill .drill-main.has-code.is-writing .question-code { flex: 0 1 auto; min-height: 6rem; max-height: 30dvh; }
+
+/* What an upload is doing (reading, then Claude Code laying it out), with a running clock. */
+.upload-status { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm, 6px); background: var(--accent-soft); border: 1px solid var(--accent-graphic); color: var(--text); font-size: 0.9rem; }
+.upload-status .upload-clock { margin-left: auto; font-family: var(--font-mono, ui-monospace, monospace); color: var(--muted); white-space: nowrap; }
+
+/* Follow-up questions about the advice: a small terminal (solid ground, monospace) under the advice. */
+.advice-chat { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.advice-chat h3 { margin: 0; }
+.advice-chat .term { max-height: 18rem; min-height: 6rem; overflow: auto; padding: var(--space-3); border-radius: var(--radius-sm, 6px); background: var(--solid); border: 1px solid var(--border); font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; line-height: 1.5; }
+.advice-chat .term p { margin: 0; white-space: pre-wrap; }
+.advice-chat .term-turn + .term-turn { margin-top: var(--space-3); }
+.advice-chat .term-q { color: var(--accent); }
+.advice-chat .term-a { color: var(--text); margin-top: var(--space-1) !important; }
+.advice-chat .term-by, .advice-chat .term-hint { color: var(--muted); display: flex; align-items: center; gap: var(--space-2); }
+.advice-chat .term-input { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--radius-sm, 6px); background: var(--solid); border: 1px solid var(--border); font-family: var(--font-mono, ui-monospace, monospace); }
+.advice-chat .term-input input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; padding: var(--space-2) 0; outline: none; }
+.advice-chat .term-input:focus-within { border-color: var(--accent-graphic); }
+
+/* The question's words: a little smaller to start with; Drill.tsx shrinks them further until the panel fits. */
+.drill .drill-main .question-text { font-size: clamp(1.25rem, 1.9vw, 1.75rem); }
+.drill .drill-main.has-code .question-text { font-size: clamp(1.05rem, 1.5vw, 1.3rem); }
+
+/* Phones: "Options" and "Back to the question" sit at the foot of their panel, on the right (user, 2026-12-12). */
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-main > .to-options { order: 99; align-self: flex-end; margin: var(--space-2) var(--space-4) var(--space-3) auto; }
+  .drill .drill-swipe:not(.is-done) .drill-options { display: flex; flex-direction: column; gap: var(--space-3); }
+  .drill .drill-swipe:not(.is-done) .drill-options > .to-main { order: 99; align-self: flex-end; margin-top: auto; }
+}
+
+/* Project form: a folder box and the "Describe it with Claude Code" button on one row. */
+.describe-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.describe-row input { flex: 1 1 16rem; min-width: 0; }

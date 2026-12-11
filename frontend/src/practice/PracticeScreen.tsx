@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panes } from '../Panes'
 import { Art } from '../Art'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
-import { key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
+import { key, practiceApi, type CourseResponse, type Group, type RegenState, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
 
@@ -21,6 +21,53 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   // that the companion answers at that moment. The PC app has no such route and says nothing.
   const [writer, setWriter] = useState('')
   const [wrote, setWrote] = useState('') // after a run: who actually wrote the groups
+  const [removed, setRemoved] = useState<RegenState['removed']>([])
+  // On the site the run happens on the server (it goes on if this page closes): the page reads its state every 2.5 s.
+  const [job, setJob] = useState<RegenState | null>(null)
+  const watching = useRef(false)
+  const follow = useCallback(
+    (first?: RegenState) => {
+      if (kind !== 'generated' || watching.current) return
+      watching.current = true
+      const look = async (st?: RegenState) => {
+        const now = st ?? (await practiceApi.regenState().catch(() => null))
+        if (!now) return void setTimeout(() => void look(), 4000)
+        if (now.status === 'running') {
+          setJob(now)
+          setBusy(now.total ? `${now.step || `Writing ${now.done + 1} of ${now.total}...`}` : now.step || 'Starting...')
+          return void setTimeout(() => void look(), 2500)
+        }
+        watching.current = false
+        setJob(null)
+        if (busyRef.current) {
+          // It finished while this page watched: say who wrote what, and what was removed.
+          const said = [now.by.companion ? `${now.by.companion} by Claude Code on the companion` : '', now.by.llama ? `${now.by.llama} by the free Llama${now.why ? ` (not Claude Code: ${now.why})` : ''}` : ''].filter(Boolean).join(', ')
+          setWrote(
+            now.status === 'failed'
+              ? `Stopped: ${now.error}${said ? ` Groups written before that: ${said}.` : ''}`
+              : `${said ? `Groups written: ${said}.` : 'Nothing was due.'}${now.caps.length ? ` Behavioral questions follow the capabilities assessed: ${now.caps.join(', ')}.` : ''}${now.removed.length ? ` Removed ${now.removed.length} duplicate or unlikely question${now.removed.length > 1 ? 's' : ''}.` : ''}`,
+          )
+          setRemoved(now.removed)
+          await load()
+        }
+        setBusy(null)
+      }
+      void look(first)
+    },
+    [kind, load],
+  )
+  const busyRef = useRef<string | null>(null)
+  useEffect(() => {
+    busyRef.current = busy
+  }, [busy])
+  // A run started earlier (another tab, before a reload) is picked up when the screen opens.
+  useEffect(() => {
+    if (kind !== 'generated') return
+    practiceApi
+      .regenState()
+      .then((st) => st.status === 'running' && (setBusy(st.step || 'Writing...'), (busyRef.current = 'x'), follow(st)))
+      .catch(() => {})
+  }, [kind, follow])
   const askWriter = useCallback(() => {
     if (kind !== 'generated') return
     practiceApi
@@ -29,8 +76,8 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         setWriter(
           w.by === 'companion'
             ? w.model === 'codex'
-              ? 'Codex on the companion will write them (it answered just now). The free Llama takes over if it stops answering.'
-              : `Claude ${w.model.replace(/^./, (c) => c.toUpperCase())}, through Claude Code on the companion, will write them (it answered just now). The free Llama takes over if it stops answering.`
+              ? 'Codex on the companion will write them. The free Llama takes over if it stops answering.'
+              : `Claude ${w.model.replace(/^./, (c) => c.toUpperCase())}, through Claude Code on the companion, will write them. The free Llama takes over if it stops answering.`
             : `The free ${w.model} on Cloudflare will write them: no companion that writes answered for this device.`,
         ),
       )
@@ -130,6 +177,20 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   /** Writes them, one request a group. What was written stays written if a later one fails, and only the rest is due next time. */
   const writeNew = async () => {
     setError(null)
+    setWrote('')
+    setRemoved([])
+    if (data.stale) {
+      // The site: the server writes them all; this page only follows.
+      try {
+        setBusy('Starting...')
+        busyRef.current = 'x'
+        follow(await practiceApi.regenerate())
+      } catch (e) {
+        setError((e as Error).message)
+        setBusy(null)
+      }
+      return
+    }
     const by: Record<string, number> = {}
     let why = ''
     let todo = due
@@ -280,7 +341,24 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
             )}
           </span>
         )}
-        {kind === 'generated' && wrote && !busy && <p className="regen-done" role="status">{wrote}</p>}
+        {kind === 'generated' && wrote && !busy && (
+          <div className="regen-done" role="status">
+            <p>{wrote}</p>
+            {removed.length > 0 && (
+              <details>
+                <summary>What was removed</summary>
+                <ul>
+                  {removed.map((r, i) => (
+                    <li key={i}>
+                      <strong>{r.title}:</strong> {r.text} <span className="muted">({r.why})</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+        {kind === 'generated' && job && <p className="muted regen-note">Running on the server: you can leave this page or reload it.</p>}
         {course.sections.map((s, i) => {
           const c = count(s)
           const complete = c.total > 0 && c.done === c.total

@@ -7,7 +7,7 @@ import { sealRentalKey, unseal } from './live'
 import type { Turn } from './talk'
 
 const MAX_PROJECTS = 20
-const MAX_DESCRIPTION = 4000
+const MAX_DESCRIPTION = 12000 // room for a description Claude Code writes from the code
 const MAX_README = 6000
 const GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})(?:[/?#].*)?$/
 

@@ -5,7 +5,10 @@ import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
-import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
+import { practiceApi, type AttemptResult, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
+import { AdviceChat } from './AdviceChat'
+
+const NO_TURNS: FollowUp[] = []
 import { speak, stopSpeaking } from './speak'
 import { browserVoiceReady } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
@@ -164,7 +167,7 @@ export function Drill({
   const writingNow = useRef(false)
   writingNow.current = writing
   // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
-  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string; fallback_reason?: string } | null>(null)
+  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string; fallback_reason?: string; followups?: FollowUp[] } | null>(null)
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
@@ -174,12 +177,32 @@ export function Drill({
     let live = true
     practiceApi
       .keptAdvice(section.id, group.id, question.id)
-      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason }))
+      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason, followups: k.followups ?? [] }))
       .catch(() => {}) // the PC app has no such route: the button stays plain
     return () => {
       live = false
     }
   }, [section.id, group.id, question.id])
+  // The question's words shrink until the whole panel fits (user, 2026-12-12: a long question pushed the button out of
+  // sight). Starts from the size the style sheet gives, steps down 1 px at a time to 14 px, again on every resize.
+  const questionText = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    const h = questionText.current
+    const box = h?.closest<HTMLElement>('.drill-main')
+    if (!h || !box) return
+    const fit = () => {
+      h.style.fontSize = ''
+      let size = parseFloat(getComputedStyle(h).fontSize)
+      while (box.scrollHeight > box.clientHeight + 1 && size > 14) {
+        size -= 1
+        h.style.fontSize = `${size}px`
+      }
+    }
+    fit()
+    const watch = new ResizeObserver(() => fit())
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [question.id, question.text, writing])
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
     if (adviceBusy || (!again && advice?.id === question.id)) return
@@ -187,7 +210,7 @@ export function Drill({
     setAdviceError(null)
     try {
       const made = await practiceApi.advice(section.id, group.id, question.id, again)
-      setAdvice({ id: question.id, ...made })
+      setAdvice({ id: question.id, ...made, followups: [] })
     } catch (e) {
       setAdviceError((e as Error).message)
     } finally {
@@ -646,6 +669,7 @@ export function Drill({
                     Regenerate
                   </button>
                 </p>
+                <AdviceChat sectionId={section.id} groupId={group.id} questionId={question.id} initial={advice.followups ?? NO_TURNS} />
               </div>
             )}
           </div>
@@ -663,7 +687,7 @@ export function Drill({
             <p className="eyebrow">
               Your question <ModelInfo />
             </p>
-            <h3 className="question-text">{question.text}</h3>
+            <h3 className="question-text" ref={questionText}>{question.text}</h3>
             {question.code && (
               <pre className="question-code" aria-label="Code for this question">
                 <code>{question.code}</code>
@@ -741,12 +765,6 @@ export function Drill({
                 )}
               </div>
             )}
-            {phase !== 'feedback' && (
-              <button className="link to-options" onClick={() => goTo(1)}>
-                Options
-                <Icon name="chevron" />
-              </button>
-            )}
           </div>
           <div className="drill-stage" aria-label="The interviewer">
             {browserVoice ? (
@@ -768,14 +786,17 @@ export function Drill({
             )}
             {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
           </div>
+          {/* Phones only: to the Options panel, at the foot on the right (user, 2026-12-12). */}
+          {phase !== 'feedback' && (
+            <button className="link to-options" onClick={() => goTo(1)}>
+              Options
+              <Icon name="chevron" />
+            </button>
+          )}
         </section>
 
         {phase !== 'feedback' && (
           <section className="panel drill-options">
-            <button className="link to-main" onClick={() => goTo(0)}>
-              <Icon name="back" />
-              <span>Back to the question</span>
-            </button>
             <h4>Options</h4>
             {browserVoice && (
               <label className="handsfree">
@@ -824,7 +845,11 @@ export function Drill({
             <p className="muted small-text">
               Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For a moving face and its own voice, press "Connect companion" at the top.' : ''}
             </p>
-          </section>
+                <button className="link to-main" onClick={() => goTo(0)}>
+                <Icon name="back" />
+                <span>Back to the question</span>
+              </button>
+        </section>
         )}
       </div>
 

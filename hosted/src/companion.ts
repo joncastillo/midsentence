@@ -17,7 +17,8 @@ const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the
 const KEY = 'companion'
 const FRESH_S = 150
 // voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
-const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use'])
+const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe'])
+const DESCRIBED = /^describe\/[0-9a-f]{16}$/ // GET: how a project description from its code is getting on
 const READS = new Set(['health', 'voice', 'voice/list'])
 const RENTED_PATHS = new Set(['health', 'face/start', 'face/stop']) // a rented machine writes no replies
 const MAX_BODY = 200_000
@@ -90,9 +91,9 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
-  if (!PATHS.has(sub)) return json({ detail: 'Not found' }, 404)
+  if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
-  const reads = READS.has(sub)
+  const reads = READS.has(sub) || DESCRIBED.test(sub)
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await target(env, who)
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)

@@ -1,10 +1,11 @@
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { extractText, getDocumentProxy } from 'unpdf'
 // MidSentence, hosted: sign-in, the course, each person's resume, job description and progress, on Cloudflare.
 // The practice drill runs here too: Cloudflare Workers AI transcribes and scores each answer (coach.ts), within a daily
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviseAnswer, evaluate, findCapabilities, generateQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
@@ -17,6 +18,7 @@ import { savedRoute } from './saved'
 
 export interface Env {
   DB: D1Database
+  REGEN: Workflow<{ user: User; model: string }> // writes all due question groups on the server, page or no page
   AI: Ai
   ASSETS: Fetcher
   GPU: Fetcher // the rented machine's gate, through the private tunnel
@@ -394,38 +396,47 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     if (text.startsWith(BOM)) text = text.slice(1)
     text = text.trim().slice(0, MAX_TEXT)
     if (!text) return fail(422, 'No text was found in that file.')
-    // A converted PDF or Word file is full of leftovers (page numbers, table pipes, broken lines): a language model lays it out as clean text.
-    let tidied = false
-    // No language model touches the words any more (user, 2026-12-12: the model dropped a short part of a job description
-    // twice, and a short part is too few words for any share-of-words check to notice). Only the converter's marks go.
+    // Only the converter's marks go here; Claude Code lays the text out in a second request (document/layout), so the page
+    // can say what is happening at each step (user, 2026-12-12).
     const extracted = text.length
-    let formattedBy = ''
-    if (/\.(pdf|docx)$/i.test(file.name)) {
-      text = plainLayout(text)
-      // Then Claude Code on the companion lays it out properly (user, 2026-12-12). Its copy is used only when at least 98% of
-      // the words, counted with repeats, are still there and it added next to nothing; otherwise the plain text stays.
-      // The free model is not used for this: it dropped parts of documents.
-      const own = text.length <= 40_000 ? await companionCoach(env, asking(user), String(form?.get('model') ?? ''), 240000).catch(() => null) : null
-      if (own) {
-        try {
-          const made = await reformatDocument(own as never, kind === 'resume' ? 'a resume' : kind === 'job_description' ? 'a job description' : 'notes about an interview', text)
-          const check = wordsKept(text, made.text)
-          console.log('reformat: kept', check.kept.toFixed(3), 'added', check.added.toFixed(3)) // shares only, never the words
-          if (check.kept >= 0.98 && check.added <= 0.03) {
-            text = made.text.slice(0, MAX_TEXT)
-            tidied = true
-            formattedBy = 'companion'
-          } else formattedBy = `refused: ${Math.round((1 - check.kept) * 1000) / 10}% of the words would have been lost`
-        } catch (e) {
-          formattedBy = `not done: ${e instanceof Error ? e.message.slice(0, 100) : 'error'}`
-        }
-      } else formattedBy = 'not done: no companion with Claude Code is connected for this device'
-    }
+    const layoutDue = /\.(pdf|docx)$/i.test(file.name)
+    if (layoutDue) text = plainLayout(text)
     // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
     const before = await loadProfile(env, user.id)
     const next = await resumeChanged(env, user.id, before, (kind === 'context' ? { ...before, context: text } : { ...before, [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile)
     await saveProfile(env, user.id, next)
-    return json({ ...publicProfile(next), tidied, chars_read: extracted, chars_kept: text.length, formatted_by: formattedBy })
+    return json({ ...publicProfile(next), chars_read: extracted, chars_kept: text.length, layout_due: layoutDue })
+  }
+  // Claude Code on the device's companion lays out the uploaded text now saved for this kind (user, 2026-12-12). Its copy
+  // is used only when at least 98% of the words, counted with repeats, are still there and it added next to nothing;
+  // otherwise the plain text stays. The free model is never used for this: it dropped parts of documents.
+  if (path === 'document/layout' && request.method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { kind?: unknown; model?: unknown } | null
+    const kind = body?.kind
+    if (kind !== 'resume' && kind !== 'job_description' && kind !== 'context') return fail(422, 'Unknown kind of document.')
+    const before = await loadProfile(env, user.id)
+    const text = String((before as Record<string, unknown>)[kind] ?? '')
+    if (!text.trim()) return fail(422, 'There is no text to lay out.')
+    const said = (formatted_by: string) => json({ ...publicProfile(before), formatted_by, chars_kept: text.length })
+    if (text.length > 40_000) return said('not done: the text is too long for one request')
+    const own = await companionCoach(env, asking(user), typeof body?.model === 'string' ? body.model : '', 240000).catch(() => null)
+    if (!own) return said(`not done: ${whyNot(typeof body?.model === 'string' ? body.model : '', null).replace(/^./, (c) => c.toLowerCase())}`)
+    let made: Awaited<ReturnType<typeof reformatDocument>>
+    try {
+      made = await reformatDocument(own as never, kind === 'resume' ? 'a resume' : kind === 'job_description' ? 'a job description' : 'notes about an interview', text)
+    } catch (e) {
+      return said(`not done: ${e instanceof Error ? e.message.slice(0, 100) : 'error'}`)
+    }
+    const check = wordsKept(text, made.text)
+    console.log('reformat: kept', check.kept.toFixed(3), 'added', check.added.toFixed(3)) // shares only, never the words
+    if (check.kept < 0.98 || check.added > 0.03) return said(`refused: ${Math.round((1 - check.kept) * 1000) / 10}% of the words would have been lost`)
+    // The text may have been edited while Claude Code worked: then the edit stands.
+    const now = await loadProfile(env, user.id)
+    if (String((now as Record<string, unknown>)[kind] ?? '') !== text) return said('not done: the text was changed meanwhile')
+    const clean = made.text.slice(0, MAX_TEXT)
+    const next = await resumeChanged(env, user.id, now, { ...now, [kind]: clean } as Profile)
+    await saveProfile(env, user.id, next)
+    return json({ ...publicProfile(next), formatted_by: 'companion', chars_kept: clean.length })
   }
   // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
   if (path === 'documents' || path.startsWith('documents/')) {
@@ -464,6 +475,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     return json(kept ? { ...(JSON.parse(kept.body_json) as object), saved: true } : { saved: false })
   }
   if (path === 'advice' && request.method === 'POST') return advise(request, env, user)
+  if (path === 'advice/ask' && request.method === 'POST') return adviceAsk(request, env, user)
   if (path === 'writer' && request.method === 'GET') {
     // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.
     const model = await companionWriter(env, asking(user), new URL(request.url).searchParams.get('model') ?? '')
@@ -483,6 +495,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   // The visitor's own device speaks (see frontend/src/practice/speak.ts); nothing to do here.
   if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
+  if (path === 'regenerate' && request.method === 'GET') return json(await regenState(env, user.id))
+  if (path === 'regenerate' && request.method === 'POST') return startRegen(env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path === 'capabilities' && request.method === 'POST') return capabilities(env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
@@ -552,6 +566,50 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
   }
+}
+
+/**
+ * A follow-up question about the kept advice (user, 2026-12-12): Claude Code on the companion first, else the free Llama.
+ * The questions and answers are kept with that advice in the database; Regenerate starts them afresh.
+ */
+async function adviceAsk(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; ask?: unknown } | null
+  if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
+  const ask = typeof b.ask === 'string' ? b.ask.trim().slice(0, 2000) : ''
+  if (!ask) return fail(422, 'Type a question first.')
+  const key = `${b.section}/${b.group}/${b.question}`
+  const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
+  if (!kept) return fail(409, 'Write the advice first.')
+  const body = JSON.parse(kept.body_json) as { advice: string[]; ideal: string; followups?: { q: string; a: string; by: string; at: string }[] }
+  const profile = await loadProfile(env, user.id)
+  const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
+  if (!found) return fail(404, 'Unknown question')
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const model = typeof b.model === 'string' ? b.model : ''
+  const asked = { question: withCode(found.question), section: found.section.title, projects: await projectsContext(env, user.id, 4000) }
+  const history = (body.followups ?? []).slice(-8)
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  let made: Awaited<ReturnType<typeof adviceFollowUp>> | null = null
+  let by = 'llama'
+  let why = whyNot(model, own)
+  try {
+    if (own)
+      try {
+        made = await adviceFollowUp(own as never, asked, profile, body, history, ask)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (!made) made = await adviceFollowUp(env.AI as never, asked, profile, body, history, ask)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  const turn = { q: ask, a: made.answer, by, at: new Date().toISOString(), ...(by === 'llama' ? { why } : {}) }
+  body.followups = [...(body.followups ?? []), turn].slice(-30)
+  await env.DB.prepare('UPDATE midsentence_advice SET body_json = ? WHERE user_id = ? AND question_key = ?').bind(JSON.stringify(body), user.id, key).run()
+  return json(turn)
 }
 
 /**
@@ -784,6 +842,148 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     delivery: spoken,
     presence_notes: presence ? presence[1] : [],
   })
+}
+
+// ---------------------------------------------------------------- writing every due group on the server
+// "Regenerate all questions" runs as a Workflow (user, 2026-12-12: moving tab or reloading must not stop it). The page only
+// starts it and reads its state from midsentence_regen; each group is a step, so one failing does not lose the others.
+type RegenState = { status: 'idle' | 'running' | 'done' | 'failed'; step: string; done: number; total: number; by: Record<string, number>; why: string; caps: string[]; error: string; updated: string; removed: { title: string; text: string; why: string }[]; pruned_by: string }
+const IDLE: RegenState = { status: 'idle', step: '', done: 0, total: 0, by: {}, why: '', caps: [], error: '', updated: '', removed: [], pruned_by: '' }
+
+async function regenState(env: Env, userId: number): Promise<RegenState> {
+  const row = await env.DB.prepare('SELECT instance, state_json FROM midsentence_regen WHERE user_id = ?').bind(userId).first<{ instance: string | null; state_json: string }>()
+  const state = row ? ({ ...IDLE, ...(JSON.parse(row.state_json) as Partial<RegenState>) } as RegenState) : IDLE
+  // Quiet for two minutes: ask the Workflow whether the run still exists (it may have failed without saying so).
+  if (state.status === 'running' && row?.instance && Date.now() - Date.parse(state.updated) > 2 * 60_000) {
+    const st = await env.REGEN.get(row.instance)
+      .then((i) => i.status())
+      .catch(() => null)
+    if (!st || ['errored', 'terminated', 'complete'].includes(st.status)) return { ...state, status: 'failed', error: 'The run stopped before it finished. Press the button again: groups already written stay written.' }
+  }
+  // A run that has said nothing for 20 minutes has died (a step waits at most 10): it no longer blocks a new one.
+  if (state.status === 'running' && Date.now() - Date.parse(state.updated) > 20 * 60_000) return { ...state, status: 'failed', error: 'The run stopped answering.' }
+  return state
+}
+
+async function putRegen(env: Env, userId: number, state: Partial<RegenState>, instance?: string): Promise<RegenState> {
+  const next = { ...(await regenState(env, userId)), ...state, updated: new Date().toISOString() }
+  await env.DB.prepare(
+    'INSERT INTO midsentence_regen (user_id, instance, state_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET instance = COALESCE(excluded.instance, instance), state_json = excluded.state_json, updated_at = excluded.updated_at',
+  )
+    .bind(userId, instance ?? null, JSON.stringify(next), next.updated)
+    .run()
+  return next
+}
+
+async function startRegen(env: Env, user: User, model: string): Promise<Response> {
+  const now = await regenState(env, user.id)
+  if (now.status === 'running') return json(now)
+  const state = await putRegen(env, user.id, { ...IDLE, status: 'running', step: 'Starting...' })
+  const instance = await env.REGEN.create({ params: { user, model } })
+  await putRegen(env, user.id, {}, instance.id)
+  return json(state)
+}
+
+/** The generated groups whose questions were not written from the profile as it is now, with their titles. */
+async function dueGroups(env: Env, userId: number): Promise<{ where: string; title: string }[]> {
+  const profile = await loadProfile(env, userId)
+  const generated = JSON.parse(profile.generated_json) as Generated
+  const basis = await basisOf(profile)
+  return sectionsOf(generated)
+    .filter((s) => s.kind === 'generated')
+    .flatMap((s) => s.groups.map((g) => ({ where: `${s.id}/${g.id}`, title: `${s.title}: ${g.title}` })))
+    .filter((x) => generated._basis?.[x.where] !== basis)
+}
+
+/** Drops near-duplicate and unlikely customized questions, at least two kept a group; their kept advice goes too. */
+async function prune(env: Env, user: User, model: string): Promise<{ removed: RegenState['removed']; by: string }> {
+  const profile = await loadProfile(env, user.id)
+  const generated = JSON.parse(profile.generated_json) as Generated
+  const groups = sectionsOf(generated)
+    .filter((s) => s.kind === 'generated')
+    .flatMap((s) => s.groups.map((g) => ({ where: `${s.id}/${g.id}`, title: `${s.title}: ${g.title}`, questions: ((generated[`${s.id}/${g.id}`] as Question[] | undefined) ?? []).map((q) => ({ id: q.id, text: q.text })) })))
+    .filter((g) => g.questions.length)
+  if (!groups.length) return { removed: [], by: '' }
+  const own = await companionCoach(env, asking(user), model, 240000).catch(() => null)
+  let found: Awaited<ReturnType<typeof pruneQuestions>> | null = null
+  let by = 'llama'
+  if (own)
+    try {
+      found = await pruneQuestions(own as never, profile, groups)
+      by = 'companion'
+    } catch (e) {
+      console.log('prune: the companion did not answer, the free model looks:', e instanceof Error ? e.message.slice(0, 120) : 'error')
+    }
+  if (!found) {
+    if (!(await allowanceLeft(env))) return { removed: [], by: 'skipped' }
+    found = await pruneQuestions(env.AI as never, profile, groups)
+  }
+  await spend(env, found.neurons)
+  // Read again: the profile may have changed while the model looked.
+  const now = await loadProfile(env, user.id)
+  const fresh = JSON.parse(now.generated_json) as Generated
+  const removed: RegenState['removed'] = []
+  for (const d of found.drop) {
+    const list = fresh[d.where] as Question[] | undefined
+    const q = list?.find((x) => x.id === d.id)
+    if (!list || !q || list.length <= 2) continue
+    fresh[d.where] = list.filter((x) => x.id !== d.id)
+    removed.push({ title: groups.find((g) => g.where === d.where)?.title ?? d.where, text: q.text.slice(0, 300), why: d.why })
+    await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, `${d.where}/${d.id}`).run()
+  }
+  if (removed.length) await saveProfile(env, user.id, { ...now, generated_json: JSON.stringify(fresh) })
+  return { removed, by }
+}
+
+export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: string }> {
+  async run(event: Readonly<WorkflowEvent<{ user: User; model: string }>>, step: WorkflowStep) {
+    const { user, model } = event.payload
+    const env = this.env
+    const once = { retries: { limit: 1, delay: '10 seconds' as const }, timeout: '10 minutes' as const }
+    try {
+      // First the capabilities the job description or notes say are assessed: the behavioural groups follow them.
+      const caps = await step.do('capabilities', once, async () => {
+        await putRegen(env, user.id, { step: 'Reading the job description for the capabilities it assesses...' })
+        const r = await capabilities(env, user, model)
+        const body = (await r.json()) as { names?: string[]; detail?: string }
+        if (!r.ok) throw new Error(body.detail ?? 'The capabilities could not be read.')
+        return body.names ?? []
+      })
+      const todo = await step.do('list', async () => dueGroups(env, user.id))
+      await putRegen(env, user.id, { caps, total: todo.length, done: 0 })
+      const by: Record<string, number> = {}
+      let why = ''
+      for (const [i, g] of todo.entries()) {
+        const made = await step.do(`group ${g.where}`, once, async () => {
+          await putRegen(env, user.id, { step: `Writing ${i + 1} of ${todo.length}: ${g.title}...`, done: i })
+          const r = await generate(g.where, env, user, model)
+          const body = (await r.json()) as { written_by?: string; fallback_reason?: string; detail?: string }
+          if (r.status === 429) return { stop: body.detail ?? 'The daily allowance is used up.' }
+          if (!r.ok) throw new Error(body.detail ?? `Writing ${g.title} failed.`)
+          return { written_by: body.written_by ?? '', fallback_reason: body.fallback_reason ?? '' }
+        }).catch((e: unknown) => ({ failed: e instanceof Error ? e.message : 'failed' }))
+        if ('stop' in made) {
+          await putRegen(env, user.id, { status: 'failed', error: made.stop, by, why })
+          return
+        }
+        if ('written_by' in made) {
+          if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
+          if (made.fallback_reason) why = made.fallback_reason
+        } else why = why || made.failed
+        await putRegen(env, user.id, { done: i + 1, by, why })
+      }
+      // Then every customized question looked at together: near-duplicates and unlikely ones go (user, 2026-12-12).
+      const pruned = await step
+        .do('prune', once, async () => {
+          await putRegen(env, user.id, { step: 'Removing duplicates and questions this interview is unlikely to ask...', done: todo.length })
+          return prune(env, user, model)
+        })
+        .catch(() => ({ removed: [] as RegenState['removed'], by: 'failed' }))
+      await putRegen(env, user.id, { status: 'done', step: '', by, why, removed: pruned.removed, pruned_by: pruned.by })
+    } catch (e) {
+      await putRegen(env, user.id, { status: 'failed', error: e instanceof Error ? e.message.slice(0, 200) : 'The run failed.' })
+    }
+  }
 }
 
 export default {

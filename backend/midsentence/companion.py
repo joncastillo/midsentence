@@ -77,6 +77,12 @@ class FaceChoice(BaseModel):
     id: str = Field(min_length=12, max_length=12)
 
 
+class Describe(BaseModel):
+    url: str = Field("", max_length=300)
+    folder: str = Field("", max_length=500)
+    model: str | None = None
+
+
 class Question(BaseModel):
     instructions: str = Field(min_length=1, max_length=bridge.MAX_ASK)
     prompt: str = Field(min_length=1, max_length=bridge.MAX_ASK)
@@ -452,6 +458,64 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt)}
         except RuntimeError as e:
             raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
+
+    # A project described from its code (user, 2026-12-12): a GitHub address is cloned (shallow, with this computer's own
+    # git sign-in) into data/describe/<id> and removed afterwards, or a folder on this computer is read where it is.
+    # Claude Code gets read-only tools there. It takes minutes, so it is a job the page asks about.
+    describing: dict[str, dict[str, Any]] = {}
+
+    @app.post("/describe")
+    async def describe(body: Describe) -> dict[str, Any]:
+        if not claude:
+            raise HTTPException(409, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
+        _, run = pick(body.model)
+        url, folder = body.url.strip(), body.folder.strip()
+        if folder:
+            if not Path(folder).is_absolute() or not Path(folder).is_dir():
+                raise HTTPException(422, detail="That folder does not exist on the companion's computer (give the full path).")
+        elif not re.fullmatch(r"https://(github\.com|gitlab\.com|bitbucket\.org)/[\w.-]+/[\w.-]+(\.git)?/?", url):
+            raise HTTPException(422, detail="Give a GitHub, GitLab or Bitbucket address, or a folder on the companion's computer.")
+        if sum(1 for j in describing.values() if j["status"] == "running") >= 1:
+            raise HTTPException(409, detail="A project is already being described. Wait for it to finish.")
+        job_id = secrets.token_hex(8)
+        job: dict[str, Any] = {"status": "running", "step": "Starting...", "text": "", "error": "", "started": time.time()}
+        describing[job_id] = job
+        for old in [k for k, j in describing.items() if j["status"] != "running" and time.time() - j["started"] > 3600]:
+            describing.pop(old, None)
+
+        def work() -> None:
+            place = REPO_ROOT / "data" / "describe" / job_id
+            try:
+                where = folder
+                if not folder:
+                    git = shutil.which("git")
+                    if not git:
+                        raise RuntimeError("git was not found on the companion's computer")
+                    job["step"] = "Copying the code from " + url.split("://", 1)[1]
+                    place.parent.mkdir(parents=True, exist_ok=True)
+                    done = subprocess.run([git, "clone", "--depth", "1", "--quiet", url, str(place)], capture_output=True, text=True, timeout=300)
+                    if done.returncode != 0:
+                        raise RuntimeError("the code could not be copied (private? this computer's git needs access to it)")
+                    where = str(place)
+                job["step"] = "Claude Code is reading the code and writing the description"
+                job["text"] = bridge.describe_codebase(claude, run, where)
+                job["status"] = "done"
+            except Exception as e:  # noqa: BLE001 - reported to the page, which shows it
+                job["status"], job["error"] = "failed", str(e)[:200]
+            finally:
+                job["step"] = ""
+                if place.exists():
+                    shutil.rmtree(place, ignore_errors=True)  # our own copy only
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"id": job_id, **{k: v for k, v in job.items() if k != "started"}}
+
+    @app.get("/describe/{job_id}")
+    def describe_state(job_id: str) -> dict[str, Any]:
+        job = describing.get(job_id)
+        if not job:
+            raise HTTPException(404, detail="That description is not known here (the companion may have restarted).")
+        return {"id": job_id, "seconds": int(time.time() - job["started"]), **{k: v for k, v in job.items() if k != "started"}}
 
     @app.post("/face/start")
     def face_start() -> dict[str, Any]:

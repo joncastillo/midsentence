@@ -293,6 +293,102 @@ Return JSON: {"advice": ["..."], "ideal": "..."}`
   return { advice, ideal, neurons }
 }
 
+/** A follow-up question about the advice for one interview question, answered as the same coach (user, 2026-12-12). */
+export async function adviceFollowUp(
+  ai: Runner,
+  asked: { question: Question; section: string; projects: string },
+  profile: { resume: string; job_description: string; context?: string },
+  given: { advice: string[]; ideal: string },
+  history: { q: string; a: string }[],
+  ask: string,
+): Promise<{ answer: string; neurons: number }> {
+  const user = `You coached a candidate for this interview question (section: ${asked.section}): "${asked.question.text}"
+
+Job description:
+${(profile.job_description || '(not given)').slice(0, 4000)}
+
+Candidate's resume:
+${(profile.resume || '(not given)').slice(0, 5000)}
+
+Candidate's projects:
+${asked.projects || '(none given)'}
+
+Additional context from the candidate:
+${(profile.context || '(not given)').slice(0, 3000)}
+
+Your advice was:
+${given.advice.map((a) => `- ${a}`).join('\n')}
+
+Your model answer was:
+${given.ideal}
+
+${history.length ? `The conversation since:\n${history.map((h) => `Candidate: ${h.q}\nYou: ${h.a}`).join('\n\n')}\n\n` : ''}The candidate now asks: ${ask}
+
+Answer as their coach: direct, specific to this candidate and this job, plain text (a short list with "- " is fine), at
+most about 200 words unless they ask for a rewritten answer. Never invent facts about the candidate: put a missing detail
+in [square brackets].
+
+Return JSON: {"answer": "..."}`
+  const { data, neurons } = await chat(ai, 'You are an interview coach answering a follow-up question. Reply with one JSON object and nothing else.', user, 0.4, 1200, {
+    type: 'object',
+    properties: { answer: { type: 'string' } },
+    required: ['answer'],
+  })
+  const answer = typeof data.answer === 'string' ? data.answer.trim() : ''
+  if (!answer) throw new CoachError('The coach gave no answer. Ask again.')
+  return { answer, neurons }
+}
+
+/**
+ * Looks over every written customized question at once (user, 2026-12-12) and names the ones to drop: near-duplicates of
+ * another question (anywhere in the list) and ones this interview is unlikely to ask, judged from the job description and
+ * the notes. Each group keeps at least `keep` questions; the caller enforces that too.
+ */
+export async function pruneQuestions(
+  ai: Runner,
+  profile: { resume: string; job_description: string; context?: string },
+  groups: { where: string; title: string; questions: { id: string; text: string }[] }[],
+  keep = 2,
+): Promise<{ drop: { where: string; id: string; why: string }[]; neurons: number }> {
+  const listed = groups.map((g) => `## ${g.title} [${g.where}]\n${g.questions.map((q) => `- ${q.id}: ${q.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}`).join('\n\n')
+  const user = `These are practice questions written for one candidate's coming interview, in groups. Name the questions to
+remove:
+- a near-duplicate: it asks for the same story, knowledge or skill as another question in the list (keep the better one of
+  the pair, which is usually the more specific one);
+- unlikely: this interviewer, for this job, would probably not ask it (judge from the job description and the notes:
+  the level, the duties, the capabilities and topics they name).
+Keep at least ${keep} questions in every group. Remove nothing that is neither. Give a short reason for each.
+
+Job description:
+${(profile.job_description || '(not given)').slice(0, 8000)}
+
+Notes from the candidate about the interview:
+${(profile.context || '(not given)').slice(0, 6000)}
+
+The questions:
+
+${listed}
+
+Return JSON: {"remove": [{"group": "the [section/group] shown", "id": "question id", "why": "duplicate of <id> | unlikely: ..."}]}`
+  const { data, neurons } = await chat(ai, 'You review interview practice questions. Reply with one JSON object and nothing else.', user, 0, 2500, {
+    type: 'object',
+    properties: { remove: { type: 'array', items: { type: 'object', properties: { group: { type: 'string' }, id: { type: 'string' }, why: { type: 'string' } }, required: ['group', 'id', 'why'] } } },
+    required: ['remove'],
+  })
+  const drop: { where: string; id: string; why: string }[] = []
+  const left = new Map(groups.map((g) => [g.where, g.questions.length]))
+  for (const item of Array.isArray(data.remove) ? data.remove : []) {
+    const r = item as { group?: unknown; id?: unknown; why?: unknown }
+    const where = String(r.group ?? '').replace(/^\[|\]$/g, '')
+    const id = String(r.id ?? '')
+    const g = groups.find((x) => x.where === where && x.questions.some((q) => q.id === id))
+    if (!g || drop.some((d) => d.where === where && d.id === id) || (left.get(where) ?? 0) <= keep) continue
+    left.set(where, (left.get(where) ?? 0) - 1)
+    drop.push({ where, id, why: String(r.why ?? '').slice(0, 160) })
+  }
+  return { drop, neurons }
+}
+
 /**
  * The text extracted from an uploaded file, laid out cleanly by Claude Code on the companion (user, 2026-12-12). The
  * caller checks that the words are all still there before it is used.

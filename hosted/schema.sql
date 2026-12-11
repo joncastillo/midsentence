@@ -106,3 +106,11 @@ CREATE TABLE IF NOT EXISTS midsentence_faces (
     current INTEGER NOT NULL DEFAULT 0,
     jpg TEXT NOT NULL
 );
+
+-- "Regenerate all questions" running on the server (a Workflow): its progress, for the page to read after a reload.
+CREATE TABLE IF NOT EXISTS midsentence_regen (
+  user_id INTEGER PRIMARY KEY,
+  instance TEXT,
+  state_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
