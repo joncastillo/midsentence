@@ -179,7 +179,7 @@ export const api = {
   unblock: (machine_id: number) => json<{ ok: boolean }>(`/api/vast/blocklist/${machine_id}`, { method: 'DELETE' }),
 }
 
-export const usd = (v: number | null | undefined, digits = 2) => (v == null ? '—' : `$${v.toFixed(digits)}`)
+export const usd = (v: number | null | undefined, digits = 2) => (v == null ? '-' : `$${v.toFixed(digits)}`)
 
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))

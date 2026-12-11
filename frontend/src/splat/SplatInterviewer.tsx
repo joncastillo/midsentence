@@ -122,7 +122,7 @@ export const SplatInterviewer = forwardRef<SplatHandle, { avatarUrl: string; mod
     return (
       <div className="stream neural splat">
         <div ref={box} className="splat-canvas" />
-        {s.state === 'loading' && <p className="splat-note">Getting her ready… {Math.round(((s.avatar + s.model) / 2) * 100)}%</p>}
+        {s.state === 'loading' && <p className="splat-note">Getting her ready... {Math.round(((s.avatar + s.model) / 2) * 100)}%</p>}
         {s.state === 'failed' && <p className="splat-note error">Her face could not be drawn on this device ({s.error}).</p>}
       </div>
     )

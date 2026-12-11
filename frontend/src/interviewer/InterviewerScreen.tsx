@@ -170,7 +170,7 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
               <span>Other labels</span>
               <input
                 type="text"
-                placeholder="deep, gaming…"
+                placeholder="deep, gaming..."
                 value={extra}
                 onChange={(e) => {
                   setExtra(e.target.value)
@@ -331,7 +331,7 @@ export function InterviewerScreen() {
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
-              {busy === 'create' ? 'Drawing… (about fifteen seconds, longer if ComfyUI is busy)' : made.length ? 'Draw another' : 'Draw a face'}
+              {busy === 'create' ? 'Drawing... (about fifteen seconds, longer if ComfyUI is busy)' : made.length ? 'Draw another' : 'Draw a face'}
             </button>
           </div>
           {error && <p className="error" role="alert">{error}</p>}
@@ -350,7 +350,7 @@ export function InterviewerScreen() {
           <div className="face-grid">
             <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
               <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
-              <span className="face-cap">Default{inUse === DEFAULT ? ' · in use' : ''}</span>
+              <span className="face-cap">Default{inUse === DEFAULT ? ' | in use' : ''}</span>
               <span className="face-voice">{defaultVoice ?? 'Emma'}</span>
             </button>
             {made.map((m) => (
@@ -367,7 +367,7 @@ export function InterviewerScreen() {
                 {m.src ? <img src={m.src} alt={m.description || 'A portrait Krea drew'} width={1024} height={1024} /> : <span className="face-wait" />}
                 <span className="face-cap">
                   {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-                  {inUse === m.id ? ' · in use' : ''}
+                  {inUse === m.id ? ' | in use' : ''}
                 </span>
                 <span className="face-voice">{m.voice ?? 'Emma'}</span>
               </button>
@@ -375,7 +375,7 @@ export function InterviewerScreen() {
           </div>
           {custom === null && <p className="muted small-text">The faces drawn before are kept on the PC: they show here when the companion is running and this page is open on that PC.</p>}
           <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
-            {busy === 'use' ? 'Setting…' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
+            {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
           </button>{' '}
           {picked && picked !== DEFAULT && (
             <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>

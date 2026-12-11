@@ -121,7 +121,7 @@ export function SavedScreen() {
   if (!saved)
     return (
       <p className="muted" role="status">
-        Loading…
+        Loading...
       </p>
     );
   const answer =
@@ -153,7 +153,7 @@ export function SavedScreen() {
             <b>{passed}</b> passed
           </span>
           <span>
-            <b>{mean ? mean.toFixed(1) : "–"}</b> average
+            <b>{mean ? mean.toFixed(1) : "-"}</b> average
           </span>
         </p>
         {saved.interviews.length > 0 && <h4>Interviews</h4>}
@@ -169,7 +169,7 @@ export function SavedScreen() {
                 ?.text.slice(0, 80) || "Interview"}
             </span>
             <span className="saved-meta">
-              {day(i.at)} ·{" "}
+              {day(i.at)} |{" "}
               {i.turns.filter((t) => t.role === "candidate").length} answers
             </span>
           </button>
@@ -192,7 +192,7 @@ export function SavedScreen() {
             </span>
             <span className="saved-title">{a.question}</span>
             <span className="saved-meta">
-              {day(a.at)} · {a.written ? "written" : "spoken"} · attempt{" "}
+              {day(a.at)} | {a.written ? "written" : "spoken"} | attempt{" "}
               {a.attempt}
             </span>
           </button>
@@ -201,7 +201,7 @@ export function SavedScreen() {
 
       <div className="saved-detail" aria-live="polite">
         <button className="link saved-back" onClick={() => setReading(false)}>
-          ← All saved
+          Back to all saved
         </button>
         {!answer && !interview && (
           <p className="panel muted">
@@ -219,7 +219,7 @@ export function SavedScreen() {
                 node: (
                   <section className="panel">
                     <p className="eyebrow">
-                      {day(answer.at)} · {answer.written ? "written" : "spoken"} · attempt {answer.attempt}
+                      {day(answer.at)} | {answer.written ? "written" : "spoken"} | attempt {answer.attempt}
                     </p>
                     <h3>{answer.question}</h3>
                     <div className="saved-scoreboard">
@@ -261,7 +261,7 @@ export function SavedScreen() {
                 label: "Conversation",
                 node: (
                   <section className="panel">
-                    <p className="eyebrow">Interview · {day(interview.at)}</p>
+                    <p className="eyebrow">Interview | {day(interview.at)}</p>
                     <div className="saved-talk">
                       {interview.turns.map((t, n) => (
                         <p key={n} className={t.role === "candidate" ? "saved-you" : "saved-her"}>

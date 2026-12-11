@@ -193,7 +193,7 @@ export function NeuralInterviewer({
           ) : (
             <>
               <span className="spinner" aria-hidden="true" />
-              Waiting for the interviewer…
+              Waiting for the interviewer...
             </>
           )}
         </div>

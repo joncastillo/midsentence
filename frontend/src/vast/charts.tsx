@@ -79,10 +79,10 @@ export function OfferChart(props: {
         const o = p.data.offer
         const why = o.eligible ? 'Within all limits' : 'Excluded by: ' + o.rejections.map((r) => r.limit).join(', ')
         return [
-          `<b>${o.gpu_name}</b> · ${o.geolocation ?? '?'}`,
-          `$${o.rate.toFixed(3)}/h ${o.type === 'interruptible' ? '(min bid)' : ''} · est. session $${o.est_session_cost.toFixed(2)}`,
-          `Down ${Math.round(o.inet_down ?? 0)} Mb/s · reliability ${(o.reliability * 100).toFixed(1)}%`,
-          `Download $${o.inet_down_cost?.toFixed(4) ?? '?'}/GB · upload $${o.inet_up_cost?.toFixed(4) ?? '?'}/GB · storage $${o.storage_cost?.toFixed(3) ?? '?'}/GB/mo`,
+          `<b>${o.gpu_name}</b> | ${o.geolocation ?? '?'}`,
+          `$${o.rate.toFixed(3)}/h ${o.type === 'interruptible' ? '(min bid)' : ''} | est. session $${o.est_session_cost.toFixed(2)}`,
+          `Down ${Math.round(o.inet_down ?? 0)} Mb/s | reliability ${(o.reliability * 100).toFixed(1)}%`,
+          `Download $${o.inet_down_cost?.toFixed(4) ?? '?'}/GB | upload $${o.inet_up_cost?.toFixed(4) ?? '?'}/GB | storage $${o.storage_cost?.toFixed(3) ?? '?'}/GB/mo`,
           `CUDA ${o.cuda_max_good}`,
           `${o.verification}`,
           `<span style="color:${o.eligible ? C.ok : C.limit}">${why}</span>`,

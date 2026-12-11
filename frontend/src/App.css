@@ -1976,7 +1976,7 @@ body.popout .captions { max-height: calc(100vh - 9rem); }
 .hints { border-left: 4px solid var(--brand-strong); }
 .note-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .point { padding-left: 1.1em; position: relative; }
-.point::before { content: '•'; position: absolute; left: 0.2em; }
+.point::before { content: '-'; position: absolute; left: 0.2em; }
 .projects { gap: 10px; }
 .project { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 10px; }
 .project-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 14rem; overflow-wrap: anywhere; }

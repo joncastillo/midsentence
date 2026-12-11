@@ -9,17 +9,17 @@ schema creation and cascade deletes.
 
 ## Manual checklist
 
-### Phase 1 — skeleton
-- [ ] `make dev` starts both servers; http://localhost:5173 loads and the header shows "Backend v… · schema 1".
+### Phase 1 - skeleton
+- [ ] `make dev` starts both servers; http://localhost:5173 loads and the header shows "Backend v... | schema 1".
 - [ ] Stop the backend only: the header switches to "Backend unreachable" within 5 s.
 - [ ] Settings shows every section of `config/default.yaml`.
 
 Audio, video, avatar and rental checks are added here as each phase lands.
 
-### Phase 2 — Vast manager
+### Phase 2 - Vast manager
 
 Automated: every limit excludes an offer, cap boundary, bid caps, blocklist, regions, cost formula, ranking, speed-test verdicts
-(warm-up, median, p10, boundary), and dry-run manager flows (confirmation, fail → blocklist → next offer, limit gate, budget cap,
+(warm-up, median, p10, boundary), and dry-run manager flows (confirmation, fail -> blocklist -> next offer, limit gate, budget cap,
 idle timeout and keep-alive, orphan label matching).
 
 Dry run (set `vast.dry_run: true` in Settings):

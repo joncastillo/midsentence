@@ -106,12 +106,12 @@ function ModelInfo() {
               <span key={key} className="info-row">
                 <span className="k">{label}</span>
                 <span className="v">
-                  {info[key]?.where ? `${info[key].where} — ` : ''}
-                  {info[key]?.model ?? '—'}
+                  {info[key]?.where ? `${info[key].where}: ` : ''}
+                  {info[key]?.model ?? '-'}
                 </span>
               </span>
             ))
-          : 'Loading…'}
+          : 'Loading...'}
       </span>
     </span>
   )
@@ -510,7 +510,7 @@ export function Drill({
       <button className="link back" onClick={onBack}>
         <Icon name="back" />
         <span>
-          {section.title} · {group.title}
+          {section.title} | {group.title}
         </span>
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
@@ -567,7 +567,7 @@ export function Drill({
                     <div className="rec-status">
                       <span className="rec-pill">
                         <i className="rec-dot" aria-hidden="true" />
-                        {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}…` : 'Listening') : 'Recording'}
+                        {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}...` : 'Listening') : 'Recording'}
                       </span>
                       <span className="timer" aria-live="off">
                         {clock(elapsed)}
@@ -581,7 +581,7 @@ export function Drill({
                 {phase === 'scoring' && (
                   <p className="scoring" role="status">
                     <span className="spinner" aria-hidden="true" />
-                    Listening back to your answer…
+                    Listening back to your answer...
                   </p>
                 )}
               </div>
@@ -591,7 +591,7 @@ export function Drill({
                 {phase === 'scoring' ? (
                   <p className="scoring" role="status">
                     <span className="spinner" aria-hidden="true" />
-                    Reading your answer…
+                    Reading your answer...
                   </p>
                 ) : (
                   <>
@@ -654,7 +654,7 @@ export function Drill({
               </p>
             )}
             <p className="muted small-text">
-              Aim for {lo}–{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For her moving face and own voice, press "Connect companion" at the top.' : ''}
+              Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For her moving face and own voice, press "Connect companion" at the top.' : ''}
             </p>
           </section>
         )}
@@ -701,7 +701,7 @@ export function Drill({
                 {result.passed
                   ? `You needed ${result.pass_average.toFixed(1)}.`
                   : `You need an average of ${result.pass_average.toFixed(1)} to pass this question.`}
-                {history.length > 1 && <> Your attempts so far: {history.map((h) => h.toFixed(1)).join(' → ')}.</>}
+                {history.length > 1 && <> Your attempts so far: {history.map((h) => h.toFixed(1)).join(', then ')}.</>}
               </p>
             </div>
           </div>

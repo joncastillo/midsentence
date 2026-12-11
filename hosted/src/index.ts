@@ -405,8 +405,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     return json({
       // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
       // Only what will be used as things stand now. The page replaces voice and face when the companion is connected.
-      coach: (await companionCoach(env, asking(user)).catch(() => null)) ? { model: 'Claude Code', where: 'Companion' } : { model: short(COACH_MODEL), where: cf },
-      transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion' } : { model: short(TRANSCRIBE_MODEL), where: cf },
+      coach: (await companionCoach(env, asking(user)).catch(() => null)) ? { model: 'Claude Code', where: 'Companion program on the PC' } : { model: short(COACH_MODEL), where: cf },
+      transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion program on the PC' } : { model: short(TRANSCRIBE_MODEL), where: cf },
       interviewer: { model: 'still picture', where: 'This device' },
       speech: { model: 'system voice', where: 'This device' },
       voice: { model: null, where: 'not available here' },

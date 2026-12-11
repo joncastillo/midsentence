@@ -8,7 +8,7 @@ Status as of 2026-12-10. "Verified" means read on the primary source that day.
 | Audio2Face-3D SDK, UE5 plugin | MIT | Verified (README table; LICENSE files not opened) | github.com/NVIDIA/Audio2Face-3D |
 | Audio2Face-3D models | NVIDIA Open Model License | Verified (README table) | same |
 | Audio2Emotion models | Custom; use allowed with Audio2Face only | Verified (README table) | same |
-| MetaHuman | Claimed: usable in any engine since 5.6, under the UE EULA, free under USD 1M revenue | **Not verified** — metahuman.com/license requires an Epic login | Confirm in a signed-in browser |
+| MetaHuman | Claimed: usable in any engine since 5.6, under the UE EULA, free under USD 1M revenue | **Not verified** - metahuman.com/license requires an Epic login | Confirm in a signed-in browser |
 | Unreal Engine 5.6 | Unreal Engine EULA | Not re-read | unrealengine.com/eula |
 | Pixel Streaming Infrastructure (UE5.8 branch) and `@epicgames-ps/lib-pixelstreamingfrontend-ue5.8` | MIT | Verified (LICENSE.md, npm metadata) | github.com/EpicGamesExt/PixelStreamingInfrastructure |
 | ECharts | Apache-2.0 | Standard | npm |

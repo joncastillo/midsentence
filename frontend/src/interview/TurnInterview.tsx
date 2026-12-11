@@ -47,7 +47,7 @@ function Lines({ text }: { text: string }) {
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean)
-        .map((s, i) => (/^[-•*]\s/.test(s) ? <p key={i} className="point">{s.slice(2)}</p> : <p key={i}>{s}</p>))}
+        .map((s, i) => (/^[-*\u2022]\s/.test(s) ? <p key={i} className="point">{s.slice(2)}</p> : <p key={i}>{s}</p>))}
     </>
   )
 }
@@ -323,7 +323,7 @@ export function TurnInterview() {
         onState: setPhase,
         onLevel: setLevel,
         onCaption: (role, text, interrupted) => {
-          said.push({ role, text: interrupted ? `${text} —` : text })
+          said.push({ role, text: interrupted ? `${text} -` : text })
           setTurns([...said])
         },
         onEnd: (problem) => {
@@ -467,12 +467,12 @@ export function TurnInterview() {
   )
   const status: Record<Phase, string> = {
     idle: '',
-    face: 'Waking her up… the first time takes about twenty seconds.',
-    thinking: 'She is thinking…',
+    face: 'Waking her up... the first time takes about twenty seconds.',
+    thinking: 'She is thinking...',
     speaking: 'She is speaking. Tap Interrupt to cut in.',
     listening: 'Listening. Pause when you have finished.',
-    transcribing: 'Got it…',
-    connecting: 'Connecting…',
+    transcribing: 'Got it...',
+    connecting: 'Connecting...',
     live: 'Live. Speak naturally; you can talk over her.',
   }
   const groups = [
@@ -634,7 +634,7 @@ export function TurnInterview() {
                     {t.text}
                   </p>
                 ))}
-                {heard && <p className="muted">You: {heard}…</p>}
+                {heard && <p className="muted">You: {heard}...</p>}
               </section>
             )}
             {help && (
@@ -643,7 +643,7 @@ export function TurnInterview() {
                   <strong>Hints</strong>
                   <button className="link" onClick={() => setHelp(null)}>Hide</button>
                 </div>
-                {help.loading ? <p className="muted">Thinking of hints…</p> : help.error ? <p className="error">{help.error}</p> : <Lines text={help.text} />}
+                {help.loading ? <p className="muted">Thinking of hints...</p> : help.error ? <p className="error">{help.error}</p> : <Lines text={help.text} />}
                 {!help.loading && phase === 'listening' && <p className="muted small-text">Take your time: she waits until you start speaking.</p>}
               </section>
             )}
@@ -652,7 +652,7 @@ export function TurnInterview() {
                 <div className="note-head">
                   <strong>How it went</strong>
                 </div>
-                {review.loading ? <p className="muted">Writing your review…</p> : review.error ? <p className="error">{review.error}</p> : <Lines text={review.text} />}
+                {review.loading ? <p className="muted">Writing your review...</p> : review.error ? <p className="error">{review.error}</p> : <Lines text={review.text} />}
               </section>
             )}
           </>

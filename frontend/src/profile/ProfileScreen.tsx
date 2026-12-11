@@ -25,7 +25,7 @@ export function ProfileScreen() {
   if (!data)
     return (
       <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>
-        {error ?? 'Loading your profile…'}
+        {error ?? 'Loading your profile...'}
       </p>
     )
   return (
@@ -106,7 +106,7 @@ function ProjectsEditor() {
                         {p.url.replace(/^https?:\/\//, '')}
                       </a>
                     )}
-                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '…' : p.description}</p>}
+                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '...' : p.description}</p>}
                     {/^https:\/\/github\.com\//.test(p.url) && (
                       <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used. A GitHub token below lets the site read private ones.'}</p>
                     )}
@@ -131,7 +131,7 @@ function ProjectsEditor() {
                   />
                   <div className="actions">
                     <button className="primary" disabled={saving || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
-                      {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add project'}
+                      {saving ? 'Saving...' : draft.id ? 'Save changes' : 'Add project'}
                     </button>
                     <button onClick={() => setDraft(null)}>Cancel</button>
                   </div>
@@ -149,7 +149,7 @@ function ProjectsEditor() {
                 >
                   <label className="small-text">
                     <b>GitHub token for private projects</b> {hasToken ? '(one is stored)' : ''}
-                    <input type="password" autoComplete="off" placeholder="github_pat_…" maxLength={260} value={token} onChange={(e) => setToken(e.target.value)} />
+                    <input type="password" autoComplete="off" placeholder="github_pat_..." maxLength={260} value={token} onChange={(e) => setToken(e.target.value)} />
                   </label>
                   <p className="muted small-text">
                     Make a fine-grained token on GitHub with read-only "Contents" access to just the repositories you list here. The site keeps it encrypted, uses it only to read

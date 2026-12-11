@@ -30,7 +30,7 @@ export function RentalHud({ status, onStatus }: { status: RentalStatus | null; o
         </div>
         <div>
           <span className="k">Cost so far</span>
-          <span className="v" title={`compute ${usd(r.cost.compute, 4)} · download ${usd(r.cost.download, 4)} · storage ${usd(r.cost.storage, 4)}`}>
+          <span className="v" title={`compute ${usd(r.cost.compute, 4)} | download ${usd(r.cost.download, 4)} | storage ${usd(r.cost.storage, 4)}`}>
             {usd(r.cost.total, 3)}
           </span>
         </div>
@@ -44,17 +44,17 @@ export function RentalHud({ status, onStatus }: { status: RentalStatus | null; o
         </div>
         <div>
           <span className="k">GPU</span>
-          <span className="v">{r.gpu ? `${Math.round(r.gpu.util_pct)}% · ${(r.gpu.vram_used_mb / 1024).toFixed(1)}/${Math.round(r.gpu.vram_total_mb / 1024)} GB` : '—'}</span>
+          <span className="v">{r.gpu ? `${Math.round(r.gpu.util_pct)}% | ${(r.gpu.vram_used_mb / 1024).toFixed(1)}/${Math.round(r.gpu.vram_total_mb / 1024)} GB` : '-'}</span>
         </div>
         <div>
           <span className="k">Download</span>
           <span className="v">
-            {r.speed?.median_mbps != null ? `${Math.round(r.speed.median_mbps)} Mb/s` : r.speed?.live_mbps != null ? `${Math.round(r.speed.live_mbps)} Mb/s (${(r.speed.t ?? 0) + 1}/${r.speed.of}s)` : '—'}
+            {r.speed?.median_mbps != null ? `${Math.round(r.speed.median_mbps)} Mb/s` : r.speed?.live_mbps != null ? `${Math.round(r.speed.live_mbps)} Mb/s (${(r.speed.t ?? 0) + 1}/${r.speed.of}s)` : '-'}
           </span>
         </div>
         <div>
           <span className="k">Audio latency</span>
-          <span className="v">—</span>
+          <span className="v">-</span>
         </div>
         <button onClick={() => act(api.shutdown('destroy'))} title="Destroy the instance now; billing stops">
           Shut down
@@ -188,7 +188,7 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
       <span className="rental-timer">{timer}</span>
       {onDestroy && (
         <button className="rental-destroy" disabled={busy} onClick={destroy} title="Destroy the rented GPU">
-          {busy ? '…' : 'Destroy'}
+          {busy ? '...' : 'Destroy'}
         </button>
       )}
       <div className="rental-pop" role="tooltip">
@@ -211,7 +211,7 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
           <dd>${r.dph.toFixed(3)}/h total</dd>
           <dt>Data</dt>
           <dd>
-            ↓ {perGb(r.downloadUsdGb)} · ↑ {perGb(r.uploadUsdGb)}
+            down {perGb(r.downloadUsdGb)} | up {perGb(r.uploadUsdGb)}
           </dd>
           {r.downloadMbps ? (
             <>
@@ -308,7 +308,7 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => void api.config().then(setConfig).catch(() => setNote('Could not read the settings.')), [])
-  if (!config) return <p className="muted">{note ?? 'Loading the limits…'}</p>
+  if (!config) return <p className="muted">{note ?? 'Loading the limits...'}</p>
   const save = () => {
     const patch: AppConfig = {}
     for (const l of LIMITS) {
@@ -397,7 +397,7 @@ function RentGate({ onOpen }: { onOpen: () => void }) {
         <input type="password" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} disabled={!!key} />
       </label>
       <button className="primary" disabled={busy || !(key.trim() || code.trim())}>
-        {busy ? 'Checking…' : 'Continue'}
+        {busy ? 'Checking...' : 'Continue'}
       </button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>

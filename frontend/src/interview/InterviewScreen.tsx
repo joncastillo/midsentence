@@ -8,7 +8,7 @@ import { TurnInterview } from './TurnInterview'
 import { useInterview } from './useInterview'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const ms = (v: number | null | undefined, digits = 0) => (v == null ? '—' : `${v.toFixed(digits)} ms`)
+const ms = (v: number | null | undefined, digits = 0) => (v == null ? '-' : `${v.toFixed(digits)} ms`)
 
 export function InterviewScreen() {
   const [status, setStatus] = useState<AvatarStatus | null>(null)
@@ -64,7 +64,7 @@ export function InterviewScreen() {
       <div className="actions interview-actions">
         {model && !model.running && !hosted && (
           <button className="primary big" disabled={model.starting} onClick={() => run(api.sophonStart)}>
-            {model.starting ? `Getting the conversation ready… ${clock(model.starting_for_s ?? 0)} of about 5:00` : 'Get the conversation ready'}
+            {model.starting ? `Getting the conversation ready... ${clock(model.starting_for_s ?? 0)} of about 5:00` : 'Get the conversation ready'}
           </button>
         )}
         {model?.running && !inCall && (
@@ -108,7 +108,7 @@ export function InterviewScreen() {
           {interview.turns.map((t, i) => (
             <p key={i}>
               {t.text}
-              {t.interrupted && <span className="muted"> — interrupted</span>}
+              {t.interrupted && <span className="muted"> - interrupted</span>}
             </p>
           ))}
         </section>
@@ -122,7 +122,7 @@ export function InterviewScreen() {
             </div>
           )}
           <p className="muted small-text">
-            Conversation model: {model?.model ?? '—'} ({model?.running ? 'running' : model?.starting ? 'starting' : 'stopped'}), voice {model?.voice ?? '—'}.
+            Conversation model: {model?.model ?? '-'} ({model?.running ? 'running' : model?.starting ? 'starting' : 'stopped'}), voice {model?.voice ?? '-'}.
           </p>
           {n?.connected && !inCall && (
             <div className="actions">
@@ -133,7 +133,7 @@ export function InterviewScreen() {
           )}
           <section className="avatar-stats" aria-label="Interviewer diagnostics">
             <div><span className="k">Interviewer</span><span className="v">{n?.connected ? 'running' : starting ? 'starting' : 'stopped'}</span></div>
-            <div><span className="k">Video</span><span className="v">{n?.hello ? `${n.hello.width}×${n.hello.height}, ${n.hello.fps} fps` : '—'}</span></div>
+            <div><span className="k">Video</span><span className="v">{n?.hello ? `${n.hello.width}x${n.hello.height}, ${n.hello.fps} fps` : '-'}</span></div>
             <div><span className="k">Render per slice</span><span className="v">{ms(n?.last_gen_ms)}</span></div>
             <div><span className="k">Buffered in browser</span><span className="v">{ms(player?.bufferedMs)}</span></div>
             <div><span className="k">Last gap</span><span className="v">{ms(player?.lateMs)}</span></div>
@@ -171,8 +171,8 @@ function UnrealInterviewer({ status }: { status: AvatarStatus }) {
         <summary>Details</summary>
         <section className="disclosure-body avatar-stats" aria-label="Interviewer diagnostics">
         <div><span className="k">Unreal</span><span className="v">{status.unreal_connected ? 'connected' : 'not connected'}</span></div>
-        <div><span className="k">Face animation</span><span className="v">{status.unreal_connected ? (status.audio2face ? 'Audio2Face' : 'audio level only') : '—'}</span></div>
-        <div><span className="k">Frame rate</span><span className="v">{s?.fps != null ? `${s.fps.toFixed(0)} fps` : '—'}</span></div>
+        <div><span className="k">Face animation</span><span className="v">{status.unreal_connected ? (status.audio2face ? 'Audio2Face' : 'audio level only') : '-'}</span></div>
+        <div><span className="k">Frame rate</span><span className="v">{s?.fps != null ? `${s.fps.toFixed(0)} fps` : '-'}</span></div>
         <div><span className="k">GPU frame</span><span className="v">{ms(s?.gpu_ms, 1)}</span></div>
         <div><span className="k">Audio buffered</span><span className="v">{ms(s?.buffered_ms)}</span></div>
         <div><span className="k">Chunk age</span><span className="v">{ms(s?.chunk_age_ms)}</span></div>

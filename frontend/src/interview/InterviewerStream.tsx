@@ -44,7 +44,7 @@ export function InterviewerStream({ signallingUrl }: { signallingUrl: string }) 
   return (
     <div className="stream">
       <div ref={parent} className="stream-video" />
-      {phase !== 'live' && <div className="stream-overlay">{phase === 'connecting' ? 'Connecting to the interviewer…' : 'The interviewer stream ended.'}</div>}
+      {phase !== 'live' && <div className="stream-overlay">{phase === 'connecting' ? 'Connecting to the interviewer...' : 'The interviewer stream ended.'}</div>}
       {needsClick && (
         <button
           className="primary stream-overlay"

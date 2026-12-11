@@ -6,12 +6,12 @@ wins where the two disagree.
 
 ## Verified ground truth (checked 2026-12-10)
 
-### Sophon-Realtime — repo `adventists-ai/sophon-realtime` (Apache-2.0 code and weights)
+### Sophon-Realtime - repo `adventists-ai/sophon-realtime` (Apache-2.0 code and weights)
 
 Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realtime/duplex.py`, `live/sophon_live/adapters.py`:
 
-- Install `pip install "sophon-realtime[trt]"`, Python 3.12, Linux, CUDA 13 (deploy doc: NVIDIA driver ≥ 580).
-  vLLM 0.30 / vLLM-Omni 0.30. Without `[trt]` the voice path is ~3× slower; success log line is
+- Install `pip install "sophon-realtime[trt]"`, Python 3.12, Linux, CUDA 13 (deploy doc: NVIDIA driver >= 580).
+  vLLM 0.30 / vLLM-Omni 0.30. Without `[trt]` the voice path is ~3x slower; success log line is
   `Loaded flow-estimator TensorRT engine`.
 - Launch `sophon-realtime serve` (port 8000) or `cd tag && GPU=0 PORT=8000 bash start.sh`.
 - Tag: ~65 GB on one 80 GB GPU, weights ~42 GB.
@@ -19,19 +19,19 @@ Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realt
   - First message: `session.update` with `session: {modalities: ["audio","text"], input_audio_format: "pcm_f32le",
     output_audio_format: "pcm16", voice, instructions, turn_detection: {type: "server_vad", ...},
     extra_body: {auto_response: true, language: "en", history: [...]}}`. Wait for `session.created`.
-  - **Input:** `{"type":"input_audio_buffer.append","audio":<base64>,"format":"pcm_f32le","sample_rate_hz":16000}` —
+  - **Input:** `{"type":"input_audio_buffer.append","audio":<base64>,"format":"pcm_f32le","sample_rate_hz":16000}` -
     float32 LE mono 16 kHz. The server rejects other formats/rates. Reference clients send 80 ms frames.
   - **Output:** `response.output_audio.delta` (`delta` = base64 PCM16 mono, `sample_rate_hz` default 24000),
     `response.output_audio_transcript.delta` / `response.output_text.delta` / `response.text.delta` (assistant text),
     `response.done`, `audio.cancelled` (**barge-in signal**), `session.updated`, `error`. Close with `session.close`.
-  - **System prompt:** `session.update` → `instructions`. Can be changed mid-call (takes effect next reply); resend
+  - **System prompt:** `session.update` -> `instructions`. Can be changed mid-call (takes effect next reply); resend
     `extra_body` with it and wait for `session.updated`. **Voice cannot change after audio has started.**
   - No user-speech transcript event on `/v1/realtime` was found; the `live/` gateway (8780) emits
     `session.input_transcript.delta` using an extra ASR model (~2 GB). We run faster-whisper locally anyway.
 - `POST /v1/chat/completions`: system message = prompt, audio as `input_audio` (wav, base64), streamed deltas with
   `modality: "audio"` being base64 WAV chunks at 24 kHz. Text deltas have sound tags removed.
 - Voices: `chelsie` (default), `vivian_zh`, `ryan_en`, `brand_zh`, `brand_en`. Clones go in `model/voices/` or `SOPHON_VOICES`.
-- Sound tags (Tag): `[laughter]`, `[breath]`, `[sigh]`, `[cough]`, `<laughter>…</laughter>`, `<strong>…</strong>`.
+- Sound tags (Tag): `[laughter]`, `[breath]`, `[sigh]`, `[cough]`, `<laughter>...</laughter>`, `<strong>...</strong>`.
 
 **Differences from the spec (source wins):**
 
@@ -39,11 +39,11 @@ Confirmed from README, `tag/README.md`, `tag/start.sh`, `tag/plugin/sophon_realt
 | --- | --- |
 | `SOPHON_MPS=0` disables MPS | No such variable. `start.sh` reads `MPS` (default 1). |
 | Tag first audio ~0.6 s, Flash ~0.31 s | Tag ~0.45 s (0.43 s measured on H100), Flash 0.22 s. |
-| First start 7–8 min (maybe 15–20) | README: first start 15–20 min, later 5–8 min. Budget for 20. |
+| First start 7-8 min (maybe 15-20) | README: first start 15-20 min, later 5-8 min. Budget for 20. |
 | 32B Tag is the recommended build | Repo headline is now **v2 (29B)**, `session.update` instructions, ~0.5 s. 32B Tag is the v1 family. The user chose v2. |
-| RTX PRO 6000 unmentioned | Only mentioned as a bench machine for **4B** builds, and "E2E voice stages run about 2× slower on an RTX PRO 6000". Nothing on 32B Tag or sm_120. Smoke test in Phase 3 still required. |
+| RTX PRO 6000 unmentioned | Only mentioned as a bench machine for **4B** builds, and "E2E voice stages run about 2x slower on an RTX PRO 6000". Nothing on 32B Tag or sm_120. Smoke test in Phase 3 still required. |
 
-### Sophon-Realtime v2 (29B) — the default build (user decision 2026-12-10: "latest duplex model")
+### Sophon-Realtime v2 (29B) - the default build (user decision 2026-12-10: "latest duplex model")
 
 Released 2026-12-08, updated 12-09. From the repo README:
 
@@ -51,20 +51,20 @@ Released 2026-12-08, updated 12-09. From the repo README:
   **not** in the GitHub repo. Read those files on the instance in Phase 3 before writing the relay.
 - Install (Linux, Python 3.12): `uv pip install vllm==0.30.0 --torch-backend=auto`, `vllm-omni==0.30.0`,
   `duplexjev-vllm==0.6.0 aiohttp numpy`. Launch `bash serve.sh --gpu 0 --port 8000` (`--live` adds Live mode on 8003).
-  Ready line: `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime`. Start-up 3–5 min. No `[trt]` step is mentioned.
+  Ready line: `Sophon-Realtime v2 is ready: ws://0.0.0.0:8000/v1/realtime`. Start-up 3-5 min. No `[trt]` step is mentioned.
 - One 80 GB GPU, first audio ~0.5 s (as fast as 0.25 s on an H100). A 4-bit build fits 32 GB (~27 GB used, ~1 s).
-- Same `/v1/realtime` (OpenAI Realtime events); persona via `session.update` → `instructions`. Extra: `extra_body.thought_events`
+- Same `/v1/realtime` (OpenAI Realtime events); persona via `session.update` -> `instructions`. Extra: `extra_body.thought_events`
   gives `thought.delta` / `thought.done`; image input via `input_image_buffer.append`. Voice cloning and tool calling since 12-09.
 - Much better turn-taking than v1: takes over on a bare "mm-hm" 0% (v1 34.5%), on a pause 3.2% (v1 35.2%), stops on interruption 100%.
   It sometimes says a short filler before a conclusion, and can start early on long questions with pauses.
 
-### Vast.ai — docs.vast.ai
+### Vast.ai - docs.vast.ai
 
 Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST_API_KEY`):
 
-- Exact names confirmed: `RTX PRO 6000 S`, `RTX PRO 6000 WS`, `RTX PRO 6000 Max-Q`, all 96 GB (`gpu_ram` ≈ 97–98k MB).
+- Exact names confirmed: `RTX PRO 6000 S`, `RTX PRO 6000 WS`, `RTX PRO 6000 Max-Q`, all 96 GB (`gpu_ram` ~ 97-98k MB).
   Cheapest on-demand at probe time: Max-Q $0.66/h, WS $0.87/h, S $1.20/h. Bids from $0.22/h.
-- Other ≥ 90 GB single-GPU offers exist (`H100 NVL` 94 GB from $1.94, `H200 NVL`, `GB10` — a DGX Spark-class device, too slow, never match it).
+- Other >= 90 GB single-GPU offers exist (`H100 NVL` 94 GB from $1.94, `H200 NVL`, `GB10` - a DGX Spark-class device, too slow, never match it).
 - `GET /api/v0/instances/` is **deprecated (410)**: use `GET /api/v1/instances/`. `GET /api/v0/users/current/` gives `credit`.
   `GET /api/v0/ssh/` lists SSH keys (the app's key is registered).
 - Offers also carry `compute_cap`, `gpu_arch`, `driver_version`, `direct_port_count`, `geolocode`, `reliability2`, `discounted_dph_total`.
@@ -75,12 +75,12 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   **`gpu_ram` is in MB** in REST. `geolocation` filter takes two-letter codes. Defaults already apply `verified`, `rentable`, not `rented`.
 - Create: `PUT /asks/{offer_id}/` with `image, disk, runtype, onstart, label, env, price` (bid only). Returns `new_contract` = instance id.
   `onstart` is limited to 4048 chars (gzip+base64 beyond that). Rate limit 429 on create.
-- Show: `GET /instances/{id}/` → `{"instances": {...}}`; fields `actual_status`, `ssh_host`, `ssh_port`, `label`, `is_bid`, `dph_total`.
+- Show: `GET /instances/{id}/` -> `{"instances": {...}}`; fields `actual_status`, `ssh_host`, `ssh_port`, `label`, `is_bid`, `dph_total`.
   `actual_status` of `exited` / `unknown` / `offline` never recovers: destroy and retry.
 - Destroy: `DELETE /instances/{id}/`. Stop/start/label: `PUT /instances/{id}/` with `{"state": "stopped"|"running"}` or `{"label": ...}`.
 - SDK: `pip install vastai` (`from vastai import VastAI`); `vastai-sdk` is deprecated. We call REST directly with httpx so
   responses can be recorded for dry-run mode.
-- **Scoped API keys exist but are coarse.** Categories only (`instance_read`, `instance_write`, …). `instance_write` covers
+- **Scoped API keys exist but are coarse.** Categories only (`instance_read`, `instance_write`, ...). `instance_write` covers
   create *and* destroy for every instance. Constraints (`eq/lte/gte` on params) are documented only for read endpoints.
   So a watchdog key on the rented host could create or destroy any instance on the account. **Ask the user before deploying the
   on-instance watchdog**; test in Phase 2 whether a constraint on destroy for one instance id is accepted.
@@ -90,13 +90,13 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 - **Audio2Face-3D** (github.com/NVIDIA/Audio2Face-3D): UE plugin v2.5 for **UE 5.5 and 5.6** (downloads are `v2.5.0rc3`), MIT.
   Models: NVIDIA Open Model licence. Audio2Emotion models: custom, use with Audio2Face only. No UE 5.7 support found.
   (The project now builds on UE 5.8.)
-- Local execution is Windows-only; Ampere/Ada/Blackwell; 2.9–4.4 GiB VRAM depending on model (v3.0 diffusion 4.4, v2.3 regression ~3).
+- Local execution is Windows-only; Ampere/Ada/Blackwell; 2.9-4.4 GiB VRAM depending on model (v3.0 diffusion 4.4, v2.3 regression ~3).
 - **Streaming audio is supported, C++ only** (`ACERuntime` module):
   `FACERuntimeModule::Get().AnimateFromAudioSamples(Consumer, TArrayView<const int16|float>, NumChannels, SampleRate,
   bEndOfSamples, EmotionParameters, Audio2FaceParameters, ProviderName)`, `EndAudioSamples(Consumer)`,
   `CancelAnimationGeneration(Consumer)`. Any sample rate, PCM16 or float32. Consumer is a `UACEAudioCurveSourceComponent`,
   which also plays the audio. After cancel, buffered animation "may continue to briefly play" and the session must be ended
-  before new samples are accepted — this is the barge-in risk for the 100 ms target.
+  before new samples are accepted - this is the barge-in risk for the 100 ms target.
 - These API details come from the archived **2.4** docs (live ACE docs moved; 2.5 docs not located). Re-check against the 2.5 plugin headers.
 - Not found: the "multiple local sessions are unstable" warning (run one session anyway), and a local Audio2Emotion provider
   (docs say A2F-3D itself "detects emotions from the audio input").
@@ -107,7 +107,7 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 
 ## Vast manager (Phase 2)
 
-- Code: `backend/midsentence/vast/` — `client.py` (REST), `offers.py` (pure limit/cost/rank logic), `speedtest.py` (pure verdict),
+- Code: `backend/midsentence/vast/` - `client.py` (REST), `offers.py` (pure limit/cost/rank logic), `speedtest.py` (pure verdict),
   `manager.py` (lifecycle + safety nets), `ssh.py`, `dryrun.py`, `routes.py`. Scripts that run on the instance: `remote/`.
 - **The gate:** `RentalManager.assert_rentable` runs immediately before the only `create_instance` call. After creation the
   instance's real `dph_total` is re-checked against the cap and the instance is destroyed if it is higher.
@@ -116,10 +116,10 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
   `"<type>:<id>"` everywhere (API field `key`). Never classify by `is_bid`.
 - **Dry run** (`vast.dry_run: true`, or no API key): recorded offers + simulated instance and host. Uses its own database
   `data/midsentence.dryrun.db` so simulated rentals, blocklist entries and consent never touch real records. The first machine
-  rented in a dry run always fails the speed test, which exercises destroy → blocklist → next offer.
+  rented in a dry run always fails the speed test, which exercises destroy -> blocklist -> next offer.
 - **Speed test** (`remote/speedtest.py`, stdlib only): parallel HTTP range downloads of the real weight files from Hugging Face,
   data discarded. Chosen over "start the real download and keep partial files" because it needs no install step on a billing
-  machine; the ~2 GB re-download costs seconds. Verdict: median ≥ `min_sustained_mbps` and p10 ≥ half of it, after warm-up.
+  machine; the ~2 GB re-download costs seconds. Verdict: median >= `min_sustained_mbps` and p10 >= half of it, after warm-up.
 - **Watchdog** (`remote/watchdog.sh`): uses `CONTAINER_API_KEY`, the per-instance key Vast injects into every container
   (docs show it can stop/destroy its own instance). **The account API key is never copied to the host.** Its exact scope is not
   documented; verify on the first real rental that destroy works, else it falls back to stop.
@@ -138,7 +138,7 @@ Live findings (2026-12-10, key from env `APIKEY_VAST_AI`, also accepted as `VAST
 
 The user redefined the product: "this is supposed to train a person for interviewing ... lessen technical stuff". Sections:
 elevator pitch, comprehensive behavioural bank, technical questions from the resume and job description. Per question the loop is
-ask → spoken answer → score → encouraging advice → try again, until the average passes. Fillers, gaze and expression count.
+ask -> spoken answer -> score -> encouraging advice -> try again, until the average passes. Fillers, gaze and expression count.
 It must work on a phone and look modern. Accounts keep each person's resume, job description and progress.
 
 - **Everything in the drill runs locally and free; no Sophon and no rental are needed for it.**
@@ -151,7 +151,7 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
   (`five_years`, `greatest_weakness`...) under the STAR rubric. No per-question rubric override yet.
 - `practice/routes.py`: `GET /course`, `PUT /profile`, `POST /document` (PDF via pypdf, .docx via python-docx, text; only the
   extracted text is stored; legacy .doc is refused), `POST /generate/{section}/{group}`, `POST /attempt` (multipart audio + the
-  browser's camera summary), `POST /say` (TTS → `NeuralAvatar.play_pcm`), `GET /models`. All but `/models` need a signed-in user.
+  browser's camera summary), `POST /say` (TTS -> `NeuralAvatar.play_pcm`), `GET /models`. All but `/models` need a signed-in user.
 - Scoring: rubric criteria from the coach model (JSON, 1-5 each) + `delivery` (computed: fillers per minute, pace 120-170 wpm,
   long pauses, length vs target; `practice/delivery.py`, pure and tested) + `presence` when the camera is on (eye-contact share
   etc.). The average of all of them is compared with `pass_average`.
@@ -169,7 +169,7 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
   5 s, voice synthesis 1.2-1.9 s for 5-7 s of speech, first spoken slice ~3-4 s after the request. **VRAM is the limit:
   23.7 of 24.5 GB with qwen3:14b + FlashHead + Whisper loaded, and FlashHead's render slows to 480-600 ms per slice.**
   `qwen3:8b` as coach would free ~4 GB if it scores well enough (not compared yet).
-- UI: `Practice` (home) → `practice/PracticeScreen.tsx`, `Drill.tsx`; `Models` tab (`models/ModelsScreen.tsx`: which model does
+- UI: `Practice` (home) -> `practice/PracticeScreen.tsx`, `Drill.tsx`; `Models` tab (`models/ModelsScreen.tsx`: which model does
   each job, live-conversation model `sophon.source: local|vast`, Vast screen only under "vast"); `Mock interview` is the old
   duplex screen. Sign-in gate in `App.tsx`.
 - **Stale backend:** `uvicorn --reload` under `make dev` again failed to pick up config/model changes (Settings save failed with
@@ -178,7 +178,7 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
   Start: `wsl -d Ubuntu -- bash /mnt/d/ai_models/sophon/start_4b.sh` (ready in ~4.5 min: `Application startup complete`; the
   script returns, the server stays up; stop with `pkill -f bin/vllm` inside WSL). It uses 22.7 of 24.5 GB, so nothing else fits.
   Measured with `SophonRealtime`: first audio **0.41 s** after speech ends (server-side 0.2 s after it decides to reply), PCM16
-  24 kHz in growing chunks (0.16 → 0.96 s), input pcm_f32le 16 kHz accepted, `session.created` at once.
+  24 kHz in growing chunks (0.16 -> 0.96 s), input pcm_f32le 16 kHz accepted, `session.created` at once.
   - **Barge-in is `overlap.decision` with `action: "barge_in"`** (~0.25 s after speech starts), not `audio.cancelled`, which this
     build never sent; `realtime.py` maps both to `cancelled`. A stream of `overlap.decision action=listen` arrives every ~80 ms.
   - Other events seen: `input_audio_buffer.speech_started|stopped` (with ms offsets: usable for the candidate's turn timing),
@@ -202,7 +202,7 @@ It must work on a phone and look modern. Accounts keep each person's resume, job
     new install (Vast included) before the first session. **Never clone a real person who has not agreed** (the user asked for
     David Attenborough; refused).
   - Fish Audio API: `POST https://api.fish.audio/v1/tts`, header `model: s3-pro-free` ($0, fair use), JSON `{text, reference_id,
-    format}` → audio bytes; `GET /model/{id}` describes a voice. Without the `model` header it bills as `s3-pro`.
+    format}` -> audio bytes; `GET /model/{id}` describes a voice. Without the `model` header it bills as `s3-pro`.
   - With a clearly candidate-style clip it held the interviewer role and asked a relevant follow-up, first audio 0.7-0.9 s after
     the candidate stopped (measured from the end of the clip, which includes its trailing silence).
   - Not checked: whether it holds the interviewer persona (the only clip used was an interviewer's greeting, and it answered as
@@ -221,7 +221,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   across different projects"). D1 `utility-forge` holds `users` (username, base64 salt + PBKDF2-SHA256 hash), `sessions` (epoch
   expiry) and `attempts`; Utility Forge (`D:\dev\projects\utility-forge`, owner of those tables and their migrations) and Anzan use
   them. **Never alter or migrate those three tables from here.** MidSentence adds only `midsentence_members` (who has joined, and the
-  administrator flag), `midsentence_profiles`, `midsentence_attempts`. Username 3-20 of `[A-Za-z0-9_-]`, password ≥ 8, as on the
+  administrator flag), `midsentence_profiles`, `midsentence_attempts`. Username 3-20 of `[A-Za-z0-9_-]`, password >= 8, as on the
   other sites. An existing account signs in and is asked for the invite code once to join; a new account needs it at sign-up.
   Our rate-limit rows in `attempts` use keys starting `ms:`. Own cookie (`midsentence_session`), 30 days. `hosted/shared_local.sql`
   recreates the shared tables for `wrangler dev` only; `.dev.vars` needs `LOCAL_DEV=1` (dev serves http under the production host).
@@ -302,15 +302,15 @@ in everything a person sees (user, same day); code, package and folder names sta
   `response.done` with `status: "cancelled"`. Built-in voices are only `chelsie*`; a clone must be `voices/clone_<name>.wav`
   (6-40 lowercase alphanumerics) and is requested as `clone_<name>`: ours is `clone_emmainterviewer` (copy of `data/voices/emma.wav`,
   bundled into the Worker from `hosted/assets/`, git-ignored: copy it there before deploying from a fresh checkout).
-- **Route to the machine:** Worker binding `GPU` (Workers VPC service `midsentence-gpu`) → named tunnel `midsentence-gpu` (no public
-  hostname; token in `data/keys/gpu_tunnel_token.txt` and Worker secret `TUNNEL_TOKEN`) → `cloudflared` on the machine →
-  `remote/gate.py` on 127.0.0.1:8001 → model on 8000. Rehearsed with a dummy model on this PC only.
+- **Route to the machine:** Worker binding `GPU` (Workers VPC service `midsentence-gpu`) -> named tunnel `midsentence-gpu` (no public
+  hostname; token in `data/keys/gpu_tunnel_token.txt` and Worker secret `TUNNEL_TOKEN`) -> `cloudflared` on the machine ->
+  `remote/gate.py` on 127.0.0.1:8001 -> model on 8000. Rehearsed with a dummy model on this PC only.
 - **The site rents by itself** (`hosted/src/rent.ts`, administrator only): `/api/vast/*` and `/api/config` in the PC's shapes so
   `VastScreen` and `RentLimits` are reused; limits in `midsentence_settings`, port of `vast/offers.py` in `hosted/src/offers.ts`
   (parity test: rerun `scripts/export_offer_cases.py` after changing the Python). The machine sets itself up from `onstart`:
   files from `/api/machine/file/*` with a per-rental key, `remote/hosted_agent.sh` reports stage and bytes every 20 s to
   `/api/machine/report` (200 = heartbeat for the watchdog, 410 = destroy yourself). **The model download is the speed test**
-  (user's idea): rate over model folder + HF cache after a 90 s warm-up, below `min_sustained_mbps` → destroy and blocklist;
+  (user's idea): rate over model folder + HF cache after a 90 s warm-up, below `min_sustained_mbps` -> destroy and blocklist;
   `hf download --max-workers 16`. Cron also destroys on price above cap, 60 min without ready, or 15 min of silence.
   The panel was checked in desktop WebKit at iPhone size (local copy). The PC path still uses the separate speed test.
 - **First rental from the site (2026-12-11, user: on demand, at most $1.20/h, destroy after the tests):** the operator key
@@ -330,7 +330,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   (list, save as new, update, delete; 20 per kind), controls under each text box.
 - **First conversation with the 29B model, with her face, through the live site (2026-12-11; instance 65119363, Germany,
   RTX PRO 6000 Max-Q, on demand $1.00/h, destroyed after: 45 min, $0.76).** Scripted candidate (`site_talk.py` in the session
-  scratchpad, operator key) → Worker → tunnel → gate `/v1/stage` → model + FlashHead on one card. Recording:
+  scratchpad, operator key) -> Worker -> tunnel -> gate `/v1/stage` -> model + FlashHead on one card. Recording:
   `data/avatar_trial/site_interview.mp4` (left ear candidate, right ear her).
   - Voice `clone_emmainterviewer` was used; she held the interviewer role and used the resume. Session open 0.8 s.
   - **With the face her first sound reaches the page 3-5 s after the candidate stops** (model reply + 0.96 s slice + render
@@ -350,13 +350,13 @@ in everything a person sees (user, same day); code, package and folder names sta
   - `on_machine.py` gives up after ~2 minutes: poll with short commands.
   - Other builds on Hugging Face (sizes read, none run): `Sophon-Realtime-v2-29B-4bit` 22 GB (fits 32 GB VRAM, ~1 s first audio).
 - **Direction (user, 2026-12-11): "i'm thinking we dont need full duplex at all"**, pointing at their Agent Assist project
-  (`C:\dev\projects\personal\Agent_Assist`: turn-based mock interviewer, pause → transcribe → language model → reply, model picked
+  (`C:\dev\projects\personal\Agent_Assist`: turn-based mock interviewer, pause -> transcribe -> language model -> reply, model picked
   from OpenAI / Claude / local Ollama, models without a key disabled). Asked for: replies from the ChatGPT and Claude APIs, and
   the local abliterated Qwen "if all needed models still fit". "we will rarely use this app": no Docker image, no R2 bucket.
   Fish Audio's Duplex API (`live-3`, $1.00 per session hour, 30 min cap) was priced and not chosen.
 - **Turn-based interview on the site (2026-12-11, deployed).** With no GPU rented, the Interview tab shows
-  `frontend/src/interview/TurnInterview.tsx`: she asks → you answer → a pause (Settings: 1-4 s, default 1.8) ends the turn →
-  `/api/practice/transcribe` → `POST /api/interview/turn {model, history}` → the device says her line (Interrupt and Done buttons).
+  `frontend/src/interview/TurnInterview.tsx`: she asks -> you answer -> a pause (Settings: 1-4 s, default 1.8) ends the turn ->
+  `/api/practice/transcribe` -> `POST /api/interview/turn {model, history}` -> the device says her line (Interrupt and Done buttons).
   `hosted/src/talk.ts`: Claude (Opus/Sonnet/Haiku 5.5 through `@anthropic-ai/sdk`, effort low, refusal fallback on), OpenAI
   (`gpt-6.1-sol`, `gpt-6-luna` through `/v1/responses`), Workers AI Llama (free allowance); a model without its key is greyed
   ("no key"); paid replies capped at `DAILY_PAID_REPLIES` = 400 a day (row `paid:<day>` in `midsentence_usage`).
@@ -375,7 +375,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   "Claude Sonnet (Claude Code)" under "On this computer" and picks it when nothing else was chosen. **Works only in a browser
   on this PC**, not on a phone and not in live mode (the Worker cannot reach it). Checked in Chromium on the local copy with a speech clip as the microphone: her opening line, the pause ending the
   turn, transcription, her follow-up (2.3 s). Not yet with a real microphone and speakers.- **Turn-based delay (user, 2026-12-11: "voice works but the delay is somewhat too long").** Their first real run: Whisper on the
-  site took 6.8 s for one answer, the bridge 2.3 s, pause 1.8 s. Changes: (1) Settings → "Hearing you": the browser's own
+  site took 6.8 s for one answer, the bridge 2.3 s, pause 1.8 s. Changes: (1) Settings -> "Hearing you": the browser's own
   speech recognition writes the words while they speak (`BrowserRecognition` in `TurnInterview.tsx`; Chrome sends that audio
   to Google), Whisper only when it returns nothing; (2) the bridge keeps one Claude Code process started in stream-json mode
   and waiting (`/warm`, and after every reply; each process answers once): 1.2 s a reply; (3) default pause 1.5 s.
@@ -387,7 +387,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   app is run in desktop").** `make companion` (= `uv run --project backend python -m midsentence.companion`, 127.0.0.1:8766)
   replaces the plain bridge: same `/health`, `/warm`, `/reply` (it loads `scripts/claude_bridge.py` for the Claude Code logic
   and the allowed origins), plus `/face/start|stop` (the FlashHead worker through `NeuralAvatar`) and `WS /face`
-  (`{type:say,text}` → Kokoro `bf_emma` sentence by sentence → worker; slices and `flush` back; `said` when all of her line
+  (`{type:say,text}` -> Kokoro `bf_emma` sentence by sentence -> worker; slices and `flush` back; `said` when all of her line
   has been handed over; `{type:stop}` interrupts). No accounts: allowed origins only. The worker loads in ~18 s; `NeuralInterviewer` plays the slices; her turn ends at the first silent slice after `said`. Loading and unloading are now done from the header switch. Measured on the 4090 with nothing else on it:
   reply 1.3-1.5 s, first voice+face slice 1.5 s after her line is ready (2.7 s on the first line: Kokoro loads), render 326 ms,
   ~700 KB a slice. Seen in headless Chromium on the local copy (test build with `VITE_BRIDGE` pointing at a spare port). The plain `scripts/claude_bridge.py` still works alone (no face).
@@ -396,7 +396,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     ever fetched), `/api/interview/projects` (list, add, change, remove; 20 a person), and `POST /api/interview/help
     {model, history, kind: hints|review, prepare}`: a coach prompt with the resume, job description and projects. `prepare`
     returns `{instructions, prompt}` for a model on the visitor's computer: Ollama directly, Claude Code through the new
-    `/ask` on the bridge and companion (an older one without `/ask` → the free Llama). Page: a Help button while she speaks or
+    `/ask` on the bridge and companion (an older one without `/ask` -> the free Llama). Page: a Help button while she speaks or
     listens (hints under the conversation; the silence that ends a turn is held until the candidate speaks again), a review
     ("Overall: N/5", went well, to improve, a line per question) when the interview ends, "Your projects" (now on the Profile tab).
     The conversation scrolls inside its own frame (`.captions` max-height; `scrollTop`, not `scrollIntoView`). Reviews are
@@ -428,7 +428,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     text is kept. The response carries `tidied`. Checked on a made-up two-page PDF on the local copy (2.4 s). Never log the
     text: it is someone's resume. Profile is now the first tab; Practice is still the screen shown first.
   - **Models through the companion (user, 2026-12-11).** `/health` lists `models` (`MODELS` in the bridge: sonnet, opus,
-    fable → `claude-fable-5-2`, haiku; plus `codex` when `codex login status` succeeds); `/warm`, `/reply`, `/ask` take an
+    fable -> `claude-fable-5-2`, haiku; plus `codex` when `codex login status` succeeds); `/warm`, `/reply`, `/ask` take an
     optional `model`. Codex = the CLI inside the Codex desktop app (`find_codex`), run as `codex exec --ephemeral -s read-only`
     with the instructions leading the request. Checked by script: opus 1.6 s, fable 3.9 s, unknown name 422.
     **Codex is not signed in on this PC as a command-line tool, so it is not offered and has never answered.**
@@ -441,15 +441,15 @@ in everything a person sees (user, same day); code, package and folder names sta
     operator key also works, for tests). The page tries this computer first and then the site (`bridgeHealth`); through the site the
     model reads "Claude Sonnet (Claude Code on your PC)". **One far end per tunnel:** the site answers 409 while a machine is rented
     and the companion then stops its cloudflared. `--no-tunnel` keeps it local. Checked through the live site with the operator
-    key: health, a reply in 1.5 s, the face socket opens, no key → 401/403. **Her face frames through the tunnel were not run**
+    key: health, a reply in 1.5 s, the face socket opens, no key -> 401/403. **Her face frames through the tunnel were not run**
     (the user's own companion held the face worker at the time: a second companion's worker crashes, exit 3221225477), nor a
     real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
-  on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
-  `{type:"audio",data}` PCM16 16 kHz, `turn.committed` → our `reply.text {reply_id, text, for, flush, last}`, her voice back as
+  on the upgrade, `session.start` -> `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
+  `{type:"audio",data}` PCM16 16 kHz, `turn.committed` -> our `reply.text {reply_id, text, for, flush, last}`, her voice back as
   PCM16 24 kHz, `reply.interrupted`, `reply.done.heard_text` (only what was heard goes into the history). Page: `liveTalk.ts`,
-  chosen under Settings → Conversation (greyed while `/api/interview/models` says `live: false`). Ceiling `DAILY_LIVE_SECONDS`
+  chosen under Settings -> Conversation (greyed while `/api/interview/models` says `live: false`). Ceiling `DAILY_LIVE_SECONDS`
   = 3600 a day (row `fish:<day>`). To switch on: Worker secret `FISH_API_KEY` (**needs the user's yes: paid, and their standing
   rule is the free Fish model only**), optional `FISH_VOICE_ID` (whether a self-made clone is accepted is undocumented).
   Not used: eager turns, backchannels, ephemeral tokens (undocumented for this endpoint).
@@ -459,7 +459,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     socket**, or binary frames arrive as Blobs and were forwarded empty.
   - Fish key `APIKEY_FISH_AUDIO` is valid; API credit 1, no top-up.
 - **Splat interviewer trial (2026-12-11; user: "splat avatar could be an option").** SoulX-FlashHead is video diffusion, not a
-  splat; nothing splat existed before this. Route chosen from research: a LAM head (one image → FLAME-rigged Gaussian head, zip)
+  splat; nothing splat existed before this. Route chosen from research: a LAM head (one image -> FLAME-rigged Gaussian head, zip)
   drawn by `@myned-ai/gsplat-flame-avatar-renderer` (WebGL 2), mouth from `wav2arkit_cpu` (ONNX in WebAssembly, 52 ARKit weights
   at 30 fps from 200 ms pieces of sound; the voice is played 0.3 s late to match). `frontend/src/splat/SplatInterviewer.tsx`
   (`speak(samples, rate)`, `hush()`, `unlock()`), copied MIT sources in `splat/vendor/`, bench at
@@ -502,7 +502,7 @@ in everything a person sees (user, same day); code, package and folder names sta
 - Checked with a script client through the running backend and the real FlashHead worker: greeting slices arrive, talking
   over it gives `interrupted` + `flush` ~190 ms later (the stand-in's own 200 ms threshold), the slice cut before the
   interruption arrives with the old epoch, a reply follows the pause. **Not yet done in a real browser with a real microphone**
-  (echo cancellation and playback are unproven). Slice arrival was uneven (0.5–1.5 s apart) while another job used the GPU:
+  (echo cancellation and playback are unproven). Slice arrival was uneven (0.5-1.5 s apart) while another job used the GPU:
   the interviewer needs the GPU to itself.
 - **Mock interview now talks to the real local model, voice only (2026-12-11; the user found the stand-in on that screen and
   took it for the product).** `sophon/local.py` (`LocalSophon`, `/api/sophon/status|start|stop`; start and stop are
@@ -539,7 +539,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     listening loop offline from near-silence (`data/avatar/idle_base.mp4`), and **MuseTalk 1.5** redraws only the mouth on it
     live. `avatar_worker/musetalk_worker.py` (port 18792, same wire protocol): 2-frame slices, 80 ms look-ahead, Whisper-tiny on a
     rolling 4 s window. Measured: frames arrive a median 149 ms after a slice's last sample (max 230), so the voice needs
-    about **230–310 ms** of delay; render 59 ms per 2 frames, ~10 GB VRAM with the loop cached. Env `D:\ai_models\musetalk`
+    about **230-310 ms** of delay; render 59 ms per 2 frames, ~10 GB VRAM with the loop cached. Env `D:\ai_models\musetalk`
     (Python 3.10, torch 2.7.1+cu128, diffusers 0.30.2, transformers 4.39.2, numpy<2, no mmpose/tensorflow: the mouth box comes
     from MediaPipe `face_landmarker.task`; `torch.load` is patched to `weights_only=False` for the old weight files).
     **Rejected by the user: "looks like a robot with only lips moving".** The worker stays in the repo but is not used.
@@ -586,11 +586,11 @@ in everything a person sees (user, same day); code, package and folder names sta
 - **Compiles and runs on UE 5.8.4 (2026-12-10)** with MSVC 14.44.35207 (VS 2022 17.14): our modules plus all NV_ACE_Reference
   modules and the James/Claire model plugins, 0 warnings. At start-up ACE 2.5.0 loads, its runtime finds the 4090, both model
   plugins register, and the bridge listens. Port changes needed in NVIDIA's source (marked `Midsentence UE 5.8 port`):
-  `ACECoreModule.cpp` (`FConfigFile::FindOrAddSection` removed → `SetString`), `OmniverseLiveLinkListener.cpp`
+  `ACECoreModule.cpp` (`FConfigFile::FindOrAddSection` removed -> `SetString`), `OmniverseLiveLinkListener.cpp`
   (`FJsonObject::Values` key is no longer `FString`). These edits live in the git-ignored plugin folder: **re-apply after re-unpacking**.
   First live test (`avatar_send_wav.py`, tone clip, no character in the scene yet so audio went through the procedural wave):
-  30 fps offscreen at 1080p, GPU frame 4.3 ms, barge-in cut 22.8 ms. **Open:** underrun counter read 109–153 on a 6 s clip
-  (probably counting the empty buffer before/after speech — check), and `chunk_age_ms` went negative once (clock-offset jitter).
+  30 fps offscreen at 1080p, GPU frame 4.3 ms, barge-in cut 22.8 ms. **Open:** underrun counter read 109-153 on a 6 s clip
+  (probably counting the empty buffer before/after speech - check), and `chunk_age_ms` went negative once (clock-offset jitter).
   **Not yet exercised: Audio2Face inference itself** (needs a MetaHuman with the ACE component and AnimBP node).
 - **MetaHuman by script (2026-12-10):** works headless: `UnrealEditor-Cmd.exe <uproject> -run=pythonscript -script=...`
   with `unreal.MetaHumanCharacterEditorSubsystem` (create via `MetaHumanCharacterFactoryNew`; body constraints, skin, eyes, makeup,
@@ -602,9 +602,9 @@ in everything a person sees (user, same day); code, package and folder names sta
 - **Interviewer pipeline, all by script (2026-12-10).** `unreal/mh.ps1 <script> [-Stay] -Key=Value...` runs `unreal/scripts/*.py` in the
   full editor, offscreen (the `-run=pythonscript` commandlet has no renderer, so texture baking fails there). Without `-Stay` the
   editor quits when the script returns; `mh_render.py` needs `-Stay` and quits itself. Order: `mh_build_interviewer.py -Steps=copy`
-  (copy a preset) → `mh_style.py -Look=look_*.json` (body, skin, eyes, makeup, grooms and hair colour) → `mh_face.py -Edits=face_*.json`
-  (move the 81 sculpt landmarks; x = her left, y = forward, z = up, cm) → `-Steps=textures,rig,build` → `mh_render.py`.
-  `mh_track.py` runs Epic's face-contour tracker on a 512² image (works on illustrations too) for measuring a reference against a render.
+  (copy a preset) -> `mh_style.py -Look=look_*.json` (body, skin, eyes, makeup, grooms and hair colour) -> `mh_face.py -Edits=face_*.json`
+  (move the 81 sculpt landmarks; x = her left, y = forward, z = up, cm) -> `-Steps=textures,rig,build` -> `mh_render.py`.
+  `mh_track.py` runs Epic's face-contour tracker on a 512^2 image (works on illustrations too) for measuring a reference against a render.
   Cloud texture download and auto-rig work headless and sign in with the Epic account already on this machine.
   Generated assets live in `Content/` (git-ignored, ~1.7 GB): `/Game/Interviewers/<Name>/MHC_<Name>` is the editable character,
   `/Game/MetaHumans/MHC_<Name>/BP_MHC_<Name>` the assembled one. Current interviewer: **Sienna** (from preset Vivian).
@@ -619,9 +619,9 @@ in everything a person sees (user, same day); code, package and folder names sta
     no mole/blemish setting (paint into the baked face texture after assembly; every re-assembly rebakes it).
   - `take_high_res_screenshot` pumps Slate and re-enters a Slate tick callback: advance state before calling it.
 - **Audio2Face drives the interviewer's face (verified 2026-12-10).** Speech sent over the bridge moves her lips, lids and brows in
-  the running app; barge-in on the ACE path measured 12.9 ms; 29–30 fps at 1080p, GPU frame ~5 ms, 0 underruns.
+  the running app; barge-in on the ACE path measured 12.9 ms; 29-30 fps at 1080p, GPU frame ~5 ms, 0 underruns.
   - UE 5.8 MetaHumans: the face mesh runs `ABP_Face` (just "Copy Pose From Mesh") and then `ABP_Face_PostProcess` (RigLogic).
-    `mh_wire_ace.py -Mode=wire` copies `ABP_Face` to `/Game/Interviewers/ABP_Face_ACE` and inserts `Apply ACE Face Animations` →
+    `mh_wire_ace.py -Mode=wire` copies `ABP_Face` to `/Game/Interviewers/ABP_Face_ACE` and inserts `Apply ACE Face Animations` ->
     pose asset `/NV_ACE_Reference/mh_arkit_mapping_pose_A2F` before the output. The copy matters: `/Game/MetaHumans/Common` is
     rewritten by every assembly. Python cannot edit anim graphs, so the edit is C++: `UMidsentenceAnimGraphTools`
     (`MidsentenceEditorTools` editor module in the bridge plugin; also `dump_anim_graphs`).
@@ -642,34 +642,34 @@ in everything a person sees (user, same day); code, package and folder names sta
     loses that node on load ("Failed to find script package ... MidsentenceEditorTools") and the whole face graph silently outputs
     nothing: no lip-sync at all. `MidsentenceEditorTools` is `UncookedOnly` / `PreDefault`, like NVIDIA's `ACEGraphNode`.
   - **Face likeness is unsolved.** Hand-moving sculpt landmarks made her look older twice (user feedback); stop doing that. Skin
-    `face_texture_index` 58 adds eye bags. Preset Tuya with the same look was rejected too. Route tried and not finished (its environment has since been deleted): picture → 3D head
+    `face_texture_index` 58 adds eye bags. Preset Tuya with the same look was rejected too. Route tried and not finished (its environment has since been deleted): picture -> 3D head
     with Hunyuan3D-2 (`scripts/head_from_image.py`, env in `D:\ai_models\hunyuan3d2`, needs `diffusers==0.32.2`,
     `transformers==4.48.3`, `numpy<2`; crop to head and shoulders: the full figure gives a tiny face, a tight face crop gives a blob)
-    → conform with `conform_to_target_meshes` / `fit_state_to_target_vertices` (Epic examples `example_conform_*.py`). Not fitted yet.
+    -> conform with `conform_to_target_meshes` / `fit_state_to_target_vertices` (Epic examples `example_conform_*.py`). Not fitted yet.
   - Still open: head nod/lean from the director are not applied to the body, Pixel Streaming video untested, local audio muting unsolved.
 - **Bridge port is 18790** (was 8790: another local project's dev server held 8790 and Windows let both bind, so the client got
   HTTP replies). The listener is now exclusive (`bInReusable=false`) and logs an error if it cannot bind.
 - Toolchain facts for UE 5.8.4 (UnrealBuildTool output, 2026-12-10):
-  - MSVC 14.40–14.43 are banned. 14.38.33130 is installed and UBT accepts it, **but it cannot compile the engine's own
+  - MSVC 14.40-14.43 are banned. 14.38.33130 is installed and UBT accepts it, **but it cannot compile the engine's own
     headers** (`Core/Public/Containers/ContainerAllocationPolicies.h(843)`: error C7539, inheriting-constructor bug in that
-    compiler). So 14.38 is useless here despite being UBT's stated minimum. **Real requirement: MSVC ≥ 14.44** (VS 2022 17.14).
-  - The **Game target needs MSVC ≥ 14.44** ("Module PakFile was precompiled with MSVC toolchain 14.44.35229"), so packaging
+    compiler). So 14.38 is useless here despite being UBT's stated minimum. **Real requirement: MSVC >= 14.44** (VS 2022 17.14).
+  - The **Game target needs MSVC >= 14.44** ("Module PakFile was precompiled with MSVC toolchain 14.44.35229"), so packaging
     needs VS 2022 updated to 17.14 (or the 14.50 toolset UBT prefers). Until then use the editor binary with `-game` (`unreal/run.ps1`).
   - Editor-target builds fail with "Unable to build while Live Coding is active" whenever *any* UE 5.8 editor is open on this
     machine, even at the project browser. Close it first; never kill the user's editor.
   
 - A2F (2026-12-10): zips are in `vendor/ace/` (plugin `NV_ACE_Reference-UE5.6-v2.5.0rc3.zip`, plus 2.3 and 3.0 model zips, each
-  holding per-character `NvAudio2Face{Claire,James,Mark}[Regressive]-UE5.6-v2.4.0.zip` plugins — not unpacked yet). The core plugin
+  holding per-character `NvAudio2Face{Claire,James,Mark}[Regressive]-UE5.6-v2.4.0.zip` plugins - not unpacked yet). The core plugin
   is unpacked to `Plugins/NV_ACE_Reference/` (git-ignored, ships prebuilt 5.6 binaries + full source, `"Installed": true`,
   `EngineVersion 5.6.0`). **2.5 headers confirm the API used in our `WITH_ACE` code** (`ACERuntimeModule.h`: both
   `AnimateFromAudioSamples` overloads, `EndAudioSamples`, `CancelAnimationGeneration`, `AllocateA2F3DResources`; `ACETypes.h` exists).
    Port prep done: 5.6 `UnrealEditor-*` binaries and `Intermediate/` removed, `Installed: false`, `EngineVersion`
   dropped, plugin + James/Claire regression model plugins (`A2FLocalJamesAR` etc., unpacked from the 2.3 zip) enabled in the `.uproject`.
   The only engine-version gate is `#if (UE_5_5_OR_LATER && !UE_5_7_OR_LATER)` in each `*.Build.cs`, and it **only** switches
-  `bWarningsAsErrors` — so on 5.8 warnings stay warnings and no gate edit is needed. Each model plugin bundles its own
+  `bWarningsAsErrors` - so on 5.8 warnings stay warnings and no gate edit is needed. Each model plugin bundles its own
   Audio2Emotion model (`nvaim.plugin.a2e.trt`, ~1.2 GB), so emotion inference is local and needs no separate download.
   The core plugin also carries a 2.4 GB Nemotron GGML model for `GPTLocal`, which we do not use.
-  **Wiring recipe** (from NVIDIA's Kairos sample, `vendor/ace/KairosSample`, a UE 5.3 project — reference only, do not open in 5.8):
+  **Wiring recipe** (from NVIDIA's Kairos sample, `vendor/ace/KairosSample`, a UE 5.3 project - reference only, do not open in 5.8):
   the MetaHuman `Face_AnimBP` gets an `Apply ACE Face Animations` node (`AnimGraphNode_ApplyACEAnimation`) using pose asset
   `/NV_ACE_Reference/mh_arkit_mapping_pose_A2F`; the character actor gets a `UACEAudioCurveSourceComponent`, which plays the
   audio itself through an internal `UAudioComponent` (props: `BufferLengthInSeconds` default 0.1, `Volume`, `SoundGroup`, attenuation).
@@ -689,8 +689,8 @@ in everything a person sees (user, same day); code, package and folder names sta
 - Vast list endpoint: `GET /api/v1/instances/` **with** trailing slash (without it the response is not JSON). Keyset-paginated, 25/page.
 
 - This machine: Unreal Engine **5.8** (`D:\dev\tools\UE_5.8`, user reports 5.8.4) and **5.7** (`D:\dev\tools\UE_5.7`) are installed;
-  Blender 5.3.1 is at `D:\dev\tools\Blender 5.3\blender.exe` (not on PATH — call it by full path).
-  `UE_5.7` is incomplete (no `Engine/Build/Build.version`) — ignore it. UE 5.8.4 has PixelStreaming2, MetaHuman, RigLogic, HairStrands
+  Blender 5.3.1 is at `D:\dev\tools\Blender 5.3\blender.exe` (not on PATH - call it by full path).
+  `UE_5.7` is incomplete (no `Engine/Build/Build.version`) - ignore it. UE 5.8.4 has PixelStreaming2, MetaHuman, RigLogic, HairStrands
   and engine headers. Visual Studio 2022 with MSVC 14.44 is installed. Disk: D: ~130 GB free, C: ~20 GB (keep downloads on D:).
   **Engine decision (2026-12-10): try UE 5.8.4 first** by compiling the A2F-3D plugin's MIT C++ source (shipped inside NVIDIA's
   `nv_ace_reference-ue5.6-v2.5.0rc3.zip`) against 5.8. Reasons: no A2F build exists for 5.7/5.8, the PS2 `UE5.6` infra branch is

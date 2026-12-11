@@ -31,7 +31,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
   if (!data)
     return (
       <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>
-        {error ?? 'Loading your course…'}
+        {error ?? 'Loading your course...'}
       </p>
     )
   const { course, progress } = data
@@ -160,7 +160,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
               </header>
               {section.kind === 'generated' && (
                 <button disabled={busy !== null} onClick={() => generate(g)}>
-                  {busy === g.id ? 'Writing questions for your role…' : g.questions.length ? 'Write new questions' : 'Write my questions'}
+                  {busy === g.id ? 'Writing questions for your role...' : g.questions.length ? 'Write new questions' : 'Write my questions'}
                 </button>
               )}
               <ol className="questions">
@@ -173,7 +173,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
                         <span className="q-text">{q.text}</span>
                         <span className={`badge ${p ? (p.passed ? 'pass' : '') : 'new'}`}>
                           {p?.passed && <Icon name="check" />}
-                          {p ? (p.passed ? `Passed · ${p.best.toFixed(1)}` : `Best so far ${p.best.toFixed(1)}`) : 'New'}
+                          {p ? (p.passed ? `Passed | ${p.best.toFixed(1)}` : `Best so far ${p.best.toFixed(1)}`) : 'New'}
                         </span>
                       </button>
                     </li>

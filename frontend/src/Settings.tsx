@@ -13,7 +13,7 @@ export function Settings({ config, onSaved }: { config: AppConfig | null; onSave
   const [draft, setDraft] = useState<Record<string, string | boolean>>({})
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  if (!config) return <p className="muted">Loading settings…</p>
+  if (!config) return <p className="muted">Loading settings...</p>
 
   const dirty = Object.keys(draft).length > 0
 

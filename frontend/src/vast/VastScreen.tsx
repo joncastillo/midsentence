@@ -88,7 +88,7 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
   const th = (key: SortKey, label: string) => (
     <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button onClick={() => setSort({ key, dir: sort.key === key ? (-sort.dir as 1 | -1) : 1 })}>
-        {label} {sort.key === key ? (sort.dir === 1 ? '↑' : '↓') : ''}
+        {label} {sort.key === key ? (sort.dir === 1 ? 'up' : 'down') : ''}
       </button>
     </th>
   )
@@ -97,10 +97,10 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
     <div className="vast">
       <div className="toolbar">
         <button onClick={() => void refresh()} disabled={loading}>
-          {loading ? 'Fetching…' : 'Refresh offers'}
+          {loading ? 'Fetching...' : 'Refresh offers'}
         </button>
         <span className="muted">
-          {data ? `${eligible.length} of ${offers.length} offers within limits · fetched ${new Date(data.fetched_at).toLocaleTimeString()}` : ''}
+          {data ? `${eligible.length} of ${offers.length} offers within limits | fetched ${new Date(data.fetched_at).toLocaleTimeString()}` : ''}
         </span>
         {data?.dry_run && <span className="badge">Dry run: recorded offers, nothing is rented</span>}
       </div>
@@ -112,12 +112,12 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
             <div>
               <h3>{chosen.key === top?.key ? 'Best match within your limits' : 'Selected'}</h3>
               <div className="big">
-                {chosen.gpu_name} · {chosen.geolocation} · {usd(chosen.rate, 3)}/h
+                {chosen.gpu_name} | {chosen.geolocation} | {usd(chosen.rate, 3)}/h
               </div>
               <div className="muted">
-                Estimated {limits?.planned_hours}-hour session {usd(chosen.est_session_cost)} · down {Math.round(chosen.inet_down ?? 0)} Mb/s · reliability{' '}
+                Estimated {limits?.planned_hours}-hour session {usd(chosen.est_session_cost)} | down {Math.round(chosen.inet_down ?? 0)} Mb/s | reliability{' '}
                 {(chosen.reliability * 100).toFixed(1)}%
-                {!chosen.eligible && <span className="error"> · excluded: {chosen.rejections.map((r) => LIMIT_LABEL[r.limit] ?? r.limit).join(', ')}</span>}
+                {!chosen.eligible && <span className="error"> | excluded: {chosen.rejections.map((r) => LIMIT_LABEL[r.limit] ?? r.limit).join(', ')}</span>}
               </div>
             </div>
             <div className="actions">
@@ -151,8 +151,8 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
       {status && (status.logs.length > 0 || status.attempts.length > 0) && (
         <section className="panel">
           <h3>
-            Rental activity · {status.phase}
-            {status.message ? ` · ${status.message}` : ''}
+            Rental activity | {status.phase}
+            {status.message ? ` | ${status.message}` : ''}
           </h3>
           {status.attempts.length > 0 && (
             <div className="table-wrap">
@@ -165,9 +165,9 @@ export function VastScreen({ status, onStatus }: { status: RentalStatus | null; 
                   <tr key={i}>
                     <td>{a.machine_id}</td>
                     <td>{a.outcome.replace(/_/g, ' ')}</td>
-                    <td>{a.speed?.median_mbps ?? '—'}</td>
-                    <td>{a.speed?.p10_mbps ?? '—'}</td>
-                    <td>{a.minutes ?? '—'}</td>
+                    <td>{a.speed?.median_mbps ?? '-'}</td>
+                    <td>{a.speed?.p10_mbps ?? '-'}</td>
+                    <td>{a.minutes ?? '-'}</td>
                     <td>{usd(a.cost_usd, 4)}</td>
                   </tr>
                 ))}

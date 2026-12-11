@@ -49,7 +49,7 @@ export function CompanionBox() {
   const on = !!link.face
   const busy = looking || link.waking
   const tone = on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up…' : looking ? 'Looking…' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${open ? 'open' : ''}`} tabIndex={0}>
       {state && (

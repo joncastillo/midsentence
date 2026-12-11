@@ -24,7 +24,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | Tests | `make test`; backend only: `uv run --project backend pytest backend/tests -q` |
 | Hosted checks | `pnpm --dir hosted run check` and `pnpm --dir hosted run test` |
 | Deploy the site | `pnpm --dir frontend run build` then `pnpm --dir hosted run deploy` |
-| Curriculum → site | `pnpm --dir hosted run course`, then deploy |
+| Curriculum -> site | `pnpm --dir hosted run course`, then deploy |
 
 `make` is Cygwin's: recipes stay single commands. Windows 11, RTX 4090 24 GB. Keep downloads and models on D:.
 
@@ -61,7 +61,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 - **Profile**: resume, job description (with saved versions) and a list of projects. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
-  (`tidyDocument`; its answer is used only if it keeps ≥ 75% of the distinct words and adds < 3%).
+  (`tidyDocument`; its answer is used only if it keeps >= 75% of the distinct words and adds < 3%).
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
   sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried
@@ -75,8 +75,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.
 - **Practice**: `config/curriculum.yaml` (16 pitch questions, 145 behavioural in 19 groups, 7 technical groups written
-  from the resume and job description). Ask → spoken answer → scores (rubric from the coach model + computed `delivery`
-  + `presence` when the camera is on) → advice → retry until the average reaches `pass_average` 4.0. A question waits for
+  from the resume and job description). Ask -> spoken answer -> scores (rubric from the coach model + computed `delivery`
+  + `presence` when the camera is on) -> advice -> retry until the average reaches `pass_average` 4.0. A question waits for
   the Start button; listening is hands-free after that.
 - **Interview**: turn-based. She asks, a pause (default 1.5 s) ends the candidate's turn, the words go to the chosen
   model, she speaks the reply. Help button gives hints; a review with scores is written at the end (not saved).
@@ -107,7 +107,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (`candidates/<id>.voice.json`, `default.voice.json`) and comes back with that face (`tie`/`wear` in `companion.py`); a
   face with none speaks as Emma. The list filters by Fish's own labels (`tags=` comma separated, every one must match:
   gender, age, accent, style, free labels) and by language. The three `/voice` routes are also relayed by the site
-  (`/api/companion/voice…`, administrator, PC companion only) so her voice can be chosen from a phone; faces cannot.
+  (`/api/companion/voice...`, administrator, PC companion only) so her voice can be chosen from a phone; faces cannot.
 
 ### Who does each job (user, 2026-12-11)
 
@@ -160,7 +160,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
   Whisper (`companionHear`), for the administrator on the PC and for any member on a rented machine. Never run with real
   speech through the tunnel.
 - `/health`, `/warm`, `/reply`, `/ask` (models: sonnet, opus, fable, haiku through Claude Code; codex only when its
-  command-line tool is signed in, which it is not), `/face/start|stop`, `WS /face` (Kokoro voice → FlashHead worker).
+  command-line tool is signed in, which it is not), `/face/start|stop`, `WS /face` (Kokoro voice -> FlashHead worker).
   Answers only the origins in `ALLOWED` in `scripts/claude_bridge.py`, or the per-run token.
 - The header's "Connect companion" (`CompanionBox.tsx`, store in `interview/companion.ts`) loads her once for Practice and
   the interview; only Disconnect or leaving the page unloads her. Loading gives up after 75 s (full graphics card).

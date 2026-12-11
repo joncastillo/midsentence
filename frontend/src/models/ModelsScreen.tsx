@@ -58,7 +58,7 @@ export function ModelsScreen({
                   <br />
                   <span className="muted">{what}</span>
                 </td>
-                <td data-label="Model">{info ? (info[id]?.model ?? 'Not available') : '…'}</td>
+                <td data-label="Model">{info ? (info[id]?.model ?? 'Not available') : '...'}</td>
                 <td data-label="Runs on">{info?.[id]?.where ?? ''}</td>
               </tr>
             ))}
