@@ -103,6 +103,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   one (`data/avatar/voice.json`) speaks her lines through the free model `s3-pro-free` (key `APIKEY_FISH_AUDIO` in the PC's
   environment), sentence by sentence, Kokoro taking over when Fish fails. The library holds clones of real people: the
   page says to choose one that is not; nothing enforces it.
+  **Each face keeps its own voice** (user, 2026-12-11): the voice chosen while a face is in use is kept beside it
+  (`candidates/<id>.voice.json`, `default.voice.json`) and comes back with that face (`tie`/`wear` in `companion.py`); a
+  face with none speaks as Emma. The list filters by Fish's own labels (`tags=` comma separated, every one must match:
+  gender, age, accent, style, free labels) and by language. The three `/voice` routes are also relayed by the site
+  (`/api/companion/voice…`, administrator, PC companion only) so her voice can be chosen from a phone; faces cannot.
 
 ### Who does each job (user, 2026-12-11)
 
@@ -241,6 +246,8 @@ Say so when relevant; do not describe these as working.
 - Practice scored by Claude Code through the companion (`coached_by: companion`), and the companion address box.
 - Kokoro in the browser heard by a person, and on WebGPU at all. A real GitHub token reading a private README (checked:
   a made-up token is refused). Deleting a drawn face against a running companion (unit test only).
+- Choosing her voice from a phone through the site's relay (never run through the tunnel), and the voice filters in a
+  browser (the tag search itself was checked against Fish).
 - Header "Companion on" with her face loaded, and the browser's prompt for the `midsentence://` link.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).

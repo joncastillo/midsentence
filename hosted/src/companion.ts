@@ -15,7 +15,9 @@ import { isOperator, loadRuntime, touch } from './live'
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
 const FRESH_S = 150
-const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop'])
+// voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
+const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use'])
+const READS = new Set(['health', 'voice', 'voice/list'])
 const RENTED_PATHS = new Set(['health', 'face/start', 'face/stop']) // a rented machine writes no replies
 const MAX_BODY = 200_000
 
@@ -72,15 +74,16 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
 export async function companionRoute(sub: string, request: Request, env: Env): Promise<Response> {
   if (!PATHS.has(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
-  if (request.method !== (isHealth ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
+  const reads = READS.has(sub)
+  if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await registered(env)
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'The companion is not running.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives her a voice and a face: her lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env) // loading her face is use: the idle rule counts from here
-  const body = isHealth ? undefined : await request.text()
+  const body = reads ? undefined : await request.text()
   if (body && body.length > MAX_BODY) return json({ detail: 'Too large' }, 413)
   try {
-    const r = await env.GPU.fetch(`${PC}/${sub}`, {
+    const r = await env.GPU.fetch(`${PC}/${sub}${sub === 'voice/list' ? new URL(request.url).search.slice(0, 400) : ''}`, {
       method: request.method,
       headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/json' },
       body,

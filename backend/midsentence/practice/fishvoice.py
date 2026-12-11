@@ -41,12 +41,15 @@ def _ask(path: str, body: dict | None = None, headers: dict | None = None, timeo
         raise VoiceError("Fish Audio could not be reached.") from e
 
 
-def search(name: str = "", page: int = 1, language: str = "en") -> dict:
-    """Public voices whose name matches, most used first. Each: id, title, description, tags, sample (an MP3 address)."""
-    query = {"page_size": PAGE, "page_number": max(1, page), "sort_by": "task_count", "language": language}
+def search(name: str = "", page: int = 1, language: str = "en", tags: list[str] | None = None) -> dict:
+    """Public voices whose name matches and which carry every tag given (Fish's own labels: female, british, calm...),
+    most used first. Each: id, title, description, tags, sample (an MP3 address)."""
+    query: dict = {"page_size": PAGE, "page_number": max(1, page), "sort_by": "task_count", "language": language}
     if name.strip():
         query["title"] = name.strip()[:60]
-    data = json.loads(_ask("/model?" + urllib.parse.urlencode(query)))
+    if tags:
+        query["tag"] = tags
+    data = json.loads(_ask("/model?" + urllib.parse.urlencode(query, doseq=True)))
     voices = []
     for m in data.get("items", []):
         if m.get("type") != "tts" or m.get("state") != "trained" or m.get("dmca_taken_down"):

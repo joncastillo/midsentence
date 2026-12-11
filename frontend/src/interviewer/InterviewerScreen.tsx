@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { HERE } from '../interview/companion'
+import { AWAY, HERE } from '../interview/companion'
 import { facePictureChanged, HerPicture } from './face'
 
 type Picture = { id?: string; png: string; custom: boolean }
-type Made = { id: string; description: string; made: number; current: boolean; src?: string }
+type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string }
 const DEFAULT = 'default' // the built-in portrait, always offered first
 
 async function companion<T>(path: string, body?: unknown): Promise<T> {
   let r: Response
+  const send = (base: string) => fetch(base + path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
-    r = await fetch(HERE + path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    r = await send(HERE)
   } catch {
+    // Not on the PC (a phone): her voice can still be chosen through the site, which relays to the companion.
+    const away = path.startsWith('/voice') ? await send(AWAY).catch(() => null) : null
+    if (away) {
+      const d = (await away.json().catch(() => ({}))) as T & { detail?: unknown }
+      if (!away.ok) throw new Error(away.status === 404 ? 'The companion on the PC is an older version. Start it again (make companion).' : typeof d.detail === 'string' ? d.detail : 'The companion refused that.')
+      return d
+    }
     throw new Error('The companion is not running on this computer. Start it (make companion) and open this page on the same PC.')
   }
   // A companion started before this tab existed has no such address.
@@ -36,11 +44,25 @@ async function toJpeg(png: string): Promise<Blob> {
 type Voice = { id: string; title: string; description: string; tags: string[]; sample: string | null; uses: number }
 type VoiceState = { available: boolean; chosen: { id: string; title: string } | null; built_in: string }
 
-/** Her voice with the companion: the built-in one, or one found by name in Fish Audio's library (free model). */
-function VoicePicker() {
+/** The voice of the face in use: the built-in one, or one found by name in Fish Audio's library (free model). Each face
+ *  keeps its own, so `face` (the one in use) reloads it and `changed` tells the page to show the new name on the tile. */
+// Fish Audio's own labels (checked against its search 2026-12-11). Every chosen one must be on the voice.
+const VOICE_FILTERS: { label: string; options: string[] }[] = [
+  { label: 'Gender', options: ['female', 'male'] },
+  { label: 'Age', options: ['young', 'middle-aged', 'old'] },
+  { label: 'Accent', options: ['british', 'american', 'australian', 'indian', 'canadian', 'irish', 'scottish', 'filipino', 'nigerian'] },
+  { label: 'Style', options: ['professional', 'conversational', 'calm', 'warm', 'friendly', 'confident', 'clear', 'narration', 'authoritative'] },
+]
+const VOICE_LANGUAGES: [string, string][] = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese'], ['ar', 'Arabic']]
+
+function VoicePicker({ face, changed }: { face: string | null; changed: () => void }) {
   const [state, setState] = useState<VoiceState | null>(null)
   const [name, setName] = useState('')
   const [page, setPage] = useState(1)
+  const [picks, setPicks] = useState<string[]>(['', '', '', '']) // one per VOICE_FILTERS row
+  const [extra, setExtra] = useState('') // any other labels, comma separated
+  const [language, setLanguage] = useState('en')
+  const tags = [...picks, ...extra.split(',')].map((t) => t.trim().toLowerCase()).filter(Boolean).join(',')
   const [found, setFound] = useState<{ voices: Voice[]; more: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
@@ -49,13 +71,13 @@ function VoicePicker() {
   useEffect(() => {
     companion<VoiceState>('/voice').then(setState, (e: Error) => setError(e.message))
     return () => player.current?.pause()
-  }, [])
+  }, [face])
   // The list follows the name box, a moment after the last key.
   useEffect(() => {
     if (!state?.available) return
     let stale = false
     const t = setTimeout(() => {
-      companion<{ voices: Voice[]; more: boolean }>(`/voice/list?q=${encodeURIComponent(name)}&page=${page}`).then(
+      companion<{ voices: Voice[]; more: boolean }>(`/voice/list?q=${encodeURIComponent(name)}&page=${page}&tags=${encodeURIComponent(tags)}&language=${language}`).then(
         (r) => !stale && (setFound(r), setError(null)),
         (e: Error) => !stale && setError(e.message),
       )
@@ -64,7 +86,7 @@ function VoicePicker() {
       stale = true
       clearTimeout(t)
     }
-  }, [name, page, state?.available])
+  }, [name, page, tags, language, state?.available])
 
   const play = (v: Voice) => {
     player.current?.pause()
@@ -75,14 +97,14 @@ function VoicePicker() {
     setPlaying(v.id)
     void a.play().catch(() => setPlaying(null))
   }
-  const use = (id: string, title: string) => companion<VoiceState>('/voice/use', { id, title }).then(setState, (e: Error) => setError(e.message))
+  const use = (id: string, title: string) => companion<VoiceState>('/voice/use', { id, title }).then((v) => (setState(v), changed()), (e: Error) => setError(e.message))
 
   return (
     <section className="panel voices">
-      <h3>Her voice</h3>
+      <h3>The voice of this face</h3>
       {state && (
         <p>
-          In use with the companion: <b>{state.chosen ? state.chosen.title : `Emma (built in)`}</b>
+          The face in use speaks with: <b>{state.chosen ? state.chosen.title : `Emma (built in)`}</b>
           {state.chosen && (
             <>
               {' '}
@@ -107,13 +129,77 @@ function VoicePicker() {
               setPage(1)
             }}
           />
+          <div className="voice-filters">
+            {VOICE_FILTERS.map((f, i) => (
+              <label key={f.label}>
+                <span>{f.label}</span>
+                <select
+                  value={picks[i]}
+                  onChange={(e) => {
+                    setPicks(picks.map((p, j) => (j === i ? e.target.value : p)))
+                    setPage(1)
+                  }}
+                >
+                  <option value="">Any</option>
+                  {f.options.map((o) => (
+                    <option key={o} value={o}>
+                      {o[0].toUpperCase() + o.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <label>
+              <span>Language</span>
+              <select
+                value={language}
+                onChange={(e) => {
+                  setLanguage(e.target.value)
+                  setPage(1)
+                }}
+              >
+                {VOICE_LANGUAGES.map(([code, word]) => (
+                  <option key={code} value={code}>
+                    {word}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Other labels</span>
+              <input
+                type="text"
+                placeholder="deep, gaming…"
+                value={extra}
+                onChange={(e) => {
+                  setExtra(e.target.value)
+                  setPage(1)
+                }}
+              />
+            </label>
+          </div>
           <p className="muted small-text">Voices from Fish Audio's public library, spoken with its free model. Choose one that is not a real person's.</p>
           <ul className="voice-list">
             {found?.voices.map((v) => (
               <li key={v.id} className={state.chosen?.id === v.id ? 'in-use' : ''}>
                 <span className="voice-name">
                   <b>{v.title || 'Unnamed'}</b>
-                  <span className="muted small-text">{v.tags.slice(0, 5).join(' · ')}</span>
+                  <span className="voice-tags">
+                    {v.tags.slice(0, 6).map((t) => (
+                      <button
+                        key={t}
+                        className="link"
+                        title={`Only voices labelled ${t}`}
+                        onClick={() => {
+                          const have = extra.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+                          if (!have.includes(t.toLowerCase()) && !picks.includes(t.toLowerCase())) setExtra([...have, t.toLowerCase()].join(', '))
+                          setPage(1)
+                        }}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </span>
                 </span>
                 <button disabled={!v.sample} onClick={() => play(v)}>
                   {playing === v.id ? 'Stop' : 'Play sample'}
@@ -124,7 +210,7 @@ function VoicePicker() {
               </li>
             ))}
           </ul>
-          {found && !found.voices.length && <p className="muted">No voice with that name.</p>}
+          {found && !found.voices.length && <p className="muted">No voice matches. Loosen a filter.</p>}
           {found && (page > 1 || found.more) && (
             <p className="actions">
               <button disabled={page === 1} onClick={() => setPage(page - 1)}>
@@ -152,11 +238,13 @@ export function InterviewerScreen() {
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
+  const [defaultVoice, setDefaultVoice] = useState<string | null>(null)
 
   // Everything drawn before and still kept on the PC, newest first. The pictures arrive one by one.
   const loadHistory = async () => {
-    const h = await companion<{ made: Made[]; custom: boolean }>('/face/history')
+    const h = await companion<{ made: Made[]; custom: boolean; default_voice?: string | null }>('/face/history')
     setCustom(h.custom)
+    setDefaultVoice(h.default_voice ?? null)
     setMade((old) => h.made.map((m) => ({ ...m, src: old.find((o) => o.id === m.id)?.src })))
     for (const m of h.made) {
       const r = await fetch(`${HERE}/face/made/${m.id}`).catch(() => null)
@@ -201,7 +289,7 @@ export function InterviewerScreen() {
       const r = await fetch('/api/interviewer/face.jpg', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await toJpeg(p.png) })
       facePictureChanged()
       await loadHistory()
-      return r.ok ? 'This is her face now. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
+      return r.ok ? 'This is her face now, with its own voice. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
     })
   const inUse = custom === false ? DEFAULT : (made.find((m) => m.current)?.id ?? null)
   const [sure, setSure] = useState<string | null>(null) // the picture whose Delete was pressed once
@@ -246,6 +334,7 @@ export function InterviewerScreen() {
             <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
               <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
               <span className="face-cap">Default{inUse === DEFAULT ? ' · in use' : ''}</span>
+              <span className="face-voice">{defaultVoice ?? 'Emma'}</span>
             </button>
             {made.map((m) => (
               <button
@@ -263,6 +352,7 @@ export function InterviewerScreen() {
                   {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                   {inUse === m.id ? ' · in use' : ''}
                 </span>
+                <span className="face-voice">{m.voice ?? 'Emma'}</span>
               </button>
             ))}
           </div>
@@ -277,7 +367,7 @@ export function InterviewerScreen() {
           )}
         </div>
       </section>
-      <VoicePicker />
+      <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} />
     </div>
   )
 }

@@ -367,6 +367,35 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     # only a page on this computer may ask.
     voice_file = original.parent / "voice.json"
 
+    # Each face has its own voice (user, 2026-12-11): the voice chosen while a face is in use is kept beside that face
+    # (candidates/<id>.voice.json, default.voice.json for the built-in face) and comes back whenever that face is used.
+    # A face nobody chose a voice for speaks with the built-in one. voice.json stays what she speaks with now.
+    def face_now() -> str | None:
+        """The face in use: '' for the built-in one, a drawn one's id, None when it is a drawn one no longer kept."""
+        if not custom.exists():
+            return ""
+        return next((m["id"] for m in portrait.history(candidates, custom) if m["current"]), None)
+
+    def voice_of(face: str) -> Path:
+        return candidates / f"{face}.voice.json" if face else original.parent / "default.voice.json"
+
+    def tie() -> None:
+        """Keeps the voice she speaks with now beside the face in use."""
+        face, v = face_now(), fishvoice.chosen(voice_file)
+        if face is not None:
+            fishvoice.choose(voice_of(face), v["id"] if v else "", v["title"] if v else "")
+
+    def wear(face: str) -> None:
+        """She now speaks with the voice kept beside this face (the built-in one when there is none)."""
+        v = fishvoice.chosen(voice_of(face))
+        fishvoice.choose(voice_file, v["id"] if v else "", v["title"] if v else "")
+
+    def faces() -> dict[str, Any]:
+        made = portrait.history(candidates, custom)
+        for m in made:
+            m["voice"] = (fishvoice.chosen(voice_of(m["id"])) or {}).get("title")
+        return {"made": made, "custom": custom.exists(), "default_voice": (fishvoice.chosen(voice_of("")) or {}).get("title")}
+
     def voice_state() -> dict[str, Any]:
         return {"available": bool(fishvoice.key()), "chosen": fishvoice.chosen(voice_file), "built_in": cfg.practice.tts_voice}
 
@@ -375,15 +404,19 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         return voice_state()
 
     @app.get("/voice/list")
-    async def voice_list(q: str = "", page: int = 1) -> dict[str, Any]:
+    async def voice_list(q: str = "", page: int = 1, tags: str = "", language: str = "en") -> dict[str, Any]:
+        # Filters: Fish's own labels, comma separated (gender, age, accent, style or any other), every one must match.
+        wanted = [t for t in (re.sub(r"[^\w -]", "", part).strip().lower()[:30] for part in tags.split(",")[:6]) if t]
+        spoken = language if re.fullmatch(r"[a-z]{2}", language) else "en"
         try:
-            return await asyncio.to_thread(fishvoice.search, q[:60], min(max(page, 1), 50))
+            return await asyncio.to_thread(fishvoice.search, q[:60], min(max(page, 1), 50), spoken, wanted)
         except fishvoice.VoiceError as e:
             raise HTTPException(502, detail=str(e)) from e
 
     @app.post("/voice/use")
     def voice_use(body: VoiceChoice) -> dict[str, Any]:
         fishvoice.choose(voice_file, body.id, body.title)
+        tie()
         return voice_state()
 
     @app.get("/face/picture")
@@ -408,7 +441,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/face/history")
     def face_history() -> dict[str, Any]:
-        return {"made": portrait.history(candidates, custom), "custom": custom.exists()}
+        return faces()
 
     @app.get("/face/made/{name}")
     def face_made(name: str) -> Response:
@@ -421,9 +454,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def face_use(body: FaceChoice) -> dict[str, Any]:
         """Makes a candidate her face. If her face is loaded it is unloaded, so the next Connect draws the new one."""
         try:
+            portrait.candidate(candidates, body.id)
+            tie()   # the voice in use stays with the face she is leaving
             portrait.use(candidates, body.id, custom)
         except portrait.PortraitError as e:
             raise HTTPException(409, detail=str(e)) from e
+        wear(body.id)
         app.state.neural.stop_worker()
         return picture(custom)
 
@@ -434,11 +470,14 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             portrait.forget(candidates, body.id)
         except portrait.PortraitError as e:
             raise HTTPException(404, detail=str(e)) from e
-        return {"made": portrait.history(candidates, custom), "custom": custom.exists()}
+        voice_of(body.id).unlink(missing_ok=True)
+        return faces()
 
     @app.post("/face/original")
     def face_original() -> dict[str, Any]:
+        tie()
         custom.unlink(missing_ok=True)
+        wear("")
         app.state.neural.stop_worker()
         return picture(original)
 

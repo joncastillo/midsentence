@@ -162,6 +162,7 @@ def create(description: str, folder: Path, wait_s: float = 240) -> tuple[str, Pa
         for old in sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
             old.unlink(missing_ok=True)
             old.with_suffix(".txt").unlink(missing_ok=True)
+            old.with_suffix(".voice.json").unlink(missing_ok=True)   # the voice tied to that face (companion.py)
         return name, path
     raise PortraitError("ComfyUI did not finish in time: it may be busy with other pictures. Try again.")
 
