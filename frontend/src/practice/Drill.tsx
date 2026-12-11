@@ -7,6 +7,8 @@ import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Ques
 import { speak, stopSpeaking } from './speak'
 import { useFaceSignals } from './useFaceSignals'
 
+import { addLook, addWords, chips, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
 // Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
@@ -146,6 +148,14 @@ export function Drill({
   const [quiet, setQuiet] = useState(0) // seconds of silence since you last spoke, once you have started
   const turn = useRef(0) // goes up whenever the question or the attempt changes, so a late callback knows it is stale
   const auto = useRef({ handsFree, finish: () => {} })
+  // The live coach: she stops the answer when a habit piles up, says what to change, and asks again (liveCoach.ts).
+  const [coaching, setCoaching] = useState(() => localStorage.getItem('ms.livecoach') === 'on')
+  const coachingNow = useRef(coaching)
+  coachingNow.current = coaching
+  const [tally, setTally] = useState<Tally | null>(null)
+  const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
+  const interruptions = useRef(0)
+  const lookNow = useRef<boolean | null>(null) // null: the camera is off
 
   // Her animated face and own voice, when the companion is connected from the header (the hosted address only).
   const link = useCompanion()
@@ -193,6 +203,8 @@ export function Drill({
     setResult(null)
     setHistory([])
     setError(null)
+    setStopped(null)
+    interruptions.current = 0
     if (begunNow.current) ask() // the next question of a run that has started
     return () => {
       turn.current++
@@ -237,6 +249,59 @@ export function Drill({
     let spoke = 0 // seconds of speech heard so far
     let silent = 0 // seconds of silence since the last speech
     let draft: { stop: AbortController; words: Promise<TimedWord[] | null> } | null = null // transcription of everything said so far
+    // Live coach: a second recorder cut into short stretches, each listened back to while you carry on.
+    const live = coachingNow.current && interruptions.current < MAX_INTERRUPTIONS ? newTally() : null
+    setTally(live)
+    let stretch: MediaRecorder | null = null
+    let stretchSpoke = 0
+    let looked = 0
+    let lookSamples = 0
+    let sinceCut = 0
+    const interrupt = (v: NonNullable<ReturnType<typeof verdict>>) => {
+      if (mine !== turn.current || !recorder.current) return
+      interruptions.current += 1
+      recorder.current.cancel()
+      face.endAnswer()
+      setPhase('ready')
+      setStopped(v.shown)
+      const again = ++turn.current
+      void say(`Let me stop you there. ${v.say} Let's try again. ${question.text}`).then(() => {
+        if (again === turn.current) void startAnswer(true)
+      })
+    }
+    const cut = () => {
+      const done = stretch
+      const spokeFor = stretchSpoke
+      stretch = null
+      stretchSpoke = 0
+      if (live && lookSamples >= 20) addLook(live, looked / lookSamples)
+      looked = lookSamples = 0
+      if (done && done.state !== 'inactive') {
+        const parts: Blob[] = []
+        done.ondataavailable = (e) => e.data.size && parts.push(e.data)
+        done.onstop = () => {
+          if (!live || mine !== turn.current || spokeFor < 2) return // nothing worth listening back to
+          practiceApi
+            .transcribe(new Blob(parts, { type: done.mimeType }))
+            .then((r) => {
+              if (mine !== turn.current || !recorder.current) return
+              addWords(live, r.words)
+              setTally({ ...live })
+              const v = verdict(live)
+              if (v) interrupt(v)
+            })
+            .catch(() => {}) // a stretch that could not be read is skipped: the full answer is still scored
+        }
+        done.stop()
+      }
+      if (live && media.state === 'recording') {
+        stretch = new MediaRecorder(stream)
+        stretch.start()
+        const v = verdict(live) // the camera alone can be the reason
+        if (v) interrupt(v)
+        else setTally({ ...live })
+      }
+    }
     const soFar = () =>
       new Promise<Blob>((resolve) => {
         const once = () => {
@@ -253,6 +318,17 @@ export function Drill({
       setLevel(peak)
       const seconds = (performance.now() - began) / 1000
       setElapsed(seconds)
+      if (live) {
+        if (peak >= SPEECH_LEVEL) stretchSpoke += 0.1
+        if (lookNow.current !== null) {
+          lookSamples += 1
+          if (lookNow.current) looked += 1
+        }
+        if ((sinceCut += 0.1) >= WINDOW_S) {
+          sinceCut = 0
+          cut()
+        }
+      }
       if (!auto.current.handsFree) return
       if (peak >= SPEECH_LEVEL) {
         spoke += 0.1
@@ -280,6 +356,9 @@ export function Drill({
     }, 100)
     const release = () => {
       clearInterval(tick)
+      if (stretch && stretch.state !== 'inactive') stretch.stop()
+      stretch = null
+      setTally(null)
       stream.getTracks().forEach((t) => t.stop())
       void audio.close()
       setLevel(0)
@@ -302,6 +381,10 @@ export function Drill({
       draft: () => draft?.words ?? null,
     }
     media.start(1000)
+    if (live) {
+      stretch = new MediaRecorder(stream)
+      stretch.start()
+    }
     face.beginAnswer()
     setElapsed(0)
     setQuiet(0)
@@ -333,6 +416,11 @@ export function Drill({
     auto.current = { handsFree, finish: () => void finishAnswer() } // what the microphone timer should call now
   })
 
+  lookNow.current = face.status === 'on' && face.live ? face.live.facePresent && face.live.lookingAtCamera : null
+  const toggleCoaching = (on: boolean) => {
+    setCoaching(on)
+    localStorage.setItem('ms.livecoach', on ? 'on' : 'off')
+  }
   const toggleHandsFree = (on: boolean) => {
     setHandsFree(on)
     localStorage.setItem('ms.handsfree', on ? 'on' : 'off')
@@ -410,6 +498,11 @@ export function Drill({
                     <input type="checkbox" checked={handsFree} onChange={(e) => toggleHandsFree(e.target.checked)} />
                     <span>Listen automatically: start when she has asked, finish when I stop talking</span>
                   </label>
+                  <label className="handsfree">
+                    <input type="checkbox" checked={coaching} onChange={(e) => toggleCoaching(e.target.checked)} />
+                    <span>Live coach: she stops me when fillers, rushing or wandering eyes pile up, says what to change, and we start again</span>
+                  </label>
+                  {stopped && <p className="coach-stopped" role="status">She stopped you for: {stopped}</p>}
                 </>
               )}
               {phase === 'recording' && (
@@ -430,6 +523,14 @@ export function Drill({
                       <span style={{ width: `${Math.min(100, level * 160)}%` }} />
                     </span>
                   </div>
+                  {tally && (
+                    <p className="coach-chips" aria-live="polite">
+                      <b>Live coach</b>
+                      {chips(tally, face.status === 'on').map((c) => (
+                        <span key={c}>{c}</span>
+                      ))}
+                    </p>
+                  )}
                 </>
               )}
               {phase === 'scoring' && (

@@ -2182,3 +2182,57 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
 .github-token { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .github-token label { display: grid; gap: 0.25rem; }
 .companion-voice { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-3); font-size: var(--fs-xs); }
+
+/* ==================================================================================================================
+   Glass and depth (user, 2026-12-11: "use modern styling like glassmorphism 3d"). The surface tokens in index.css are
+   translucent; this block gives them something to blur (one of the painted pictures, far out of focus, behind every
+   page), the blur itself, and height: lit top edges, long soft shadows, keys that sink when pressed, cards that lift.
+   ================================================================================================================== */
+/* The body itself must be clear, or it paints over the picture behind it. */
+body { background: transparent; }
+body::before { content: ''; position: fixed; inset: -12vmax; z-index: -2; background: url('/art/technical.jpg') center / cover no-repeat; filter: blur(70px) saturate(1.9); transform: translateZ(0); }
+body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--backdrop-tint); }
+
+/* The blur lives on a layer behind each pane's content, never on the pane: a backdrop-filter on the pane itself would
+   capture every position: fixed thing inside it (the phone's tab bar inside the top bar, dialogs inside panels). */
+.panel, .drill-top, .section-card, .face-pick { position: relative; }
+.topbar, .panel, .drill-top, .section-card, .face-pick { isolation: isolate; }
+.topbar::before, .panel::before, .drill-top::before, .section-card::before, .face-pick::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.modal .panel::before { content: none; }
+.topbar { box-shadow: var(--shadow-1); border-bottom-color: transparent; }
+.panel, .drill-top, .section-card, .face-pick { border-color: transparent; box-shadow: var(--shadow-1); }
+.rental-pop, .info-pop, .modal .panel { background: var(--surface-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-2); border-color: transparent; }
+select option { background: var(--solid); color: var(--text); }
+
+/* Height. A card rises toward you under the pointer; pictures sit on the glass with their own shadow. */
+.shell { perspective: 1400px; }
+button.section-card, .face-pick, button.question { transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), background var(--dur-1); transform-style: preserve-3d; will-change: transform; }
+button.section-card:hover:not(:disabled) { transform: translateY(-6px) rotateX(2.5deg) scale(1.012); box-shadow: var(--shadow-2); }
+button.section-card:active:not(:disabled) { transform: translateY(-1px) scale(0.995); }
+.face-pick:hover:not(:disabled) { transform: translateY(-3px); box-shadow: var(--shadow-2); }
+
+/* The primary action is a key: a lit face, a darker edge under it, and it sinks when pressed. */
+button.primary { box-shadow: var(--press); border-color: transparent; transform: translateY(-2px); transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), background var(--dur-1); }
+button.primary:hover:not(:disabled) { transform: translateY(-3px); }
+button.primary:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(var(--shadow-rgb) / 0.35); }
+button.primary:disabled { box-shadow: none; transform: none; }
+
+/* Pills in the bar: the selected tab is a raised pane of glass. */
+.tab.active, .tab.active:hover:not(:disabled) { background: var(--surface); box-shadow: var(--shadow-1); }
+.rental-box { box-shadow: var(--shadow-1); border-color: transparent; }
+.tip, .example { box-shadow: inset 0 1px 2px rgb(var(--shadow-rgb) / 0.08); }
+
+@media (prefers-reduced-motion: reduce) { button.section-card:hover:not(:disabled), .face-pick:hover:not(:disabled), button.primary, button.primary:hover:not(:disabled) { transform: none; } }
+@media (prefers-reduced-transparency: reduce) { :root { --surface: var(--solid); --surface-strong: var(--solid); } body::before { display: none; } }
+
+/* Live coach in a practice answer: the running tally while you speak, and what she last stopped you for. */
+.coach-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; font-size: var(--fs-sm); }
+.coach-chips span { padding: 0.2rem 0.65rem; border-radius: var(--radius-pill); background: var(--sunken); box-shadow: var(--shadow-1); }
+.coach-stopped { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border-radius: var(--radius-md); background: var(--notice-bg); font-size: var(--fs-sm); }
+
+/* Phone: the bottom tab bar is a solid pane (text scrolls under it), and the rent box drops its second button to fit. */
+@media (max-width: 56.24em) { .tabs { background: var(--solid); box-shadow: var(--shadow-2); } }
+@media (max-width: 30em) { .rental-box:not(.companion-box) .rental-gear { display: none; } }

@@ -112,8 +112,7 @@ export function CompanionBox() {
         <label className="companion-voice">
           <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
           <span>
-            <b>Without the companion</b>, make her own voice (Kokoro) in this browser instead of this device's voice. Trial: a 90 to 310 MB download, and it needs a fast computer; when
-            it is too slow the device's voice speaks.
+            <b>Without the companion</b>, make her own voice (Kokoro) in this browser: a 90 to 310 MB download, once. Where the device is too slow for it, the system's voice speaks.
           </span>
         </label>
         {link.note && <p className="error" role="alert">{link.note}</p>}

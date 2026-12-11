@@ -1,10 +1,12 @@
 // Her own voice (Kokoro, emma) made in the browser, for when no companion is connected. The device's built-in speech stays
 // the last resort: while the model is still arriving, where it is switched off, and on a device too slow to keep up.
 
-// Off unless switched on in the companion's box: measured 2026-12-11 on a 32-core desktop without the graphics card, a
-// sentence took twice as long to make as to say (5.8 s before a 2.4 s line began), and the graphics-card path is unproven.
-const KEY = 'midsentence_browser_voice' // 'on' | anything else = off
-const FIRST_SOUND_MS = 6000 // longer than this for the first sentence and the device's speech says the line instead
+// The second of three voices (user, 2026-12-11): the companion's, then Kokoro on the device, then the system's voice.
+// On by default on a computer; a phone, or a device asking to save data, fetches the model (90 to 310 MB) only when it is
+// switched on in the companion's box. Measured on a 32-core desktop without the graphics card: 5.8 s to make a 2.4 s
+// sentence, so a device that misses the first sound once uses the system's voice for the rest of the visit.
+const KEY = 'midsentence_browser_voice' // 'on' | 'off'; unset = on for computers
+const FIRST_SOUND_MS = 3500 // longer than this for the first sentence and the device's speech says the line instead
 
 type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
 
@@ -12,12 +14,15 @@ let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
 let worker: Worker | null = null
 let ctx: AudioContext | null = null
 let run = 0
-let slow = 0
 let onAudio: ((m: Out) => void) | null = null
 let playing: AudioBufferSourceNode[] = []
 
+const phone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
+const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+
 export function browserVoiceWanted(): boolean {
-  return typeof Worker !== 'undefined' && typeof AudioContext !== 'undefined' && localStorage.getItem(KEY) === 'on'
+  const saved = localStorage.getItem(KEY)
+  return typeof Worker !== 'undefined' && typeof AudioContext !== 'undefined' && (saved ? saved === 'on' : !phone() && !saving())
 }
 export function setBrowserVoice(on: boolean): void {
   localStorage.setItem(KEY, on ? 'on' : 'off')
@@ -86,7 +91,7 @@ export function sayInBrowser(text: string): Promise<boolean> {
     }
     const wait = setTimeout(() => {
       if (got) return
-      if (++slow >= 2) state = 'failed' // too slow here: the device's speech from now on
+      state = 'failed' // too slow here: the system's voice from now on
       stopBrowserVoice()
       end(false)
     }, FIRST_SOUND_MS)

@@ -62,6 +62,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Profile**: resume, job description (with saved versions) and a list of projects. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
   (`tidyDocument`; its answer is used only if it keeps ≥ 75% of the distinct words and adds < 3%).
+- **Live coach** (Practice, a checkbox once a question has started; `practice/liveCoach.ts`): while you answer, the
+  recording is cut into 8 s stretches, each transcribed; fillers, rushing (over 195 words a minute twice) and looking away
+  (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
+  most twice a question. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
+  the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
 - **Practice**: `config/curriculum.yaml` (16 pitch questions, 145 behavioural in 19 groups, 7 technical groups written
   from the resume and job description). Ask → spoken answer → scores (rubric from the coach model + computed `delivery`
   + `presence` when the camera is on) → advice → retry until the average reaches `pass_average` 4.0. A question waits for
@@ -89,10 +94,12 @@ administrator and `attempt` falls back to Llama when it fails (response field `c
 The header's Connect companion uses the address saved on that device (`midsentence_companion_address`, default
 `http://127.0.0.1:8766`; edited at the foot of the companion box, which the gear button opens by tap on a phone). The
 companion still listens on 127.0.0.1 only.
-Trial, off by default (a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
+Voice order the user wants (2026-12-11): the companion's voice (they want Qwen TTS cloned from a sample there; not built,
+it is Kokoro today), then Kokoro on the device, then the system voice. On by default on computers, off on phones until
+switched on (a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
 (`practice/kokoroVoice.ts` + `kokoroWorker.ts`, `kokoro-js`) ahead of the device's speech. Measured in headless Chromium
 on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so it mostly gives way to the device's voice
-(first sound must come within 6 s). The WebGPU path never finished loading in the headless test.
+(first sound must come within 3.5 s, once, or the system voice takes over for the visit). The WebGPU path never finished loading in the headless test.
 A member can store a GitHub token (`/api/interview/projects/github`, sealed like the rental key under `github:<user id>`
 in `midsentence_settings`) so the site can read the README of their private projects; it is never sent back to a page.
 
@@ -161,7 +168,15 @@ her face, capped by the site's `companion.max_duplex` (sent back on each registr
 every companion today is "duplex off": Kokoro voice, lines from Claude Code or Codex, then the free Llama.
 See `docs/REFERENCE.md` before touching any of it.
 
-## Look (direction B, chosen by the user from three previews, 2026-12-11)
+## Look (direction B, then glass and depth on top, both 2026-12-11)
+
+The user called direction B "terrible" the same day and asked for "modern styling like glassmorphism 3d". So: the surface
+tokens are translucent (`--surface`, `--surface-strong` for popups and dialogs, `--solid` where nothing may show through),
+a painted picture far out of focus sits behind every page (`body::before`, tinted by `--backdrop-tint`), panes blur it and
+carry a lit top edge and long shadows (`--shadow-1/2`), the primary button is a key that sinks (`--press`), cards lift
+toward the pointer. Rules: the "Glass and depth" block at the end of `App.css`. **Never put `backdrop-filter` on a pane
+itself**: it captures every `position: fixed` thing inside it (it broke the phone's tab bar inside the top bar); the blur
+goes on the pane's `::before`. Seen only on Practice, a section, a question, Profile and Interview, light and dark.
 
 Light and dark themes, tokens in `frontend/src/index.css` (`:root` and `:root[data-theme='dark']`; `theme.ts` applies the
 person's choice from the header switch, else the system's). A top bar across the window, pill tabs, rounded cards with
