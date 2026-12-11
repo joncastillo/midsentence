@@ -87,7 +87,7 @@ const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_
 const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string[]>> = {
   vast: {
     max_dph_total: [0.05, 3], max_bid_dph: [0.05, 3], max_download_cost_gb: [0, 0.2], max_upload_cost_gb: [0, 0.2], max_storage_cost_gb_month: [0, 5],
-    min_reliability: [0.5, 1], min_host_inet_down_mbps: [0, 10000], min_sustained_mbps: [50, 10000], verified_only: 'bool', pricing_mode: ['on_demand', 'interruptible'],
+    min_reliability: [0.5, 1], min_host_inet_down_mbps: [0, 10000], min_sustained_mbps: [50, 10000], verified_only: 'bool',
   },
   lifecycle: { budget_cap_usd: [0.5, 50], idle_minutes: [5, 240] },
   companion: { max_duplex: ['none', 'small', 'mid', 'large'] },
@@ -107,7 +107,7 @@ export async function loadSettings(env: Env, size?: string | null): Promise<Sett
   const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
   if (size && CARDS[size]) companion.max_duplex = size as Settings['companion']['max_duplex']
   const card = CARDS[companion.max_duplex] ?? CARDS.small
-  return { vast: { ...DEFAULTS.vast, ...saved.vast, ...card }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
+  return { vast: { ...DEFAULTS.vast, ...saved.vast, ...card, pricing_mode: 'on_demand' }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
 }
 
 async function patchSettings(request: Request, env: Env): Promise<Response> {
@@ -141,17 +141,20 @@ async function vast<T>(env: Env, method: string, path: string, body?: unknown): 
   return { ok: r.ok, status: r.status, data, text: text.slice(0, 300) }
 }
 
-/** One look at the market: both kinds of offer, each tagged with the search it came from (Vast's own is_bid is unreliable). */
+/**
+ * One look at the market: on-demand offers only (user, 2026-12-12: never rent an interruptible machine, the host can take it
+ * back mid-interview), each tagged with the search it came from (Vast's own is_bid is unreliable).
+ */
 async function search(env: Env, limits: Limits): Promise<Offer[]> {
   const looks = await Promise.all(
-    (['ondemand', 'bid'] as const).map(async (type) => {
+    (['ondemand'] as const).map(async (type) => {
       const r = await vast<{ offers?: Offer[] | Offer }>(env, 'POST', '/bundles/', {
         type, limit: 500, gpu_name: { in: limits.gpu_names }, num_gpus: { eq: limits.num_gpus }, gpu_ram: { gte: Math.floor(limits.min_gpu_ram_gb * 1000) },
         verified: { in: [true, false] }, rentable: { eq: true }, order: [['dph_total', 'asc']],
       })
       if (!r.ok) throw new Error(`Vast search failed (${r.status})`)
       const offers = r.data?.offers ?? []
-      return (Array.isArray(offers) ? offers : [offers]).map((o) => ({ ...o, _type: type === 'bid' ? 'interruptible' : 'on_demand' }))
+      return (Array.isArray(offers) ? offers : [offers]).map((o) => ({ ...o, _type: 'on_demand' }))
     }),
   )
   return looks.flat()
@@ -275,6 +278,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const estimate = estimatedSessionCost(offer, settings.vast)
   if (estimate > settings.lifecycle.budget_cap_usd) return fail(409, `Estimated session cost $${estimate.toFixed(2)} is above the cap of $${settings.lifecycle.budget_cap_usd.toFixed(2)}.`)
   const isBid = offerType(offer) === 'interruptible'
+  if (isBid) return fail(409, 'Only on-demand machines are rented.')
   const bid = isBid ? Math.round(Number(offer.min_bid) * (1 + settings.vast.bid_margin) * 1e4) / 1e4 : null
   if (isBid && !(bid! > 0 && bid! <= settings.vast.max_bid_dph)) return fail(409, `The bid $${bid} is above the bid ceiling of $${settings.vast.max_bid_dph}.`)
   const me = await vast<{ credit?: number }>(env, 'GET', '/users/current/')

@@ -317,7 +317,8 @@ shown for 30 minutes (`rental_failure`, `last_failure` in `/api/sophon/status`; 
 first report the status asks Vast at most once a minute (`checkStarting`) and says "loading the system image".
 The rent dialog's simple view (user, 2026-12-12): Interviewer duplex model (None, Normal, Max, Ultra; card names hidden),
 "Automatically find best GPU server", then Rent it; the limits and offer list sit under Advanced settings (`ms.rentadv`).
-The size goes with each request (`?size=`, `size` in the rent body) and is kept in the rental's details for its companion. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand, at most $0.75 an hour, download traffic at most
+The size goes with each request (`?size=`, `size` in the rent body) and is kept in the rental's details for its companion. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand only (user, 2026-12-12: the site never searches for
+or rents an interruptible machine; the dialog has no pricing choice), at most $0.75 an hour, download traffic at most
 $0.005/GB. The rent dialog's "Duplex model size" also picks the card (`CARDS` in `rent.ts`; user, 2026-12-12): None = RTX
 4090, Small = RTX 5090 (the default), Medium = RTX 6000 Ada, Large = RTX PRO 6000 Blackwell, with disk sized to match.
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one

@@ -296,7 +296,6 @@ const PC_ACTIVITY: Record<string, string> = { creating: 'creating the machine', 
 
 const LIMITS: { section: string; key: string; label: string; unit: string; step: number }[] = [
   { section: 'vast', key: 'max_dph_total', label: 'Most per hour', unit: '$/h', step: 0.05 },
-  { section: 'vast', key: 'max_bid_dph', label: 'Most per hour, interruptible', unit: '$/h', step: 0.05 },
   { section: 'vast', key: 'max_download_cost_gb', label: 'Most for downloads', unit: '$/GB', step: 0.001 },
   { section: 'vast', key: 'min_reliability', label: 'Least reliability', unit: '0-1', step: 0.01 },
   { section: 'lifecycle', key: 'budget_cap_usd', label: 'Most per rental', unit: '$', step: 1 },
@@ -340,13 +339,6 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           </span>
         </label>
       ))}
-      <label>
-        <span>Pricing</span>
-        <select value={String(config.vast?.pricing_mode ?? 'on_demand')} onChange={(e) => choose({ vast: { pricing_mode: e.target.value } })}>
-          <option value="on_demand">On demand</option>
-          <option value="interruptible">Interruptible (can be outbid)</option>
-        </select>
-      </label>
       <label className="rent-check">
         <input type="checkbox" checked={config.vast?.verified_only !== false} onChange={(e) => choose({ vast: { verified_only: e.target.checked } })} />
         <span>Verified hosts only</span>
