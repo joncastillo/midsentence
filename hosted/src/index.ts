@@ -498,7 +498,13 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
 
   // The page usually sends the words it already got from /transcribe while you were pausing; otherwise the audio.
   let heard: { text: string; words: Word[] }
-  if (text('words')) {
+  // Or the answer was typed (no voice): its words get an even, unhurried timing so the rest of the route is the same,
+  // and delivery is left out of the scores.
+  const written = text('written').trim().slice(0, 6000)
+  if (written) {
+    const tokens = written.split(/\s+/).filter(Boolean).slice(0, 1500)
+    heard = { text: written, words: tokens.map((w, i) => ({ text: ' ' + w.slice(0, 60), start: i * 0.4, end: i * 0.4 + 0.3 })) }
+  } else if (text('words')) {
     const words = parseWords(text('words'))
     if (!words) return fail(422, "The answer's words could not be read. Try again.")
     heard = { text: words.map((w) => w.text).join('').trim(), words }
@@ -508,7 +514,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     heard = made
   }
   const spoken = analyse(heard.words, question.target_seconds)
-  if (spoken.words < 5) return fail(422, 'I could not hear an answer. Speak after pressing Answer, then press Done.')
+  if (spoken.words < 5) return fail(422, written ? 'Write a few sentences first.' : 'I could not hear an answer. Speak after pressing Answer, then press Done.')
 
   const last = await env.DB.prepare(
     'SELECT attempt_no, feedback_json, average FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? ORDER BY attempt_no DESC LIMIT 1',
@@ -516,7 +522,8 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     .bind(...ids)
     .first<{ attempt_no: number; feedback_json: string; average: number }>()
   const attemptNo = (last?.attempt_no ?? 0) + 1
-  const criteria = COURSE.rubrics[section.rubric].criteria
+  // A typed answer has no delivery to judge: the rubric's own delivery line is left out too.
+  const criteria = COURSE.rubrics[section.rubric].criteria.filter((c) => !written || c.id !== 'delivery')
   let judged: Awaited<ReturnType<typeof evaluate>>
   const asked = {
     sectionTitle: section.title,
@@ -529,6 +536,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     previous: last ? (JSON.parse(last.feedback_json) as { scores?: unknown; improvements?: unknown }) : null,
     profile,
     projects: await projectsContext(env, user.id, 4000),
+    written: !!written,
   }
   // The coach: the companion on the owner's PC when it is there (administrator only: it is their Claude Code account),
   // else the free Llama; and the Llama too whenever the companion fails.
@@ -559,7 +567,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   }
   const presence = presenceScore(face)
   const scores = criteria.map((c) => ({ id: c.id, title: c.title, score: feedback.scores[c.id] }))
-  scores.push({ id: 'delivery', title: 'Delivery', score: spoken.score })
+  if (!written) scores.push({ id: 'delivery', title: 'Delivery', score: spoken.score })
   if (presence) scores.push({ id: 'presence', title: 'Eye contact and presence', score: presence[0] })
   const average = Math.round((scores.reduce((a, s) => a + s.score, 0) / scores.length) * 100) / 100
   const passed = average >= COURSE.pass_average
@@ -572,6 +580,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     attempt: attemptNo,
     max_attempts: COURSE.max_attempts,
     pass_average: COURSE.pass_average,
+    written: !!written,
     coached_by: coachedBy, // 'companion' (Claude Code on the owner's PC) or 'llama' (the free model)
     transcript: heard.text,
     scores,

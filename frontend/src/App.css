@@ -2236,3 +2236,7 @@ button.primary:disabled { box-shadow: none; transform: none; }
 /* Phone: the bottom tab bar is a solid pane (text scrolls under it), and the rent box drops its second button to fit. */
 @media (max-width: 56.24em) { .tabs { background: var(--solid); box-shadow: var(--shadow-2); } }
 @media (max-width: 30em) { .rental-box:not(.companion-box) .rental-gear { display: none; } }
+
+/* A typed answer in Practice. */
+.written { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.written textarea { width: 100%; padding: 0.75rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius-md); resize: vertical; }

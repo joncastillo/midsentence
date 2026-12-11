@@ -36,6 +36,8 @@ export type AttemptResult = {
     notes: string[]
   }
   presence_notes: string[]
+  written?: boolean // typed, not spoken: no delivery score
+  coached_by?: 'companion' | 'llama'
 }
 export type ModelsInfo = Record<'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>
 
@@ -90,6 +92,16 @@ export const practiceApi = {
     form.set('face', face ? JSON.stringify(face) : '')
     if (words?.length) form.set('words', JSON.stringify(words))
     else form.set('audio', audio, 'answer.webm')
+    return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
+  },
+  /** Scores a typed answer (the hosted address): the same coach, no voice and no delivery score. */
+  attemptWritten: (sectionId: string, groupId: string, questionId: string, text: string) => {
+    const form = new FormData()
+    form.set('section_id', sectionId)
+    form.set('group_id', groupId)
+    form.set('question_id', questionId)
+    form.set('face', '')
+    form.set('written', text)
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),

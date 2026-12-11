@@ -154,6 +154,26 @@ export function Drill({
   coachingNow.current = coaching
   const [tally, setTally] = useState<Tally | null>(null)
   const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
+  const [writing, setWriting] = useState(false) // the answer is typed instead of spoken
+  const [typed, setTyped] = useState('')
+  const scoreWritten = async () => {
+    recorder.current?.cancel()
+    turn.current++ // a microphone about to open by itself stays shut
+    hush()
+    setError(null)
+    setPhase('scoring')
+    try {
+      const r = await practiceApi.attemptWritten(section.id, group.id, question.id, typed)
+      setResult(r)
+      setHistory((h) => [...h, r.average])
+      setShowTranscript(false)
+      setPhase('feedback')
+      onScored()
+    } catch (e) {
+      setError((e as Error).message)
+      setPhase('ready')
+    }
+  }
   const interruptions = useRef(0)
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
 
@@ -204,6 +224,7 @@ export function Drill({
     setHistory([])
     setError(null)
     setStopped(null)
+    setTyped('')
     interruptions.current = 0
     if (begunNow.current) ask() // the next question of a run that has started
     return () => {
@@ -541,6 +562,25 @@ export function Drill({
               )}
             </div>
           )}
+          {browserVoice && phase === 'ready' && (
+            <div className="written">
+              {writing ? (
+                <>
+                  <textarea aria-label="Your written answer" rows={7} maxLength={6000} placeholder="Write your answer as you would say it." value={typed} onChange={(e) => setTyped(e.target.value)} />
+                  <div className="actions">
+                    <button className="primary" disabled={typed.trim().split(/\s+/).length < 5} onClick={() => void scoreWritten()}>
+                      Score my written answer
+                    </button>
+                    <button onClick={() => setWriting(false)}>Speak instead</button>
+                  </div>
+                </>
+              ) : (
+                <button className="link" onClick={() => (hush(), setWriting(true))}>
+                  Write the answer instead (no voice)
+                </button>
+              )}
+            </div>
+          )}
           {face.status === 'off' && (
             <>
               <button className="link" onClick={() => void face.enable()}>
@@ -646,6 +686,7 @@ export function Drill({
             </p>
           )}
           <div className="columns">
+            {!result.written && (
             <div className="fb-block">
               <h4>
                 <Icon name="sound" />
@@ -653,6 +694,7 @@ export function Drill({
               </h4>
               <Toned items={soundedItems(result.delivery)} />
             </div>
+            )}
             {result.presence_notes.length > 0 && (
               <div className="fb-block">
                 <h4>

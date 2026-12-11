@@ -180,6 +180,7 @@ export async function evaluate(
     previous: { scores?: unknown; improvements?: unknown } | null
     profile: { resume: string; job_description: string }
     projects?: string // the candidate's own projects, already written out as reference text (hosted only)
+    written?: boolean // typed, not spoken (hosted only): length and delivery mean nothing
   },
 ): Promise<{ feedback: Feedback; neurons: number }> {
   const ids = a.criteria.map((c) => c.id)
@@ -199,7 +200,7 @@ ${rubricText(a.criteria)}
 Section: ${a.sectionTitle}
 Question asked: "${a.question.text}"
 A strong answer usually includes: ${a.question.listen_for.join(', ') || 'n/a'}
-Ideal length: ${a.question.target_seconds[0]}-${a.question.target_seconds[1]} seconds. This answer: ${a.delivery.seconds} seconds, ${a.delivery.words} words.
+${a.written ? 'The candidate typed this answer instead of saying it: judge what it says and how it is built, as an answer to be spoken; ignore length in seconds, pace and fillers.' : `Ideal length: ${a.question.target_seconds[0]}-${a.question.target_seconds[1]} seconds. This answer: ${a.delivery.seconds} seconds, ${a.delivery.words} words.`}
 Attempt number: ${a.attempt}. The candidate passes at an average of ${a.passAverage}.
 ${before}
 Candidate's answer (transcript):

@@ -67,6 +67,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
   most twice a question. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
   the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
+- **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
+  `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
+  `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.
 - **Practice**: `config/curriculum.yaml` (16 pitch questions, 145 behavioural in 19 groups, 7 technical groups written
   from the resume and job description). Ask → spoken answer → scores (rubric from the coach model + computed `delivery`
   + `presence` when the camera is on) → advice → retry until the average reaches `pass_average` 4.0. A question waits for
