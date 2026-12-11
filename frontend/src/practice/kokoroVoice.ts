@@ -30,6 +30,11 @@ const broken = (): Partial<Record<Engine, number>> => {
 }
 const markBroken = (e: Engine) => localStorage.setItem(BROKEN, JSON.stringify({ ...broken(), [e]: Date.now() }))
 const usable = (e: Engine) => Date.now() - (broken()[e] ?? 0) > WEEK
+// Set while a downloaded model is being set up, cleared when that ends either way. Still set at the next start means the
+// page died during set-up (user, 2026-12-12: the 326 MB graphics build crashed Safari on an iPhone 14, "A problem
+// repeatedly occurred"), so that engine is skipped like a failed one and the crash cannot repeat.
+const SETTING_UP = 'ms.kokoro.settingup'
+const phone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
 const ENGINE_WORDS: Record<Engine, string> = { webgpu: 'the graphics chip', wasm: 'the processor' }
 let stall: ReturnType<typeof setTimeout> | undefined
 const STALL_MS = 120_000 // no progress for this long while loading: it gave up (Safari can drop a big download quietly)
@@ -73,9 +78,11 @@ export const browserVoiceNote = () =>
 /** Starts fetching the model, once. Safe to call often. */
 export function loadBrowserVoice(): void {
   if (state !== 'idle' || !browserVoiceWanted()) return
-  // The graphics chip where the browser offers one (WebGPU, about 330 MB once, phones included since an iPhone 14 could
-  // not set up the processor build; user, 2026-12-12), else the processor (WebAssembly, 92 MB). Each is tried in turn.
-  const engines = (['webgpu', 'wasm'] as Engine[]).filter((e) => (e === 'wasm' || 'gpu' in navigator) && usable(e))
+  const died = localStorage.getItem(SETTING_UP) as Engine | null
+  if (died) markBroken(died), localStorage.removeItem(SETTING_UP)
+  // The graphics chip where a computer's browser offers one (WebGPU, 326 MB once), else the processor (WebAssembly, 92 MB),
+  // each tried in turn. Never the graphics build on a phone: it crashed Safari on an iPhone 14 (user, 2026-12-12).
+  const engines = (['webgpu', 'wasm'] as Engine[]).filter((e) => (e === 'wasm' || ('gpu' in navigator && !phone())) && usable(e))
   const reasons: string[] = []
   const attempt = (i: number) => {
     if (i >= engines.length) {
@@ -98,6 +105,7 @@ export function loadBrowserVoice(): void {
     worker = w
     const fail = (why: string) => {
       if (worker !== w || state !== 'loading') return
+      localStorage.removeItem(SETTING_UP)
       clearTimeout(stall)
       w.terminate()
       worker = null
@@ -114,9 +122,13 @@ export function loadBrowserVoice(): void {
     watch()
     w.onmessage = (e: MessageEvent<Out>) => {
       const m = e.data
-      if (m.type === 'progress') return (got = { loaded: m.loaded, total: m.total }), watch()
+      if (m.type === 'progress') {
+        got = { loaded: m.loaded, total: m.total }
+        if (m.loaded >= m.total) localStorage.setItem(SETTING_UP, engine) // set-up is where memory runs out
+        return watch()
+      }
       if (m.type === 'built') return (built = true), watch()
-      if (m.type === 'ready') return clearTimeout(stall), (state = 'ready')
+      if (m.type === 'ready') return clearTimeout(stall), localStorage.removeItem(SETTING_UP), (state = 'ready')
       if (m.type === 'failed') return fail(`could not load (${m.why.slice(0, 80)})`)
       onAudio?.(m)
     }

@@ -227,10 +227,11 @@ only for the visit after two such misses in a row, and plays on one audio clock 
 `phoneAudio.ts`, shared with the companion's /speak). A device voice can be chosen in the companion box (`ms.devicevoice`);
 an iPhone's Premium or Enhanced voice is recognised by its address (com.apple.voice.premium...), not its name. The (i) shows
 the model's download (`x of y MB`); two minutes with no progress and it gives up and says where it stopped (`STALL_MS`). Engines are tried in turn: the graphics
-chip wherever `navigator.gpu` exists, phones included (WebGPU, fp32, 326 MB; user, 2026-12-12: an iPhone 14 downloaded the
-92 MB processor build and never finished setting it up), then the processor (q8, 92 MB); one that fails is skipped on that
-device for a week (`ms.kokoro.broken`). Fallback seen in headless Chromium at phone size (Emma ready at 36 s); WebGPU on an
-iPhone never tried. The WebGPU path never finished loading in the headless test.
+chip on a computer that offers `navigator.gpu` (WebGPU, fp32, 326 MB), then the processor (q8, 92 MB); one that fails is
+skipped on that device for a week (`ms.kokoro.broken`), and so is one the page died while setting up (`ms.kokoro.settingup`).
+Never the graphics build on a phone: it crashed Safari on an iPhone 14 ("A problem repeatedly occurred", user 2026-12-12),
+whose processor build also never finished setting up. So Kokoro in the browser does not work on that iPhone; its good voice
+is the companion's. The WebGPU path never finished loading in the headless test.
 A member can store a GitHub token (`/api/interview/projects/github`, sealed like the rental key under `github:<user id>`
 in `midsentence_settings`) so the site can read the README of their private projects; it is never sent back to a page.
 
