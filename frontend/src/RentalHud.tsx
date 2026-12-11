@@ -376,7 +376,8 @@ function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s:
   const [found, setFound] = useState<Offer | null>(null)
   const [state, setState] = useState<'idle' | 'finding' | 'renting'>('idle')
   const [note, setNote] = useState<string | null>(null)
-  const find = () => {
+  // `andRent`: the second button rents the best match at once (user, 2026-12-12); the limits are still checked by the site.
+  const find = (andRent = false) => {
     setState('finding')
     setFound(null)
     setNote(null)
@@ -385,17 +386,18 @@ function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s:
       .then((o) => {
         const best = o.offers.find((x) => x.eligible) ?? null
         setFound(best)
-        if (!best) setNote('No server fits the limits right now. Try again in a few minutes, or look under Advanced settings.')
+        if (!best) return void (setNote('No server fits the limits right now. Try again in a few minutes, or look under Advanced settings.'), setState('idle'))
+        if (andRent) return rent(best)
+        setState('idle')
       })
-      .catch((e: Error) => setNote(e.message))
-      .finally(() => setState('idle'))
+      .catch((e: Error) => (setNote(e.message), setState('idle')))
   }
-  const rent = () => {
-    if (!found) return
+  const rent = (offer: Offer | null = found) => {
+    if (!offer) return
     setState('renting')
     setNote(null)
     api
-      .rent(found.key, false, true, size)
+      .rent(offer.key, false, true, size)
       .then(onStatus)
       .catch((e: Error) => (setNote(e.message), setState('idle')))
   }
@@ -414,15 +416,20 @@ function QuickRent({ size, onSize, busy, onStatus }: { size: string; onSize: (s:
           ? 'The interviewer waits for you to finish and cannot be interrupted.'
           : 'You and the interviewer can talk over each other, as in a real conversation.'}
       </p>
-      <button className="primary" disabled={busy || state !== 'idle'} onClick={find}>
-        {state === 'finding' ? 'Finding...' : 'Automatically find best GPU server'}
-      </button>
+      <div className="rent-quick-buttons">
+        <button disabled={busy || state !== 'idle'} onClick={() => find()}>
+          {state === 'finding' && !found ? 'Finding...' : 'Automatically find best GPU server'}
+        </button>
+        <button className="primary" disabled={busy || state !== 'idle'} onClick={() => find(true)} title="Finds the best server within the limits and rents it at once. Setting up takes about 20 to 30 minutes, which are billed.">
+          {state === 'renting' ? 'Renting...' : 'Find and rent the best server'}
+        </button>
+      </div>
       {found && (
         <div className="rent-quick-found" role="status">
           <span>
             Found one at <b>{usd(found.rate, 2)} an hour</b>, in {found.geolocation || 'an unnamed place'}. Setting up takes about 20 to 30 minutes, which are billed.
           </span>
-          <button className="primary" disabled={busy || state !== 'idle'} onClick={rent}>
+          <button className="primary" disabled={busy || state !== 'idle'} onClick={() => rent()}>
             {state === 'renting' ? 'Renting...' : 'Rent it'}
           </button>
         </div>
