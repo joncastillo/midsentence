@@ -124,6 +124,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   writes each line: Claude Code and its model, or the free Llama), then coach, hearing, voice (the face's own Fish voice
   when it has one) and face. Never looked at in a page.
 - **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`; hidden, the picture grows);
+  on a phone there is no back link: a swipe to the right on the question panel goes back (`swipeBegin`/`swipeEnd`, not while
+  recording), and the main button sits in the flow just above Options (the old sticky dock covered the words);
   an eye at the corner of your own picture hides it from view only (`ms.hideme`, the camera keeps scoring);
   iPhone audio (`phoneAudio.ts`): `navigator.audioSession` back to playback after the microphone closes and the face's
   audio clock resumed when paused (the face's voice went silent after Answer; fix not yet heard on the phone); on a phone the

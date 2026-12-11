@@ -3131,3 +3131,15 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .selfview.is-hidden { opacity: 0; pointer-events: none; }
 .drill .me-toggle { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 3; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; min-height: 0; padding: 0; border-radius: 50%; background: var(--surface-strong); border: 1px solid var(--border); color: var(--text); box-shadow: none; }
 .drill .me-toggle svg { width: 1rem; height: 1rem; }
+
+/* Phones (user, 2026-12-12): no back link (a swipe to the right goes back), and the main button sits at the foot of the
+   question panel, just above Options, clear of the question's words. */
+@media (max-width: 44.99em) {
+  .drill > .link.back { display: none; }
+  .drill .drill-swipe:not(.is-done) .drill-main .drill-question { display: contents; }
+  .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > :not(.drill-actions) { order: 1; flex-shrink: 0; }
+  .drill .drill-swipe:not(.is-done) .drill-main > .to-options { flex-shrink: 0; }
+  /* In the flow, not the old floating dock that sat on the question's words. */
+  .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > .drill-actions { order: 98; flex-shrink: 0; display: grid; gap: var(--space-2); margin-top: auto; padding: var(--space-2) 0 0; position: static; background: none; border: 0; box-shadow: none; }
+  .drill .drill-swipe:not(.is-done) .drill-main > .drill-question > .drill-actions > button.primary { position: static; margin: 0; }
+}

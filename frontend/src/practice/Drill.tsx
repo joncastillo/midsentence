@@ -718,6 +718,25 @@ export function Drill({
     { label: 'Posture', state: camera && face.body ? (face.body.slouching ? 'warn' : 'ok') : 'off', title: camera ? 'Sitting tall' : needCamera },
     { label: 'Hands', state: camera && face.body ? (face.body.touching ? 'warn' : 'ok') : 'off', title: camera ? 'Hands away from your face' : needCamera },
   ]
+  // Phones: a swipe to the right from the question panel goes back to the questions (user, 2026-12-12: no back link there).
+  const swipeStart = useRef<{ x: number; y: number; left: number; at: number } | null>(null)
+  const swipeBegin = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    const from = e.target as HTMLElement
+    swipeStart.current =
+      e.touches.length === 1 && !from.closest('pre, textarea, input, select, .pane-tabs, .graph-row, .advice-chat')
+        ? { x: t.clientX, y: t.clientY, left: swipe.current?.scrollLeft ?? 0, at: performance.now() }
+        : null
+  }
+  const swipeEnd = (e: React.TouchEvent) => {
+    const s0 = swipeStart.current
+    swipeStart.current = null
+    const t = e.changedTouches[0]
+    if (!s0 || !t || phase === 'recording' || s0.left > 4) return
+    const dx = t.clientX - s0.x
+    const dy = Math.abs(t.clientY - s0.y)
+    if (dx > 80 && dy < dx * 0.5 && performance.now() - s0.at < 800) onBack()
+  }
   const goTo = (panel: 0 | 1) => swipe.current?.scrollTo({ left: panel * swipe.current.clientWidth, behavior: 'smooth' })
   // The window's picture cross-fades into this question's picture, and back to the tab's own on the way out.
   const isDark = useDark()
@@ -803,7 +822,7 @@ export function Drill({
           {section.title} | {group.title}
         </Marquee>
       </button>
-      <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
+      <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} onTouchStart={swipeBegin} onTouchEnd={swipeEnd} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
         <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''} ${hideQ ? 'q-hidden' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
