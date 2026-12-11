@@ -2504,3 +2504,53 @@ main:has(.practice-home) > .page-title { display: none; }
 .voice-tags { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
 .voice-tags button.link { min-height: 0; padding: 0; font-size: var(--fs-xs); color: var(--muted); text-decoration: none; }
 .voice-tags button.link:hover { color: var(--text); text-decoration: underline; }
+
+/* ==================================================================================================================
+   Phone: concise (user, 2026-12-11: "doesn't fit the iPhone screen well, should be concise"). Explanations that a small
+   screen has no room for are hidden, lists become single rows, and Practice's first screen fits without scrolling.
+   ================================================================================================================== */
+@media (max-width: 56.24em) {
+  .shell { padding-inline: 0.75rem; }
+  main > .page-title { font-size: var(--fs-lg); margin-block: var(--space-2); }
+  .panel, .practice-home .section-card { padding: 0.75rem 0.875rem; }
+  /* Practice home: the title, then three rows. The summary panel repeats the rows, so it goes. */
+  .practice-home { gap: var(--space-2); }
+  .practice-home .home-title { font-size: 2rem; }
+  .practice-home .home-progress, .practice-home .section-card > p.muted, .practice-home .section-top .icon { display: none; }
+  .practice-home .sections { gap: var(--space-2); }
+  .practice-home .section-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'step title tally' 'bar bar bar'; align-items: center; gap: 0.4rem 0.6rem; }
+  .practice-home .section-card .section-top { grid-area: step; margin: 0; }
+  .practice-home .section-card h3 { grid-area: title; margin: 0; font-size: var(--fs-md); }
+  .practice-home .section-card .tally { grid-area: tally; margin: 0; font-size: var(--fs-xs); white-space: nowrap; }
+  .practice-home .section-card .bar { grid-area: bar; margin: 0; }
+  /* A section: heading, then each group as a compact panel with one-line questions. */
+  .section-head p.muted, .group-head p.muted, .group-art { display: none; }
+  .section-title { font-size: var(--fs-xl); margin: 0; }
+  .group-head { display: flex; flex-wrap: nowrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .group-head > div { flex: 1 1 auto; min-width: 0; }
+  .group-head h4 { margin: 0; font-size: var(--fs-md); }
+  .group-head .tally, .group-head .badge { flex: none; font-size: var(--fs-xs); white-space: nowrap; }
+  .question { padding-block: 0.5rem; gap: 0.5rem; }
+  .q-art { display: none; }
+  .question .q-text { font-size: var(--fs-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .question .badge { font-size: 0.6875rem; white-space: nowrap; }
+  /* Other tabs: no introductions, smaller pictures and boxes. */
+  .profile > p.muted, .face-form > p.muted, .voices > p.muted.small-text { display: none; }
+  .profile textarea { min-height: 6rem; max-height: 9rem; }
+  .face-now img { width: 7rem; height: 7rem; }
+  .face-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .voice-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .voice-list li { gap: 0.4rem; }
+  .voice-list button { min-height: 2rem; padding: 0 0.55rem; font-size: var(--fs-xs); }
+  .saved-item { padding-block: 0.4rem; }
+  .saved-item .saved-title { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  h3 { font-size: var(--fs-lg); }
+}
+@media (max-width: 56.24em) {
+  main > .page-title { display: none; } /* the foot bar already says which tab this is */
+  .practice-home .section-card .tally { font-size: 0.6875rem; }
+  .practice-home .section-card h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .questions .question { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+  .questions .question .q-text { flex: 1 1 auto; min-width: 0; }
+  .questions .question .badge { flex: none; margin: 0; }
+}
