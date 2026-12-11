@@ -2162,7 +2162,9 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
 @media (max-width: 45em) { .face-maker { grid-template-columns: 1fr; } .face-now { max-width: 12rem; } }
 
 /* Header fit: one row on a wide window; on a phone the name gives way to the buttons. */
-@media (min-width: 72em) { .app-header { flex-wrap: nowrap; } .account { flex: none; } .tab { padding-inline: 0.75rem; } }
+/* Nothing in the bar may shrink under its neighbour: what does not fit drops to a second row. */
+.brand, .wordmark { flex: none; white-space: nowrap; overflow: visible; }
+@media (min-width: 56.25em) { .app-header { flex-wrap: wrap; } .tabs, .account { flex: none; } .tab { padding-inline: 0.75rem; } }
 @media (max-width: 30em) { .account-name { display: none; } }
 @media (max-width: 56.24em) { .tab.active::before { display: none; } }
 
