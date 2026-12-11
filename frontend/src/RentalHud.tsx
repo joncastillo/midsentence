@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useCompanion } from './interview/companion'
 import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
+import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
 
 const PHASE_LABEL: Record<string, string> = {
@@ -409,7 +410,7 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
             Rent GPU server now
           </button>
           <button className="rental-gear" aria-label="GPU prices and limits" title="GPU prices and limits" onClick={() => setOpen(true)}>
-            {'\u2699\uFE0E'}
+            <Icon name="settings" />
           </button>
         </div>
         {open && (

@@ -27,7 +27,6 @@ export function ProfileScreen() {
     )
   return (
     <div className="practice">
-      <p className="lede">Tell your coach about the role and about you. Practice and the mock interview both use what is here.</p>
       <DocumentsEditor data={data} onSaved={load} />
       <ProjectsEditor />
     </div>

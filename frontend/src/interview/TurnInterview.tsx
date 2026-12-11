@@ -478,7 +478,6 @@ export function TurnInterview() {
   ] as const
   return (
     <div className="interview">
-      <p className="lede">A mock interview, one turn at a time. She asks, you answer aloud, and a pause hands the turn back to her.</p>
       {link.face && faceOn ? (
         <NeuralInterviewer feed={link.face.feed} autoStart />
       ) : (

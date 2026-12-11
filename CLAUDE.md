@@ -134,8 +134,8 @@ See `docs/REFERENCE.md` before touching any of it.
 One dark theme, tokens in `frontend/src/index.css`: black ground, grey text, square corners, hairlines instead of shadows,
 no colour in the chrome except green for "passed", orange/red on feedback and the red dash of the logo.
 Colour arrives through geometric pictures drawn in the page (`frontend/src/GeoArt.tsx`: a seeded grid of circles, quarter
-circles, triangles, stripes and rings in six colours; one per section, group, question and page), wonky italic Fraunces
-title tails and the question ticker. The user rejected staged still-life photographs for these (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
+circles, triangles, stripes and rings in six colours; one per section, group and question, and a large faint one fixed behind each page, `.page-bg`).
+No marquee, no title taglines and no introductory blurbs under page titles: the user called them cheesy (2026-12-11). The user rejected staged still-life photographs for these (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
 tabs and buttons are uppercase JetBrains Mono; running text is Inter. The drill's question and the sign-in card are white
 panels (the same tokens turned over on `.drill-question`, `.signin-card`), with her picture filling the side beside it.
 The overrides sit in the "2026-12 restyle" block at the end of `App.css`. The user disliked the earlier cream, serif,

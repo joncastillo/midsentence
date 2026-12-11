@@ -17,11 +17,8 @@ const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Interview
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
-  Progress: 'Your scores over time, skill by skill, will appear here soon. For now, each practice section shows how many answers you have passed.',
+  Progress: 'Not built yet. Each practice section shows how many answers you have passed.',
 }
-
-// A playful second half for each page title, set in wonky italic.
-const TAIL: Partial<Record<Screen, string>> = { Profile: 'the story of you', Practice: 'out loud', 'Mock interview': 'the real thing, almost', Progress: 'one step at a time', Interviewer: 'who is asking' }
 
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; icon: IconName }> = {
@@ -98,6 +95,7 @@ export default function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
+      <GeoArt className="page-bg" seed={`bg-${screen}`} cols={6} rows={4} />
       <header className="app-header">
         <div className="brand">
           <Logo />
@@ -131,10 +129,7 @@ export default function App() {
       {admin && <RentalHud status={status} onStatus={setStatus} />}
 
       <main id="main" tabIndex={-1}>
-        <h2 className="page-title">
-          {screen}
-          {TAIL[screen] && <em>{TAIL[screen]}</em>}
-        </h2>
+        <h2 className="page-title">{screen}</h2>
         {error && (
           <p className="error" role="alert" title={error}>
             We can't reach your coach right now. Check that MidSentence is running; this page keeps trying.

@@ -182,26 +182,8 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
   return (
     <div className="practice">
       {banner}
-      <p className="lede">
-        Pick a section. Your interviewer asks, you answer aloud, and you get a score with advice. Try again until each
-        answer reaches {course.pass_average.toFixed(1)} out of 5.
-      </p>
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
-      <div className="ticker" aria-hidden="true">
-        <div>
-          {[0, 1].map((half) => (
-            <span key={half}>
-              {course.sections
-                .flatMap((s) => s.groups.flatMap((g) => g.questions.slice(0, 1)))
-                .slice(0, 10)
-                .map((q) => (
-                  <i key={q.id}>{q.text}</i>
-                ))}
-            </span>
-          ))}
-        </div>
-      </div>
       <div className="sections">
         {course.sections.map((s, i) => {
           const c = count(s)

@@ -40,7 +40,6 @@ export function ModelsScreen({
 
   return (
     <div className="models">
-      <p className="lede">Behind the scenes: what powers your coach and your interviewer. Practice works without changing anything here.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <section className="panel">
         <table className="model-table">

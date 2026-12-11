@@ -48,7 +48,6 @@ export function InterviewScreen() {
   const starting = !!n?.worker_running && !n.connected
   return (
     <div className="interview">
-      <p className="lede">A free-flowing conversation with your interviewer. Speak naturally, the way you would in the room.</p>
       {interview.face ? (
         <NeuralInterviewer onStats={setPlayer} feed={interview.face} autoStart />
       ) : n?.connected ? (

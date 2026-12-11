@@ -61,7 +61,7 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
           <Logo />
           <h1 className="wordmark">MidSentence</h1>
         </div>
-        <p className="lede">Practise your interview answers aloud, with a coach who tells you how to make each one better.</p>
+        <p className="lede">Interview practice, spoken aloud.</p>
         <h2 className="visually-hidden">{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
         <label className="field">
           <span className="field-label">Your name</span>
