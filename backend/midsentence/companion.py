@@ -38,7 +38,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import duplex as duplex_choice
-from . import duplex_live
+from . import duplex_live, tied
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -134,8 +134,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
 
     def drop() -> None:
         nonlocal proc
-        if proc and proc.poll() is None:
-            proc.terminate()
+        tied.stop(proc)
         proc = None
         pidfile.unlink(missing_ok=True)
 
@@ -156,7 +155,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                         if proc is None or proc.poll() is not None:
                             # The token goes in the environment, not on the command line, and the log goes to a file
                             # (a pipe nobody reads stalls cloudflared on Windows).
-                            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--logfile", str(logfile), "run"],
+                            proc = tied.spawn([exe, "tunnel", "--no-autoupdate", "--logfile", str(logfile), "run"],
                                                     env={**os.environ, "TUNNEL_TOKEN": tunnel_token},
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
                             pidfile.write_text(str(proc.pid))
@@ -207,8 +206,7 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
 
     def drop() -> None:
         nonlocal proc, out
-        if proc and proc.poll() is None:
-            proc.terminate()
+        tied.stop(proc)
         proc = None
         if out:
             out.close()
@@ -221,8 +219,8 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
         if proc is None or proc.poll() is not None:
             drop()
             out = logfile.open("w", encoding="utf-8", errors="replace")
-            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"],
-                                    stdout=out, stderr=out, stdin=subprocess.DEVNULL)
+            proc = tied.spawn([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"],
+                              stdout=out, stderr=out, stdin=subprocess.DEVNULL)
         for _ in range(40):
             found = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logfile.read_text(encoding="utf-8", errors="replace"))
             if found:

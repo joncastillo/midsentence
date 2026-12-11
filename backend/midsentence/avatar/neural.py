@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 import websockets
 
+from .. import tied
 from ..config import REPO_ROOT, AppConfig
 
 log = logging.getLogger("midsentence.avatar")
@@ -127,7 +128,8 @@ class NeuralAvatar:
         logs.mkdir(parents=True, exist_ok=True)
         self._log_file = open(logs / "avatar_worker.log", "ab")
         env = {**os.environ, "TORCHDYNAMO_DISABLE": "1", "PYTHONUNBUFFERED": "1"}
-        self._process = subprocess.Popen(
+        # Tied to this process: it ends with the companion however the companion ends, launcher and worker both.
+        self._process = tied.spawn(
             [str(python), str(WORKER_SCRIPT), "--image", str(portrait), "--port", str(a.worker_port),
              # Smaller frames for a machine far away, whose slices cross the internet to the page.
              *(["--jpeg-quality", q] if (q := os.environ.get("MS_FACE_JPEG_QUALITY", "")).isdigit() else [])],
@@ -142,8 +144,10 @@ class NeuralAvatar:
     def stop_worker(self) -> None:
         """Stops the worker only if this process started it."""
         if self._process is not None:
-            if self._process.poll() is None:
-                self._process.terminate()
+            # The whole tree: on Windows the venv's python.exe is a launcher and the worker is its child.
+            was_running = self._process.poll() is None
+            tied.stop(self._process)
+            if was_running:
                 log.info("avatar worker stopped (pid %s)", self._process.pid)
             self._process = None
         if self._log_file:

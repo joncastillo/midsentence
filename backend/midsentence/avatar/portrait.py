@@ -12,13 +12,14 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from .. import tied
 
 COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 # The owner's Krea 2 set-up (names of files in ComfyUI's model folders).
@@ -66,8 +67,9 @@ def start(command: str, cwd: str = "", wait_s: float = 240, log: Path | None = N
             log.parent.mkdir(parents=True, exist_ok=True)
             out = open(log, "ab")  # noqa: SIM115 - the child keeps it
         try:
-            _ours = subprocess.Popen(command, cwd=cwd or None, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                     creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            # Tied to the companion: it closes with it however the companion ends (tied.py).
+            _ours = tied.spawn(command, cwd=cwd or None, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                               creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         except OSError as e:
             raise PortraitError(f"ComfyUI could not be started: {e}") from e
         end = time.time() + wait_s
@@ -85,16 +87,9 @@ def start(command: str, cwd: str = "", wait_s: float = 240, log: Path | None = N
 def _kill() -> None:
     global _ours
     proc, _ours = _ours, None
-    if proc is None or proc.poll() is not None:
+    if proc is None:
         return
-    if sys.platform == "win32":   # its children (the model loader) go with it
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False)
-    else:
-        proc.terminate()
-    try:
-        proc.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    tied.stop(proc)   # its children (the model loader) go with it
 
 
 def close(force: bool = False) -> bool:

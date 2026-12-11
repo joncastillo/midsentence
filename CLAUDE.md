@@ -453,5 +453,9 @@ Say so when relevant; do not describe these as working.
 - A deploy takes a few seconds to reach every edge.
 - `pkill -f X` over SSH kills the SSH command itself when its text contains X: use a bracket pattern or a script file.
 - Two FlashHead workers cannot run at once (port 18791; the second crashes).
+- Programs the companion starts (the face worker, ComfyUI, cloudflared) go through `tied.spawn`/`tied.stop`
+  (`backend/midsentence/tied.py`; user, 2026-12-12: a face worker held 6 GB for hours after its companion died). On Windows
+  each is in a job object that Windows ends with the companion, however it ends; `terminate()` alone is not enough, since a
+  venv's `python.exe` is a launcher and the real worker is its child. Tested with a stand-in tree, not the real face.
 - Vast: list instances with `GET /api/v1/instances/` (trailing slash); never classify offers by `is_bid`; never kill a
   renting test driver by process id.
