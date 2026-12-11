@@ -1,3 +1,4 @@
+import { extractText, getDocumentProxy } from 'unpdf'
 // MidSentence, hosted: sign-in, the course, each person's resume, job description and progress, on Cloudflare.
 // The practice drill runs here too: Cloudflare Workers AI transcribes and scores each answer (coach.ts), within a daily
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
@@ -237,6 +238,18 @@ const spend = (env: Env, neurons: number) =>
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
 
+/** Every word of a PDF, page by page, by pdf.js (unpdf). Empty when it cannot be read (then the converter is tried). */
+async function pdfText(bytes: ArrayBuffer): Promise<string> {
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(bytes))
+    const { text } = await extractText(pdf, { mergePages: false })
+    return (text as string[]).map((page) => page.replace(/[ \t]+\n/g, '\n').trim()).filter(Boolean).join('\n\n')
+  } catch (e) {
+    console.log('pdf.js could not read the file:', e instanceof Error ? e.message.slice(0, 120) : 'error')
+    return ''
+  }
+}
+
 /** The converter's marks removed and nothing else: every word stays, in its order. */
 export function plainLayout(text: string): string {
   return text
@@ -341,9 +354,12 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const file = form?.get('file') as unknown
     if ((kind !== 'resume' && kind !== 'job_description' && kind !== 'context') || !(file instanceof File)) return fail(422, 'Choose a file.')
     if (file.size > 4_000_000) return fail(422, 'That file is too large.')
-    let text: string
+    let text = ''
     if (/\.(txt|md|text)$/i.test(file.name)) text = await file.text()
-    else if (/\.(pdf|docx)$/i.test(file.name)) {
+    else if (/\.pdf$/i.test(file.name) && (text = await pdfText(await file.arrayBuffer()))) {
+      // Read with pdf.js (user, 2026-12-12): the converter below left tables empty, and a role description's focus
+      // capabilities are a table. The text is every word on the pages, in reading order.
+    } else if (/\.(pdf|docx)$/i.test(file.name)) {
       // Only the extracted text is kept, not the file.
       const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }) }])
       text = ((read[0] as { data?: string } | undefined)?.data ?? '')
