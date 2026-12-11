@@ -9,10 +9,14 @@ import { pageAudio, playback } from '../phoneAudio'
 const KEY = 'midsentence_browser_voice' // 'on' | 'off'; unset = on for computers
 const FIRST_SOUND_MS = 3500 // longer than this for the first sentence and the device's speech says the line instead
 
-type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
+type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'progress'; loaded: number; total: number } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
 
 let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
 let failure = '' // why it gave way, for the (i)
+let got = { loaded: 0, total: 0 } // the model's download so far
+let stall: ReturnType<typeof setTimeout> | undefined
+const STALL_MS = 120_000 // no progress for this long while loading: it gave up (Safari can drop a big download quietly)
+const MB = (n: number) => Math.round(n / 1e6)
 let worker: Worker | null = null
 let misses = 0 // first sentences too slow in a row
 const MISSES_TO_GIVE_UP = 2
@@ -36,7 +40,17 @@ export const browserVoiceState = () => (browserVoiceWanted() ? state : 'off')
 export const browserVoiceReady = () => state === 'ready' && browserVoiceWanted()
 /** Why Kokoro in this browser is not speaking, in words for the (i), or '' when it is. */
 export const browserVoiceNote = () =>
-  !browserVoiceWanted() ? 'switched off on this device' : state === 'ready' ? '' : state === 'failed' ? failure || 'could not load here' : 'still downloading (about 90 MB, once)'
+  !browserVoiceWanted()
+    ? 'switched off on this device'
+    : state === 'ready'
+      ? ''
+      : state === 'failed'
+        ? failure || 'could not load here'
+        : got.total && got.loaded >= got.total
+          ? `downloaded ${MB(got.total)} MB, setting up`
+          : got.total
+            ? `still downloading, ${MB(got.loaded)} of ${MB(got.total)} MB`
+            : 'still downloading (about 90 MB, once)'
 
 /** Starts fetching the model, once. Safe to call often. */
 export function loadBrowserVoice(): void {
@@ -49,8 +63,21 @@ export function loadBrowserVoice(): void {
     failure = 'this browser cannot run it'
     return
   }
+  const giveUp = () => {
+    if (state !== 'loading') return
+    state = 'failed'
+    failure = got.total && got.loaded >= got.total ? 'downloaded, but this device could not set it up' : `the download stopped${got.total ? ` at ${MB(got.loaded)} of ${MB(got.total)} MB` : ''}`
+    worker?.terminate()
+  }
+  const watch = () => {
+    clearTimeout(stall)
+    stall = setTimeout(giveUp, STALL_MS)
+  }
+  watch()
   worker.onmessage = (e: MessageEvent<Out>) => {
     const m = e.data
+    if (m.type === 'progress') return (got = { loaded: m.loaded, total: m.total }), watch()
+    if (m.type === 'ready' || m.type === 'failed') clearTimeout(stall)
     if (m.type === 'ready') state = 'ready'
     else if (m.type === 'failed') (state = 'failed'), (failure = `could not load here (${m.why.slice(0, 80)})`)
     else onAudio?.(m)

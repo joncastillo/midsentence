@@ -11,7 +11,17 @@ let line: Promise<void> = Promise.resolve()
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'load') {
-    KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: m.device === 'webgpu' ? 'fp32' : 'q8', device: m.device })
+    // How far the model's download has got, for the (i) (user, 2026-12-12: on an iPhone it said "still downloading" with
+    // no way to tell slow from stuck). Sent at most once a percent.
+    let said = -1
+    const progress_callback = (p: { status?: string; file?: string; loaded?: number; total?: number }) => {
+      if (p.status !== 'progress' || !p.total || !/\.onnx$/.test(p.file ?? '')) return
+      const pct = Math.floor(((p.loaded ?? 0) / p.total) * 100)
+      if (pct === said) return
+      said = pct
+      self.postMessage({ type: 'progress', loaded: p.loaded ?? 0, total: p.total })
+    }
+    KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: m.device === 'webgpu' ? 'fp32' : 'q8', device: m.device, progress_callback })
       // One short line made before saying ready: the first run sets the model up and is several times slower than the
       // rest, and on a phone it alone used to miss the first-sound limit (user, 2026-12-12).
       .then(async (made) => {
