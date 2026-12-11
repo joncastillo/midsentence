@@ -267,10 +267,13 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
-               rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False) -> FastAPI:
+               rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False,
+               text_only: bool = False) -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
+    # `text_only` (user, 2026-12-11): Claude Code and nothing else, for written answers: no face, no voice, no hearing, so
+    # the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
     claude = shutil.which("claude") if replies == "claude" else None
     told: dict[str, Any] = {}   # filled when the site answers a registration
     card_gb = duplex_choice.gpu_total_gb()
@@ -376,6 +379,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         origin = request.headers.get("origin")
         if not may_use(request.headers):
             return JSONResponse({"detail": "This page may not use the companion."}, status_code=403)
+        if text_only and request.url.path.startswith(("/face", "/voice", "/transcribe")):
+            return JSONResponse({"detail": "This companion only writes (started with --text): no face, voice or hearing."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
         if origin and origin in bridge.ALLOWED:
             response.headers.update({
@@ -392,7 +397,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def health(request: Request) -> dict[str, Any]:
         # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
         # only speaks and moves her face while the site writes her lines.
-        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state(),
+        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": None if text_only else face_state(),
                 "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
                 # Which full-duplex voice model this companion would run (duplex.py). Starting one is not built yet.
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), "running": False},
@@ -596,7 +601,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.websocket("/face")
     async def face(ws: WebSocket) -> None:
         """Slices (voice + frames) out, as the worker makes them. In: {"type":"say","text"} and {"type":"stop"}."""
-        if not may_use(ws.headers):
+        if not may_use(ws.headers) or text_only:
             return await ws.close(code=4403)
         await ws.accept()
         neural: NeuralAvatar = app.state.neural
@@ -671,12 +676,15 @@ def main() -> None:
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside her face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
+    p.add_argument("--text", action="store_true", help="Claude Code only, for written answers: no face, no voice, no hearing; the graphics card is not used")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load her face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
     who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"
-    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair)
+    if a.text and (a.replies != "claude" or a.rented):
+        p.error("--text is Claude Code only: it cannot go with --replies none or --rented")
+    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

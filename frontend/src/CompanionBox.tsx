@@ -137,6 +137,9 @@ export function CompanionBox() {
             <b>Start:</b> <code>make companion</code>, leave it open, press Connect companion (her face loads in about twenty seconds; Disconnect frees the memory).
           </li>
           <li>
+            <b>Claude Code only:</b> <code>make text</code> starts it with no face and no voice, so the graphics card is not used. For written answers, question writing and advice. Add <code>ARGS=--pair</code> for a pairing code.
+          </li>
+          <li>
             <b>From another device:</b> <code>make pair</code> (or <code>make companion ARGS=--pair</code>) prints an 8-letter pairing code, also shown above on that computer. Enter it
             above on the phone. On a computer that is not the owner's, plain <code>make companion</code> pairs by itself.
           </li>
