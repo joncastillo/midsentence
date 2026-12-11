@@ -2554,3 +2554,8 @@ main:has(.practice-home) > .page-title { display: none; }
   .questions .question .q-text { flex: 1 1 auto; min-width: 0; }
   .questions .question .badge { flex: none; margin: 0; }
 }
+/* The header stays at the top of the window (user, 2026-12-11). What scrolls under it is blurred by a strip of glass on
+   its ::before (never on the bar itself: that would capture the phone's fixed tab bar inside it). */
+.topbar { position: sticky; top: 0; z-index: 30; isolation: isolate; }
+.topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--backdrop-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
+.app-header { padding-block: var(--space-2); }
