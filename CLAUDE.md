@@ -82,7 +82,13 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   model, she speaks the reply. Help button gives hints; a review with scores is written at the end (not saved).
   When the chosen model does not answer (companion or Ollama not running, a refused key) the free Llama writes her
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
-- **Progress**: placeholder only.
+- **Progress** (hosted only, `progress/SavedScreen.tsx`, `hosted/src/saved.ts`): every practice answer (spoken or written,
+  from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
+  40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. No charts yet.
+- **Practice question screen**: two panels (`.drill-swipe`): the question (her picture, signal lights for fillers, pace,
+  eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
+  sit side by side, swiped between, each sized to the room left (`--drill-h`) so nothing scrolls. Advice is spoken after a
+  written answer too. Lip sync can be nudged per device (`midsentence_lipsync_ms`, companion box).
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
   `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
@@ -203,6 +209,9 @@ taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no 
 
 Say so when relevant; do not describe these as working.
 
+- The two-panel question screen on a real phone (seen in iPhone-size WebKit only, before Start), the signal lights with a
+  real voice or camera, the lip-sync nudge, and the iPhone hearing fix (noise-following silence detection).
+- An interview being saved at its end (routes tried with curl only).
 - The companion on a rented machine: `remote/companion.sh`, the new start-up script, registration through the tunnel, her
   face from there, FlashHead keeping up on any card but a 4090. Checked only: the routes on a local copy with a made-up
   rental row, and a PC companion started with `--replies none`.
@@ -225,6 +234,8 @@ Say so when relevant; do not describe these as working.
 
 ## Pitfalls
 
+- `perspective` (like `transform` and `backdrop-filter`) on an ancestor captures `position: fixed` descendants: keep it inside each card's own `transform`.
+- A hung `wrangler dev` leaves `workerd.exe` processes holding the port: stop those under `hosted\node_modules` before starting another.
 - `scrollIntoView` returned from a `useEffect` crashes the page on clean-up in current Chrome (it returns a promise).
 - Workers: set `binaryType = 'arraybuffer'` on an accepted socket or binary frames arrive empty.
 - A deploy takes a few seconds to reach every edge.

@@ -1,3 +1,4 @@
+import { SavedScreen } from './progress/SavedScreen'
 import { useEffect, useState } from 'react'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
@@ -18,7 +19,6 @@ const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Interview
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
-  Progress: 'Not built yet. Each practice section shows how many answers you have passed.',
 }
 
 // Short labels so five tabs fit a 320 px screen.
@@ -173,6 +173,7 @@ export default function App() {
           {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
           {screen === 'Practice' && <PracticeScreen onProfile={() => setScreen('Profile')} />}
           {screen === 'Profile' && <ProfileScreen />}
+          {screen === 'Progress' && <SavedScreen />}
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
           {screen === 'Mock interview' && <InterviewScreen />}
           {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}

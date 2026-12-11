@@ -11,6 +11,7 @@ import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
+import { savedRoute } from './saved'
 
 export interface Env {
   DB: D1Database
@@ -701,6 +702,7 @@ export default {
         if (!user.is_admin && !(await companionIsRented(env))) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
         return await companionRoute(path.slice(15), request, env)
       }
+      if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
       if (path === '/api/interview/turn' && request.method === 'POST') {
         const body = (await request.json().catch(() => null)) as { model?: unknown; history?: unknown } | null

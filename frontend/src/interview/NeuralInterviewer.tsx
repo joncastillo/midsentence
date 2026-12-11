@@ -87,7 +87,9 @@ export function NeuralInterviewer({
       }
       const at = nextAt
       nextAt += images.length / hello.fps
-      images.forEach((image, i) => frames.push({ at: at + i / hello!.fps, image }))
+      // Her picture may be nudged against her voice on this device (the companion's box): earphones and phones differ.
+      const nudge = Number(localStorage.getItem('midsentence_lipsync_ms') ?? 0) / 1000 || 0
+      images.forEach((image, i) => frames.push({ at: at + nudge + i / hello!.fps, image }))
 
       // A slice cut before an interruption still shows its frames, but its voice was already stopped.
       if (header.speech && (header.epoch ?? 0) >= epoch && pcm.length) {

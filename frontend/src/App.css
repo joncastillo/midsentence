@@ -2208,9 +2208,9 @@ body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: v
 select option { background: var(--solid); color: var(--text); }
 
 /* Height. A card rises toward you under the pointer; pictures sit on the glass with their own shadow. */
-.shell { perspective: 1400px; }
+/* The perspective is part of each card's own transform: on a shared ancestor it would capture position: fixed things. */
 button.section-card, .face-pick, button.question { transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), background var(--dur-1); transform-style: preserve-3d; will-change: transform; }
-button.section-card:hover:not(:disabled) { transform: translateY(-6px) rotateX(2.5deg) scale(1.012); box-shadow: var(--shadow-2); }
+button.section-card:hover:not(:disabled) { transform: perspective(1400px) translateY(-6px) rotateX(2.5deg) scale(1.012); box-shadow: var(--shadow-2); }
 button.section-card:active:not(:disabled) { transform: translateY(-1px) scale(0.995); }
 .face-pick:hover:not(:disabled) { transform: translateY(-3px); box-shadow: var(--shadow-2); }
 
@@ -2240,3 +2240,60 @@ button.primary:disabled { box-shadow: none; transform: none; }
 /* A typed answer in Practice. */
 .written { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .written textarea { width: 100%; padding: 0.75rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius-md); resize: vertical; }
+
+/* A practice question: the question panel and its options panel. On a wide screen the options sit under the question;
+   on a phone they are side by side, one screen each, moved between by swiping, and each exactly fills the room left
+   (--drill-h, measured in Drill.tsx) so nothing has to be dragged into reach. */
+.drill-swipe { display: grid; gap: var(--space-4); }
+.drill-options { display: grid; gap: var(--space-3); align-content: start; }
+.drill-options h4 { margin: 0; }
+.drill-options > * { flex: none; min-width: 0; }
+.drill-options .handsfree { align-items: flex-start; }
+.drill-swipe { min-width: 0; max-width: 100%; }
+.to-options, .to-main { display: none; }
+.lights { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.light { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.65rem 0.25rem 0.5rem; border-radius: var(--radius-pill); background: var(--sunken); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.light i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--edge); opacity: 0.5; }
+.light.ok { color: var(--text); } .light.ok i { background: var(--good); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
+.light.warn { color: var(--text); } .light.warn i { background: var(--warn); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 30%, transparent); }
+.light.bad { color: var(--text); } .light.bad i { background: var(--bad); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 30%, transparent); }
+@media (min-width: 45em) { .drill-options { grid-template-columns: 1fr 1fr; } .drill-options :is(h4, .tip) { grid-column: 1 / -1; } }
+@media (max-width: 44.99em) {
+  .drill { min-width: 0; max-width: 100%; }
+  .drill .back { margin-bottom: var(--space-2); max-width: 100%; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  .drill .back svg { vertical-align: -0.2em; margin-right: 0.35rem; }
+  .drill .back span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drill-swipe:not(.is-done) { display: flex; gap: var(--space-3); height: var(--drill-h, 70dvh); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .drill-swipe:not(.is-done)::-webkit-scrollbar { display: none; }
+  .drill-swipe:not(.is-done) > * { flex: 0 0 100%; min-width: 0; height: 100%; scroll-snap-align: center; overflow-y: auto; }
+  .drill-swipe:not(.is-done) .drill-main { display: flex; flex-direction: column; }
+  .drill-swipe:not(.is-done) .drill-stage { flex: 1 1 0; min-height: 7rem; height: auto; width: 100%; }
+  .drill-swipe.is-done .drill-stage { height: 24dvh; }
+  .drill-question { flex: none; padding: var(--space-3) var(--space-4) var(--space-3); gap: var(--space-2); }
+  .drill-question .question-text { font-size: var(--fs-lg); line-height: 1.25; }
+  .drill .drill-swipe .drill-question .drill-actions { display: grid; gap: var(--space-2); }
+  .drill .drill-swipe .drill-question .drill-actions > button.primary { position: static; width: 100%; margin: 0; box-shadow: var(--shadow-1); }
+  .lights { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.25rem; }
+  .light { flex-direction: column; gap: 0.2rem; padding: 0.35rem 0; border-radius: var(--radius-md, 0.75rem); font-size: 0.6875rem; }
+  .light i { width: 0.7rem; height: 0.7rem; }
+  .drill-swipe .written textarea { min-height: 6rem; }
+  .drill-options .actions button { width: 100%; }
+  .to-options, .to-main { display: inline-flex; align-items: center; gap: 0.25rem; justify-self: start; }
+  .to-options { align-self: center; }
+}
+.companion-sync { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.companion-sync button { min-height: 2rem; padding: 0 0.6rem; font-size: var(--fs-xs); }
+.companion-sync span { font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 4.5rem; text-align: center; }
+
+/* Progress: saved interviews and practice answers. */
+.saved { display: grid; gap: var(--space-4); }
+.saved-row { border-top: 1px solid var(--border); }
+.saved-head { display: grid; gap: 0.15rem; width: 100%; padding: var(--space-3) 0; text-align: left; background: none; border: 0; box-shadow: none; border-radius: 0; min-height: var(--tap); }
+.saved-title { font-weight: 600; }
+.saved-meta { font-size: var(--fs-xs); color: var(--muted); }
+.saved-meta .good { color: var(--good); }
+.saved-body { display: grid; gap: var(--space-2); padding-bottom: var(--space-4); justify-items: start; }
+.saved-body p { margin: 0; }
+.saved-you, .saved-review { white-space: pre-wrap; }
+.saved-her { color: var(--muted); }
+.saved-scores { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); }

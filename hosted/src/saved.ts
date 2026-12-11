@@ -1,0 +1,62 @@
+// What a person has said or written, kept so they can read it again and delete it: practice answers (already stored with
+// each attempt) and finished interviews (stored here when one ends). Only ever the signed-in person's own rows.
+import type { Env } from './index'
+import { parseTurns } from './talk'
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+const fail = (status: number, detail: string) => json({ detail }, status)
+const KEEP_INTERVIEWS = 40 // per person; the oldest go when a new one is saved
+
+export async function savedRoute(path: string, request: Request, env: Env, userId: number): Promise<Response> {
+  if (path === '' && request.method === 'GET') {
+    const answers = await env.DB.prepare(
+      'SELECT id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
+    )
+      .bind(userId)
+      .all<{ id: number; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; created_at: string }>()
+    const interviews = await env.DB.prepare('SELECT id, turns_json, review, created_at FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+      .bind(userId, KEEP_INTERVIEWS)
+      .all<{ id: number; turns_json: string; review: string; created_at: string }>()
+    return json({
+      answers: answers.results.map((a) => {
+        const scores = JSON.parse(a.scores_json) as { id: string; title: string; score: number }[]
+        const feedback = JSON.parse(a.feedback_json) as { improvements?: string[]; strengths?: string[] }
+        return {
+          id: a.id,
+          question: a.question_text,
+          attempt: a.attempt_no,
+          text: a.transcript,
+          written: !scores.some((s) => s.id === 'delivery'), // a typed answer has no delivery score
+          scores,
+          average: a.average,
+          passed: !!a.passed,
+          strengths: feedback.strengths ?? [],
+          improvements: feedback.improvements ?? [],
+          at: a.created_at,
+        }
+      }),
+      interviews: interviews.results.map((i) => ({ id: i.id, turns: JSON.parse(i.turns_json) as unknown, review: i.review, at: i.created_at })),
+    })
+  }
+  if (path === '/interview' && request.method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { history?: unknown; review?: unknown } | null
+    const turns = parseTurns(body?.history)
+    if (!turns || !turns.some((t) => t.role === 'candidate')) return fail(422, 'There is nothing to save.')
+    const review = typeof body?.review === 'string' ? body.review.slice(0, 6000) : ''
+    const made = await env.DB.prepare('INSERT INTO midsentence_interviews (user_id, turns_json, review, created_at) VALUES (?,?,?,?) RETURNING id')
+      .bind(userId, JSON.stringify(turns), review, new Date().toISOString())
+      .first<{ id: number }>()
+    await env.DB.prepare('DELETE FROM midsentence_interviews WHERE user_id = ? AND id NOT IN (SELECT id FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?)')
+      .bind(userId, userId, KEEP_INTERVIEWS)
+      .run()
+    return json({ id: made?.id })
+  }
+  if (path === '/delete' && request.method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { kind?: unknown; id?: unknown } | null
+    if (!Number.isInteger(body?.id) || (body?.kind !== 'answer' && body?.kind !== 'interview')) return fail(422, 'Say what to delete.')
+    const table = body.kind === 'answer' ? 'midsentence_attempts' : 'midsentence_interviews'
+    const done = await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND user_id = ?`).bind(body.id, userId).run()
+    return done.meta.changes ? json({ ok: true }) : fail(404, 'That is not there any more.')
+  }
+  return fail(404, 'Not found')
+}

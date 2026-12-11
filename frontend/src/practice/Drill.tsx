@@ -8,7 +8,7 @@ import { speak, stopSpeaking } from './speak'
 import { browserVoiceReady } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
-import { addBody, addLook, addWords, chips, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+import { addBody, addLook, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
@@ -160,6 +160,21 @@ export function Drill({
   const [tally, setTally] = useState<Tally | null>(null)
   const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
   const [writing, setWriting] = useState(false) // the answer is typed instead of spoken
+  // On a phone the question and its options are two panels side by side, each exactly as tall as the room left on the
+  // screen, so nothing needs scrolling: swipe (or the Options link) moves between them.
+  const swipe = useRef<HTMLDivElement | null>(null)
+  const [roomH, setRoomH] = useState(0)
+  useEffect(() => {
+    const measure = () => {
+      const el = swipe.current
+      if (!el) return
+      const tabbar = parseFloat(getComputedStyle(document.documentElement).fontSize) * 3.75 + 20
+      setRoomH(Math.max(320, Math.round(window.innerHeight - el.getBoundingClientRect().top - tabbar)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
   const [typed, setTyped] = useState('')
   const scoreWritten = async () => {
     recorder.current?.cancel()
@@ -174,6 +189,7 @@ export function Drill({
       setShowTranscript(false)
       setPhase('feedback')
       onScored()
+      if (r.spoken) void say(r.spoken) // the advice is said aloud for a written answer too
     } catch (e) {
       setError((e as Error).message)
       setPhase('ready')
@@ -478,6 +494,19 @@ export function Drill({
   }
 
   const [lo, hi] = question.target_seconds
+  // Lights under her picture: grey = not being watched, green = fine, amber = drifting, red = piling up.
+  type Light = { label: string; state: 'off' | 'ok' | 'warn' | 'bad'; title: string }
+  const camera = face.status === 'on'
+  const needCoach = 'Turn on Live coach in Options to watch this while you speak'
+  const needCamera = 'Turn on the camera in Options to watch this'
+  const lights: Light[] = [
+    { label: 'Fillers', state: tally ? (tally.fillers >= 3 ? 'bad' : tally.fillers ? 'warn' : 'ok') : 'off', title: tally ? `${tally.fillers} so far` : needCoach },
+    { label: 'Pace', state: tally ? (tally.fast >= 2 ? 'bad' : tally.fast ? 'warn' : 'ok') : 'off', title: tally ? (tally.fast ? 'A little fast' : 'Steady') : needCoach },
+    { label: 'Eyes', state: camera && face.live ? (face.live.facePresent && face.live.lookingAtCamera ? 'ok' : 'warn') : 'off', title: camera ? 'Looking at the camera' : needCamera },
+    { label: 'Posture', state: camera && face.body ? (face.body.slouching ? 'warn' : 'ok') : 'off', title: camera ? 'Sitting tall' : needCamera },
+    { label: 'Hands', state: camera && face.body ? (face.body.touching ? 'warn' : 'ok') : 'off', title: camera ? 'Hands away from your face' : needCamera },
+  ]
+  const goTo = (panel: 0 | 1) => swipe.current?.scrollTo({ left: panel * swipe.current.clientWidth, behavior: 'smooth' })
   return (
     <div className={`drill is-${phase}`}>
       <button className="link back" onClick={onBack}>
@@ -486,143 +515,151 @@ export function Drill({
           {section.title} · {group.title}
         </span>
       </button>
-      <div className="drill-top">
-        <div className="drill-stage">
-          {moving ? (
-            <NeuralInterviewer feed={moving.feed} autoStart />
-          ) : browserVoice ? (
-            <div className="stream neural">
-              <HerPicture className="stream-canvas" />
-            </div>
-          ) : (
-            <NeuralInterviewer autoStart off={!interviewerOn} />
-          )}
-          {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
-        </div>
-        <div className="drill-question">
-          <p className="eyebrow">
-            Your question <ModelInfo />
-          </p>
-          <h3 className="question-text">{question.text}</h3>
-          {question.tip && (
-            <p className="tip">
-              <Icon name="spark" />
-              <span>
-                <strong>Tip:</strong> {question.tip}
-              </span>
+      <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
+        <section className="drill-top drill-main">
+          <div className="drill-stage">
+            {moving ? (
+              <NeuralInterviewer feed={moving.feed} autoStart />
+            ) : browserVoice ? (
+              <div className="stream neural">
+                <HerPicture className="stream-canvas" />
+              </div>
+            ) : (
+              <NeuralInterviewer autoStart off={!interviewerOn} />
+            )}
+            {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
+          </div>
+          <div className="drill-question">
+            <p className="eyebrow">
+              Your question <ModelInfo />
             </p>
-          )}
-          <p className="muted">
-            Aim for {lo}–{hi} seconds.
-          </p>
-          {error && <p className="error" role="alert">{error}</p>}
-          {phase !== 'feedback' && (
-            <div className="drill-actions">
-              {phase === 'ready' && !begun && (
-                <>
+            <h3 className="question-text">{question.text}</h3>
+            {phase !== 'feedback' && (
+              <p className="lights" aria-label="Live signals">
+                {lights.map((l) => (
+                  <span key={l.label} className={`light ${l.state}`} title={l.title}>
+                    <i aria-hidden="true" />
+                    {l.label}
+                  </span>
+                ))}
+              </p>
+            )}
+            {error && <p className="error" role="alert">{error}</p>}
+            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">She stopped you for: {stopped}</p>}
+            {phase !== 'feedback' && !writing && (
+              <div className="drill-actions">
+                {phase === 'ready' && !begun && (
                   <button className="primary big" onClick={start}>
                     <Icon name="sound" />
                     Start
                   </button>
-                  <p className="muted handsfree-note">She asks the question aloud{handsFree ? ', then the microphone opens by itself' : ''}.</p>
-                  {browserVoice && link.hasFace && !moving && <p className="muted handsfree-note">For her moving face and own voice, press "Connect companion" at the top first.</p>}
-                </>
-              )}
-              {phase === 'ready' && begun && (
-                <>
+                )}
+                {phase === 'ready' && begun && (
                   <button className="primary big" onClick={() => void startAnswer()}>
                     <Icon name="mic" />
                     {history.length ? 'Try again' : handsFree ? 'Answer now' : 'Answer'}
                   </button>
-                  {handsFree && <p className="muted handsfree-note">No need to press anything: the microphone opens when she has finished asking.</p>}
-                  <button onClick={ask}>
-                    <Icon name="sound" />
-                    Hear the question
-                  </button>
-                  <label className="handsfree">
-                    <input type="checkbox" checked={handsFree} onChange={(e) => toggleHandsFree(e.target.checked)} />
-                    <span>Listen automatically: start when she has asked, finish when I stop talking</span>
-                  </label>
-                  <label className="handsfree">
-                    <input type="checkbox" checked={coaching} onChange={(e) => toggleCoaching(e.target.checked)} />
-                    <span>Live coach: she stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
-                  </label>
-                  {stopped && <p className="coach-stopped" role="status">She stopped you for: {stopped}</p>}
-                </>
-              )}
-              {phase === 'recording' && (
-                <>
-                  <button className="primary big" onClick={() => void finishAnswer()}>
-                    <Icon name="stop" />
-                    Done
-                  </button>
-                  <div className="rec-status">
-                    <span className="rec-pill">
-                      <i className="rec-dot" aria-hidden="true" />
-                      {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}…` : 'Listening') : 'Recording'}
-                    </span>
-                    <span className="timer" aria-live="off">
-                      {clock(elapsed)}
-                    </span>
-                    <span className="mic" aria-label="Microphone level">
-                      <span style={{ width: `${Math.min(100, level * 160)}%` }} />
-                    </span>
-                  </div>
-                  {tally && (
-                    <p className="coach-chips" aria-live="polite">
-                      <b>Live coach</b>
-                      {chips(tally, face.status === 'on').map((c) => (
-                        <span key={c}>{c}</span>
-                      ))}
-                    </p>
-                  )}
-                </>
-              )}
-              {phase === 'scoring' && (
-                <p className="scoring" role="status">
-                  <span className="spinner" aria-hidden="true" />
-                  Listening back to your answer…
-                </p>
-              )}
-            </div>
-          )}
-          {browserVoice && phase === 'ready' && (
-            <div className="written">
-              {writing ? (
-                <>
-                  <textarea aria-label="Your written answer" rows={7} maxLength={6000} placeholder="Write your answer as you would say it." value={typed} onChange={(e) => setTyped(e.target.value)} />
-                  <div className="actions">
+                )}
+                {phase === 'recording' && (
+                  <>
+                    <button className="primary big" onClick={() => void finishAnswer()}>
+                      <Icon name="stop" />
+                      Done
+                    </button>
+                    <div className="rec-status">
+                      <span className="rec-pill">
+                        <i className="rec-dot" aria-hidden="true" />
+                        {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}…` : 'Listening') : 'Recording'}
+                      </span>
+                      <span className="timer" aria-live="off">
+                        {clock(elapsed)}
+                      </span>
+                      <span className="mic" aria-label="Microphone level">
+                        <span style={{ width: `${Math.min(100, level * 160)}%` }} />
+                      </span>
+                    </div>
+                  </>
+                )}
+                {phase === 'scoring' && (
+                  <p className="scoring" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    Listening back to your answer…
+                  </p>
+                )}
+              </div>
+            )}
+            {browserVoice && writing && phase !== 'feedback' && (
+              <div className="written">
+                {phase === 'scoring' ? (
+                  <p className="scoring" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    Reading your answer…
+                  </p>
+                ) : (
+                  <>
+                    <textarea aria-label="Your written answer" rows={5} maxLength={6000} placeholder="Write your answer as you would say it." value={typed} onChange={(e) => setTyped(e.target.value)} />
                     <button className="primary" disabled={typed.trim().split(/\s+/).length < 5} onClick={() => void scoreWritten()}>
                       Score my written answer
                     </button>
-                    <button onClick={() => setWriting(false)}>Speak instead</button>
-                  </div>
-                </>
-              ) : (
-                <button className="link" onClick={() => (hush(), setWriting(true))}>
-                  Write the answer instead (no voice)
-                </button>
-              )}
-            </div>
-          )}
-          {face.status === 'off' && (
-            <>
-              <button className="link" onClick={() => void face.enable()}>
-                <Icon name="camera" />
-                Get tips on eye contact, posture and hands
+                  </>
+                )}
+              </div>
+            )}
+            {phase !== 'feedback' && (
+              <button className="link to-options" onClick={() => goTo(1)}>
+                Options
+                <Icon name="chevron" />
               </button>
-              <p className="muted camera-note">Uses your camera. Your video stays on this device.</p>
-            </>
-          )}
-          {face.status === 'starting' && <p className="muted" role="status">Starting the camera…</p>}
-          {face.status === 'blocked' && <p className="muted">The camera is blocked or in use by another app.</p>}
-          {face.status === 'unsupported' && <p className="muted">Camera tips are not available in this browser.</p>}
-          {face.status === 'on' && phase === 'recording' && face.live && (
-            <p className={face.live.lookingAtCamera ? 'muted' : 'hint'}>
-              {face.live.facePresent ? (face.live.lookingAtCamera ? 'Eye contact: good' : 'Look back at the camera') : 'Your face is out of frame'}
+            )}
+          </div>
+        </section>
+
+        {phase !== 'feedback' && (
+          <section className="panel drill-options">
+            <button className="link to-main" onClick={() => goTo(0)}>
+              <Icon name="back" />
+              <span>Back to the question</span>
+            </button>
+            <h4>Options</h4>
+            <label className="handsfree">
+              <input type="checkbox" checked={handsFree} onChange={(e) => toggleHandsFree(e.target.checked)} />
+              <span>Listen automatically: the microphone opens when she has asked, and the answer ends when I stop talking</span>
+            </label>
+            <label className="handsfree">
+              <input type="checkbox" checked={coaching} onChange={(e) => toggleCoaching(e.target.checked)} />
+              <span>Live coach: she stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
+            </label>
+            <label className="handsfree">
+              <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
+              <span>Camera: watch my eye contact, posture and hands. The video stays on this device.</span>
+            </label>
+            {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
+            {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
+            {browserVoice && (
+              <label className="handsfree">
+                <input type="checkbox" checked={writing} disabled={phase !== 'ready'} onChange={(e) => (hush(), recorder.current?.cancel(), turn.current++, setWriting(e.target.checked))} />
+                <span>Write my answer instead of saying it (no voice, scored the same way without delivery)</span>
+              </label>
+            )}
+            <div className="actions">
+              <button onClick={ask} disabled={phase !== 'ready'}>
+                <Icon name="sound" />
+                Hear the question
+              </button>
+            </div>
+            {question.tip && (
+              <p className="tip">
+                <Icon name="spark" />
+                <span>
+                  <strong>Tip:</strong> {question.tip}
+                </span>
+              </p>
+            )}
+            <p className="muted small-text">
+              Aim for {lo}–{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For her moving face and own voice, press "Connect companion" at the top.' : ''}
             </p>
-          )}
-        </div>
+          </section>
+        )}
       </div>
 
       {phase === 'feedback' && result && (

@@ -78,3 +78,12 @@ CREATE TABLE IF NOT EXISTS midsentence_documents (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS midsentence_documents_user ON midsentence_documents (user_id, kind);
+-- A finished interview, kept so the person can read it again and delete it (practice answers are in midsentence_attempts).
+CREATE TABLE IF NOT EXISTS midsentence_interviews (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    turns_json TEXT NOT NULL,
+    review TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS midsentence_interviews_user ON midsentence_interviews (user_id, id);

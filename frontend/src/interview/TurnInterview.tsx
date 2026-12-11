@@ -217,11 +217,15 @@ export function TurnInterview() {
 
   const writeReview = async (history: Turn[]) => {
     setReview({ loading: true, text: '' })
+    let text = ''
     try {
-      setReview({ loading: false, text: await coach('review', history) })
+      text = await coach('review', history)
+      setReview({ loading: false, text })
     } catch (e) {
       setReview({ loading: false, text: '', error: e instanceof Error ? e.message : 'The review could not be written.' })
     }
+    // Kept for the Progress tab (the website only; the PC app has no such route and the failure is ignored).
+    void fetch('/api/saved/interview', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history, review: text }) }).catch(() => {})
   }
 
   const interrupt = () => {
@@ -570,7 +574,7 @@ export function TurnInterview() {
                     localStorage.setItem(FACE_KEY, e.target.value)
                   }}
                 >
-                  <option value="on">Animated, with her own voice (uses this computer's graphics card)</option>
+                  <option value="on">Animated, with her own voice (through the companion)</option>
                   <option value="off">Still picture, this device's voice</option>
                 </select>
               </label>

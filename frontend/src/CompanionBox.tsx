@@ -16,6 +16,12 @@ export function CompanionBox() {
   const [address, setAddress] = useState(HERE)
   const [badAddress, setBadAddress] = useState(false)
   const [ownVoice, setOwnVoice] = useState(browserVoiceWanted)
+  const [sync, setSync] = useState(() => Number(localStorage.getItem('midsentence_lipsync_ms') ?? 0) || 0)
+  const nudge = (by: number) => {
+    const v = Math.max(-400, Math.min(400, sync + by))
+    setSync(v)
+    localStorage.setItem('midsentence_lipsync_ms', String(v))
+  }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
   useEffect(() => {
     void findCompanion(1500) // a quiet look: on a phone, or with nothing running, silence is the normal answer
@@ -109,6 +115,16 @@ export function CompanionBox() {
           </button>
           {badAddress && <p className="error" role="alert">Write it as http://address:port, for example {DEFAULT_HERE}.</p>}
         </form>
+        <p className="companion-sync">
+          <b>Lip sync on this device</b>
+          <button type="button" onClick={() => nudge(-40)} aria-label="Mouth earlier">
+            Mouth earlier
+          </button>
+          <span>{sync > 0 ? `+${sync}` : sync} ms</span>
+          <button type="button" onClick={() => nudge(40)} aria-label="Mouth later">
+            Mouth later
+          </button>
+        </p>
         <label className="companion-voice">
           <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
           <span>
