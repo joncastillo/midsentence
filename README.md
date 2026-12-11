@@ -1,8 +1,10 @@
 # MidSentence
 
-Interview practice with a spoken interviewer: an elevator pitch, a bank of behavioural questions and technical questions
-written from your resume and job description. You answer aloud, get scores and advice, and try again. There is also a
-turn-based mock interview with hints and a review at the end.
+An interview coach you talk to. It asks you a question out loud, listens to your answer, scores it and tells you what to
+fix, and you go again until you get it right. The questions come from your resume and the job you're applying for.
+
+When you're ready for the real thing, run a mock interview: a back-and-forth conversation with hints if you get stuck
+and a write-up at the end.
 
 It runs in two ways from one codebase:
 
