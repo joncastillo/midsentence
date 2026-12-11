@@ -298,6 +298,10 @@ blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a pa
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
 professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
 system Python with Pillow, ComfyUI open, about 20 s each on a free card, writes `frontend/src/artList.json`).
+**Question pictures have a dark set** (user, 2026-12-11): `paint_art.py --dark` paints the same names into `art/dark/`
+(listed in `artDark.json`); `Art.tsx` (`useDark`, `artUrl`) shows it under the dark theme and the light picture where none
+is painted (then `data-backdrop='question'` makes the panes denser; `question-dark` otherwise). The GPU busy banner is a
+translucent orange frame with no dot.
 **Nothing scrolls the page** (user, 2026-12-11; "Nothing scrolls the page" block in `App.css`, `Panes.tsx`): the window
 is a frame (header, then one screen filling the room left; `html/body` do not scroll while `.shell` is there). A screen
 with more than fits is cut into parts by `Panes` (tabs; `side` = a list down the left on a wide screen and a drop-down

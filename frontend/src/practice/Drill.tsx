@@ -2,7 +2,7 @@ import { Panes } from '../Panes'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
-import { artUrl } from '../Art'
+import { artUrl, useDark } from '../Art'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
@@ -526,17 +526,20 @@ export function Drill({
   ]
   const goTo = (panel: 0 | 1) => swipe.current?.scrollTo({ left: panel * swipe.current.clientWidth, behavior: 'smooth' })
   // The window's picture cross-fades into this question's picture, and back to the tab's own on the way out.
-  const backdrop = artUrl([question.id, `g_${group.id}`, section.id])
+  const isDark = useDark()
+  const art = artUrl([question.id, `g_${group.id}`, section.id], isDark)
+  const backdrop = art?.url
+  const pale = !!art?.pale
   useLayoutEffect(() => {
     if (!backdrop) return
     const root = document.documentElement
     root.style.setProperty('--window-art', `url('${backdrop}')`)
-    root.dataset.backdrop = 'question'
+    root.dataset.backdrop = pale ? 'question' : 'question-dark' // 'question': a pale picture under the dark theme, panes go denser
     return () => {
       root.style.removeProperty('--window-art')
       delete root.dataset.backdrop
     }
-  }, [backdrop])
+  }, [backdrop, pale])
 
   return (
     <div className={`drill is-${phase}`}>

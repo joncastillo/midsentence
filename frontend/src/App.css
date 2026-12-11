@@ -2980,3 +2980,7 @@ main:has(.interview) > .page-title { display: none; }
   main :is(.panel, .section-card, .drill-top) { animation-name: arrive-glass; animation-duration: 0.7s; }
   main .modal .panel { animation-name: rise; animation-duration: var(--dur-2); }
 }
+
+/* GPU busy: a translucent orange frame, no dot (user, 2026-12-11). */
+.gpu-busy.gpu-busy { background: color-mix(in srgb, var(--accent) 38%, transparent); border-color: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--text); }
+.gpu-busy.gpu-busy::before { content: none; }
