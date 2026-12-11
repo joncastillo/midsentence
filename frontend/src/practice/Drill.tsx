@@ -1,5 +1,5 @@
 import { Panes } from '../Panes'
-import { playback, recording } from '../phoneAudio'
+import { listenForCutIn, playback, recording } from '../phoneAudio'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
@@ -343,10 +343,7 @@ export function Drill({
       setFollow({ answer, turns: judged, asking: r.next, by: r.written_by, why: r.fallback_reason ?? '' })
       if (r.next) {
         setPhase('ready')
-        const mine = ++turn.current
-        void say(r.next).then(() => {
-          if (mine === turn.current && auto.current.handsFree && !writingNow.current) void startAnswer(true)
-        })
+        askAndListen(r.next)
         return
       }
     } catch (e) {
@@ -429,14 +426,29 @@ export function Drill({
     setAdviceOpen(false)
   }
 
-  /** Asks the question; in hands-free mode the microphone then opens by itself. */
-  const ask = () => {
+  /**
+   * She asks; in hands-free mode the microphone listens meanwhile, and speaking cuts her off and starts the answer
+   * (cut-in, user 2026-12-12); otherwise it opens by itself when she has finished. Never while the answer is written.
+   */
+  const askAndListen = (text: string) => {
     const mine = ++turn.current
-    void say(question.text).then(() => {
-      // No tap needed: the browser asks for the microphone once (or remembers), and the Answer button stays as a fallback.
-      if (mine === turn.current && auto.current.handsFree && !writingNow.current) void startAnswer(true) // never while the answer is written: she only reads the question
+    const listening = auto.current.handsFree && !writingNow.current
+    let stopCut: (() => void) | null = null
+    if (listening)
+      void listenForCutIn((stream) => {
+        if (mine !== turn.current || recorder.current) return stream.getTracks().forEach((t) => t.stop())
+        void startAnswer(true, stream) // stops her too
+      }).then((stop) => {
+        if (mine === turn.current) stopCut = stop
+        else stop()
+      })
+    void say(text).then(() => {
+      stopCut?.()
+      // No tap needed: the browser asks for the microphone once (or remembers), and a button comes back if that fails.
+      if (mine === turn.current && listening && !recorder.current) void startAnswer(true)
     })
   }
+  const ask = () => askAndListen(question.text)
 
   // A new question starts clean, and the interviewer asks it aloud.
   useEffect(() => {
@@ -457,7 +469,7 @@ export function Drill({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per question
   }, [question.id, question.text])
 
-  const startAnswer = async (byItself = false) => {
+  const startAnswer = async (byItself = false, open?: MediaStream) => {
     if (recorder.current) return
     const mine = ++turn.current
     setError(null)
@@ -465,7 +477,7 @@ export function Drill({
     let stream: MediaStream
     try {
       recording()
-      stream = await navigator.mediaDevices.getUserMedia({
+      stream = open ?? await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       })
     } catch {
@@ -861,7 +873,7 @@ export function Drill({
                 )}
                 {phase === 'ready' && begun && handsFree && !error && (
                   <p className="scoring" role="status">
-                    Listening starts when the question ends
+                    Listening: start speaking whenever you are ready
                   </p>
                 )}
                 {/* Hands-free needs no button (user, 2026-12-12): listening starts by itself; it shows only when that failed. */}

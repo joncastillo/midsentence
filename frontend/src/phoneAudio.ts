@@ -58,3 +58,52 @@ export function keepRunning(audio: AudioContext): () => void {
     clearInterval(timer)
   }
 }
+
+/**
+ * Cut-in (user, 2026-12-12): while the interviewer is still asking, the microphone listens for you; once you have spoken
+ * for about a third of a second she stops and your answer starts. The level that counts as you follows the room, her
+ * voice coming back through the loudspeaker included (echo cancellation removes most of it). Calls `heard` once with the
+ * open microphone, which the answer then records from; `stop()` closes it when nobody spoke.
+ */
+export async function listenForCutIn(heard: (stream: MediaStream) => void): Promise<() => void> {
+  recording()
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+  } catch {
+    playback()
+    return () => {}
+  }
+  const audio = new AudioContext()
+  void audio.resume().catch(() => {})
+  const analyser = audio.createAnalyser()
+  analyser.fftSize = 512
+  audio.createMediaStreamSource(stream).connect(analyser)
+  const samples = new Uint8Array(analyser.fftSize)
+  let floor = 0.02
+  let loud = 0
+  let done = false
+  const began = performance.now()
+  const tick = setInterval(() => {
+    analyser.getByteTimeDomainData(samples)
+    let sum = 0
+    for (const v of samples) sum += ((v - 128) / 128) ** 2
+    const level = Math.sqrt(sum / samples.length)
+    const settling = performance.now() - began < 500 // the first half second only learns the room
+    if (settling || level < floor * 2.5) floor = Math.max(0.01, floor * 0.9 + level * 0.1)
+    loud = !settling && level > Math.max(0.035, floor * 2.5) ? loud + 50 : 0
+    if (loud >= 350) finish(true)
+  }, 50)
+  const finish = (spoke: boolean) => {
+    if (done) return
+    done = true
+    clearInterval(tick)
+    void audio.close().catch(() => {})
+    if (spoke) heard(stream)
+    else {
+      stream.getTracks().forEach((t) => t.stop())
+      playback()
+    }
+  }
+  return () => finish(false)
+}
