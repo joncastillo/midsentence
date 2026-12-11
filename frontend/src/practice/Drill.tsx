@@ -12,8 +12,8 @@ import { AdviceChat } from './AdviceChat'
 import { Marquee } from '../Marquee'
 
 const NO_TURNS: FollowUp[] = []
-import { speak, stopSpeaking } from './speak'
-import { browserVoiceReady } from './kokoroVoice'
+import { speak, stopSpeaking, systemVoiceName } from './speak'
+import { browserVoiceNote, browserVoiceReady } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
 import { addBody, addLook, addSmile, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
@@ -112,8 +112,10 @@ function ModelInfo() {
       : companion.found && companion.voice // a companion without a face speaks for her (companionVoice.ts)
         ? { ...site, speech: { model: companion.voice.cloned ? `Kokoro, a clone of ${companion.voice.name}` : 'Kokoro (emma)', where: companion.where === 'vast' ? at : 'Companion program on the PC' } }
         : browserVoiceReady() && site.speech?.where === 'This device'
-        ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)' } }
-        : site
+          ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)' } }
+          : site.speech?.where === 'This device' // say which device voice, and why Kokoro is not speaking here
+            ? { ...site, speech: { ...site.speech, model: `system voice, ${systemVoiceName()} (Kokoro here: ${browserVoiceNote()})` } }
+            : site
   return (
     <span className="model-info">
       <button type="button" className="info-dot" aria-label="Which models are used">

@@ -12,6 +12,7 @@ const FIRST_SOUND_MS = 3500 // longer than this for the first sentence and the d
 type Out = { type: 'ready' } | { type: 'failed'; why: string } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }
 
 let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
+let failure = '' // why it gave way, for the (i)
 let worker: Worker | null = null
 let ctx: AudioContext | null = null
 let run = 0
@@ -32,6 +33,9 @@ export function setBrowserVoice(on: boolean): void {
 }
 export const browserVoiceState = () => (browserVoiceWanted() ? state : 'off')
 export const browserVoiceReady = () => state === 'ready' && browserVoiceWanted()
+/** Why Kokoro in this browser is not speaking, in words for the (i), or '' when it is. */
+export const browserVoiceNote = () =>
+  !browserVoiceWanted() ? 'switched off on this device' : state === 'ready' ? '' : state === 'failed' ? failure || 'could not load here' : 'still downloading (about 90 MB, once)'
 
 /** Starts fetching the model, once. Safe to call often. */
 export function loadBrowserVoice(): void {
@@ -41,15 +45,16 @@ export function loadBrowserVoice(): void {
     worker = new Worker(new URL('./kokoroWorker.ts', import.meta.url), { type: 'module' })
   } catch {
     state = 'failed'
+    failure = 'this browser cannot run it'
     return
   }
   worker.onmessage = (e: MessageEvent<Out>) => {
     const m = e.data
     if (m.type === 'ready') state = 'ready'
-    else if (m.type === 'failed') state = 'failed'
+    else if (m.type === 'failed') (state = 'failed'), (failure = `could not load here (${m.why.slice(0, 80)})`)
     else onAudio?.(m)
   }
-  worker.onerror = () => (state = 'failed')
+  worker.onerror = () => ((state = 'failed'), (failure = 'could not load here'))
   // The graphics card where the browser offers one (several times faster), else plain WebAssembly.
   // A phone always takes the small build (90 MB): the graphics-card build is 310 MB.
   worker.postMessage({ type: 'load', device: 'gpu' in navigator && !phone() ? 'webgpu' : 'wasm' })
@@ -95,6 +100,7 @@ export function sayInBrowser(text: string): Promise<boolean> {
     const wait = setTimeout(() => {
       if (got) return
       state = 'failed' // too slow here: the system's voice from now on
+      failure = 'too slow on this device (the first sentence took over 3.5 s)'
       stopBrowserVoice()
       end(false)
     }, FIRST_SOUND_MS)

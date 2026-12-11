@@ -8,17 +8,26 @@ import { companionSpeaks, sayOnCompanion, stopCompanionVoice } from './companion
 import { playback } from '../phoneAudio'
 
 const PREFERRED = [/Sonia/i, /Libby/i, /Google UK English Female/i, /Serena/i, /Kate/i, /Martha/i, /Stephanie/i, /Female/i]
+// Natural voices most iPhones and Macs have without a download: better than the first in the list.
+const PLAIN = [/Daniel/i, /Samantha/i, /Karen/i, /Moira/i, /Tessa/i, /Arthur/i]
+// Apple's novelty and Eloquence voices (user, 2026-12-12: "I only hear a robotic voice" on an iPhone): never chosen.
+const ROBOTIC = /\b(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Kathy|Fred)\b/i
 
 function pickVoice(): SpeechSynthesisVoice | undefined {
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en'))
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en') && !ROBOTIC.test(v.name))
   const british = voices.filter((v) => /en[-_]gb/i.test(v.lang))
-  for (const pool of [british, voices])
-    for (const want of PREFERRED) {
+  // A downloaded Enhanced or Premium voice beats every compact one.
+  const better = voices.filter((v) => /enhanced|premium|neural|natural/i.test(v.name))
+  for (const pool of [better.filter((v) => british.includes(v)), better, british, voices])
+    for (const want of [...PREFERRED, ...PLAIN]) {
       const hit = pool.find((v) => want.test(v.name))
       if (hit) return hit
     }
-  return british[0] ?? voices[0]
+  return better[0] ?? british[0] ?? voices[0]
 }
+
+/** The device voice that would speak now, for the (i). */
+export const systemVoiceName = () => (canSpeak() ? pickVoice()?.name ?? 'default' : 'none')
 
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 

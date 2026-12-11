@@ -218,7 +218,10 @@ it is Kokoro today), then Kokoro on the device, then the system voice. On by def
 off only where the device asks to save data; a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
 (`practice/kokoroVoice.ts` + `kokoroWorker.ts`, `kokoro-js`) ahead of the device's speech. Measured in headless Chromium
 on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so it mostly gives way to the device's voice
-(first sound must come within 3.5 s, once, or the system voice takes over for the visit). The WebGPU path never finished loading in the headless test.
+(first sound must come within 3.5 s, once, or the system voice takes over for the visit). The system voice never picks Apple's novelty and
+Eloquence voices (Rocko, Grandpa, Eddy...; user, 2026-12-12: "only a robotic voice" on an iPhone) and prefers an Enhanced or
+Premium one, then Daniel, Samantha and the like (`pickVoice` in `speak.ts`); the (i) names the device voice and why Kokoro
+is not speaking there (`browserVoiceNote`). The WebGPU path never finished loading in the headless test.
 A member can store a GitHub token (`/api/interview/projects/github`, sealed like the rental key under `github:<user id>`
 in `midsentence_settings`) so the site can read the README of their private projects; it is never sent back to a page.
 
