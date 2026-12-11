@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { HerPicture } from '../interviewer/face'
 import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
@@ -482,7 +483,7 @@ export function TurnInterview() {
         <NeuralInterviewer feed={link.face.feed} autoStart />
       ) : (
         <div className="stream neural">
-          <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+          <HerPicture className="stream-canvas" />
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}

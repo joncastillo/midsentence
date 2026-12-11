@@ -2216,3 +2216,19 @@ main { position: relative; }
 @media (max-width: 40em) { .q-art { width: 2.75rem; height: 2.0625rem; } .group-art { display: none; } .question-art { width: 5.5rem; border-width: 0.25rem; } }
 .brand-mark, .signin-card .brand-mark { display: block; }
 .brand { display: flex; align-items: center; gap: var(--space-3); }
+
+/* Interviewer tab: her face, made with Krea. */
+.interviewer-page { display: grid; gap: var(--space-5); }
+.face-maker { display: grid; grid-template-columns: minmax(0, 18rem) 1fr; gap: var(--space-6); align-items: start; }
+.face-current { width: 100%; height: auto; display: block; border: 1px solid var(--border); }
+.face-now .eyebrow { margin-top: var(--space-2); }
+.face-form { display: grid; gap: var(--space-3); }
+.face-form h3, .interviewer-page h3 { font-family: var(--font-display); font-weight: 300; font-size: 1.75rem; font-variation-settings: 'opsz' 144; }
+.face-form label { display: grid; gap: 0.25rem; }
+.face-form textarea { width: 100%; padding: 0.75rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--edge); resize: vertical; }
+.face-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.face-made { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.face-pick { padding: 0; border: 1px solid var(--border); background: none; width: 9rem; opacity: 0.6; }
+.face-pick.on { opacity: 1; border-color: var(--text); outline: 2px solid var(--text); outline-offset: 2px; }
+.face-pick img { width: 100%; height: auto; display: block; }
+@media (max-width: 45em) { .face-maker { grid-template-columns: 1fr; } .face-now { max-width: 12rem; } }

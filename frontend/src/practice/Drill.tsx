@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
@@ -351,7 +352,7 @@ export function Drill({
             <NeuralInterviewer feed={moving.feed} autoStart />
           ) : browserVoice ? (
             <div className="stream neural">
-              <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+              <HerPicture className="stream-canvas" />
             </div>
           ) : (
             <NeuralInterviewer autoStart off={!interviewerOn} />

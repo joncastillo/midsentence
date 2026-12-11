@@ -114,6 +114,8 @@ class NeuralAvatar:
         cfg = self._config()
         a = cfg.avatar
         python, workdir, portrait = Path(a.worker_python), Path(a.worker_dir), cfg.paths.resolve(a.portrait)
+        if (portrait.parent / "custom.png").exists():   # a face the owner made in the Interviewer tab (avatar/portrait.py)
+            portrait = portrait.parent / "custom.png"
         for label, path in (("avatar.worker_python", python), ("avatar.worker_dir", workdir), ("avatar.portrait", portrait)):
             if not path.exists():
                 raise FileNotFoundError(f"{label} does not exist: {path}")

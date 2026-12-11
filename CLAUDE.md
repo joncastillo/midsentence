@@ -48,7 +48,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 | Path | What |
 | --- | --- |
-| `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Practice, Interview, Progress; Models and Settings for the administrator), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (trial) |
+| `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Practice, Interview, Progress, Interviewer for the administrator; Models and Settings for the administrator), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (trial) |
 | `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`, `fish.ts`. Tables in `hosted/schema.sql` |
 | `backend/midsentence/` | `practice/`, `interview/`, `sophon/`, `avatar/`, `vast/`, `auth.py`, `companion.py`, `store/` (sqlite, `SCHEMA_VERSION` 4) |
 | `scripts/` | `claude_bridge.py` (Claude Code replies; the companion loads it), `register_companion_link.py`, exporters for the parity tests |
@@ -71,6 +71,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   When the chosen model does not answer (companion or Ollama not running, a refused key) the free Llama writes her
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress**: placeholder only.
+- **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
+  `/face/original`, `/face/picture`; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
+  owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
+  it) and the page stores a 768 px JPEG on the site (`/api/interviewer/face.jpg`, `face_jpg` in `midsentence_settings`);
+  `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
+  tunnel). A rented machine still gets the built-in portrait. Voice choice is not built.
 
 ### Hosted site
 
@@ -143,6 +149,10 @@ Say so when relevant; do not describe these as working.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).
 - Whether Whisper keeps "um/uh" reliably on real speech. Browser speech recognition with a real voice.
 - Fish Audio live mode (`hosted/src/fish.ts`): built against a stand-in, off until a key is stored, never run against Fish.
+- Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
+- Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
+- Pictures per question and group and the `bg_*` page backdrops: not generated yet (the card was busy); the pages hide
+  the missing ones.
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
 - Tidying of a Word file or a real resume (one made-up PDF was tried).
 - The new look on the feedback, recording, review, Models, Settings and Vast screens (only Practice, a question, Profile,

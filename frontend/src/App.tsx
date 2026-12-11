@@ -5,13 +5,14 @@ import { authApi, SignIn, type User } from './auth/SignIn'
 import { CompanionBox } from './CompanionBox'
 import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
+import { InterviewerScreen } from './interviewer/InterviewerScreen'
 import { HostedRentalBox, OrphanCheck, PcRentalBox, RentalHud } from './RentalHud'
 import { Settings } from './Settings'
 import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Interviewer', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
@@ -19,7 +20,7 @@ const PHASE: Partial<Record<Screen, string>> = {
 }
 
 // A playful second half for each page title, set in wonky italic.
-const TAIL: Partial<Record<Screen, string>> = { Profile: 'the story of you', Practice: 'out loud', 'Mock interview': 'the real thing, almost', Progress: 'one step at a time' }
+const TAIL: Partial<Record<Screen, string>> = { Profile: 'the story of you', Practice: 'out loud', 'Mock interview': 'the real thing, almost', Progress: 'one step at a time', Interviewer: 'who is asking' }
 
 // The staged photograph that sits behind each page's title.
 const ART: Partial<Record<Screen, string>> = { Profile: 'bg_profile', Practice: 'bg_practice', 'Mock interview': 'bg_interview' }
@@ -30,6 +31,7 @@ const TAB: Record<Screen, { label: string; icon: IconName }> = {
   'Mock interview': { label: 'Interview', icon: 'interview' },
   Profile: { label: 'Profile', icon: 'profile' },
   Progress: { label: 'Progress', icon: 'progress' },
+  Interviewer: { label: 'Interviewer', icon: 'profile' },
   Models: { label: 'Models', icon: 'models' },
   Settings: { label: 'Settings', icon: 'settings' },
 }
@@ -44,7 +46,8 @@ export default function App() {
 
   // The hosted address has no settings or rental screens yet.
   const admin = !!user?.is_admin && !(health as { hosted?: boolean } | null)?.hosted
-  const screens = SCREENS.filter((s) => admin || (s !== 'Models' && s !== 'Settings'))
+  // Interviewer (her face and voice) is the administrator's, on the site as well as on the PC.
+  const screens = SCREENS.filter((s) => (s === 'Interviewer' ? !!user?.is_admin : admin || (s !== 'Models' && s !== 'Settings')))
 
   useEffect(() => {
     authApi.me().then(setUser).catch(() => setUser(null))
@@ -143,6 +146,7 @@ export default function App() {
         {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
         {screen === 'Practice' && <PracticeScreen onProfile={() => setScreen('Profile')} />}
         {screen === 'Profile' && <ProfileScreen />}
+        {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
         {screen === 'Mock interview' && <InterviewScreen />}
         {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         {PHASE[screen] && (

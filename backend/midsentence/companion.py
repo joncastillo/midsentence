@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import importlib.util
 import json
 import logging
@@ -27,6 +28,7 @@ import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -35,6 +37,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
 from .practice import tts
@@ -58,6 +61,14 @@ class Ask(BaseModel):
     instructions: str = Field(min_length=1, max_length=bridge.MAX_INSTRUCTIONS)
     history: list[Turn] = Field(default_factory=list, max_length=bridge.MAX_TURNS)
     model: str | None = Field(default=None, max_length=40)   # the page's choice; none = the one this companion was started with
+
+
+class FaceWish(BaseModel):
+    description: str = Field(min_length=3, max_length=600)
+
+
+class FaceChoice(BaseModel):
+    id: str = Field(min_length=12, max_length=12)
 
 
 class Question(BaseModel):
@@ -265,6 +276,46 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def face_stop() -> dict[str, Any]:
         app.state.neural.stop_worker()
         return face_state()
+
+    # ---- A new face, drawn by Krea 2 in the owner's ComfyUI (avatar/portrait.py). Only a page on this computer may ask:
+    # the site's tunnel passes none of these.
+    original = cfg.paths.resolve(cfg.avatar.portrait)
+    custom, candidates = original.parent / "custom.png", original.parent / "candidates"
+
+    def picture(path: Path) -> dict[str, Any]:
+        # The PNG as it is: the page scales it down itself for the still picture it stores on the site.
+        return {"png": base64.b64encode(path.read_bytes()).decode(), "custom": custom.exists()}
+
+    @app.get("/face/picture")
+    def face_picture() -> dict[str, Any]:
+        current = custom if custom.exists() else original
+        if not current.exists():
+            raise HTTPException(404, detail="No portrait is installed on this computer.")
+        return picture(current)
+
+    @app.post("/face/create")
+    async def face_create(body: FaceWish) -> dict[str, Any]:
+        try:
+            name, path = await asyncio.to_thread(portrait.create, body.description, candidates)
+        except portrait.PortraitError as e:
+            raise HTTPException(502, detail=str(e)) from e
+        return {"id": name, **picture(path)}
+
+    @app.post("/face/use")
+    def face_use(body: FaceChoice) -> dict[str, Any]:
+        """Makes a candidate her face. If her face is loaded it is unloaded, so the next Connect draws the new one."""
+        try:
+            portrait.use(candidates, body.id, custom)
+        except portrait.PortraitError as e:
+            raise HTTPException(409, detail=str(e)) from e
+        app.state.neural.stop_worker()
+        return picture(custom)
+
+    @app.post("/face/original")
+    def face_original() -> dict[str, Any]:
+        custom.unlink(missing_ok=True)
+        app.state.neural.stop_worker()
+        return picture(original)
 
     @app.websocket("/face")
     async def face(ws: WebSocket) -> None:

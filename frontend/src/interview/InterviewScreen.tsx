@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HerPicture } from '../interviewer/face'
 import { api, type AvatarStatus, type SophonStatus } from '../api'
 import { Icon } from '../Icons'
 import { InterviewerStream } from './InterviewerStream'
@@ -54,7 +55,7 @@ export function InterviewScreen() {
         <NeuralInterviewer onStats={setPlayer} />
       ) : (
         <div className="stream neural">
-          <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
+          <HerPicture className="stream-canvas" />
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}

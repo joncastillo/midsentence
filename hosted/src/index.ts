@@ -649,6 +649,28 @@ export default {
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
       }
+      // Her still picture, when the administrator has made a new face in the Interviewer tab (a JPEG kept in the settings table).
+      if (path === '/api/interviewer/face.jpg') {
+        if (request.method === 'GET') {
+          const kept = (await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'face_jpg'").first<{ value: string }>())?.value
+          if (!kept) return fail(404, 'No picture has been set.')
+          return new Response(Uint8Array.from(atob(kept), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=60' } })
+        }
+        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
+        if (request.method === 'DELETE') {
+          await env.DB.prepare("DELETE FROM midsentence_settings WHERE key = 'face_jpg'").run()
+          return json({ ok: true })
+        }
+        if (request.method === 'PUT') {
+          const bytes = new Uint8Array(await request.arrayBuffer())
+          if (bytes.length < 1000 || bytes.length > 400_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(422, 'Send a JPEG of at most 400 KB.')
+          let text = ''
+          for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+          await env.DB.prepare("INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES ('face_jpg', ?)").bind(btoa(text)).run()
+          return json({ ok: true })
+        }
+        return fail(405, 'Method not allowed')
+      }
       if (path.startsWith('/api/companion/')) {
         // The owner's PC: their Claude Code account and their graphics card. Nobody else may spend those.
         if (!user.is_admin) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
