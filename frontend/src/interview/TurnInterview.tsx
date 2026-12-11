@@ -76,7 +76,7 @@ export function TurnInterview() {
     call<{ models: ModelChoice[]; default: string; live?: boolean }>('/api/interview/models')
       .then((d) => {
         if (!alive) return
-        setModels(d.models)
+        setModels((list) => [...d.models, ...list.filter((m) => m.provider === 'local')]) // the two local probes may have answered first
         setLiveOffered(!!d.live)
         const saved = localStorage.getItem(KEY)
         setModel((m) => m || (d.models.some((x) => x.id === saved && x.available) ? saved! : d.default))

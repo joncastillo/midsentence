@@ -424,8 +424,8 @@ in everything a person sees (user, same day); code, package and folder names sta
   `claude -p --model sonnet --effort low --tools "" ...` run from an empty folder: ~2.2 s a reply, signed-in Claude Code account,
   no API key. Only the origins in its `ALLOWED` list may ask (others get 403). The interview page finds it (`/health`), lists
   "Claude Sonnet (Claude Code)" under "On this computer" and picks it when nothing else was chosen. **Works only in a browser
-  on this PC**, not on a phone and not in live mode (the Worker cannot reach it). Bridge checked by script; the page's use of it
-  not yet seen in a browser.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+  on this PC**, not on a phone and not in live mode (the Worker cannot reach it). Checked in Chromium on the local copy with a speech clip as the microphone: her opening line, the pause ending the
+  turn, transcription, her follow-up (2.3 s). Not yet with a real microphone and speakers.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
