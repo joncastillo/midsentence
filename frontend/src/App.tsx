@@ -18,6 +18,12 @@ const PHASE: Partial<Record<Screen, string>> = {
   Progress: 'Your scores over time, skill by skill, will appear here soon. For now, each practice section shows how many answers you have passed.',
 }
 
+// A playful second half for each page title, set in wonky italic.
+const TAIL: Partial<Record<Screen, string>> = { Profile: 'the story of you', Practice: 'out loud', 'Mock interview': 'the real thing, almost', Progress: 'one step at a time' }
+
+// The staged photograph that sits behind each page's title.
+const ART: Partial<Record<Screen, string>> = { Profile: 'bg_profile', Practice: 'bg_practice', 'Mock interview': 'bg_interview' }
+
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; icon: IconName }> = {
   Practice: { label: 'Practice', icon: 'practice' },
@@ -124,7 +130,11 @@ export default function App() {
       {admin && <RentalHud status={status} onStatus={setStatus} />}
 
       <main id="main" tabIndex={-1}>
-        <h2 className="page-title">{screen}</h2>
+        {ART[screen] && <img className="page-art" src={`/art/${ART[screen]}.jpg`} alt="" width={1344} height={576} onError={(e) => (e.currentTarget.hidden = true)} />}
+        <h2 className="page-title">
+          {screen}
+          {TAIL[screen] && <em>{TAIL[screen]}</em>}
+        </h2>
         {error && (
           <p className="error" role="alert" title={error}>
             We can't reach your coach right now. Check that MidSentence is running; this page keeps trying.
@@ -136,8 +146,8 @@ export default function App() {
         {screen === 'Mock interview' && <InterviewScreen />}
         {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         {PHASE[screen] && (
-          <div className="panel empty">
-            <Icon name="progress" />
+          <div className="art-note">
+            <img src="/art/progress.jpg" alt="" width={1024} height={768} />
             <p>{PHASE[screen]}</p>
           </div>
         )}

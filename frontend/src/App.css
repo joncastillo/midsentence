@@ -2161,3 +2161,58 @@ button.question .badge { font-family: var(--font-mono); text-transform: uppercas
 .scores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); column-gap: var(--space-7); }
 .scores li { flex-wrap: nowrap; }
 .example { letter-spacing: 0; font-variation-settings: 'opsz' 36; font-size: 1.1875rem; }
+/* Renting on the site: the key or code that says whose Vast account pays. */
+.rent-gate { display: grid; gap: var(--space-3); max-width: 28rem; text-transform: none; letter-spacing: 0; }
+.rent-gate label { display: grid; gap: 0.25rem; font-size: var(--fs-sm); color: var(--muted); }
+.rent-gate input { min-height: 2.75rem; padding: 0 0.75rem; font: inherit; font-family: var(--font-mono); color: var(--text); background: var(--surface); border: 1px solid var(--edge); }
+.rent-gate input:disabled { opacity: 0.4; }
+.rent-gate-or { font-family: var(--font-mono); font-size: 0.6875rem; text-transform: uppercase; color: var(--muted); }
+.rent-gate button { justify-self: start; }
+.rental-rent:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* 2026-12 "artsy and fun": colour arrives through staged photographs (frontend/public/art), type gets a wonky italic,
+   and a strip of questions drifts past. The chrome itself stays black, square and hairlined. */
+.page-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.3em; }
+.page-title em { font-family: var(--font-display); font-style: italic; font-weight: 300; font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1; color: var(--muted); font-size: 0.62em; letter-spacing: -0.01em; }
+.sections { gap: var(--space-4); align-items: stretch; }
+.section-card { position: relative; padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; text-align: left; transition: border-color 160ms ease; }
+.section-card > :not(.section-art) { margin-left: var(--space-4); margin-right: var(--space-4); }
+.section-card > .tally { margin-bottom: var(--space-4); }
+.section-art { display: block; aspect-ratio: 4 / 3; overflow: hidden; background: #000; border-bottom: 1px solid var(--border); }
+.section-art img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.section-card:hover .section-art img, .section-card:focus-visible .section-art img { transform: scale(1.06) rotate(-1.2deg); }
+.section-card:hover { border-color: var(--text); }
+.section-card .section-top { margin-top: calc(-1 * var(--space-6)); position: relative; align-items: flex-end; }
+.section-card .section-step { font-family: var(--font-display) !important; font-style: italic; font-size: 3.5rem; font-weight: 300; line-height: 0.8; color: var(--text); font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1; text-shadow: 0 0 1.25rem #000; }
+.section-card h3 { margin-top: var(--space-3); }
+.section-head { display: grid; grid-template-columns: 1fr minmax(0, 15rem); gap: var(--space-5); align-items: end; }
+.section-head img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; border: 1px solid var(--border); }
+@media (max-width: 40em) { .section-head { grid-template-columns: 1fr; } .section-head img { display: none; } }
+.ticker { overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: var(--space-3) 0; margin: var(--space-2) 0 var(--space-5); -webkit-mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.ticker > div { display: flex; width: max-content; animation: ticker 90s linear infinite; }
+.ticker:hover > div { animation-play-state: paused; }
+.ticker span { display: flex; flex: none; }
+.ticker i { flex: none; padding-right: 3rem; font-family: var(--font-display); font-style: italic; font-weight: 300; font-size: 1.25rem; font-variation-settings: 'opsz' 60, 'SOFT' 100, 'WONK' 1; color: var(--muted); white-space: nowrap; }
+.ticker i::after { content: '✺'; font-style: normal; padding-left: 3rem; color: var(--text); }
+@keyframes ticker { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .ticker > div { animation: none; } .section-art img { transition: none; } }
+.art-note { display: grid; grid-template-columns: minmax(0, 26rem) 1fr; gap: var(--space-6); align-items: center; border: 1px solid var(--border); }
+.art-note img { width: 100%; height: auto; display: block; }
+.art-note p { font-family: var(--font-display); font-weight: 300; font-size: 1.5rem; line-height: 1.25; max-width: 24rem; padding: var(--space-4); font-variation-settings: 'opsz' 60; }
+@media (max-width: 45em) { .art-note { grid-template-columns: 1fr; } }
+
+/* Logo, page backdrops, and a picture for every group and question. */
+.brand-mark { width: 1.75rem; height: 1.75rem; border-radius: 0; flex: none; }
+main { position: relative; }
+.page-art { position: absolute; top: 0; right: 0; width: min(62%, 44rem); height: auto; z-index: -1; opacity: 0.9; pointer-events: none; -webkit-mask: linear-gradient(90deg, transparent, #000 45%), linear-gradient(#000 60%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 45%), linear-gradient(#000 60%, transparent); mask-composite: intersect; }
+@media (max-width: 45em) { .page-art { width: 100%; opacity: 0.45; } }
+.group-head { align-items: center; }
+.group-art { width: 5.5rem; height: 4.125rem; object-fit: cover; flex: none; border: 1px solid var(--border); margin-right: var(--space-4); }
+.group-head > div { flex: 1; }
+.question { align-items: center; }
+.q-art { width: 3.5rem; height: 2.625rem; object-fit: cover; flex: none; margin-right: var(--space-3); filter: saturate(0.9); transition: transform 200ms ease; }
+.question:hover .q-art { transform: scale(1.5) rotate(-3deg); }
+.question-art { float: right; width: min(34%, 11rem); height: auto; margin: 0 0 var(--space-3) var(--space-4); border: 0.375rem solid #f2f2f2; outline: 1px solid #b5b5b5; transform: rotate(2.5deg); box-shadow: none; }
+@media (max-width: 40em) { .q-art { width: 2.75rem; height: 2.0625rem; } .group-art { display: none; } .question-art { width: 5.5rem; border-width: 0.25rem; } }
+.brand-mark, .signin-card .brand-mark { display: block; }
+.brand { display: flex; align-items: center; gap: var(--space-3); }

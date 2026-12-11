@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, clock, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useCompanion } from './interview/companion'
+import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { VastScreen } from './vast/VastScreen'
 
 const PHASE_LABEL: Record<string, string> = {
@@ -238,7 +239,21 @@ type HostedRental = {
   started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number
   gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
-type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null }
+type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean }
+
+// Whether a machine is rented, for the companion's switch: her face comes from one place at a time.
+let rentedNow = false
+const rentedSeen = new Set<() => void>()
+const setRented = (v: boolean) => {
+  if (v === rentedNow) return
+  rentedNow = v
+  rentedSeen.forEach((f) => f())
+}
+export const useRented = () =>
+  useSyncExternalStore(
+    (f) => (rentedSeen.add(f), () => void rentedSeen.delete(f)),
+    () => rentedNow,
+  )
 
 const NOTHING_RENTED: RentalStatus = { phase: 'idle', message: '', dry_run: false, attempts: [], logs: [], rental: null }
 
@@ -257,7 +272,9 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
     }
   }, [])
   const x = status?.rental
-  if (!x) return status && canDestroy ? <RentButton status={NOTHING_RENTED} onStatus={() => setTimeout(poll.current, 1500)} /> : null
+  useEffect(() => setRented(!!x), [x])
+  const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
+  if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (
     <RentalBox
       r={{
@@ -265,7 +282,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
         pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null, downloadMbps: x.download_mbps ?? null,
         activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s,
       }}
-      onDestroy={canDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
+      onDestroy={mayDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
     />
   )
 }
@@ -338,8 +355,48 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
 }
 
 /** Shown in the header when nothing is rented: a button to rent, and a gear, both opening prices, limits and offers. */
-function RentButton({ status, onStatus }: { status: RentalStatus; onStatus: (s: RentalStatus) => void }) {
+/** On the site: whose Vast account pays. Your own API key, or the access code that allows the owner's key. */
+function RentGate({ onOpen }: { onOpen: () => void }) {
+  const [key, setKey] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const go = (e: FormEvent) => {
+    e.preventDefault()
+    const pass = key.trim() ? { key: key.trim() } : { code: code.trim() }
+    setBusy(true)
+    setError(null)
+    unlockRent(pass)
+      .then(onOpen)
+      .catch((x: Error) => setError(x.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <form className="rent-gate" onSubmit={go}>
+      <p className="muted">A rented machine is paid for from a Vast.ai account. Enter one of these to see prices and rent. It is kept only until you reload the page.</p>
+      <label>
+        <span>Your Vast API key</span>
+        <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} disabled={!!code} />
+      </label>
+      <span className="rent-gate-or">or</span>
+      <label>
+        <span>Access code (uses the owner's Vast account)</span>
+        <input type="password" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} disabled={!!key} />
+      </label>
+      <button className="primary" disabled={busy || !(key.trim() || code.trim())}>
+        {busy ? 'Checking…' : 'Continue'}
+      </button>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
+  )
+}
+
+function RentButton({ status, onStatus, gate = false, limits = true }: { status: RentalStatus; onStatus: (s: RentalStatus) => void; gate?: boolean; limits?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [unlocked, setUnlocked] = useState(() => !gate || hasRentPass())
+  const link = useCompanion()
+  const companion = !!link.face || link.waking // her face is coming from the companion: one source at a time
+  const why = companion ? 'Disconnect the companion first: her face comes from one place at a time.' : undefined
   const [limitsVersion, setLimitsVersion] = useState(0)
   const rented = (s: RentalStatus) => {
     onStatus(s)
@@ -348,11 +405,11 @@ function RentButton({ status, onStatus }: { status: RentalStatus; onStatus: (s: 
   return (
       <>
         <div className="rental-box empty">
-          <button className="rental-rent" onClick={() => setOpen(true)}>
+          <button className="rental-rent" disabled={companion} title={why} onClick={() => setOpen(true)}>
             Rent GPU server now
           </button>
           <button className="rental-gear" aria-label="GPU prices and limits" title="GPU prices and limits" onClick={() => setOpen(true)}>
-            ⚙
+            {'\u2699\uFE0E'}
           </button>
         </div>
         {open && (
@@ -365,8 +422,14 @@ function RentButton({ status, onStatus }: { status: RentalStatus; onStatus: (s: 
                 </button>
               </div>
               <p className="muted">Nothing is rented until you press Rent on a machine below. Machines that break a limit are listed with the limit that excluded them.</p>
-              <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />
-              <VastScreen key={limitsVersion} status={status} onStatus={rented} />
+              {!unlocked ? (
+                <RentGate onOpen={() => setUnlocked(true)} />
+              ) : (
+                <>
+                  {limits && <RentLimits onSaved={() => setLimitsVersion((n) => n + 1)} />}
+                  <VastScreen key={limitsVersion} status={status} onStatus={rented} />
+                </>
+              )}
             </div>
           </div>
         )}

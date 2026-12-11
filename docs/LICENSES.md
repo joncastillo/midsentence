@@ -64,3 +64,4 @@ No real person's voice is cloned without their agreement.
 | `@anthropic-ai/sdk`, `@msgpack/msgpack` | MIT / ISC | Used by the Worker (`talk.ts`, `fish.ts`). |
 | Sign-in photograph (`frontend/public/signin.jpg`) | Generated locally with Krea 2 | Same terms as the interviewer portrait: non-commercial. |
 | `flag-icons` | MIT | Country flags in the offers table. |
+| Pictures in `frontend/public/art/` and the logo | Generated on the owner's PC with Krea 2 (same terms as the sign-in photograph: non-commercial); the logo is drawn by hand as SVG | Personal, non-commercial use. |

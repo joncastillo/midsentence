@@ -31,7 +31,38 @@ const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 
 export const loadRuntime = (env: Env) => env.DB.prepare('SELECT * FROM midsentence_runtime WHERE id = 1').first<Runtime>()
-export const clearRuntime = (env: Env) => env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1').run()
+export const clearRuntime = (env: Env) =>
+  env.DB.batch([env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1'), env.DB.prepare("DELETE FROM midsentence_settings WHERE key IN ('rental_key', 'rental_owner')")])
+
+// A member can rent with their own Vast key. The site needs that key again to destroy the machine (budget cap, idle rule),
+// so it is kept, encrypted, only while that machine exists, and is never logged or sent to a page.
+async function sealKey(env: Env): Promise<CryptoKey> {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('midsentence rental key:' + (env.TUNNEL_TOKEN ?? '')))
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+const unhex = (h: string) => new Uint8Array((h.match(/../g) ?? []).map((x) => parseInt(x, 16)))
+export async function sealRentalKey(env: Env, vastKey: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const out = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(env), new TextEncoder().encode(vastKey))
+  return hex(iv) + ':' + hex(new Uint8Array(out))
+}
+/**
+ * The Vast key the current rental was made with: the member's own (stored sealed) or the site's. Null when a member's
+ * key was used and cannot be read back: the site's key must never stand in for it, because Vast would answer "no such
+ * machine" and the rental would be forgotten while it is still running on the member's account.
+ */
+export async function rentalVastKey(env: Env): Promise<string | null> {
+  const sealed = (await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'rental_key'").first<{ value: string }>())?.value
+  if (!sealed) return env.VAST_API_KEY ?? null
+  try {
+    const [iv, data] = sealed.split(':')
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv) }, await sealKey(env), unhex(data)))
+  } catch {
+    return null
+  }
+}
+export const rentalOwner = async (env: Env) => Number((await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'rental_owner'").first<{ value: string }>())?.value ?? 0)
 
 function same(a: string, b: string): boolean {
   let diff = a.length ^ b.length
@@ -150,8 +181,9 @@ export const touch = (env: Env) => env.DB.prepare('UPDATE midsentence_runtime SE
 export async function destroyRental(env: Env, reason: string): Promise<{ ok: boolean; detail: string }> {
   const r = await loadRuntime(env)
   if (!r) return { ok: true, detail: 'Nothing is rented.' }
-  if (!env.VAST_API_KEY) return { ok: false, detail: 'No Vast key is stored, so the machine cannot be destroyed from here.' }
-  const auth = { Authorization: `Bearer ${env.VAST_API_KEY}` }
+  const vastKey = await rentalVastKey(env)
+  if (!vastKey) return { ok: false, detail: 'No Vast key is stored, so the machine cannot be destroyed from here.' }
+  const auth = { Authorization: `Bearer ${vastKey}` }
   const shown = await fetch(`${VAST}/instances/${r.instance_id}/`, { headers: auth })
   const inst = shown.ok ? ((await shown.json()) as { instances?: { label?: string } | null }).instances : null
   if (shown.ok && !inst) {

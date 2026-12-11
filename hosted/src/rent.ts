@@ -6,7 +6,7 @@
 // reports progress every 20 seconds. The model download doubles as the speed test: a machine that downloads too slowly
 // is destroyed and blocklisted. Idle and budget rules are enforced by live.ts on a schedule.
 import type { Env } from './index'
-import { clearRuntime, destroyRental, IDLE_MINUTES, loadRuntime, type Runtime } from './live'
+import { clearRuntime, destroyRental, IDLE_MINUTES, loadRuntime, rentalVastKey, sealRentalKey, type Runtime } from './live'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
 import agentSh from '../../remote/hosted_agent.sh'
 import gatePy from '../../remote/gate.py'
@@ -186,7 +186,47 @@ nohup bash hosted_agent.sh > agent.log 2>&1 < /dev/null &
 nohup bash sophon_v2.sh > setup.log 2>&1 < /dev/null &
 `
 
-async function rent(request: Request, env: Env): Promise<Response> {
+// ---- Who may rent ------------------------------------------------------------------------------------------------
+// Renting spends money on a Vast account, so every request for prices or a machine names the account: the member's own
+// Vast key (X-Vast-Key), or the access code (X-Rent-Code, the RENT_CODE secret) that lets them use the site's key.
+
+const CODE_TRIES = 10 // wrong codes a day, over all members, before the code is refused until tomorrow
+
+function sameText(a: string, b: string): boolean {
+  let diff = a.length ^ b.length
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0)
+  return diff === 0
+}
+
+/** The Vast key this request may spend with, or the refusal. `own` is true when it is the member's key. */
+async function rentKey(request: Request, env: Env): Promise<{ key: string; own: boolean } | Response> {
+  const own = (request.headers.get('X-Vast-Key') ?? '').trim()
+  if (own) return /^[A-Za-z0-9_-]{20,200}$/.test(own) ? { key: own, own: true } : fail(403, 'That does not look like a Vast API key.')
+  const code = (request.headers.get('X-Rent-Code') ?? '').trim()
+  if (!code) return fail(403, 'Enter your Vast API key or the access code first.')
+  if (!env.RENT_CODE || !env.VAST_API_KEY) return fail(403, 'No access code is set up on the site. Use your own Vast API key.')
+  const tries = `rent_code_fails:${new Date().toISOString().slice(0, 10)}`
+  const failed = Number((await kv(env, tries)) ?? 0)
+  if (failed >= CODE_TRIES) return fail(429, 'Too many wrong codes today. Try again tomorrow, or use your own Vast API key.')
+  if (!sameText(code, env.RENT_CODE)) {
+    await kv(env, tries, String(failed + 1))
+    return fail(403, 'That access code is not right.')
+  }
+  return { key: env.VAST_API_KEY, own: false }
+}
+
+/** Checks the key or code once, so the page can say at once whether it was accepted. */
+async function unlock(request: Request, env: Env): Promise<Response> {
+  const who = await rentKey(request, env)
+  if (who instanceof Response) return who
+  if (who.own) {
+    const me = await vast<{ id?: number }>({ ...env, VAST_API_KEY: who.key }, 'GET', '/users/current/')
+    if (!me.ok || !me.data?.id) return fail(403, 'Vast refused that API key.')
+  }
+  return json({ ok: true, using: who.own ? 'own' : 'site' })
+}
+
+async function rent(request: Request, env: Env, own: boolean, userId: number): Promise<Response> {
   if (!env.VAST_API_KEY || !env.TUNNEL_TOKEN) return fail(503, 'Renting is not set up on the site (a key is missing).')
   if (await loadRuntime(env)) return fail(409, 'A machine is already rented. Destroy it first.')
   const body = (await request.json().catch(() => null)) as { offer_key?: string; speedtest_only?: boolean } | null
@@ -229,6 +269,9 @@ async function rent(request: Request, env: Env): Promise<Response> {
   )
     .bind('tunnel', gate, 'Sophon-Realtime v2 29B', VOICE, made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
     .run()
+  // Whose machine it is, and (for a member's own key) the key that can destroy it: clearRuntime removes both.
+  if (userId) await kv(env, 'rental_owner', String(userId))
+  if (own) await kv(env, 'rental_key', await sealRentalKey(env, env.VAST_API_KEY!))
   console.log('rented', made.data.new_contract, offer.gpu_name, offer.geolocation, hourlyRate(offer))
   return json(IDLE_STATUS)
 }
@@ -282,7 +325,9 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
 /** Rules for a machine this site rented, run on the schedule: price as billed, set-up time, a machine that went quiet or vanished. */
 export async function enforceRental(env: Env): Promise<void> {
   const r = await loadRuntime(env)
-  if (!r || !r.report_key || !env.VAST_API_KEY) return
+  const vastKey = r ? await rentalVastKey(env) : null
+  if (!r || !r.report_key || !vastKey) return
+  env = { ...env, VAST_API_KEY: vastKey }
   const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number }
   const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number } | null }>(env, 'GET', `/instances/${r.instance_id}/`)
   const inst = shown.ok ? shown.data?.instances : undefined
@@ -295,9 +340,23 @@ export async function enforceRental(env: Env): Promise<void> {
 }
 
 /** /api/vast/* and /api/config for the administrator: the same shapes the PC's screens already use. */
-export async function vastRoute(path: string, request: Request, env: Env): Promise<Response> {
+export async function vastRoute(path: string, request: Request, env: Env, who: { admin: boolean; operator?: boolean; userId: number }): Promise<Response> {
   try {
-    if (path === '/api/config') return request.method === 'PATCH' ? await patchSettings(request, env) : json(await loadSettings(env))
+    if (path === '/api/config') {
+      // The limits guard the owner's money and everyone's rentals: only the administrator changes them.
+      if (request.method === 'PATCH') return who.admin ? await patchSettings(request, env) : fail(403, 'Only the administrator can change the limits.')
+      return json(await loadSettings(env))
+    }
+    if (path === '/api/vast/status') return json(IDLE_STATUS)
+    if (path.startsWith('/api/vast/blocklist/') && !who.admin) return fail(403, 'Only the administrator can do this.')
+    let own = false
+    if (!who.operator) {
+      const pass = await rentKey(request, env)
+      if (pass instanceof Response) return pass
+      own = pass.own
+      env = { ...env, VAST_API_KEY: pass.key }
+    }
+    if (path === '/api/vast/unlock' && request.method === 'POST') return await unlock(request, env)
     if (path === '/api/vast/offers') return await offers(env)
     if (path === '/api/vast/history') return json((await env.DB.prepare('SELECT * FROM midsentence_price_history ORDER BY fetched_at DESC LIMIT 600').all()).results.reverse())
     if (path === '/api/vast/blocklist') return json(((await env.DB.prepare('SELECT machine_id, mbps, at FROM midsentence_blocklist').all<{ machine_id: number; mbps: number; at: number }>()).results ?? []).map((b) => ({ machine_id: b.machine_id, median_mbps: b.mbps, p10_mbps: b.mbps, reason: 'model download too slow', created_at: new Date(b.at * 1000).toISOString() })))
@@ -305,8 +364,7 @@ export async function vastRoute(path: string, request: Request, env: Env): Promi
       await env.DB.prepare('DELETE FROM midsentence_blocklist WHERE machine_id = ?').bind(Number(path.split('/').pop())).run()
       return json({ ok: true })
     }
-    if (path === '/api/vast/status') return json(IDLE_STATUS)
-    if (path === '/api/vast/rent' && request.method === 'POST') return await rent(request, env)
+    if (path === '/api/vast/rent' && request.method === 'POST') return await rent(request, env, own, who.userId)
     return fail(404, 'Not found')
   } catch (e) {
     console.log('vast route failed', path, String(e))

@@ -81,6 +81,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `offers.ts` are ports of the Python; the hosted tests replay exported cases and must match exactly (rerun
   `scripts/export_delivery_cases.py` / `export_offer_cases.py` after changing the Python).
 - Without the companion her voice is the device's speech and her face is a still picture.
+- Renting from the site (any member): every `/api/vast/*` request must carry the member's own Vast key (`X-Vast-Key`) or
+  the access code (`X-Rent-Code` = Worker secret `RENT_CODE`, which unlocks the site's `VAST_API_KEY`; 10 wrong codes a day
+  lock it). The page keeps it in memory only. A member's own key is stored sealed (AES-GCM, `rental_key` in
+  `midsentence_settings`) only while their machine exists, so the cron can destroy it; the site key must never stand in
+  for it (`rentalVastKey`). Limits stay the administrator's. The renter or the administrator can destroy.
+- Rent is disabled while the companion's face is connected and Connect while a machine is rented.
 - Accounts: shared `users` table, invite code to join (`INVITE_CODE`), first member is the administrator, cookie
   `midsentence_session`.
 - Git-ignored files the build needs from this PC: `frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`,
@@ -119,7 +125,10 @@ See `docs/REFERENCE.md` before touching any of it.
 ## Look (user's references, 2026-12-11)
 
 One dark theme, tokens in `frontend/src/index.css`: black ground, grey text, square corners, hairlines instead of shadows,
-no colour except green for "passed" and red for errors. Headings and the question are light Fraunces (large); labels,
+no colour in the chrome except green for "passed", orange/red on feedback and the red dash of the logo.
+Colour arrives through staged Krea photographs in `frontend/public/art/` (sections, page backdrops `bg_*`, `q/<question id>.jpg`,
+`q/g_<group id>.jpg`; made by the scratch script `gen_all.py` style: surreal still life on black, one spotlight), wonky italic
+Fraunces title tails and the question ticker (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
 tabs and buttons are uppercase JetBrains Mono; running text is Inter. The drill's question and the sign-in card are white
 panels (the same tokens turned over on `.drill-question`, `.signin-card`), with her picture filling the side beside it.
 The overrides sit in the "2026-12 restyle" block at the end of `App.css`. The user disliked the earlier cream, serif,

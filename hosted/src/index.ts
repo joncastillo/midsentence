@@ -6,7 +6,7 @@ import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionFace, companionRegister, companionRoute } from './companion'
-import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute, touch } from './live'
+import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -25,6 +25,7 @@ export interface Env {
   FISH_API_KEY?: string // secret; Fish Audio's live voice (billed per session hour to the owner). Absent = the live mode is off
   FISH_VOICE_ID?: string // which Fish voice she uses; absent = the service's default
   FISH_URL?: string // set only in .dev.vars, to rehearse against a stand-in
+  RENT_CODE?: string // secret; the access code that lets a member rent with the site's Vast key
   TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
 }
@@ -625,7 +626,7 @@ export default {
       if (isOperator(request, env)) {
         if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env)
         // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
-        if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env)
+        if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env, { admin: true, operator: true, userId: 0 })
         if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
         if (path === '/api/sophon/stop' && request.method === 'POST') {
           const done = await destroyRental(env, 'operator test finished')
@@ -639,13 +640,12 @@ export default {
       if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, voice: 'browser', neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)
       if (path === '/api/config' || path.startsWith('/api/vast/')) {
-        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
-        return await vastRoute(path, request, env)
+        return await vastRoute(path, request, env, { admin: user.is_admin, userId: user.id })
       }
-      if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
+      if (path === '/api/sophon/status') return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: user.is_admin || (await rentalOwner(env)) === user.id })
       if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
       if (path === '/api/sophon/stop' && request.method === 'POST') {
-        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
+        if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can destroy it.')
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
       }

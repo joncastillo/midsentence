@@ -112,8 +112,13 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
           <Icon name="back" />
           All sections
         </button>
-        <h3 className="section-title">{section.title}</h3>
-        <p className="muted">{section.summary}</p>
+        <div className="section-head">
+          <div>
+            <h3 className="section-title">{section.title}</h3>
+            <p className="muted">{section.summary}</p>
+          </div>
+          <img src={`/art/${section.id}.jpg`} alt="" width={1024} height={768} onError={(e) => (e.currentTarget.hidden = true)} />
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
         {section.kind === 'generated' ? (
           profileNote(true) ?? (
@@ -132,6 +137,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
           return (
             <section key={g.id} className="panel group">
               <header className="group-head">
+                <img className="group-art" src={`/art/q/g_${g.id}.jpg`} alt="" width={640} height={480} loading="lazy" onError={(e) => (e.currentTarget.hidden = true)} />
                 <div>
                   <h4>{g.title}</h4>
                   <p className="muted">{g.summary}</p>
@@ -154,6 +160,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
                   return (
                     <li key={q.id}>
                       <button className="question" onClick={() => setWhere({ section: section.id, group: g.id, question: q.id })}>
+                        <img className="q-art" src={`/art/q/${q.id}.jpg`} alt="" width={640} height={480} loading="lazy" onError={(e) => (e.currentTarget.hidden = true)} />
                         <span className="q-text">{q.text}</span>
                         <span className={`badge ${p ? (p.passed ? 'pass' : '') : 'new'}`}>
                           {p?.passed && <Icon name="check" />}
@@ -180,12 +187,29 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
+      <div className="ticker" aria-hidden="true">
+        <div>
+          {[0, 1].map((half) => (
+            <span key={half}>
+              {course.sections
+                .flatMap((s) => s.groups.flatMap((g) => g.questions.slice(0, 1)))
+                .slice(0, 10)
+                .map((q) => (
+                  <i key={q.id}>{q.text}</i>
+                ))}
+            </span>
+          ))}
+        </div>
+      </div>
       <div className="sections">
         {course.sections.map((s, i) => {
           const c = count(s)
           const complete = c.total > 0 && c.done === c.total
           return (
             <button key={s.id} className={`panel section-card ${complete ? 'complete' : ''}`} onClick={() => setWhere({ section: s.id })}>
+              <span className="section-art" aria-hidden="true">
+                <img src={`/art/${s.id}.jpg`} alt="" width={1024} height={768} loading="lazy" onError={(e) => (e.currentTarget.parentElement!.hidden = true)} />
+              </span>
               <span className="section-top" aria-hidden="true">
                 <span className="section-step">{i + 1}</span>
                 <Icon name="chevron" />

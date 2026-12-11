@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useRented } from './RentalHud'
 import { companionLink, findCompanion, launchCompanion, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
@@ -7,6 +8,7 @@ import { companionLink, findCompanion, launchCompanion, sleepFace, useCompanion,
  */
 export function CompanionBox() {
   const link = useCompanion()
+  const rented = useRented()
   const [looking, setLooking] = useState(false)
   useEffect(() => {
     void findCompanion(1500) // a quiet look: on a phone, or with nothing running, silence is the normal answer
@@ -49,7 +51,7 @@ export function CompanionBox() {
         </button>
       )}
       {!on && !busy && (link.hasFace || !link.found) && (
-        <button className="rental-rent companion-connect" onClick={() => void connect()}>
+        <button className="rental-rent companion-connect" disabled={rented} title={rented ? 'A GPU server is rented: destroy it first. Her face comes from one place at a time.' : undefined} onClick={() => void connect()}>
           Connect companion
         </button>
       )}
@@ -58,6 +60,13 @@ export function CompanionBox() {
         <p>
           A small program on your PC. It gives the interviewer her moving face and her own voice, drawn by the PC's graphics card, and writes her replies with Claude Code. Without it
           she is a still picture and this device's voice reads her lines.
+        </p>
+        <p>
+          <b>It needs:</b> a Windows PC with an NVIDIA graphics card that has about 8 GB of graphics memory free, and Claude Code (or OpenAI Codex) installed and signed in on
+          that PC.
+        </p>
+        <p>
+          <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code> in that folder.
         </p>
         <ol>
           <li>

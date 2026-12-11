@@ -118,7 +118,20 @@ export type AvatarStatus = {
 export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
 export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; created_at: string }
 
+// On the site, prices and renting need the member's own Vast key or the access code. It is kept in memory only (gone on
+// reload, never written to storage) and sent only with the renting requests.
+export type RentPass = { key: string } | { code: string }
+let rentPass: RentPass | null = null
+export const hasRentPass = () => rentPass !== null
+const passHeaders = (p: RentPass | null): Record<string, string> => (!p ? {} : 'key' in p ? { 'X-Vast-Key': p.key } : { 'X-Rent-Code': p.code })
+/** Asks the site whether this key or code is accepted, and keeps it for this visit when it is. */
+export async function unlockRent(p: RentPass): Promise<void> {
+  await json<{ ok: boolean }>('/api/vast/unlock', { method: 'POST', headers: passHeaders(p) })
+  rentPass = p
+}
+
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  if (rentPass && path.startsWith('/api/vast/')) init = { ...init, headers: { ...passHeaders(rentPass), ...(init?.headers as Record<string, string> | undefined) } }
   const r = await fetch(path, init)
   if (!r.ok) {
     let detail = await r.text()
