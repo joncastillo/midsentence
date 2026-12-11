@@ -506,7 +506,10 @@ async function practice(path: string, request: Request, env: Env, user: User): P
       coach: writes ? { model: writes, where: 'Companion program on the PC' } : { model: short(COACH_MODEL), where: cf },
       transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion program on the PC' } : { model: short(TRANSCRIBE_MODEL), where: cf },
       interviewer: { model: 'still picture', where: 'This device' },
-      speech: { model: 'system voice', where: 'This device' },
+      // A companion without a face speaks with its own Kokoro voice (`/speak`; make text), cloned from the chosen Fish voice.
+      speech: health?.voice && !health.face
+        ? { model: health.voice.cloned ? `Kokoro, a clone of ${health.voice.name}` : 'Kokoro (emma)', where: 'Companion program on the PC' }
+        : { model: 'system voice', where: 'This device' },
       voice: { model: null, where: 'not available here' },
     })
   }

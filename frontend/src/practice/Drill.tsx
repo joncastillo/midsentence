@@ -93,7 +93,7 @@ function ModelInfo() {
     practiceApi.models().then(setInfo).catch(() => {})
   }, [])
   // Only what is in use right now: with the companion's face loaded her voice and face come from it; without it, from
-  // this device (Kokoro once it has loaded here, else the system voice).
+  // the companion's own voice when it has one (make text), else this device (Kokoro once it has loaded here, else the system voice).
   const companion = useCompanion()
   const at = companion.where === 'vast' ? 'Companion (rented machine)' : 'Companion'
   // The voice the companion's face speaks with: the one kept with the face in use (Fish Audio), else Kokoro's Emma.
@@ -109,7 +109,9 @@ function ModelInfo() {
     ? null
     : companion.face
       ? { ...site, speech: { ...site.speech, model: spoken, where: at }, interviewer: { ...site.interviewer, model: 'FlashHead', where: at } }
-      : browserVoiceReady() && site.speech?.where === 'This device'
+      : companion.found && companion.voice // a companion without a face speaks for her (companionVoice.ts)
+        ? { ...site, speech: { model: companion.voice.cloned ? `Kokoro, a clone of ${companion.voice.name}` : 'Kokoro (emma)', where: companion.where === 'vast' ? at : 'Companion program on the PC' } }
+        : browserVoiceReady() && site.speech?.where === 'This device'
         ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)' } }
         : site
   return (
