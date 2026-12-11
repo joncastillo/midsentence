@@ -2984,3 +2984,7 @@ main:has(.interview) > .page-title { display: none; }
 /* GPU busy: a translucent orange frame, no dot (user, 2026-12-11). */
 .gpu-busy.gpu-busy { background: color-mix(in srgb, var(--accent) 38%, transparent); border-color: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--text); }
 .gpu-busy.gpu-busy::before { content: none; }
+
+/* Writing the answer: her face and the signal lights are for a spoken answer, so they are hidden (user, 2026-12-11).
+   Hidden, not removed: her voice still reads the question and the advice. */
+.drill-main.is-writing :is(.drill-stage, .lights) { display: none; }

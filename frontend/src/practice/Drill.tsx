@@ -594,7 +594,7 @@ export function Drill({
         </span>
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
-        <section className="drill-top drill-main">
+        <section className={`drill-top drill-main ${writing ? 'is-writing' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
               Your question <ModelInfo />
