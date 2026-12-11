@@ -116,6 +116,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   Code first, else Llama), each answered the same way (spoken ones go through `/transcribe`), judged 1 to 5 with a note;
   then the feedback shows, with a Follow-ups part, and they are kept in that attempt's `feedback_json.followups`. Main
   scoring and passing are unchanged. Never run: the daily allowance was used up when it was built.
+- **Daily allowance**: checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
+  connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, on the
+  processor (`/transcribe` with device cpu; the site waits 60 s). Never run with real speech.
+- **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`); on a phone the
+  interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit
+  (`.tight`, `.tightest`); the panel's height is measured to the real tab bar.
 - **Projects: Describe it with Claude Code** (user, 2026-12-12; companion `POST /describe`, `GET /describe/<id>`, relayed
   as `/api/companion/describe...`; `describe_codebase` in `scripts/claude_bridge.py`): the companion shallow-clones a
   GitHub/GitLab/Bitbucket address with its own git sign-in into `data/describe/<id>` (removed after) or reads a folder on
@@ -368,7 +374,7 @@ longer than the room scrolls inside itself. On a phone: no page titles or introd
 interview screen is only CSS-fitted and was not looked at; Models, Settings and the rental dialogs fall back to
 scrolling inside the screen.
 The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
-still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
+still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee for decoration (but text cut off in a row slides to its end and back: `Marquee.tsx`, user 2026-12-12), no title
 taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.
 
 ## Not yet seen working

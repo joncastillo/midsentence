@@ -1,3 +1,4 @@
+import { Marquee } from './Marquee'
 import { useState, type ReactNode } from 'react'
 
 export type Pane = { id: string; label: string; count?: string; node: ReactNode }
@@ -18,7 +19,7 @@ export function Panes({ items, side = false, keep = false, className = '', label
       <div className="pane-tabs" role="tablist" aria-label={label}>
         {shown.map((i) => (
           <button key={i.id} role="tab" aria-selected={i.id === now.id} className={i.id === now.id ? 'pane-tab on' : 'pane-tab'} onClick={() => setAt(i.id)}>
-            <span>{i.label}</span>
+            <Marquee>{i.label}</Marquee>
             {i.count && <small>{i.count}</small>}
           </button>
         ))}

@@ -7,6 +7,7 @@ import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type FollowTurn, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { AdviceChat } from './AdviceChat'
+import { Marquee } from '../Marquee'
 
 const NO_TURNS: FollowUp[] = []
 import { speak, stopSpeaking } from './speak'
@@ -190,6 +191,14 @@ export function Drill({
   }, [section.id, group.id, question.id])
   // The question's words shrink until the whole panel fits (user, 2026-12-12: a long question pushed the button out of
   // sight). Starts from the size the style sheet gives, steps down 1 px at a time to 14 px, again on every resize.
+  const [roomH, setRoomH] = useState(0) // the question panels' height on a phone (set below)
+  // The question's words can be hidden, to answer from listening alone (user, 2026-12-12); kept on this device.
+  const [hideQ, setHideQ] = useState(() => localStorage.getItem('ms.hideq') === 'on')
+  const toggleQ = () =>
+    setHideQ((h) => {
+      localStorage.setItem('ms.hideq', h ? 'off' : 'on')
+      return !h
+    })
   const questionText = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     const h = questionText.current
@@ -211,11 +220,16 @@ export function Drill({
             h.style.fontSize = `${size}px`
           }
         }
-        box.classList.remove('tight')
+        box.classList.remove('tight', 'tightest')
         shrink()
         // Still too long: the interviewer's picture steps aside on this question so the words and the button fit.
         if (box.scrollHeight > box.clientHeight + 1) {
           box.classList.add('tight')
+          shrink()
+        }
+        // Even a small picture leaves no room: it steps aside on this question.
+        if (box.scrollHeight > box.clientHeight + 1) {
+          box.classList.add('tightest')
           shrink()
         }
       })
@@ -231,9 +245,9 @@ export function Drill({
       cancelAnimationFrame(frame)
       removeEventListener('resize', resized)
       h.style.fontSize = ''
-      box.classList.remove('tight')
+      box.classList.remove('tight', 'tightest')
     }
-  }, [question.id, question.text, writing, follow?.asking])
+  }, [question.id, question.text, writing, follow?.asking, roomH, hideQ])
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
     if (adviceBusy || (!again && advice?.id === question.id)) return
@@ -251,17 +265,26 @@ export function Drill({
   // On a phone the question and its options are two panels side by side, each exactly as tall as the room left on the
   // screen, so nothing needs scrolling: swipe (or the Options link) moves between them.
   const swipe = useRef<HTMLDivElement | null>(null)
-  const [roomH, setRoomH] = useState(0)
   useEffect(() => {
     const measure = () => {
       const el = swipe.current
       if (!el) return
-      const tabbar = parseFloat(getComputedStyle(document.documentElement).fontSize) * 3.75 + 20
-      setRoomH(Math.max(320, Math.round(window.innerHeight - el.getBoundingClientRect().top - tabbar)))
+      // The room down to the tab bar as it really stands (a real iPhone's bar is taller than an estimate: the home
+      // indicator's safe area), else down to the bottom of what is visible.
+      const seen = window.visualViewport?.height ?? window.innerHeight
+      const bar = document.querySelector('nav.tabs')?.getBoundingClientRect()
+      const floor = bar && bar.top > seen / 2 ? bar.top : seen
+      setRoomH(Math.max(280, Math.round(floor - el.getBoundingClientRect().top - 8)))
     }
     measure()
+    const later = setTimeout(measure, 400) // the tab bar settles after the first paint
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    window.visualViewport?.addEventListener('resize', measure)
+    return () => {
+      clearTimeout(later)
+      window.removeEventListener('resize', measure)
+      window.visualViewport?.removeEventListener('resize', measure)
+    }
   }, [])
   const [typed, setTyped] = useState('')
   const scoreWritten = async () => {
@@ -755,17 +778,22 @@ export function Drill({
       )}
       <button className="link back" onClick={onBack}>
         <Icon name="back" />
-        <span>
+        <Marquee>
           {section.title} | {group.title}
-        </span>
+        </Marquee>
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
         <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
               {follow?.asking ? `Follow-up ${follow.turns.length + 1} of 2` : 'Your question'} <ModelInfo />
+              <button type="button" className="q-toggle" onClick={toggleQ} aria-pressed={hideQ} aria-label={hideQ ? 'Show the question' : 'Hide the question'} title={hideQ ? 'Show the question' : 'Hide the question (Hear the question still reads it)'}>
+                <Icon name={hideQ ? 'eyeOff' : 'eye'} />
+              </button>
             </p>
-            <h3 className="question-text" ref={questionText}>{follow?.asking || question.text}</h3>
+            <h3 className={`question-text ${hideQ ? 'is-hidden' : ''}`} ref={questionText}>
+              {hideQ ? 'Question hidden. Listen, or press the eye to show it.' : follow?.asking || question.text}
+            </h3>
             {question.code && (
               <pre className="question-code" aria-label="Code for this question">
                 <code>{question.code}</code>

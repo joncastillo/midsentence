@@ -3088,3 +3088,35 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 
 /* A question too long for the panel with the interviewer's picture: the picture steps aside (set by Drill.tsx). */
 .drill .drill-main.tight .drill-stage { display: none; }
+
+/* Phones (user, 2026-12-12): the interviewer at the top of the question panel, near the camera, then the question, the
+   lights and the button; a question too long for the room keeps a small picture instead of none. */
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-main > .drill-stage { order: -1; flex: 0 1 auto; height: clamp(5.5rem, 24dvh, 12rem); min-height: 0; width: auto; max-width: 100%; aspect-ratio: 4 / 3; align-self: center; margin: var(--space-3) auto 0; }
+  .drill .drill-swipe:not(.is-done) .drill-main.tight > .drill-stage { display: block; height: 4.5rem; }
+}
+
+/* Show or hide the question's words: a small eye beside "Your question". */
+.drill .q-toggle { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; margin-left: var(--space-1); border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
+.drill .q-toggle svg { width: 1.05rem; height: 1.05rem; }
+.drill .q-toggle[aria-pressed='true'] { color: var(--accent); border-color: var(--accent-graphic); }
+.drill .question-text.is-hidden { font-size: var(--fs-sm, 0.95rem) !important; font-weight: 500; color: var(--muted); font-style: italic; }
+/* Phones: the interviewer's picture keeps its size (it shrank to a dot when allowed to). */
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-main > .drill-stage { flex: none; }
+}
+@media (max-width: 44.99em) {
+  .drill .drill-swipe:not(.is-done) .drill-main.tightest > .drill-stage { display: none; }
+}
+
+/* Text cut off in its row slides to its end and back (Marquee.tsx). Off: the row's own ellipsis or clamp applies. */
+.marquee { min-width: 0; }
+.marquee.marquee-on { display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; -webkit-line-clamp: unset; -webkit-box-orient: unset; }
+.marquee.marquee-on > .marquee-text { display: inline-block; animation: marquee var(--marquee-s, 8s) ease-in-out infinite alternate; will-change: transform; }
+@keyframes marquee { 0%, 8% { transform: translateX(0); } 92%, 100% { transform: translateX(var(--shift, 0)); } }
+@media (prefers-reduced-motion: reduce) { .marquee.marquee-on > .marquee-text { animation: none; } }
+/* A sliding row must not widen what holds it. */
+.marquee.marquee-on { width: 100%; max-width: 100%; }
+.questions li, .questions .question { min-width: 0; max-width: 100%; }
+.questions .question .marquee.marquee-on { flex: 1 1 0; }
+.pane-tabs button .marquee.marquee-on { max-width: 14rem; }

@@ -4,6 +4,7 @@ import { Art } from '../Art'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
+import { Marquee } from '../Marquee'
 import { key, practiceApi, type CourseResponse, type Group, type RegenState, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
@@ -281,7 +282,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
                     <li key={q.id}>
                       <button className="question" onClick={() => setWhere({ section: section.id, group: g.id, question: q.id })}>
                         <Art className="q-art" ids={[q.id]} />
-                        <span className="q-text">{q.text}</span>
+                        <Marquee className="q-text">{q.text}</Marquee>
                         <span className={`badge ${p ? (p.passed ? 'pass' : '') : 'new'}`}>
                           {p?.passed && <Icon name="check" />}
                           {p ? (p.passed ? `Passed | ${p.best.toFixed(1)}` : `Best so far ${p.best.toFixed(1)}`) : 'New'}

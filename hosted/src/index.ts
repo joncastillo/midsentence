@@ -239,6 +239,14 @@ const spend = (env: Env, neurons: number) =>
     .bind(today(), neurons)
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
+/**
+ * The free model, only while today's allowance lasts (user, 2026-12-12: the allowance used to be checked first, so a
+ * connected companion could not do the job either once it ran out). Throws a CoachError when it is used up.
+ */
+async function freeModel(env: Env): Promise<never> {
+  if (!(await allowanceLeft(env))) throw new CoachError(`${USED_UP} Connect the companion to go on today: Claude Code and its own speech recognition do not use it.`)
+  return env.AI as never
+}
 
 /** Every word of a PDF, page by page, by pdf.js (unpdf). Empty when it cannot be read (then the converter is tried). */
 async function pdfText(bytes: ArrayBuffer): Promise<string> {
@@ -539,7 +547,6 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
   if (!profile.resume && !profile.job_description) return fail(409, 'Add your resume or the job description in Profile first: the advice is written from them.')
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const asked = { question: withCode(found.question), section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000) }
   const own = await companionCoach(env, asking(user), typeof b.model === 'string' ? b.model : '', 90000).catch(() => null)
   try {
@@ -556,7 +563,7 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
         made = null // the companion did not answer: the free model does
       }
     }
-    if (!made) made = await adviseAnswer(env.AI as never, asked, profile)
+    if (!made) made = await adviseAnswer(await freeModel(env), asked, profile)
     await spend(env, made.neurons)
     const body = { advice: made.advice, ideal: made.ideal, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) }
     await env.DB.prepare('INSERT INTO midsentence_advice (user_id, question_key, body_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, question_key) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at')
@@ -585,7 +592,6 @@ async function followUp(request: Request, env: Env, user: User): Promise<Respons
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const model = typeof b.model === 'string' ? b.model : ''
   const wantNext = turns.length < FOLLOW_UPS
   const asked = { question: withCode(found.question), section: found.section.title }
@@ -601,7 +607,7 @@ async function followUp(request: Request, env: Env, user: User): Promise<Respons
       } catch (e) {
         why = whyNot('', own, e)
       }
-    if (!made) made = await interviewFollowUp(env.AI as never, asked, profile, answer, turns, wantNext)
+    if (!made) made = await interviewFollowUp(await freeModel(env), asked, profile, answer, turns, wantNext)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -635,7 +641,6 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const model = typeof b.model === 'string' ? b.model : ''
   const asked = { question: withCode(found.question), section: found.section.title, projects: await projectsContext(env, user.id, 4000) }
   const history = (body.followups ?? []).slice(-8)
@@ -651,7 +656,7 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
       } catch (e) {
         why = whyNot('', own, e)
       }
-    if (!made) made = await adviceFollowUp(env.AI as never, asked, profile, body, history, ask)
+    if (!made) made = await adviceFollowUp(await freeModel(env), asked, profile, body, history, ask)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -674,7 +679,6 @@ async function capabilities(env: Env, user: User, model: string): Promise<Respon
   const basis = await basisOf(profile)
   const had = generated._capabilities as { basis?: string; names?: string[] } | undefined
   if (had?.basis === basis) return json({ names: had.names ?? [], fresh: false })
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
   let found: Awaited<ReturnType<typeof findCapabilities>> | null = null
   let by = 'llama'
@@ -687,7 +691,7 @@ async function capabilities(env: Env, user: User, model: string): Promise<Respon
         console.log('capabilities: the companion did not answer, the free model looks:', e instanceof Error ? e.message.slice(0, 120) : 'error')
       }
     }
-    if (!found) found = await findCapabilities(env.AI as never, profile)
+    if (!found) found = await findCapabilities(await freeModel(env), profile)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -706,7 +710,6 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   const section = sectionsOf(generated).find((s) => s.id === sectionId)
   const group = section?.groups.find((g) => g.id === groupId)
   if (!section || section.kind !== 'generated' || !group) return fail(404, 'This group is not generated')
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const avoid = Object.entries(generated).flatMap(([name, qs]) => (name.startsWith('_') ? [] : (qs as Question[]).map((q) => q.text)))
   const serial = Number(generated._serial ?? 0) + 1 // new ids, so progress on replaced questions is not inherited
   let made: Awaited<ReturnType<typeof generateQuestions>>
@@ -723,7 +726,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
     } catch (e) {
       if (own) why = whyNot('', own, e)
       if (own) console.log('generate: the companion did not write the questions, the free model does', String((e as Error).message).slice(0, 120))
-      made = await generateQuestions(env.AI as never, group, profile, avoid)
+      made = await generateQuestions(await freeModel(env), group, profile, avoid)
     }
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
@@ -760,7 +763,7 @@ async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: 
   const there = await companionHear(env, bytes, asking(user))
   if (there && there.words.length >= 3) return there // next to nothing heard there: let the site's own model try as well
   try {
-    const heard = await transcribe(env.AI as never, bytes, 'en')
+    const heard = await transcribe(await freeModel(env), bytes, 'en')
     await spend(env, heard.neurons)
     return heard
   } catch (e) {
@@ -772,7 +775,6 @@ async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: 
 /** Speech to timed words, nothing stored: called as soon as you pause, so the wait that decides you have finished is spent transcribing. */
 async function transcribeNow(request: Request, env: Env, user: User): Promise<Response> {
   const form = await request.formData().catch(() => null)
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const heard = await heardFrom(form?.get('audio') as unknown, env, user)
   return heard instanceof Response ? heard : json({ text: heard.text, words: heard.words })
 }
@@ -788,7 +790,6 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, text('section_id'), text('group_id'), text('question_id'))
   if (!found) return fail(404, 'Unknown question')
-  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
   const { section, question } = found
   const ids = [user.id, section.id, found.group.id, question.id]
 
@@ -847,9 +848,9 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
       } catch (e) {
         coachWhy = whyNot('', own, e)
         console.log('companion coach failed, using the free model:', e instanceof Error ? e.message.slice(0, 120) : 'error')
-        judged = await evaluate(env.AI as never, asked)
+        judged = await evaluate(await freeModel(env), asked)
       }
-    } else judged = await evaluate(env.AI as never, asked)
+    } else judged = await evaluate(await freeModel(env), asked)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -1009,7 +1010,7 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
           await putRegen(env, user.id, { step: `Writing ${i + 1} of ${todo.length}: ${g.title}...`, done: i })
           const r = await generate(g.where, env, user, model)
           const body = (await r.json()) as { written_by?: string; fallback_reason?: string; detail?: string }
-          if (r.status === 429) return { stop: body.detail ?? 'The daily allowance is used up.' }
+          if (r.status === 429 || (body.detail ?? '').startsWith(USED_UP)) return { stop: body.detail ?? 'The daily allowance is used up.' }
           if (!r.ok) throw new Error(body.detail ?? `Writing ${g.title} failed.`)
           return { written_by: body.written_by ?? '', fallback_reason: body.fallback_reason ?? '' }
         }).catch((e: unknown) => ({ failed: e instanceof Error ? e.message : 'failed' }))

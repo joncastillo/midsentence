@@ -183,7 +183,7 @@ export async function companionHear(env: Env, audio: Uint8Array, who: Who): Prom
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: audio,
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(60000), // a --text companion hears on the processor: slower than the card
     })
     if (!r.ok) return null
     const d = (await r.json()) as { text?: unknown; words?: { text?: unknown; start?: unknown; end?: unknown }[] }

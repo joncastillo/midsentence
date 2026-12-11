@@ -386,8 +386,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not may_use(request.headers):
             return JSONResponse({"detail": "This page may not use the companion."}, status_code=403)
         # Only what needs the graphics card or a voice is refused: the faces already drawn can still be looked at, chosen and deleted.
-        if text_only and request.url.path.startswith(("/face/start", "/face/create", "/voice", "/transcribe")):
-            return JSONResponse({"detail": "This companion only writes (started with --text): no face, voice or hearing."}, status_code=409)
+        # Hearing stays (user, 2026-12-12: without it a spoken answer needs the site's daily allowance): on the processor.
+        if text_only and request.url.path.startswith(("/face/start", "/face/create", "/voice")):
+            return JSONResponse({"detail": "This companion only writes and hears (started with --text): no face or voice."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
         if origin and origin in bridge.ALLOWED:
             response.headers.update({
@@ -441,7 +442,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(422, detail="That recording is empty or too long.")
         from .practice.transcribe import transcribe
         try:
-            text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device)
+            # --text never touches the graphics card: speech recognition runs on the processor there.
+            device = "cpu" if text_only else cfg.practice.transcribe_device
+            text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=device)
         except Exception as e:  # any decoding or model failure: the site falls back to its own model
             raise HTTPException(502, detail=f"Could not transcribe here: {type(e).__name__}") from e
         return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
