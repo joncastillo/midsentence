@@ -470,7 +470,7 @@ async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: 
   const bytes = new Uint8Array(await audio.arrayBuffer())
   // Whisper on the companion when there is one for this person; the site's own model when not, or when that fails.
   const there = await companionHear(env, bytes, user.is_admin)
-  if (there) return there
+  if (there && there.words.length >= 3) return there // next to nothing heard there: let the site's own model try as well
   try {
     const heard = await transcribe(env.AI as never, bytes, 'en')
     await spend(env, heard.neurons)

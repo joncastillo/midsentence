@@ -274,6 +274,11 @@ export function Drill({
     const samples = new Uint8Array(analyser.fftSize)
     const began = performance.now()
     let spoke = 0 // seconds of speech heard so far
+    // What counts as speech rises with the room: a phone that boosts its microphone has a noise floor above the fixed level,
+    // and then silence was never seen and the answer never ended by itself.
+    let floor = 0.01
+    // Safari records MP4, and asking it for the data so far mid-recording is unreliable there: no drafts, the recording is sent.
+    const canDraft = !/mp4/i.test(media.mimeType)
     let silent = 0 // seconds of silence since the last speech
     let draft: { stop: AbortController; words: Promise<TimedWord[] | null> } | null = null // transcription of everything said so far
     // Live coach: a second recorder cut into short stretches, each listened back to while you carry on.
@@ -366,14 +371,16 @@ export function Drill({
           cut()
         }
       }
+      floor = peak < floor ? peak : Math.min(floor * 1.002 + 0.00005, peak) // drops at once, creeps up about 2% a second: speech must not raise it
+      const speech = Math.max(SPEECH_LEVEL, floor * 3)
       if (!auto.current.handsFree) return
-      if (peak >= SPEECH_LEVEL) {
+      if (peak >= speech) {
         spoke += 0.1
         silent = 0
         draft?.stop.abort() // you went on: what was transcribed is no longer the whole answer
         draft = null
       } else silent += 0.1
-      if (!draft && spoke >= MIN_SPEECH_S && silent >= DRAFT_AFTER_SILENCE_S && media.state === 'recording') {
+      if (canDraft && !draft && spoke >= MIN_SPEECH_S && silent >= DRAFT_AFTER_SILENCE_S && media.state === 'recording') {
         const stop = new AbortController()
         draft = {
           stop,

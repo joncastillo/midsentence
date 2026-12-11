@@ -89,7 +89,8 @@ export async function transcribe(ai: Runner, audio: Uint8Array, language: string
   } catch (e) {
     throw new CoachError(`The recording could not be transcribed (${e instanceof Error ? e.message.slice(0, 160) : 'unknown error'}). Try again.`)
   }
-  console.log('whisper', Date.now() - t0, 'ms', audio.length, 'bytes')
+  // Sizes and counts only, never the words: enough to tell a silent recording from one Whisper could not read.
+  console.log('whisper', Date.now() - t0, 'ms', audio.length, 'bytes', (out.segments ?? []).length, 'segments', 'head', [...audio.subarray(4, 12)].map((b) => String.fromCharCode(b)).join('').replace(/[^\x20-\x7e]/g, '.'))
   const words: Word[] = []
   for (const seg of out.segments ?? []) {
     if (seg.words?.length) {
