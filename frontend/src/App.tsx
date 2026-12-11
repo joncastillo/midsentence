@@ -37,6 +37,25 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
 export default function App() {
   const [screen, setScreen] = useState<Screen>('Practice')
   // Each tab has its own picture behind it (index.css reads data-screen).
+// Cards and panels arrive one after another on every tab (user, 2026-12-11): whatever is added to the page together is
+  // given its turn in page order, before the browser starts the animations (App.css, `arrive`).
+  useEffect(() => {
+    const ONE = '.panel, .section-card, .home-title, .regen-wrap, .graph-row, .question, .saved-item, .pane-tabs, .pane-select, .face-pick, .project, .doc-field, .her-stage, .interview-actions, .saved-split, .saved-totals'
+    const watch = new MutationObserver((changes) => {
+      const fresh = new Set<HTMLElement>()
+      for (const c of changes)
+        for (const n of c.addedNodes)
+          if (n instanceof HTMLElement && n.closest('main')) {
+            if (n.matches(ONE)) fresh.add(n)
+            n.querySelectorAll<HTMLElement>(ONE).forEach((e) => fresh.add(e))
+          }
+      if (fresh.size < 2) return
+      const inOrder = [...fresh].filter((e) => !e.closest('.modal') && !e.matches('.home-progress')) // the progress panel keeps its place at the end.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      inOrder.forEach((e, i) => e.style.setProperty('--arrive', `${60 + Math.min(i, 12) * 110}ms`))
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    return () => watch.disconnect()
+  }, [])
   useLayoutEffect(() => {
     document.documentElement.dataset.screen = screen
   }, [screen])

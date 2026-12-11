@@ -3004,3 +3004,16 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 @media (max-width: 720px) { .companion-state[data-short]::after { content: attr(data-short); font-size: var(--fs-xs); } }
 
 .written-need { margin: 0; text-align: center; flex: none; }
+
+/* One by one on every tab: the pieces of Profile, Interviewer, Interview and Progress take turns too (App.tsx hands out the
+   turns as `--arrive`). They slide without fading, since some are glass. */
+@media (prefers-reduced-motion: no-preference) {
+  main :is(.face-pick, .project, .doc-field, .her-stage, .interview-actions, .pane-tabs, .pane-select, .saved-split, .saved-totals) { animation: arrive-glass 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--arrive, 0ms); }
+}
+
+/* The rule that makes glass panes slide instead of fade lost to the general one (its :is() list carries a two-class
+   selector, which raises the whole list above any count of element names): said again here with an id's weight. */
+@media (prefers-reduced-motion: no-preference) {
+  main:not(#none) :is(.panel, .section-card, .drill-top) { animation-name: arrive-glass; animation-duration: 0.7s; }
+  main:not(#none) .modal .panel { animation-name: rise; animation-duration: var(--dur-2); }
+}

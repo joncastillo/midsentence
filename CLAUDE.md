@@ -173,7 +173,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 ### Companion
 
-- `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face*`, `/voice*`, `/transcribe` answer 409,
+- `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face/start`, `/face/create`, `/voice*`, `/transcribe` and the face socket are refused (409; the drawn faces can still be listed, chosen and deleted),
   `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), the graphics
   card is never used. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
   Disconnect works for it too (user, 2026-12-11): `midsentence_companion_off` on the device stops the page looking for the
@@ -298,7 +298,8 @@ controls are a glass bar top right and the tabs a second glass bar on the next l
 opens with the picture left open, the three sections as a column of panels down the right and a progress panel along
 the foot (`.practice-home`). Screens
 cross-fade (`go()` in `App.tsx`, 0.7 s; the background picture 1.6 s) and every card and panel arrives one after another
-(`arrive` keyframes, last block of `App.css`; user, 2026-12-11). Glass panes never fade (opacity below 1 switches their blur off
+(`arrive` keyframes, last block of `App.css`; user, 2026-12-11). On every tab the turns are handed out in page order by an observer in `App.tsx`
+(`--arrive` set inline on whatever is added together); rules that must beat the general `arrive` rule need `main:not(#none)` (its `:is()` list holds a two-class selector). Glass panes never fade (opacity below 1 switches their blur off
 until the last frame): they slide in fully frosted (`arrive-glass`); only text rows and titles fade. Her still picture and
 her moving face cross-fade on the question screen and in the interview (`.stage-moving` over the still; never seen with
 her real face). The light backgrounds were repainted as a normally exposed sunny midday (the first set was high-key and

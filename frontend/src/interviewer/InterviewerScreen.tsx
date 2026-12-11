@@ -116,7 +116,7 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
           )}
         </p>
       )}
-      {state && !state.available && <p className="muted">To choose another voice, the PC needs a Fish Audio key (APIKEY_FISH_AUDIO) before the companion starts.</p>}
+      {state && !state.available && <p className="muted">To choose another voice, the PC needs a voice library key (APIKEY_FISH_AUDIO) before the companion starts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {state?.available && (
         <>
@@ -179,7 +179,7 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
               />
             </label>
           </div>
-          <p className="muted small-text">Voices from Fish Audio's public library, spoken with its free model. Choose one that is not a real person's.</p>
+          <p className="muted small-text">Voices from a public library. Choose one that is not a real person's.</p>
           <ul className="voice-list">
             {found?.voices.map((v) => (
               <li key={v.id} className={state.chosen?.id === v.id ? 'in-use' : ''}>
@@ -321,8 +321,7 @@ export function InterviewerScreen() {
         <div className="face-form">
           <h3>Her face</h3>
           <p className="muted">
-            Describe an invented person or character and Krea draws a portrait on this PC. Pick one and it becomes the interviewer: her still picture on the site, and her moving face
-            the next time the companion connects. This needs the companion and ComfyUI with Krea 2 running on this PC.
+            Describe an invented person or character and a portrait is drawn. Pick one and it becomes the interviewer. Needs the companion.
           </p>
           <label>
             <span className="eyebrow">Who is she or he?</span>
@@ -331,7 +330,7 @@ export function InterviewerScreen() {
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
-              {busy === 'create' ? 'Drawing... (about fifteen seconds, longer if ComfyUI is busy)' : made.length ? 'Draw another' : 'Draw a face'}
+              {busy === 'create' ? 'Drawing... (about fifteen seconds)' : made.length ? 'Draw another' : 'Draw a face'}
             </button>
           </div>
           {error && <p className="error" role="alert">{error}</p>}
@@ -364,7 +363,7 @@ export function InterviewerScreen() {
                   if (m.description) setWish(m.description)
                 }}
               >
-                {m.src ? <img src={m.src} alt={m.description || 'A portrait Krea drew'} width={1024} height={1024} /> : <span className="face-wait" />}
+                {m.src ? <img src={m.src} alt={m.description || 'A drawn portrait'} width={1024} height={1024} /> : <span className="face-wait" />}
                 <span className="face-cap">
                   {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                   {inUse === m.id ? ' | in use' : ''}

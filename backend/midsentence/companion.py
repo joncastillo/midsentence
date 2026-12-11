@@ -379,7 +379,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         origin = request.headers.get("origin")
         if not may_use(request.headers):
             return JSONResponse({"detail": "This page may not use the companion."}, status_code=403)
-        if text_only and request.url.path.startswith(("/face", "/voice", "/transcribe")):
+        # Only what needs the graphics card or a voice is refused: the faces already drawn can still be looked at, chosen and deleted.
+        if text_only and request.url.path.startswith(("/face/start", "/face/create", "/voice", "/transcribe")):
             return JSONResponse({"detail": "This companion only writes (started with --text): no face, voice or hearing."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
         if origin and origin in bridge.ALLOWED:
