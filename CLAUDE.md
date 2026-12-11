@@ -124,7 +124,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   when it has one) and face. Never looked at in a page.
 - **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`; hidden, the picture grows);
   on a phone there is no back link: a swipe to the right on the question panel goes back (`swipeBegin`/`swipeEnd`, not while
-  recording), and the main button sits in the flow just above Options (the old sticky dock covered the words);
+  recording); a section has no "All sections" link on a phone either: a swipe to the right on it goes back (`PracticeScreen.tsx`); the
+  Options rows are one line each with the details as hover text, so the panel fits (user, 2026-12-12: Options came up blank in
+  Custom on an iPhone while it overflowed and scrolled; not reproduced in WebKit, gone after this change), and the main button sits in the flow just above Options (the old sticky dock covered the words);
   an eye at the corner of your own picture hides it from view only (`ms.hideme`, the camera keeps scoring);
   hands-free shows no Answer button and cuts in (user, 2026-12-12; `listenForCutIn` in `phoneAudio.ts`, `askAndListen` in
   `Drill.tsx`): the microphone listens while she asks, about 0.35 s of you speaking stops her and the answer records from
