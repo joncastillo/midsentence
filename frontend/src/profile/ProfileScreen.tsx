@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../Icons'
 import { practiceApi, type CourseResponse, type SavedDocument } from '../practice/practiceApi'
 
-type Project = { id: number; name: string; url: string; description: string; readme_chars: number }
+type Project = { id: number; name: string; url: string; description: string; readme_chars: number; readme_note?: string }
 type Draft = { id: number; name: string; url: string; description: string } // id 0 = a new project
 
 async function call<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
@@ -108,7 +108,7 @@ function ProjectsEditor() {
                     )}
                     {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '...' : p.description}</p>}
                     {/^https:\/\/github\.com\//.test(p.url) && (
-                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used. A GitHub token below lets the site read private ones.'}</p>
+                      <p className="muted small-text">{p.readme_chars ? 'README read.' : (p.readme_note ?? 'README could not be read (private or missing): only your description is used. A GitHub token below lets the site read private ones.')}</p>
                     )}
                   </div>
                   <div className="actions">

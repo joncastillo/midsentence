@@ -14,7 +14,9 @@ const GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-
 type Row = { id: number; name: string; url: string; description: string; readme: string }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
-const shown = (r: Row) => ({ id: r.id, name: r.name, url: r.url, description: r.description, readme_chars: r.readme.length })
+const shown = (r: Row) => ({ id: r.id, name: r.name, url: r.url, description: r.description, readme_chars: r.readme.length, readme_note: r.readme ? undefined : why.get(r.url) })
+// Why GitHub did not give a README, by address, for the answer to the request that just tried (never stored).
+let why = new Map<string, string>()
 
 const AGENT = { 'User-Agent': 'readme-reader' } // GitHub refuses requests without one; it says nothing about the site or the member
 const TOKEN = /^(ghp_|github_pat_|gho_)[A-Za-z0-9_]{20,250}$/
@@ -38,8 +40,22 @@ async function readme(url: string, token: string | null = null): Promise<string>
         signal: AbortSignal.timeout(8000),
       })
       if (r.ok) return (await r.text()).slice(0, MAX_README)
+      // GitHub answers 404 both for "no README" and for "this token may not see the repository".
+      const seen = r.status === 404 ? (await fetch(`https://api.github.com/repos/${m[1]}/${repo}`, { headers: { ...AGENT, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(8000) })).status : 0
+      why.set(
+        url,
+        r.status === 401
+          ? 'GitHub refused the stored token (expired or revoked). Store a new one.'
+          : r.status === 403
+            ? 'GitHub says the token may not read this project. A fine-grained token needs the permission "Contents: Read-only"; in an organisation it may also be waiting for approval.'
+            : r.status === 404 && seen === 200
+              ? 'The token can see this project, but it has no README file (or lacks "Contents: Read-only").'
+              : r.status === 404
+                ? `GitHub says the token cannot see ${m[1]}/${repo}. In the token's settings, check the Resource owner is ${m[1]}, this repository is chosen under Repository access, and Repository permissions has "Contents: Read-only". Also check the address is spelled as on GitHub.`
+                : `GitHub answered ${r.status} for the README.`,
+      )
     } catch {
-      /* fall through to the public address */
+      why.set(url, 'GitHub did not answer in time. Save the project again to retry.')
     }
   }
   for (const name of ['README.md', 'readme.md', 'README.rst', 'README']) {
@@ -55,6 +71,7 @@ async function readme(url: string, token: string | null = null): Promise<string>
 
 /** GET: whether a token is stored. PUT {token}: check it with GitHub, store it sealed, read the READMEs it unlocks. DELETE: forget it. */
 async function githubRoute(request: Request, env: Env, userId: number): Promise<Response> {
+  why = new Map()
   const stored = async () => json({ stored: !!(await githubToken(env, userId)), projects: (await list(env, userId)).map(shown) })
   if (request.method === 'GET') return stored()
   if (request.method === 'DELETE') {
@@ -88,6 +105,7 @@ const list = async (env: Env, userId: number) =>
 /** GET list, POST add, PUT /<id> change, DELETE /<id> remove. Each person sees only their own. */
 export async function projectsRoute(sub: string, request: Request, env: Env, userId: number): Promise<Response> {
   if (sub === '/github') return githubRoute(request, env, userId)
+  why = new Map()
   const id = /^\/(\d+)$/.exec(sub)?.[1]
   if (sub === '' && request.method === 'GET') return json({ projects: (await list(env, userId)).map(shown) })
   if (id && request.method === 'DELETE') {
