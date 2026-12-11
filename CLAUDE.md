@@ -81,9 +81,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
 - **Advice** (question screen, hosted only; user, 2026-12-11): a button beside Hear the question opens a dialog with how to
   answer it and a model answer written from the resume, job description, projects and notes (`adviseAnswer` in `coach.ts`,
-  `POST /api/practice/advice`; the device's companion first, then Llama; nothing stored; details not found are left in
-  square brackets). Tried once with the free Llama on a made-up profile; not in the PC app. The advice is kept on the device for each
-  question (`midsentence_advice_<question id>`, removed at sign-out); the button shows the kept one and the dialog has Regenerate.
+  `POST /api/practice/advice`; the device's companion first, then Llama; details not found are left in
+  square brackets). Tried once with the free Llama on a made-up profile; not in the PC app. The advice is kept with the account
+  (table `midsentence_advice`, one row a question; `again: true` writes it anew); the button shows the kept one and the dialog has
+  Regenerate. The user wants a person's data in the database, not on the device (2026-12-11). Regenerating a group deletes the advice kept
+  for it; a different resume (`resumeChanged`) removes every written question and all kept advice. Saved answers stay.
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.

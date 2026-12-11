@@ -12,7 +12,6 @@ import { useFaceSignals } from './useFaceSignals'
 
 import { addBody, addLook, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
 
-export const ADVICE_KEY = 'midsentence_advice_'
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
 // Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
@@ -167,28 +166,15 @@ export function Drill({
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
-  // Kept on this device for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
+  // Kept with the account on the site for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
     if (adviceBusy || (!again && advice?.id === question.id)) return
-    if (!again) {
-      try {
-        const kept = JSON.parse(localStorage.getItem(ADVICE_KEY + question.id) ?? 'null')
-        if (kept && Array.isArray(kept.advice) && typeof kept.ideal === 'string') return setAdvice({ id: question.id, ...kept })
-      } catch {
-        /* unreadable: write it again */
-      }
-    }
     setAdviceBusy(true)
     setAdviceError(null)
     try {
-      const made = await practiceApi.advice(section.id, group.id, question.id)
+      const made = await practiceApi.advice(section.id, group.id, question.id, again)
       setAdvice({ id: question.id, ...made })
-      try {
-        localStorage.setItem(ADVICE_KEY + question.id, JSON.stringify(made))
-      } catch {
-        /* storage full or off: it is still shown */
-      }
     } catch (e) {
       setAdviceError((e as Error).message)
     } finally {

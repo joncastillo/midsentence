@@ -187,6 +187,15 @@ const loadProfile = async (env: Env, id: number) =>
     .bind(id)
     .first<Profile>()) ?? EMPTY
 const publicProfile = ({ generated_json: _g, ...rest }: Profile) => rest
+/** A different resume (user, 2026-12-11): the questions written from the old one go, and so does the advice kept for any
+ *  question, since all of it was written from that resume. Saved answers stay in Progress. */
+async function resumeChanged(env: Env, id: number, old: Profile, next: Profile): Promise<Profile> {
+  if (next.resume === old.resume) return next
+  const serial = Number((JSON.parse(old.generated_json) as { _serial?: number })._serial ?? 0)
+  await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ?').bind(id).run()
+  return { ...next, generated_json: JSON.stringify({ _serial: serial }) } // the serial is kept so new questions never reuse an old id
+}
+
 async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
   await env.DB.prepare(
     'INSERT INTO midsentence_profiles (user_id, resume, resume_name, job_description, job_description_name, context, generated_json) VALUES (?,?,?,?,?,?,?) ' +
@@ -341,8 +350,9 @@ async function practice(path: string, request: Request, env: Env, user: User): P
       resume_name: resume === old.resume ? old.resume_name : '',
       job_description_name: jd === old.job_description ? old.job_description_name : '',
     }
-    await saveProfile(env, user.id, next)
-    return json(publicProfile(next))
+    const kept = await resumeChanged(env, user.id, old, next)
+    await saveProfile(env, user.id, kept)
+    return json(publicProfile(kept))
   }
   if (path === 'document' && request.method === 'POST') {
     const form = await request.formData().catch(() => null)
@@ -374,7 +384,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
       }
     }
     // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
-    const next = (kind === 'context' ? { ...(await loadProfile(env, user.id)), context: text } : { ...(await loadProfile(env, user.id)), [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile
+    const before = await loadProfile(env, user.id)
+    const next = await resumeChanged(env, user.id, before, (kind === 'context' ? { ...before, context: text } : { ...before, [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile)
     await saveProfile(env, user.id, next)
     return json({ ...publicProfile(next), tidied })
   }
@@ -453,8 +464,14 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
  * notes. Written by the device's companion when it answers, else by the free Llama. Nothing is stored.
  */
 async function advise(request: Request, env: Env, user: User): Promise<Response> {
-  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown } | null
+  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; again?: unknown } | null
   if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
+  // Kept with the account (user, 2026-12-11): the stored one is returned unless the page asks for it to be written again.
+  const key = `${b.section}/${b.group}/${b.question}`
+  if (b.again !== true) {
+    const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
+    if (kept) return json({ ...(JSON.parse(kept.body_json) as object), saved: true })
+  }
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
@@ -475,7 +492,11 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
     }
     if (!made) made = await adviseAnswer(env.AI as never, asked, profile)
     await spend(env, made.neurons)
-    return json({ advice: made.advice, ideal: made.ideal, written_by: by })
+    const body = { advice: made.advice, ideal: made.ideal, written_by: by }
+    await env.DB.prepare('INSERT INTO midsentence_advice (user_id, question_key, body_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, question_key) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at')
+      .bind(user.id, key, JSON.stringify(body), new Date().toISOString())
+      .run()
+    return json(body)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -517,6 +538,8 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   generated._serial = serial
   generated._basis = { ...generated._basis, [`${sectionId}/${groupId}`]: await basisOf(profile) }
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
+  // The advice kept for this group's replaced questions goes with them.
+  await env.DB.prepare("DELETE FROM midsentence_advice WHERE user_id = ? AND question_key LIKE ? ESCAPE '!'").bind(user.id, `${sectionId}/${groupId}/`.replace(/[!%_]/g, '!$&') + '%').run()
   return json({ questions, written_by: writtenBy })
 }
 

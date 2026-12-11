@@ -109,11 +109,11 @@ export const practiceApi = {
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
   models: () => call<ModelsInfo>('/api/practice/models'),
   /** How to approach this question and a model answer from your own profile. Hosted site only. */
-  advice: (sectionId: string, groupId: string, questionId: string) =>
+  advice: (sectionId: string, groupId: string, questionId: string, again = false) =>
     call<{ advice: string[]; ideal: string; written_by: string }>('/api/practice/advice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel() }),
+      body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
     }),
   /** Who would write the customized questions right now (the site asks the companion). */
   writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),

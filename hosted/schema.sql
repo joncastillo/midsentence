@@ -88,3 +88,11 @@ CREATE TABLE IF NOT EXISTS midsentence_interviews (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS midsentence_interviews_user ON midsentence_interviews (user_id, id);
+-- Advice and a model answer written for one question, kept with the account so every device shows the same one.
+CREATE TABLE IF NOT EXISTS midsentence_advice (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    question_key TEXT NOT NULL,
+    body_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, question_key)
+);
