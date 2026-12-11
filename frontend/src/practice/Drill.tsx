@@ -670,12 +670,20 @@ export function Drill({
             )}
           </div>
           <div className="drill-stage" aria-label="The interviewer">
-            {moving ? (
+            {browserVoice ? (
+              <>
+                {/* Her still picture stays underneath; her moving face fades in over it and out again (user, 2026-12-11). */}
+                <div className="stream neural stage-still">
+                  <HerPicture className="stream-canvas" />
+                </div>
+                {moving && (
+                  <div className="stage-moving">
+                    <NeuralInterviewer feed={moving.feed} autoStart />
+                  </div>
+                )}
+              </>
+            ) : moving ? (
               <NeuralInterviewer feed={moving.feed} autoStart />
-            ) : browserVoice ? (
-              <div className="stream neural">
-                <HerPicture className="stream-canvas" />
-              </div>
             ) : (
               <NeuralInterviewer autoStart off={!interviewerOn} />
             )}

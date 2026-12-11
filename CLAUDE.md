@@ -289,7 +289,11 @@ controls are a glass bar top right and the tabs a second glass bar on the next l
 opens with the picture left open, the three sections as a column of panels down the right and a progress panel along
 the foot (`.practice-home`). Screens
 cross-fade (`go()` in `App.tsx`, 0.7 s; the background picture 1.6 s) and every card and panel arrives one after another
-(`arrive` keyframes, last block of `App.css`; user, 2026-12-11). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
+(`arrive` keyframes, last block of `App.css`; user, 2026-12-11). Glass panes never fade (opacity below 1 switches their blur off
+until the last frame): they slide in fully frosted (`arrive-glass`); only text rows and titles fade. Her still picture and
+her moving face cross-fade on the question screen and in the interview (`.stage-moving` over the still; never seen with
+her real face). The light backgrounds were repainted as a normally exposed sunny midday (the first set was high-key and
+read as too bright, a second set too dark). Practice has no Continue panel. Rejected on the way here, all the same day: midnight
 blue ("ugly"), a crumpled-foil texture and a frost grain on panes ("crap"), a painted gold icon ("simple and
 professional"), the name as a giant header background, cinematic fantasy pictures for questions (wanted: modern
 professional digital illustration that shows what the question is about; `scripts/paint_art.py` now asks for that,
@@ -331,6 +335,8 @@ Say so when relevant; do not describe these as working.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).
 - Whether Whisper keeps "um/uh" reliably on real speech. Browser speech recognition with a real voice.
 - Fish Audio live mode (`hosted/src/fish.ts`): built against a stand-in, off until a key is stored, never run against Fish.
+  The user does not want it (2026-12-11): Live must be Sophon on the companion's own GPU, which is not built; the
+  Interview option is labelled that way and stays greyed. Fish's live-3 is cloud only (1 USD a session hour).
 - Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.

@@ -2952,3 +2952,31 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 @media (min-width: 56.25em) { :root:not([data-theme='dark']) body::before { background: var(--bg); filter: none; } }
 :root:not([data-theme='dark']) :is(.wordmark, .home-title, main > .page-title, .link.back, .saved-back, .regen-done) { text-shadow: none; }
 :root:not([data-theme='dark']) #root:has(.shell) { box-shadow: 0 0 0 5px var(--bezel), 0 0 0 6px rgb(20 50 34 / 0.12), 0 30px 70px -30px rgb(20 50 34 / 0.35); }
+
+/* Her picture and her moving face cross-fade: the still stays underneath and the moving face fades in over it. */
+@keyframes stage-fade { from { opacity: 0; } to { opacity: 1; } }
+.drill-stage { position: relative; }
+.drill-stage .stage-moving { position: absolute; inset: 0; animation: stage-fade 1.4s ease-in-out both; }
+.drill-stage .stage-moving > .stream { width: 100%; height: 100%; }
+.stream :is(img, canvas, video):not(.selfview) { animation: stage-fade 1.4s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) { .drill-stage .stage-moving, .stream :is(img, canvas, video):not(.selfview) { animation: none; } }
+
+/* The interview's stage: the still and the moving face share one cell, the moving one on top. */
+.interview > .her-stage { display: grid; position: relative; }
+.interview > .her-stage > * { grid-area: 1 / 1; min-width: 0; min-height: 0; width: 100%; height: 100%; overflow: hidden; }
+.interview > .her-stage > .stage-moving { animation: stage-fade 1.4s ease-in-out both; }
+.interview > .her-stage .stream { width: 100%; height: 100%; max-width: none; }
+@media (prefers-reduced-motion: reduce) { .interview > .her-stage > .stage-moving { animation: none; } }
+/* Interview: her face is a centred portrait, not a wide strip (her head was cut off), and the screen has no title line. */
+main:has(.interview) > .page-title { display: none; }
+.interview > .her-stage { align-self: center; aspect-ratio: 4 / 3; width: auto; max-width: 100%; max-height: 60dvh; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-2), 0 0 0 1px var(--border); }
+.interview > .her-stage :is(canvas, img, video):not(.selfview) { object-position: 50% 20%; }
+
+/* Glass panes must not fade: while a pane's opacity is below 1 the browser cannot blur what is behind it, so it showed
+   clear and turned frosted on the last frame (user, 2026-12-11). Panes slide and grow into place fully frosted; they are
+   hidden until their turn. Text rows and titles, which have no glass, still fade. */
+@keyframes arrive-glass { 0% { visibility: hidden; transform: translateY(26px) scale(0.965); } 1% { visibility: visible; transform: translateY(26px) scale(0.965); } 100% { visibility: visible; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  main :is(.panel, .section-card, .drill-top) { animation-name: arrive-glass; animation-duration: 0.7s; }
+  main .modal .panel { animation-name: rise; animation-duration: var(--dur-2); }
+}

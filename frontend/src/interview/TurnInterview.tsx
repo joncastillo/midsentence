@@ -483,13 +483,17 @@ export function TurnInterview() {
   ] as const
   return (
     <div className="interview">
-      {link.face && faceOn ? (
-        <NeuralInterviewer feed={link.face.feed} autoStart />
-      ) : (
+      {/* Her still picture stays underneath; her moving face fades in over it and out again (user, 2026-12-11). */}
+      <div className="her-stage">
         <div className="stream neural">
           <HerPicture className="stream-canvas" />
         </div>
-      )}
+        {link.face && faceOn && (
+          <div className="stage-moving">
+            <NeuralInterviewer feed={link.face.feed} autoStart />
+          </div>
+        )}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
       {note && <p className="notice" role="status">{note}</p>}
       <div className="actions interview-actions">
@@ -529,7 +533,7 @@ export function TurnInterview() {
               >
                 <option value="turns">Turn by turn (she waits for your pause)</option>
                 <option value="live" disabled={!liveOffered}>
-                  Live, talk over each other (Fish Audio){liveOffered ? '' : ': not connected yet'}
+                  Live, talk over each other (Sophon on the companion){liveOffered ? '' : ': not built yet'}
                 </option>
               </select>
             </label>
