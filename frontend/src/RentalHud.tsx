@@ -346,6 +346,15 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           <option value="interruptible">Interruptible (can be outbid)</option>
         </select>
       </label>
+      <label title="The companion runs the largest full-duplex voice model its graphics card holds, never above this. None: her Kokoro voice with a language model.">
+        <span>Largest duplex model</span>
+        <select value={String(config.companion?.max_duplex ?? 'large')} onChange={(e) => choose({ companion: { max_duplex: e.target.value } })}>
+          <option value="none">None (Kokoro voice)</option>
+          <option value="small">Small</option>
+          <option value="mid">Mid</option>
+          <option value="large">Large</option>
+        </select>
+      </label>
       <label className="rent-check">
         <input type="checkbox" checked={config.vast?.verified_only !== false} onChange={(e) => choose({ vast: { verified_only: e.target.checked } })} />
         <span>Verified hosts only</span>

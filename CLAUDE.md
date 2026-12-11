@@ -147,7 +147,11 @@ in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts
 speed test. A cron destroys the machine at the budget cap or after 30 idle minutes (a connected face counts as use).
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one
 conversation held 2026-12-11) is kept in `remote/` but the site no longer starts it; the user wants duplex audio (small,
-mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Not built.
+mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Only the **choice** is
+built (`backend/midsentence/duplex.py`): `--duplex auto|none|small|mid|large`, auto = the largest the card holds beside
+her face, capped by the site's `companion.max_duplex` (sent back on each registration; edited with the rent limits);
+`/health` reports it under `duplex` with `running: false`. Nothing starts a duplex model from the companion yet, so
+every companion today is "duplex off": Kokoro voice, lines from Claude Code or Codex, then the free Llama.
 See `docs/REFERENCE.md` before touching any of it.
 
 ## Look (direction B, chosen by the user from three previews, 2026-12-11)

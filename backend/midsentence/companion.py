@@ -37,6 +37,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from . import duplex as duplex_choice
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -80,7 +81,7 @@ class Question(BaseModel):
 NO_REPLIES = "This companion only gives her a voice and a face: her lines are written by the site's models."
 
 
-def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented: bool = False) -> None:
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented: bool = False, told: dict | None = None) -> None:
     """Keeps the site told that this companion is here, and the tunnel up while the site accepts it.
 
     On the owner's PC the two keys are files in data/keys and the site is told with the operator key. On a machine the
@@ -135,6 +136,11 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                         drop()
                         note("off while a rented machine is using the tunnel.")
                     elif r.is_success:
+                        if told is not None:   # what the site allows this companion (the ceiling on the duplex model)
+                            try:
+                                told.update(r.json())
+                            except ValueError:
+                                pass
                         if proc is None or proc.poll() is not None:
                             # The token goes in the environment, not on the command line, and the log goes to a file
                             # (a pipe nobody reads stalls cloudflared on Windows).
@@ -171,11 +177,13 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
-               rented: bool = False, stage_file: Path | None = None) -> FastAPI:
+               rented: bool = False, stage_file: Path | None = None, duplex: str = "auto") -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
     claude = shutil.which("claude") if replies == "claude" else None
+    told: dict[str, Any] = {}   # filled when the site answers a registration
+    card_gb = duplex_choice.gpu_total_gb()
     cfg = load_config()
     token = secrets.token_urlsafe(32)   # for requests that come through the tunnel; made again at every start
 
@@ -209,7 +217,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 await asyncio.gather(_pipe(reader, w2), _pipe(r2, writer))
             try:
                 door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
-                threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented), daemon=True).start()
+                threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented, told), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         watch = None
@@ -271,7 +279,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
         # only speaks and moves her face while the site writes her lines.
         return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state(),
-                "where": "vast" if rented else "pc", "replies": "claude" if claude else "site"}
+                "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
+                # Which full-duplex voice model this companion would run (duplex.py). Starting one is not built yet.
+                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), "running": False}}
 
     @app.post("/warm")
     async def warm(body: Ask) -> dict[str, bool]:
@@ -440,12 +450,14 @@ def main() -> None:
     p.add_argument("--site", default="https://midsentence.joncastillo.dev")
     p.add_argument("--replies", choices=["claude", "none"], default="claude",
                    help="who writes her lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
+    p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
+                   help="the full-duplex voice model: auto = the largest this graphics card holds beside her face; the site's setting is the ceiling")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load her face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
     who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"
     print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

@@ -33,7 +33,8 @@ const random = (bytes = 32) => btoa(String.fromCharCode(...crypto.getRandomValue
 
 // ---- limits ---------------------------------------------------------------------------------------------------
 
-export type Settings = { vast: Limits & { min_sustained_mbps: number }; lifecycle: { budget_cap_usd: number; idle_minutes: number } }
+export type Duplex = 'none' | 'small' | 'mid' | 'large'
+export type Settings = { vast: Limits & { min_sustained_mbps: number }; lifecycle: { budget_cap_usd: number; idle_minutes: number }; companion: { max_duplex: Duplex } }
 
 /** config/default.yaml plus what the user set on 2026-12-11 (reliability 94%, bid ceiling $0.70, idle 30 minutes). */
 const DEFAULTS: Settings = {
@@ -60,6 +61,8 @@ const DEFAULTS: Settings = {
     min_sustained_mbps: 400,
   },
   lifecycle: { budget_cap_usd: 10, idle_minutes: IDLE_MINUTES },
+  // The largest full-duplex voice model a companion may run (it picks the largest its card holds, up to this).
+  companion: { max_duplex: 'large' },
 }
 /** What the page may change, each with the range it must stay inside. Nothing else is writable from the page. */
 const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string[]>> = {
@@ -68,6 +71,7 @@ const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string
     min_reliability: [0.5, 1], min_host_inet_down_mbps: [0, 10000], min_sustained_mbps: [50, 10000], verified_only: 'bool', pricing_mode: ['on_demand', 'interruptible'],
   },
   lifecycle: { budget_cap_usd: [0.5, 50], idle_minutes: [5, 240] },
+  companion: { max_duplex: ['none', 'small', 'mid', 'large'] },
 }
 
 async function kv(env: Env, key: string, value?: string): Promise<string | null> {
@@ -80,7 +84,7 @@ async function kv(env: Env, key: string, value?: string): Promise<string | null>
 
 export async function loadSettings(env: Env): Promise<Settings> {
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
-  return { vast: { ...DEFAULTS.vast, ...saved.vast }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle } } as Settings
+  return { vast: { ...DEFAULTS.vast, ...saved.vast }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion: { ...DEFAULTS.companion, ...saved.companion } } as Settings
 }
 
 async function patchSettings(request: Request, env: Env): Promise<Response> {
@@ -292,7 +296,7 @@ async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
 export async function machineRoute(path: string, request: Request, env: Env): Promise<Response> {
   const r = await machineOf(request, env)
   if (!r) return fail(410, 'This machine is not the current rental.')
-  if (path === 'companion' && request.method === 'PUT') return machineCompanion(request, env)
+  if (path === 'companion' && request.method === 'PUT') return machineCompanion(request, env, (await loadSettings(env)).companion.max_duplex)
   if (path === 'file/face.jpg') {
     // The face the owner chose in the Interviewer tab, when there is one: the machine then animates it, not the built-in portrait.
     const own = await kv(env, 'face_jpg')

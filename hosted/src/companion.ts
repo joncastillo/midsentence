@@ -38,12 +38,12 @@ async function registered(env: Env): Promise<Registration | null> {
 export const companionIsRented = async (env: Env) => !!(await registered(env))?.rented
 
 /** The rented machine's companion says it is there (rent.ts has checked that the caller is the current rental). */
-export async function machineCompanion(request: Request, env: Env): Promise<Response> {
+export async function machineCompanion(request: Request, env: Env, maxDuplex: string): Promise<Response> {
   const b = (await request.json().catch(() => null)) as { token?: unknown } | null
   if (!b || typeof b.token !== 'string' || b.token.length < 24 || b.token.length > 200) return json({ detail: 'a token of at least 24 characters is required' }, 422)
   const value: Registration = { token: b.token, model: '', at: now(), rented: true }
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
-  return json({ ok: true })
+  return json({ ok: true, max_duplex: maxDuplex })
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
@@ -63,7 +63,9 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
   if (!b || typeof b.token !== 'string' || b.token.length < 24 || b.token.length > 200) return json({ detail: 'a token of at least 24 characters is required' }, 422)
   const value: Registration = { token: b.token, model: String(b.model ?? '').slice(0, 40), at: now() }
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
-  return json({ ok: true })
+  // The ceiling on the full-duplex voice model, so the companion never runs a larger one than the site allows.
+  const saved = JSON.parse((await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'settings'").first<{ value: string }>())?.value ?? '{}') as { companion?: { max_duplex?: string } }
+  return json({ ok: true, max_duplex: saved.companion?.max_duplex ?? 'large' })
 }
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
