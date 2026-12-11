@@ -265,8 +265,8 @@ screen the browser window shows the main picture (`art/forest.jpg`, a lamp-lit g
 of focus and the app is a rounded window floating on it (`#root`, `--window-gap`, `--window-radius`) with the sharp
 picture inside; panes are forest-green glass; section cards carry their picture across the top. Phones keep the whole
 screen. The name and the two question screens' title are in a script face (Imperial Script, `--font-brand`).
-Customized questions on a wide screen: the four sections are a row of picture cards under the title, no progress panel
-(`.home-generated`; user, 2026-12-11).
+Both question tabs on a wide screen: the sections are a row of picture cards under the title and the progress panel
+stays at the foot (user, 2026-12-11; last blocks of `App.css`).
 **A picture for each tab** (user, 2026-12-11): `data-screen` on the root picks `art/bg_<tab>_<dark|light>.jpg` in `index.css`
 (profile, interviewer, custom, interview, progress; Generic questions keeps the forest room by design; the Interview
 and Progress ones were never looked at in the page). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
