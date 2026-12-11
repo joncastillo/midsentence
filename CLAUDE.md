@@ -207,13 +207,12 @@ person's choice from the header switch, else the system's). A top bar across the
 soft shadows, one blue accent, Inter throughout (mono only for numbers and keys). Never name a colour in `App.css` except
 through a token, or one theme breaks. The current rules are the "Direction B" block at the end of `App.css`.
 Since 2026-12-11 (user: "visually spectacular", "no need to do geometric", "dark midnight blue", "rough foil glass
-texture", "make cards float"): the dark theme is midnight blue; every pane carries a crumpled-foil texture
-(`public/art/foil.png` on the pane's `::after`, strength `--foil`); shadows are deep; the header is one line (brand left,
-controls right) with the tabs as a second line on wide screens, and the name very large and faint behind it
-(`.topbar-word`); screens cross-fade (`go()` in `App.tsx`, view transitions). Pictures are cinematic scenes painted by
+texture", "make cards float"): the dark theme is neutral dark grey (the user tried midnight blue and called it ugly the same day: "more professional"); every pane is frosted glass: its blur plus a fine grain
+(`public/art/frost.png` on the pane's `::after`, strength `--foil`; a crumpled-foil texture there was rejected as "crap"); shadows are deep; the header is one line (tabs left, controls right; on a phone the controls only) and has no brand in the
+foreground: the logo and MIDSENTENCE sit large and faint behind it (`.topbar-word`); screens cross-fade (`go()` in `App.tsx`, view transitions). Pictures are cinematic scenes painted by
 Krea, one per section, group (`g_<id>`) and question: `python scripts/paint_art.py` (system Python with Pillow, ComfyUI
 open; about 20 s each; skips what exists) writes `frontend/public/art/<id>.jpg` and `frontend/src/artList.json`, which
-`Art.tsx` reads. The icon (`public/icon.png`, favicon, apple-touch-icon) is painted too. Practice has no Continue panel.
+`Art.tsx` reads. The logo is a plain SVG mark (`Logo` in `Icons.tsx`, `public/favicon.svg`): a painted gold icon was rejected ("simple and professional"). Practice has no Continue panel.
 The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
 still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
 taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.

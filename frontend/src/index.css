@@ -6,13 +6,13 @@
  */
 :root {
   color-scheme: light;
-  --bg: #e3e9f8;
+  --bg: #eceef2;
   --surface: rgb(255 255 255 / 0.6); /* glass: what lies behind shows through, blurred */
   --surface-strong: rgb(250 251 254 / 0.9); /* popups and dialogs: text over text must stay readable */
   --solid: #ffffff; /* where nothing may show through (native menus) */
   --sunken: rgb(24 30 56 / 0.07); /* tracks, wells, quiet fills */
-  --backdrop-tint: rgb(222 230 252 / 0.5); /* laid over the blurred painting behind every page */
-  --foil: 0.3; /* how strongly the rough foil texture shows on a pane */
+  --backdrop-tint: rgb(238 240 244 / 0.62); /* laid over the blurred painting behind every page */
+  --foil: 0.12; /* how strongly the frost grain shows on a pane */
   --glass-shine: rgb(255 255 255 / 0.85); /* the lit top edge of a pane */
   --glass-rim: rgb(255 255 255 / 0.55);
   --text: #14161c;
@@ -99,8 +99,8 @@
 /* Dark theme: chosen with the switch, or the system's when nothing was chosen. Keep both lists the same. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #070b24; --surface: rgb(18 28 78 / 0.55); --surface-strong: rgb(12 18 52 / 0.93); --solid: #0e1540; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
-  --backdrop-tint: rgb(6 10 40 / 0.72); --glass-shine: rgb(190 205 255 / 0.2); --glass-rim: rgb(170 190 255 / 0.09); --foil: 0.15;
+  --bg: #121316; --surface: rgb(40 42 48 / 0.62); --surface-strong: rgb(28 30 34 / 0.95); --solid: #1c1e22; --sunken: rgb(255 255 255 / 0.07); --text: #eceef4; --muted: #a6adbd; --border: rgb(255 255 255 / 0.1); --edge: #717990;
+  --backdrop-tint: rgb(16 17 20 / 0.82); --glass-shine: rgb(255 255 255 / 0.12); --glass-rim: rgb(255 255 255 / 0.06); --foil: 0.12;
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
   --accent: #8098ff; --accent-hover: #9db0ff; --on-accent: #0d1020; --accent-edge: #8098ff;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;

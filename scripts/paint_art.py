@@ -2,7 +2,7 @@
 
     uv run --project backend python scripts/paint_art.py [--only id,id] [--redo] [--limit N]
 
-Each picture is a wide cinematic scene that stands for the question, with no words and no recognisable people. Saved as
+Each picture is a modern digital illustration of the situation the question is about, with no words and no recognisable people. Saved as
 frontend/public/art/<id>.jpg (sections by id, groups as g_<id>, questions by id); the list of what exists is written to
 frontend/src/artList.json, which Art.tsx reads. Pictures already painted are kept unless --redo.
 """
@@ -26,21 +26,18 @@ from midsentence.avatar import portrait  # noqa: E402
 
 OUT = ROOT / "frontend" / "public" / "art"
 W, H = 1216, 768
-STYLE = ("Breathtaking cinematic concept art, epic sense of scale, dramatic volumetric light, rich saturated colour with deep "
-         "midnight blues against glowing gold and magenta, intricate detail, painterly realism, awe-inspiring atmosphere, "
-         "wide shot. No text, no letters, no logos, no watermark. Any figures are small, distant and seen from behind. ")
-# A different world for each picture, so a list of them never repeats itself.
-WORLDS = ["a vast canyon city at golden hour", "a luminous deep-ocean trench with bioluminescent life", "a floating archipelago above a sea of clouds",
-          "an immense library carved into a glacier", "a neon rain-washed megacity at night", "a desert of glass dunes under two moons",
-          "a forest of colossal ancient trees with lantern light", "an orbital station ringed by auroras", "a storm-lit mountain pass with a lone lighthouse",
-          "a clockwork observatory under the Milky Way", "a volcanic forge valley with rivers of light", "a crystalline cavern lit from within",
-          "a harbour of impossible tall ships at dawn", "a terraced garden city hanging over waterfalls", "a frozen sea with a shattered sunrise"]
+STYLE = ("Modern professional digital illustration for a business product, editorial style, clean confident shapes with soft "
+         "shading and subtle depth, restrained palette of charcoal, cool greys and off-white with one clear blue accent, generous "
+         "empty space, calm and polished. No text, no letters, no logos, no watermark. People are stylised adults in office "
+         "clothes with simple features. ")
 
 
 def scene(kind: str, title: str, n: int) -> str:
-    world = WORLDS[n % len(WORLDS)]
-    about = {"section": f"the theme '{title}' in a job interview", "group": f"the idea of '{title}' at work", "question": f"the interview question: {title}"}[kind]
-    return f"{STYLE}Set in {world}: a symbolic scene that tells the story of {about}"
+    """What the picture shows is the situation itself, so it says at a glance what the practice is about."""
+    about = {"section": f"a job interview practice session on the theme '{title}': a candidate speaking with an interviewer across a table",
+             "group": f"a workplace moment that plainly shows '{title}'",
+             "question": f"the workplace situation a candidate would describe when answering this interview question: {title}"}[kind]
+    return f"{STYLE}The scene shows {about}"
 
 
 def paint(text: str) -> Image.Image:

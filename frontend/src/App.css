@@ -2190,7 +2190,7 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
    ================================================================================================================== */
 /* The body itself must be clear, or it paints over the picture behind it. */
 body { background: transparent; }
-body::before { content: ''; position: fixed; inset: -12vmax; z-index: -2; background: url('/art/technical.jpg') center / cover no-repeat; filter: blur(70px) saturate(1.9); transform: translateZ(0); }
+body::before { content: ''; position: fixed; inset: -12vmax; z-index: -2; background: url('/art/technical.jpg') center / cover no-repeat; filter: blur(70px) saturate(0.55); transform: translateZ(0); }
 body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--backdrop-tint); }
 
 /* The blur lives on a layer behind each pane's content, never on the pane: a backdrop-filter on the pane itself would
@@ -2202,11 +2202,11 @@ body::after { content: ''; position: fixed; inset: 0; z-index: -1; background: v
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .modal .panel::before { content: none; }
-/* Rough foil: a crumpled-foil texture (art/foil.png, tiles, transparent glints and creases) over every pane's glass,
-   on its own layer so its strength (--foil) never touches the text. Popups carry it fainter, under their own fill. */
+/* Frosted glass: a fine grain (art/frost.png, tiles) over every pane's blur, on its own layer so its strength (--foil)
+   never touches the text. (A crumpled-foil texture was tried here and rejected.) */
 .topbar::after, .panel::after, .drill-top::after, .section-card::after, .face-pick::after, .rental-pop::after, .info-pop::after {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: url('/art/foil.png') 0 0 / 340px; opacity: var(--foil);
+  background: url('/art/frost.png') 0 0 / 160px; opacity: var(--foil);
 }
 .rental-pop, .info-pop { isolation: isolate; }
 .rental-pop::after, .info-pop::after, .modal .panel::after { opacity: calc(var(--foil) * 0.5); }
@@ -2386,10 +2386,14 @@ p, li, label { text-wrap: pretty; }
 /* Cards float: a pane that can be pressed lifts further under the pointer. */
 .panel, .drill-top, .section-card, .face-pick { box-shadow: var(--shadow-1); }
 
-/* The name, very large and very faint, fills the header behind its controls. Its own box clips it, so the header's
-   popups are not clipped with it. */
-.topbar-word { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: grid; place-items: center; }
-.topbar-word b { font-size: clamp(3rem, 12.5vw, 12rem); font-weight: 800; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; color: var(--text); opacity: 0.09; transform: translateY(6%); user-select: none; }
+/* The logo and the name are the header's background: large, faint, behind the tabs and controls. Their own box clips
+   them, so the header's popups are not clipped with it. There is no brand in the foreground (user, 2026-12-11). */
+.topbar-word { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 0.18em; font-size: clamp(1.6rem, 5.2vw, 2.6rem); opacity: 0.1; }
+.topbar-word .brand-mark { width: 0.95em; height: 0.95em; flex: none; filter: grayscale(1); }
+.topbar-word b { font-size: 1em; font-weight: 800; letter-spacing: 0.32em; line-height: 1; white-space: nowrap; color: var(--text); user-select: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'tabs account'; padding-block: var(--space-2); min-height: 3.5rem; }
+@media (min-width: 56.25em) { .tabs { margin: 0 0 0 calc(var(--space-3) * -1); } }
+@media (max-width: 56.24em) { .app-header { grid-template-areas: 'account'; grid-template-columns: minmax(0, 1fr); } }
 
-.brand-mark { width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); object-fit: cover; }
-.signin-card .brand-mark { width: 4rem; height: 4rem; border-radius: 1rem; }
+.brand-mark { width: 2rem; height: 2rem; border-radius: 0; }
