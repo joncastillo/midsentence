@@ -197,12 +197,16 @@ export async function companionHear(env: Env, audio: Uint8Array, who: Who): Prom
       body: audio,
       signal: AbortSignal.timeout(60000), // a --text companion hears on the processor: slower than the card
     })
-    if (!r.ok) return null
+    if (!r.ok) {
+      console.log('companion hearing refused:', r.status, (await r.text().catch(() => '')).slice(0, 160))
+      return null
+    }
     const d = (await r.json()) as { text?: unknown; words?: { text?: unknown; start?: unknown; end?: unknown }[] }
     if (typeof d.text !== 'string' || !Array.isArray(d.words) || d.words.length > 3000) return null
     const words = d.words.map((w) => ({ text: String(w.text ?? '').slice(0, 60), start: Number(w.start), end: Number(w.end) }))
     return words.every((w) => w.start >= 0 && w.start <= w.end && w.end <= 3600) ? { text: d.text.slice(0, 20000), words } : null
-  } catch {
+  } catch (e) {
+    console.log('companion hearing failed:', e instanceof Error ? `${e.name} ${e.message.slice(0, 160)}` : 'error')
     return null
   }
 }

@@ -775,6 +775,7 @@ async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: 
     await spend(env, heard.neurons)
     return heard
   } catch (e) {
+    if (there) return there // the site's own model could not do better (often: today's allowance is used up)
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
   }
@@ -1091,6 +1092,9 @@ export default {
       // A member's own companion saying it is there, with its pairing code (it has no account).
       if (path === '/api/pair' && (request.method === 'PUT' || request.method === 'DELETE')) return await pairAnnounce(request, env)
       if (isOperator(request, env)) {
+        // The operator's check of hearing through the tunnel: audio in, what the companion heard (or null) out.
+        if (path === '/api/companion/hear-test' && request.method === 'POST')
+          return json({ heard: await companionHear(env, new Uint8Array(await request.arrayBuffer()), { holder: '', isAdmin: true, operator: true }) })
         if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env, { holder: '', isAdmin: true, operator: true })
         // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
         if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env, { admin: true, operator: true, userId: 0 })
