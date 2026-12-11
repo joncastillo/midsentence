@@ -187,7 +187,7 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
   throwaway tunnel (`cloudflared tunnel --url`, no account), makes an 8-letter code and tells the site every minute
   (`PUT /api/pair`, no login: code, `https://*.trycloudflare.com` address, this run's token). The site keeps the code
   only as a hash, fetches nothing but such an address, holds at most 100, and counts 10 wrong codes a day per member.
-- The code is never on show: the key button in the header shows it on request, on the computer running the companion
+- The code is not on show in the page (the companion's own terminal prints it in pairing mode): the key button in the header shows it on request, on the computer running the companion
   (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
   the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
 - A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting

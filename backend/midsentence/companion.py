@@ -153,7 +153,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                                                     env={**os.environ, "TUNNEL_TOKEN": tunnel_token},
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
                             pidfile.write_text(str(proc.pid))
-                        note(f"on. The administrator can use this companion from {site} on any device.")
+                        note(f"on. The administrator can use this companion from {site} on any device, signed in: no pairing code is needed (start with --pair to get one instead).")
                     else:
                         drop()
                         note(f"off, the site answered {r.status_code}.")
@@ -239,7 +239,7 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
                     try:
                         r = http.put("/api/pair", json={"code": code, "url": url, "token": token, "model": model})
                         if r.is_success:
-                            note("on. Open the site on this computer and press the key button in the header to see the pairing code for your phone.")
+                            note(f"on. Pairing code: {code[:4]} {code[4:]}  (enter it under the key button on your phone; the key button on this computer shows it too)")
                         else:
                             note(f"off, the site answered {r.status_code}.")
                     except httpx.HTTPError as e:
