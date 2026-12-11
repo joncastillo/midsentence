@@ -234,7 +234,7 @@ async function rentKey(request: Request, env: Env): Promise<{ key: string; own: 
   const tries = `rent_code_fails:${new Date().toISOString().slice(0, 10)}`
   const failed = Number((await kv(env, tries)) ?? 0)
   if (failed >= CODE_TRIES) return fail(429, 'Too many wrong codes today. Try again tomorrow, or use your own Vast API key.')
-  if (!sameText(code, env.RENT_CODE)) {
+  if (!sameText(code.toLowerCase(), env.RENT_CODE.trim().toLowerCase())) { // capitals ignored: phones capitalise the first letter
     await kv(env, tries, String(failed + 1))
     return fail(403, 'That access code is not right.')
   }
