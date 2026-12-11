@@ -93,7 +93,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `midsentence_settings`) only while their machine exists, so the cron can destroy it; the site key must never stand in
   for it (`rentalVastKey`). Limits stay the administrator's. The renter or the administrator can destroy.
 - Rent is disabled while the companion's face is connected and Connect while a machine is rented.
-- Accounts: shared `users` table, invite code to join (`INVITE_CODE`), first member is the administrator, cookie
+- Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11; the `INVITE_CODE` secret is
+  unused), first member is the administrator, cookie
   `midsentence_session`.
 - Git-ignored files the build needs from this PC: `frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`,
   `hosted/assets/clone_emmainterviewer.wav`.
@@ -132,9 +133,9 @@ See `docs/REFERENCE.md` before touching any of it.
 
 One dark theme, tokens in `frontend/src/index.css`: black ground, grey text, square corners, hairlines instead of shadows,
 no colour in the chrome except green for "passed", orange/red on feedback and the red dash of the logo.
-Colour arrives through staged Krea photographs in `frontend/public/art/` (sections, page backdrops `bg_*`, `q/<question id>.jpg`,
-`q/g_<group id>.jpg`; made by the scratch script `gen_all.py` style: surreal still life on black, one spotlight), wonky italic
-Fraunces title tails and the question ticker (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
+Colour arrives through geometric pictures drawn in the page (`frontend/src/GeoArt.tsx`: a seeded grid of circles, quarter
+circles, triangles, stripes and rings in six colours; one per section, group, question and page), wonky italic Fraunces
+title tails and the question ticker. The user rejected staged still-life photographs for these (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
 tabs and buttons are uppercase JetBrains Mono; running text is Inter. The drill's question and the sign-in card are white
 panels (the same tokens turned over on `.drill-question`, `.signin-card`), with her picture filling the side beside it.
 The overrides sit in the "2026-12 restyle" block at the end of `App.css`. The user disliked the earlier cream, serif,
@@ -151,8 +152,6 @@ Say so when relevant; do not describe these as working.
 - Fish Audio live mode (`hosted/src/fish.ts`): built against a stand-in, off until a key is stored, never run against Fish.
 - Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
-- Pictures per question and group and the `bg_*` page backdrops: not generated yet (the card was busy); the pages hide
-  the missing ones.
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
 - Tidying of a Word file or a real resume (one made-up PDF was tried).
 - The new look on the feedback, recording, review, Models, Settings and Vast screens (only Practice, a question, Profile,

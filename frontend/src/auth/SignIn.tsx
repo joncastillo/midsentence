@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Logo } from '../Icons'
 
 export type User = { id: number; name: string; is_admin: boolean }
-type Policy = { can_register: boolean; needs_invite: boolean }
+type Policy = { can_register: boolean; needs_invite: boolean; min_password?: number }
 
 async function post(path: string, body?: unknown): Promise<User> {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -84,13 +84,13 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             required
-            minLength={mode === 'register' ? (policy.needs_invite ? 8 : 6) : undefined}
+            minLength={mode === 'register' ? (policy.min_password ?? 6) : undefined}
             aria-invalid={error ? true : undefined}
             aria-describedby={[mode === 'register' ? 'signin-hint' : '', error ? 'signin-error' : ''].join(' ').trim() || undefined}
           />
           {mode === 'register' && (
             <span className="field-hint" id="signin-hint">
-              {policy.needs_invite ? 'At least 8 characters.' : 'At least 6 characters.'} Your resume and progress are saved under this name.
+              At least {policy.min_password ?? 6} characters. Your resume and progress are saved under this name.
             </span>
           )}
         </label>

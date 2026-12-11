@@ -2232,3 +2232,18 @@ main { position: relative; }
 .face-pick.on { opacity: 1; border-color: var(--text); outline: 2px solid var(--text); outline-offset: 2px; }
 .face-pick img { width: 100%; height: auto; display: block; }
 @media (max-width: 45em) { .face-maker { grid-template-columns: 1fr; } .face-now { max-width: 12rem; } }
+
+/* Geometric pictures (GeoArt.tsx) in place of the photographs. */
+.section-art svg { width: 100%; height: 100%; display: block; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.section-card:hover .section-art svg, .section-card:focus-visible .section-art svg { transform: scale(1.06) rotate(-1.2deg); }
+.section-card .section-step { text-shadow: none; background: var(--bg); padding: 0.35rem 0.5rem 0 0; margin-left: calc(-1 * var(--space-4)); padding-left: var(--space-4); }
+.section-head svg { width: 100%; height: auto; aspect-ratio: 4 / 1; display: block; border: 1px solid var(--border); }
+@media (max-width: 40em) { .section-head svg { display: none; } }
+.q-art { width: 2.5rem; height: 2.5rem; }
+.group-art { width: 4.5rem; height: 4.5rem; }
+.question-art { width: min(30%, 9rem); aspect-ratio: 1; height: auto; }
+.page-art { width: min(58%, 42rem); aspect-ratio: 9 / 4; height: auto; opacity: 0.55; }
+.art-note svg { width: 100%; height: auto; aspect-ratio: 4 / 3; display: block; }
+@media (max-width: 40em) { .q-art { width: 2rem; height: 2rem; } .question-art { width: 4.5rem; } }
+@media (prefers-reduced-motion: reduce) { .section-art svg { transition: none; } }
+.question-art { float: none; display: block; width: 4.5rem; margin: 0 0 var(--space-4); border: 0; outline: 0; transform: none; }

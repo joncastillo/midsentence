@@ -16,7 +16,6 @@ export interface Env {
   DB: D1Database
   AI: Ai
   ASSETS: Fetcher
-  INVITE_CODE?: string // secret; without it nobody can create an account
   GPU: Fetcher // the rented machine's gate, through the private tunnel
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
@@ -66,7 +65,7 @@ const cookieToken = (request: Request) => /(?:^|;\s*)midsentence_session=([^;]+)
 async function sessionUser(request: Request, env: Env): Promise<User | null> {
   const token = cookieToken(request)
   if (!token) return null
-  // Only people who have joined MidSentence (with the invite code) count as signed in here.
+  // Only people who have joined MidSentence count as signed in here.
   const row = await env.DB.prepare(
     'SELECT u.id, u.username, m.is_admin FROM sessions s JOIN users u ON u.id = s.user_id JOIN midsentence_members m ON m.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?',
   )
@@ -115,19 +114,19 @@ async function join(env: Env, userId: number): Promise<boolean> {
   return !!(await env.DB.prepare('SELECT is_admin FROM midsentence_members WHERE user_id = ?').bind(userId).first<{ is_admin: number }>())?.is_admin
 }
 
-type Credentials = { name: string; password: string; invite_code: string }
+type Credentials = { name: string; password: string }
 const NAME_RULE = /^[A-Za-z0-9_-]{3,20}$/ // the shared accounts' rule
 async function credentials(request: Request): Promise<Credentials | null> {
   const body = (await request.json().catch(() => null)) as Partial<Credentials> | null
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   const password = typeof body?.password === 'string' ? body.password : ''
   if (!name || password.length > 200) return null
-  return { name, password, invite_code: typeof body?.invite_code === 'string' ? body.invite_code.slice(0, 200) : '' }
+  return { name, password }
 }
 
 async function auth(path: string, request: Request, env: Env): Promise<Response> {
   const ip = `ms:ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`
-  if (path === 'policy') return json({ can_register: !!env.INVITE_CODE, needs_invite: true })
+  if (path === 'policy') return json({ can_register: true, needs_invite: false, min_password: 8 }) // anyone may join (the user removed the invite code, 2026-12-11)
   if (path === 'me') {
     const user = await sessionUser(request, env)
     return user ? json(user) : fail(401, 'Sign in first')
@@ -140,18 +139,10 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
   }
   const c = await credentials(request)
   if (!c) return fail(422, 'Enter a name and a password.')
-  const inviteOk = async (): Promise<Response | null> => {
-    if (!env.INVITE_CODE) return fail(403, 'Joining MidSentence is switched off.')
-    if (sameText(c.invite_code, env.INVITE_CODE)) return null
-    await recordFailure(env, [ip])
-    return fail(403, c.invite_code ? 'That invite code is not right.' : 'Enter your invite code to join MidSentence.')
-  }
   if (path === 'register') {
     if (await throttled(env, [ip])) return fail(429, 'Too many tries. Wait a while and try again.')
     if (!NAME_RULE.test(c.name)) return fail(422, 'Pick a name of 3 to 20 letters, digits, - or _.')
     if (c.password.length < 8) return fail(422, 'The password needs at least 8 characters.')
-    const refused = await inviteOk()
-    if (refused) return refused
     const salt = crypto.getRandomValues(new Uint8Array(16))
     let id: number
     try {
@@ -178,9 +169,7 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
     }
     const member = await env.DB.prepare('SELECT is_admin FROM midsentence_members WHERE user_id = ?').bind(row.id).first<{ is_admin: number }>()
     if (member) return startSession(env, { id: row.id, name: row.username, is_admin: !!member.is_admin })
-    // A valid account from the other sites that has not joined MidSentence yet: the invite code is asked once.
-    const refused = await inviteOk()
-    if (refused) return refused
+    // A valid account from the user's other sites joins MidSentence the first time it signs in here.
     return startSession(env, { id: row.id, name: row.username, is_admin: await join(env, row.id) })
   }
   return fail(404, 'Not found')

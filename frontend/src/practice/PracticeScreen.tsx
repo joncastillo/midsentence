@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { GeoArt } from '../GeoArt'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
@@ -117,7 +118,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
             <h3 className="section-title">{section.title}</h3>
             <p className="muted">{section.summary}</p>
           </div>
-          <img src={`/art/${section.id}.jpg`} alt="" width={1024} height={768} onError={(e) => (e.currentTarget.hidden = true)} />
+          <GeoArt seed={section.id} cols={8} rows={2} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {section.kind === 'generated' ? (
@@ -137,7 +138,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
           return (
             <section key={g.id} className="panel group">
               <header className="group-head">
-                <img className="group-art" src={`/art/q/g_${g.id}.jpg`} alt="" width={640} height={480} loading="lazy" onError={(e) => (e.currentTarget.hidden = true)} />
+                <GeoArt className="group-art" seed={g.id} cols={3} rows={3} />
                 <div>
                   <h4>{g.title}</h4>
                   <p className="muted">{g.summary}</p>
@@ -160,7 +161,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
                   return (
                     <li key={q.id}>
                       <button className="question" onClick={() => setWhere({ section: section.id, group: g.id, question: q.id })}>
-                        <img className="q-art" src={`/art/q/${q.id}.jpg`} alt="" width={640} height={480} loading="lazy" onError={(e) => (e.currentTarget.hidden = true)} />
+                        <GeoArt className="q-art" seed={q.id} cols={2} rows={2} />
                         <span className="q-text">{q.text}</span>
                         <span className={`badge ${p ? (p.passed ? 'pass' : '') : 'new'}`}>
                           {p?.passed && <Icon name="check" />}
@@ -208,7 +209,7 @@ export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
           return (
             <button key={s.id} className={`panel section-card ${complete ? 'complete' : ''}`} onClick={() => setWhere({ section: s.id })}>
               <span className="section-art" aria-hidden="true">
-                <img src={`/art/${s.id}.jpg`} alt="" width={1024} height={768} loading="lazy" onError={(e) => (e.currentTarget.parentElement!.hidden = true)} />
+                <GeoArt seed={s.id} cols={4} rows={3} />
               </span>
               <span className="section-top" aria-hidden="true">
                 <span className="section-step">{i + 1}</span>

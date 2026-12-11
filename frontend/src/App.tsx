@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GeoArt } from './GeoArt'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
@@ -21,9 +22,6 @@ const PHASE: Partial<Record<Screen, string>> = {
 
 // A playful second half for each page title, set in wonky italic.
 const TAIL: Partial<Record<Screen, string>> = { Profile: 'the story of you', Practice: 'out loud', 'Mock interview': 'the real thing, almost', Progress: 'one step at a time', Interviewer: 'who is asking' }
-
-// The staged photograph that sits behind each page's title.
-const ART: Partial<Record<Screen, string>> = { Profile: 'bg_profile', Practice: 'bg_practice', 'Mock interview': 'bg_interview' }
 
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; icon: IconName }> = {
@@ -133,7 +131,6 @@ export default function App() {
       {admin && <RentalHud status={status} onStatus={setStatus} />}
 
       <main id="main" tabIndex={-1}>
-        {ART[screen] && <img className="page-art" src={`/art/${ART[screen]}.jpg`} alt="" width={1344} height={576} onError={(e) => (e.currentTarget.hidden = true)} />}
         <h2 className="page-title">
           {screen}
           {TAIL[screen] && <em>{TAIL[screen]}</em>}
@@ -151,7 +148,7 @@ export default function App() {
         {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         {PHASE[screen] && (
           <div className="art-note">
-            <img src="/art/progress.jpg" alt="" width={1024} height={768} />
+            <GeoArt seed="progress" cols={4} rows={3} />
             <p>{PHASE[screen]}</p>
           </div>
         )}

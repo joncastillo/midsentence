@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { GeoArt } from '../GeoArt'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { useCompanion } from '../interview/companion'
@@ -360,7 +361,7 @@ export function Drill({
           {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
         </div>
         <div className="drill-question">
-          <img className="question-art" src={`/art/q/${question.id}.jpg`} alt="" width={640} height={480} onError={(e) => (e.currentTarget.hidden = true)} />
+          <GeoArt className="question-art" seed={question.id} cols={3} rows={3} />
           <p className="eyebrow">
             Your question <ModelInfo />
           </p>
