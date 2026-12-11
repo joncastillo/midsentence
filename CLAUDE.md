@@ -118,7 +118,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   scoring and passing are unchanged. Never run: the daily allowance was used up when it was built.
 - **Daily allowance**: checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
   connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, on the
-  processor (`/transcribe` with device cpu; the site waits 60 s). Never run with real speech.
+  graphics card (about 2 GB; once more on the processor if the card fails; the site waits 60 s). Never run with real speech.
 - **Question screen extras**: an eye beside "Your question" hides or shows its words (`ms.hideq`); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit
   (`.tight`, `.tightest`); the panel's height is measured to the real tab bar.
@@ -227,7 +227,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 - `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face/start`, `/face/create`, `/voice*`, `/transcribe` and the face socket are refused (409; the drawn faces can still be listed, chosen and deleted),
   `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), the graphics
-  card is never used. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
+  card is used only for hearing (Whisper, about 2 GB). Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
   Disconnect works for it too (user, 2026-12-11): `midsentence_companion_off` on the device stops the page looking for the
   companion and sends `model=off`, so `companionCoach`/`companionWriter` return null and Llama writes; Connect clears it. Not tried in a page.
   The site reaching a `--text` companion through the tunnel was checked with the operator key (`/api/companion/health`). Tried on a test port without a tunnel (health and the 409s); never with a page.

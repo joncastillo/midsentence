@@ -442,9 +442,15 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(422, detail="That recording is empty or too long.")
         from .practice.transcribe import transcribe
         try:
-            # --text never touches the graphics card: speech recognition runs on the processor there.
-            device = "cpu" if text_only else cfg.practice.transcribe_device
-            text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=device)
+            # On the graphics card (about 2 GB, user 2026-12-12: --text too); when the card is full (ComfyUI, her face),
+            # once more on the processor rather than failing.
+            try:
+                text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device)
+            except Exception as e:  # noqa: BLE001 - most often the card ran out of memory
+                if cfg.practice.transcribe_device == "cpu":
+                    raise
+                log.warning("transcription on the card failed (%s); trying the processor", type(e).__name__)
+                text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device="cpu")
         except Exception as e:  # any decoding or model failure: the site falls back to its own model
             raise HTTPException(502, detail=f"Could not transcribe here: {type(e).__name__}") from e
         return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
