@@ -126,3 +126,33 @@ export async function companionCoach(env: Env): Promise<{ run: (model: string, i
     },
   }
 }
+
+/**
+ * Whisper on the companion (the owner's PC for the administrator; a rented machine for any member), so an answer is heard
+ * without spending the site's daily allowance. Null when there is no such companion or it fails: the site's own model
+ * then hears it. The audio is passed on and never stored or logged.
+ */
+export async function companionHear(env: Env, audio: Uint8Array, isAdmin: boolean): Promise<{ text: string; words: { text: string; start: number; end: number }[] } | null> {
+  try {
+    const reg = await registered(env)
+    if (!reg || (!reg.rented && !isAdmin)) return null
+    const r = await env.GPU.fetch(`${PC}/transcribe`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/octet-stream' },
+      body: audio,
+      signal: AbortSignal.timeout(25000),
+    })
+    if (!r.ok) return null
+    const d = (await r.json()) as { text?: unknown; words?: { text?: unknown; start?: unknown; end?: unknown }[] }
+    if (typeof d.text !== 'string' || !Array.isArray(d.words) || d.words.length > 3000) return null
+    const words = d.words.map((w) => ({ text: String(w.text ?? '').slice(0, 60), start: Number(w.start), end: Number(w.end) }))
+    return words.every((w) => w.start >= 0 && w.start <= w.end && w.end <= 3600) ? { text: d.text.slice(0, 20000), words } : null
+  } catch {
+    return null
+  }
+}
+/** Whether an answer from this person would be heard by the companion as things stand (for the page's (i)). */
+export async function companionWouldHear(env: Env, isAdmin: boolean): Promise<boolean> {
+  const reg = await registered(env).catch(() => null)
+  return !!reg && (!!reg.rented || isAdmin)
+}

@@ -62,6 +62,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Profile**: resume, job description (with saved versions) and a list of projects. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
   (`tidyDocument`; its answer is used only if it keeps ≥ 75% of the distinct words and adds < 3%).
+- **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
+  sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
+  join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried
+  only on made-up landmark numbers, never on a webcam.
 - **Live coach** (Practice, a checkbox once a question has started; `practice/liveCoach.ts`): while you answer, the
   recording is cut into 8 s stretches, each transcribed; fillers, rushing (over 195 words a minute twice) and looking away
   (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
@@ -98,8 +102,8 @@ The header's Connect companion uses the address saved on that device (`midsenten
 `http://127.0.0.1:8766`; edited at the foot of the companion box, which the gear button opens by tap on a phone). The
 companion still listens on 127.0.0.1 only.
 Voice order the user wants (2026-12-11): the companion's voice (they want Qwen TTS cloned from a sample there; not built,
-it is Kokoro today), then Kokoro on the device, then the system voice. On by default on computers, off on phones until
-switched on (a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
+it is Kokoro today), then Kokoro on the device, then the system voice. On by default, phones too (the user asked;
+off only where the device asks to save data; a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
 (`practice/kokoroVoice.ts` + `kokoroWorker.ts`, `kokoro-js`) ahead of the device's speech. Measured in headless Chromium
 on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so it mostly gives way to the device's voice
 (first sound must come within 3.5 s, once, or the system voice takes over for the visit). The WebGPU path never finished loading in the headless test.
@@ -133,6 +137,9 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 - `--replies claude|none`: who writes her lines there (none = the site does; `/reply` and `/ask` then answer 409).
   `/health` says `where` (pc or vast) and `replies`.
+- `/transcribe` (raw audio in, timed words out; faster-whisper, loaded on the first call): the site uses it before its own
+  Whisper (`companionHear`), for the administrator on the PC and for any member on a rented machine. Never run with real
+  speech through the tunnel.
 - `/health`, `/warm`, `/reply`, `/ask` (models: sonnet, opus, fable, haiku through Claude Code; codex only when its
   command-line tool is signed in, which it is not), `/face/start|stop`, `WS /face` (Kokoro voice → FlashHead worker).
   Answers only the origins in `ALLOWED` in `scripts/claude_bridge.py`, or the per-run token.

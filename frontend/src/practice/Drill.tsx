@@ -5,9 +5,10 @@ import { useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { speak, stopSpeaking } from './speak'
+import { browserVoiceReady } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
-import { addLook, addWords, chips, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+import { addBody, addLook, addWords, chips, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
@@ -82,12 +83,17 @@ function ModelInfo() {
   useEffect(() => {
     practiceApi.models().then(setInfo).catch(() => {})
   }, [])
-  // With the companion's face loaded, her voice and face come from this PC, whatever the site says about itself.
+  // Only what is in use right now: with the companion's face loaded her voice and face come from it; without it, from
+  // this device (Kokoro once it has loaded here, else the system voice).
   const companion = useCompanion()
-  const info: ModelsInfo | null =
-    site && companion.face
-      ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)', where: 'companion on your PC' }, interviewer: { ...site.interviewer, model: 'FlashHead', where: 'companion on your PC' } }
-      : site
+  const at = companion.where === 'vast' ? 'Companion (rented machine)' : 'Companion'
+  const info: ModelsInfo | null = !site
+    ? null
+    : companion.face
+      ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)', where: at }, interviewer: { ...site.interviewer, model: 'FlashHead', where: at } }
+      : browserVoiceReady() && site.speech?.where === 'This device'
+        ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)' } }
+        : site
   return (
     <span className="model-info">
       <button type="button" className="info-dot" aria-label="Which models are used">
@@ -99,13 +105,12 @@ function ModelInfo() {
               <span key={key} className="info-row">
                 <span className="k">{label}</span>
                 <span className="v">
+                  {info[key]?.where ? `${info[key].where} — ` : ''}
                   {info[key]?.model ?? '—'}
-                  {info[key]?.where ? ` · ${info[key].where}` : ''}
                 </span>
               </span>
             ))
           : 'Loading…'}
-        {info && <span className="info-row info-note">Each job uses the companion when it is connected, and otherwise what the site has by itself: the free Llama, a still picture, this device's voice.</span>}
       </span>
     </span>
   )
@@ -176,6 +181,7 @@ export function Drill({
   }
   const interruptions = useRef(0)
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
+  const bodyNow = useRef<{ touching: boolean; slouching: boolean } | null>(null) // null: posture and hands are not being read
 
   // Her animated face and own voice, when the companion is connected from the header (the hosted address only).
   const link = useCompanion()
@@ -277,6 +283,9 @@ export function Drill({
     let stretchSpoke = 0
     let looked = 0
     let lookSamples = 0
+    let touched = 0
+    let sunk = 0
+    let bodySamples = 0
     let sinceCut = 0
     const interrupt = (v: NonNullable<ReturnType<typeof verdict>>) => {
       if (mine !== turn.current || !recorder.current) return
@@ -297,6 +306,8 @@ export function Drill({
       stretchSpoke = 0
       if (live && lookSamples >= 20) addLook(live, looked / lookSamples)
       looked = lookSamples = 0
+      if (live && bodySamples >= 20) addBody(live, touched / bodySamples, sunk / bodySamples)
+      touched = sunk = bodySamples = 0
       if (done && done.state !== 'inactive') {
         const parts: Blob[] = []
         done.ondataavailable = (e) => e.data.size && parts.push(e.data)
@@ -344,6 +355,11 @@ export function Drill({
         if (lookNow.current !== null) {
           lookSamples += 1
           if (lookNow.current) looked += 1
+        }
+        if (bodyNow.current) {
+          bodySamples += 1
+          if (bodyNow.current.touching) touched += 1
+          if (bodyNow.current.slouching) sunk += 1
         }
         if ((sinceCut += 0.1) >= WINDOW_S) {
           sinceCut = 0
@@ -437,6 +453,7 @@ export function Drill({
     auto.current = { handsFree, finish: () => void finishAnswer() } // what the microphone timer should call now
   })
 
+  bodyNow.current = face.status === 'on' ? face.body : null
   lookNow.current = face.status === 'on' && face.live ? face.live.facePresent && face.live.lookingAtCamera : null
   const toggleCoaching = (on: boolean) => {
     setCoaching(on)
@@ -521,7 +538,7 @@ export function Drill({
                   </label>
                   <label className="handsfree">
                     <input type="checkbox" checked={coaching} onChange={(e) => toggleCoaching(e.target.checked)} />
-                    <span>Live coach: she stops me when fillers, rushing or wandering eyes pile up, says what to change, and we start again</span>
+                    <span>Live coach: she stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
                   </label>
                   {stopped && <p className="coach-stopped" role="status">She stopped you for: {stopped}</p>}
                 </>
@@ -585,7 +602,7 @@ export function Drill({
             <>
               <button className="link" onClick={() => void face.enable()}>
                 <Icon name="camera" />
-                Get tips on eye contact and expression
+                Get tips on eye contact, posture and hands
               </button>
               <p className="muted camera-note">Uses your camera. Your video stays on this device.</p>
             </>

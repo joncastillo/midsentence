@@ -11,7 +11,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { FaceLandmarker } from '@mediapipe/tasks-vision'
+import type { FaceLandmarker, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
+import { baseline, bodySample, isSlouching, summariseBody, type BodySample, type Point } from './bodyMetrics'
 import { absentSample, sampleFromFace, summarise } from './faceMetrics.ts'
 import type { FaceSample, FaceSummary } from './faceMetrics.ts'
 
@@ -63,6 +64,22 @@ async function createLandmarker(): Promise<FaceLandmarker> {
   }
 }
 
+/** Shoulders and hands, when the device can run them as well: without them only the face is read. */
+async function createBody(): Promise<{ pose: PoseLandmarker; hands: HandLandmarker } | null> {
+  try {
+    const { vision, fileset } = await loadRuntime()
+    const pose = await vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: `${ASSETS}/pose_landmarker_lite.task`, delegate: 'GPU' }, runningMode: 'VIDEO', numPoses: 1 })
+    const hands = await vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: `${ASSETS}/hand_landmarker.task`, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2 })
+    return { pose, hands }
+  } catch {
+    return null
+  }
+}
+const BODY_INTERVAL_MS = 250
+
+/** What the body is doing right now, for the live coach. */
+export type BodyNow = { touching: boolean; slouching: boolean }
+
 function cameraErrorStatus(err: unknown): 'blocked' | 'unsupported' {
   const name = err instanceof DOMException ? err.name : ''
   // NotReadableError: a camera exists but another program holds it, which the user can fix like a permission.
@@ -73,6 +90,8 @@ export function useFaceSignals(): {
   videoRef: RefObject<HTMLVideoElement | null>
   status: FaceSignalsStatus
   live: FaceSample | null
+  /** posture and hands right now; null when they are not being read */
+  body: BodyNow | null
   enable(): Promise<void>
   disable(): void
   beginAnswer(): void
@@ -84,6 +103,8 @@ export function useFaceSignals(): {
 
   const statusRef = useRef<FaceSignalsStatus>('off')
   const samplesRef = useRef<FaceSample[] | null>(null) // non-null only between beginAnswer() and endAnswer()
+  const bodyRef = useRef<BodySample[] | null>(null) // the same, for shoulders and hands
+  const [body, setBody] = useState<BodyNow | null>(null)
   const generationRef = useRef(0) // bumped on every teardown; stale async work compares and gives up
   const cleanupRef = useRef<() => void>(() => {}) // releases whatever the current enable() has acquired so far
 
@@ -151,6 +172,16 @@ export function useFaceSignals(): {
       return
     }
 
+    const bodyModels = await createBody()
+    if (stale()) {
+      landmarker.close()
+      bodyModels?.pose.close()
+      bodyModels?.hands.close()
+      return
+    }
+    let lastBody = -Infinity
+    let bodyBefore: { t: number; wrists: Point[] } | null = null
+
     // ---- Analysis loop ----
     const t0 = performance.now()
     let stopped = false
@@ -182,6 +213,16 @@ export function useFaceSignals(): {
         if (now - lastLive >= LIVE_UPDATE_MS) {
           lastLive = now
           setLive(sample)
+        }
+        if (bodyModels && now - lastBody >= BODY_INTERVAL_MS) {
+          lastBody = now
+          const pose = bodyModels.pose.detectForVideo(video, stamp).landmarks?.[0]
+          const hands = bodyModels.hands.detectForVideo(video, stamp).landmarks ?? []
+          const made = bodySample(t, pose, hands, bodyBefore)
+          bodyBefore = { t, wrists: made.wrists }
+          const kept = bodyRef.current
+          kept?.push(made.sample)
+          setBody({ touching: made.sample.handOnFace, slouching: kept ? isSlouching(made.sample, baseline(kept)) : false })
         }
       } catch {
         // One bad frame (for example the video element resizing mid-read) is not worth stopping for.
@@ -244,9 +285,12 @@ export function useFaceSignals(): {
       if (video && video.srcObject === stream) video.srcObject = null
       try {
         landmarker.close()
+        bodyModels?.pose.close()
+        bodyModels?.hands.close()
       } catch {
         // already closed
       }
+      setBody(null)
     }
 
     setStatus('on')
@@ -255,13 +299,21 @@ export function useFaceSignals(): {
 
   const beginAnswer = useCallback(() => {
     samplesRef.current = []
+    bodyRef.current = []
   }, [])
 
   const endAnswer = useCallback((): FaceSummary | null => {
     const samples = samplesRef.current
     samplesRef.current = null
+    const bodySamples = bodyRef.current
+    bodyRef.current = null
     if (statusRef.current !== 'on' || !samples || samples.length === 0) return null
-    return summarise(samples)
+    const summary = summarise(samples)
+    const posture = bodySamples ? summariseBody(bodySamples) : null
+    if (!posture) return summary
+    // The scorer shows the first three notes: the face's first, then the body's, then whatever is left.
+    const [first, ...rest] = summary.notes
+    return { ...summary, body: posture, notes: [...(first ? [first] : []), ...posture.notes, ...rest].slice(0, 3) }
   }, [])
 
   // Unmount: stop the camera and free the model. No state updates here.
@@ -274,5 +326,5 @@ export function useFaceSignals(): {
     [teardown],
   )
 
-  return { videoRef, status, live, enable, disable, beginAnswer, endAnswer }
+  return { videoRef, status, live, body, enable, disable, beginAnswer, endAnswer }
 }

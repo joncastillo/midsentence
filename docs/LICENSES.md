@@ -26,6 +26,7 @@ Animation, clothing and set assets are added to this table when they are brought
 | Kokoro 82M + kokoro-onnx | Apache-2.0 / MIT | Interviewer's voice in the drill. Uses espeak-ng (GPL-3.0) through `espeakng-loader` for phonemes. |
 | faster-whisper / Whisper large-v3-turbo | MIT | Transcription of answers. CTranslate2 MIT. |
 | Qwen3 14B via Ollama | Apache-2.0 (model), MIT (Ollama) | Coach. Check the model card of whichever tag is configured. |
+| MediaPipe `pose_landmarker_lite.task`, `hand_landmarker.task` | Apache-2.0 | Posture and hands in the browser; same folder. |
 | MediaPipe Tasks Vision + face_landmarker.task | Apache-2.0 | Camera signals in the browser; files in `frontend/public/mediapipe/`. |
 | pypdf / python-docx | BSD-3-Clause / MIT | Resume and job-description text extraction. |
 | Ditto (trial, not used) | Apache-2.0 code; weights licence not checked | Dropped by the user. TensorRT is NVIDIA proprietary, free to use. |

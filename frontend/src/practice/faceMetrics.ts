@@ -53,6 +53,8 @@ export type FaceSummary = {
   expressiveness: number
   /** 0-3 short plain-English coaching observations */
   notes: string[]
+  /** posture and hands, when the device could read them too (bodyMetrics.ts) */
+  body?: import('./bodyMetrics').BodySummary
 }
 
 /** One blendshape score as MediaPipe reports it (`faceBlendshapes[0].categories[i]`). */

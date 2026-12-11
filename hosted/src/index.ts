@@ -5,7 +5,7 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionCoach, companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
+import { companionCoach, companionHear, companionWouldHear, companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -399,10 +399,11 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const cf = 'Cloudflare'
     return json({
       // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
-      coach: user.is_admin && (await companionCoach(env).catch(() => null)) ? { model: 'Claude Code', where: 'companion on the PC; the free Llama if it does not answer' } : { model: COACH_MODEL, where: cf },
-      transcription: { model: TRANSCRIBE_MODEL, where: cf },
-      interviewer: { model: 'Still picture', where: 'not animated here' },
-      speech: { model: 'Built-in speech', where: 'your device' },
+      // Only what will be used as things stand now. The page replaces voice and face when the companion is connected.
+      coach: user.is_admin && (await companionCoach(env).catch(() => null)) ? { model: 'Claude Code', where: 'Companion' } : { model: short(COACH_MODEL), where: cf },
+      transcription: (await companionWouldHear(env, user.is_admin)) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion' } : { model: short(TRANSCRIBE_MODEL), where: cf },
+      interviewer: { model: 'still picture', where: 'This device' },
+      speech: { model: 'system voice', where: 'This device' },
       voice: { model: null, where: 'not available here' },
     })
   }
@@ -410,7 +411,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
   if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user)
   if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
-  if (path === 'transcribe' && request.method === 'POST') return transcribeNow(request, env)
+  if (path === 'transcribe' && request.method === 'POST') return transcribeNow(request, env, user)
   return fail(404, 'Not found')
 }
 
@@ -463,11 +464,15 @@ function parseWords(raw: string): Word[] | null {
   }
 }
 
-async function heardFrom(audio: unknown, env: Env): Promise<{ text: string; words: Word[] } | Response> {
+async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: string; words: Word[] } | Response> {
   if (!(audio instanceof File) || audio.size < 2000) return fail(422, 'No audio was recorded. Check the microphone and try again.')
   if (audio.size > MAX_AUDIO_BYTES) return fail(422, 'That recording is too long. Keep an answer under about five minutes.')
+  const bytes = new Uint8Array(await audio.arrayBuffer())
+  // Whisper on the companion when there is one for this person; the site's own model when not, or when that fails.
+  const there = await companionHear(env, bytes, user.is_admin)
+  if (there) return there
   try {
-    const heard = await transcribe(env.AI as never, new Uint8Array(await audio.arrayBuffer()), 'en')
+    const heard = await transcribe(env.AI as never, bytes, 'en')
     await spend(env, heard.neurons)
     return heard
   } catch (e) {
@@ -477,12 +482,15 @@ async function heardFrom(audio: unknown, env: Env): Promise<{ text: string; word
 }
 
 /** Speech to timed words, nothing stored: called as soon as you pause, so the wait that decides you have finished is spent transcribing. */
-async function transcribeNow(request: Request, env: Env): Promise<Response> {
+async function transcribeNow(request: Request, env: Env, user: User): Promise<Response> {
   const form = await request.formData().catch(() => null)
   if (!(await allowanceLeft(env))) return fail(429, USED_UP)
-  const heard = await heardFrom(form?.get('audio') as unknown, env)
+  const heard = await heardFrom(form?.get('audio') as unknown, env, user)
   return heard instanceof Response ? heard : json({ text: heard.text, words: heard.words })
 }
+
+/** A model's short name: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' is 'llama-3.3-70b'. */
+const short = (model: string) => (model.split('/').pop() ?? model).replace(/-(instruct|fp8|fast).*$/, '')
 
 /** One spoken answer: transcribe, measure delivery, score against the rubric, store, and return the feedback. */
 async function attempt(request: Request, env: Env, user: User): Promise<Response> {
@@ -509,7 +517,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     if (!words) return fail(422, "The answer's words could not be read. Try again.")
     heard = { text: words.map((w) => w.text).join('').trim(), words }
   } else {
-    const made = await heardFrom(audio, env)
+    const made = await heardFrom(audio, env, user)
     if (made instanceof Response) return made
     heard = made
   }

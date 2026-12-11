@@ -303,6 +303,20 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         except RuntimeError as e:
             raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
 
+    @app.post("/transcribe")
+    async def hear(request: Request) -> dict[str, Any]:
+        """Speech to timed words with faster-whisper on this machine (loaded on the first call, kept after). The body is
+        the recording itself. Nothing is stored and nothing of the answer is logged."""
+        audio = await request.body()
+        if not 2000 <= len(audio) <= 25_000_000:
+            raise HTTPException(422, detail="That recording is empty or too long.")
+        from .practice.transcribe import transcribe
+        try:
+            text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device)
+        except Exception as e:  # any decoding or model failure: the site falls back to its own model
+            raise HTTPException(502, detail=f"Could not transcribe here: {type(e).__name__}") from e
+        return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
+
     @app.post("/ask")
     async def ask(body: Question) -> dict[str, str]:
         """Hints during the interview and the review after it: the site's instructions and request, as they are."""
