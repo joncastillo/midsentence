@@ -2749,3 +2749,8 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 /* Companion on: which models are in use, at the top of its hover panel. */
 .companion-models { margin: var(--space-2) 0 var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
 .companion-models dd { text-align: left; }
+
+/* Customized questions: write them again. */
+.regen { flex: none; min-height: 2.1rem; padding: 0 0.8rem; font-size: var(--fs-sm); }
+.practice-section .section-head > div { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.practice-home .home-regen { justify-self: start; align-self: start; background: var(--surface-strong); }

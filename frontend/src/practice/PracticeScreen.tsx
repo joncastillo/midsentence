@@ -100,6 +100,23 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
     )
   }
 
+  /** Writes the questions of several groups again, one after another (each is one request to the model). */
+  const regenerate = async (list: { s: Section; g: Group }[]) => {
+    if (list.some((x) => x.g.questions.length) && !window.confirm(`Write ${list.length === 1 ? 'these questions' : `all ${list.length} groups of questions`} again? The current ones are replaced, and their scores no longer count toward this screen.`)) return
+    setError(null)
+    try {
+      for (const [i, x] of list.entries()) {
+        setBusy(list.length === 1 ? x.g.id : `Writing ${i + 1} of ${list.length}...`)
+        await practiceApi.generate(x.s.id, x.g.id)
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      await load()
+      setBusy(null)
+    }
+  }
+
   if (section) {
     const generate = (g: Group) => {
       setBusy(g.id)
@@ -119,6 +136,11 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         <div className="section-head">
           <div>
             <h3 className="section-title">{section.title}</h3>
+            {section.kind === 'generated' && (
+              <button className="regen" disabled={busy !== null} onClick={() => void regenerate(section.groups.map((g) => ({ s: section, g })))}>
+                {busy?.startsWith('Writing') ? busy : 'Regenerate all'}
+              </button>
+            )}
             <p className="muted">{section.summary}</p>
           </div>
           <Art ids={[section.id]} />
@@ -162,7 +184,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
               </header>
               {section.kind === 'generated' && (
                 <button disabled={busy !== null} onClick={() => generate(g)}>
-                  {busy === g.id ? 'Writing questions for your role...' : g.questions.length ? 'Write new questions' : 'Write my questions'}
+                  {busy === g.id ? 'Writing questions for your role...' : g.questions.length ? 'Regenerate' : 'Write my questions'}
                 </button>
               )}
               <ol className="questions">
@@ -220,6 +242,11 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         </div>
       </section>
       <div className="sections">
+        {kind === 'generated' && (
+          <button className="regen home-regen" disabled={busy !== null} onClick={() => void regenerate(course.sections.flatMap((s) => s.groups.map((g) => ({ s, g }))))}>
+            {busy ?? 'Regenerate all questions'}
+          </button>
+        )}
         {course.sections.map((s, i) => {
           const c = count(s)
           const complete = c.total > 0 && c.done === c.total

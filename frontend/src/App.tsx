@@ -177,7 +177,7 @@ export default function App() {
         {admin && <RentalHud status={status} onStatus={setStatus} />}
 
         <main id="main" tabIndex={-1}>
-          <h2 className="page-title">{screen}</h2>
+          <h2 className="page-title">{screen === "Practice" || screen === "Custom" ? TAB[screen].label : screen}</h2>
           {companion.face && companion.slow && (
             <p className="notice gpu-busy" role="alert">
               {GPU_BUSY}
