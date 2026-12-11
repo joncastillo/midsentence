@@ -79,6 +79,19 @@ const PATHS = {
   ),
   upload: <path d="M12 16V5m-5 5 5-5 5 5M5 19h14" />,
   spark: <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />,
+  // The header's buttons on a phone, where their words do not fit (user, 2026-12-12).
+  // Claude Code connected, on a phone (user, 2026-12-12: "claude code on could be the anthropic logo"): a starburst drawn
+  // after Claude's mark, not Anthropic's artwork.
+  claude: <path d="M14.1 12.6L21.2 14.5M13.6 13.6L17.1 17.1M12.6 14.1L14.5 21.2M11.4 14.1L10.1 19.0M10.4 13.6L5.3 18.7M9.9 12.6L5.0 13.9M9.9 11.4L2.8 9.5M10.4 10.4L6.9 6.9M11.4 9.9L9.5 2.8M12.6 9.9L13.9 5.0M13.6 10.4L18.7 5.3M14.1 11.4L19.0 10.1" strokeWidth="2.4" />,
+  plug: <path d="M9 3v5m6-5v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0V8Zm5.5 9v4" />,
+  power: <path d="M12 3v8m5.7-4.7a8 8 0 1 1-11.4 0" />,
+  server: (
+    <>
+      <rect x="4" y="4" width="16" height="7" rx="1.5" />
+      <rect x="4" y="13" width="16" height="7" rx="1.5" />
+      <path d="M8 7.5h.01M8 16.5h.01" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof PATHS

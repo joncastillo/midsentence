@@ -5,6 +5,7 @@
  * picked with the header switch (data-theme on <html>, set in theme.ts).
  */
 :root {
+  --claude: #d97757; /* Claude's orange, for its mark in the header */
   color-scheme: light;
   --on-art: #12261b; /* the name and titles written straight on the picture */
   --on-art-shadow: none;

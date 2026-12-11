@@ -492,8 +492,9 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
               Last rental failed
             </button>
           )}
-          <button className="rental-rent" disabled={companion} title={why} onClick={() => setOpen(true)}>
-            Rent GPU server now
+          <button className="rental-rent" disabled={companion} title={why ?? 'Rent GPU server now'} aria-label="Rent GPU server now" onClick={() => setOpen(true)}>
+            <span className="btn-text">Rent GPU server now</span>
+            <span className="btn-icon" aria-hidden="true"><Icon name="server" /></span>
           </button>
           <button className="rental-gear" aria-label="GPU prices and limits" title="GPU prices and limits" onClick={() => setOpen(true)}>
             <Icon name="settings" />

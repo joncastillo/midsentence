@@ -109,22 +109,30 @@ export function CompanionBox() {
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
           {/* A phone has no room for the words: it shows this short form after the dot instead. */}
-          <span className="companion-state" role="status" data-short={pairing && !busy ? 'Pairing' : on ? 'On' : busy ? '' : link.found && !link.hasFace ? 'Claude Code on' : ''}>{state}</span>
+          <span className="companion-state" role="status" data-short={pairing && !busy ? 'Pairing' : on ? 'On' : ''}>{state}</span>
+          {!pairing && !on && !busy && link.found && !link.hasFace && (
+            <span className="claude-mark" title="Claude Code connected" aria-hidden="true">
+              <Icon name="claude" />
+            </span>
+          )}
         </>
       )}
       {on && (
-        <button className="companion-off" onClick={sleepFace} title="Unload the face and free the graphics memory">
-          Disconnect
+        <button className="companion-off" onClick={sleepFace} aria-label="Disconnect" title="Disconnect: unload the face and free the graphics memory">
+          <span className="btn-text">Disconnect</span>
+          <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
       {!on && !busy && link.found && !link.hasFace && (
-        <button className="companion-off" onClick={disconnectCompanion} title="Stop using Claude Code on the companion from this device: the site's free model writes and scores until you connect again">
-          Disconnect
+        <button className="companion-off" onClick={disconnectCompanion} aria-label="Disconnect" title="Disconnect: stop using Claude Code on the companion from this device; the site's free model writes and scores until you connect again">
+          <span className="btn-text">Disconnect</span>
+          <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
       {!on && !busy && (link.hasFace || !link.found) && (
-        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()}>
-          Connect companion
+        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
+          <span className="btn-text">Connect companion</span>
+          <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
         </button>
       )}
       <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => (open ? close() : setOpen(true))}>

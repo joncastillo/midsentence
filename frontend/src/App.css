@@ -3176,3 +3176,17 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 /* Companion box: the device voice picker (user, 2026-12-12). */
 .device-voice { display: flex; flex-direction: column; gap: var(--space-1); }
 .device-voice select { max-width: 100%; }
+
+/* Header buttons as icons on a phone (user, 2026-12-12: with Claude Code connected the words pushed the light/dark
+   switch and Sign out past the right edge). The words stay on a wider screen and in the hover text. Last, so it beats
+   the earlier phone rules that wrote short words with ::after. */
+.btn-icon, .claude-mark { display: none; }
+@media (max-width: 720px) {
+  .account .btn-icon { display: inline-flex; }
+  .account .claude-mark { display: inline-flex; color: var(--claude); }
+  .account .claude-mark .icon { width: 20px; height: 20px; }
+  .account .btn-text { display: none; }
+  .account .rental-rent, .account .companion-connect, .account .companion-off { font-size: var(--fs-sm); padding: 0; width: 2.25rem; min-width: 2.25rem; justify-content: center; display: inline-flex; align-items: center; }
+  .account .rental-rent::after, .account .companion-connect::after { content: none; }
+  .account .btn-icon .icon { width: 18px; height: 18px; }
+}
