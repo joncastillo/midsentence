@@ -55,13 +55,12 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
 
   return (
     <div className="signin">
-      <img className="signin-photo" src="/signin.jpg" alt="" width={832} height={1024} />
+      <img className="signin-photo" src="/art/behavioral.jpg" alt="" width={1024} height={768} />
       <form className="panel signin-card" onSubmit={submit}>
         <div className="brand">
           <Logo />
           <h1 className="wordmark">MidSentence</h1>
         </div>
-        <p className="lede">Interview practice, spoken aloud.</p>
         <h2 className="visually-hidden">{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
         <label className="field">
           <span className="field-label">Your name</span>

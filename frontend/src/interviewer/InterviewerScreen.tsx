@@ -3,6 +3,8 @@ import { HERE } from '../interview/companion'
 import { facePictureChanged, HerPicture } from './face'
 
 type Picture = { id?: string; png: string; custom: boolean }
+type Made = { id: string; description: string; made: number; current: boolean; src?: string }
+const DEFAULT = 'default' // the built-in portrait, always offered first
 
 async function companion<T>(path: string, body?: unknown): Promise<T> {
   let r: Response
@@ -36,19 +38,30 @@ const START = 'A woman in her mid thirties with shoulder-length dark hair, a cal
 /** The administrator's page for who the interviewer is: her face (made with Krea on the PC) and, later, her voice. */
 export function InterviewerScreen() {
   const [wish, setWish] = useState(START)
-  const [made, setMade] = useState<Picture[]>([])
+  const [made, setMade] = useState<Made[]>([])
   const [picked, setPicked] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'create' | 'use' | 'original' | null>(null)
+  const [busy, setBusy] = useState<'create' | 'use' | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [custom, setCustom] = useState<boolean | null>(null)
+  const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
+
+  // Everything drawn before and still kept on the PC, newest first. The pictures arrive one by one.
+  const loadHistory = async () => {
+    const h = await companion<{ made: Made[]; custom: boolean }>('/face/history')
+    setCustom(h.custom)
+    setMade((old) => h.made.map((m) => ({ ...m, src: old.find((o) => o.id === m.id)?.src })))
+    for (const m of h.made) {
+      const r = await fetch(`${HERE}/face/made/${m.id}`).catch(() => null)
+      if (!r?.ok) continue
+      const src = URL.createObjectURL(await r.blob())
+      setMade((now) => now.map((o) => (o.id === m.id && !o.src ? { ...o, src } : o)))
+    }
+  }
   useEffect(() => {
-    companion<Picture>('/face/picture')
-      .then((p) => setCustom(p.custom))
-      .catch(() => setCustom(null))
+    loadHistory().catch(() => setCustom(null))
   }, [])
 
-  const run = async (what: 'create' | 'use' | 'original', work: () => Promise<string | null>) => {
+  const run = async (what: 'create' | 'use', work: () => Promise<string | null>) => {
     setBusy(what)
     setError(null)
     setNote(null)
@@ -63,34 +76,33 @@ export function InterviewerScreen() {
   const create = () =>
     run('create', async () => {
       const p = await companion<Picture>('/face/create', { description: wish })
-      setMade((m) => [p, ...m])
       setPicked(p.id ?? null)
+      await loadHistory()
       return null
     })
   const use = () =>
     run('use', async () => {
+      if (picked === DEFAULT) {
+        await companion<Picture>('/face/original', {})
+        await fetch('/api/interviewer/face.jpg', { method: 'DELETE' })
+        facePictureChanged()
+        await loadHistory()
+        return 'Back to the default face.'
+      }
       const p = await companion<Picture>('/face/use', { id: picked })
       const r = await fetch('/api/interviewer/face.jpg', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await toJpeg(p.png) })
-      setCustom(true)
       facePictureChanged()
+      await loadHistory()
       return r.ok ? 'This is her face now. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
     })
-  const original = () =>
-    run('original', async () => {
-      await companion<Picture>('/face/original', {})
-      await fetch('/api/interviewer/face.jpg', { method: 'DELETE' })
-      setCustom(false)
-      setPicked(null)
-      facePictureChanged()
-      return 'Back to the original face.'
-    })
+  const inUse = custom === false ? DEFAULT : (made.find((m) => m.current)?.id ?? null)
 
   return (
     <div className="interviewer-page">
       <section className="panel face-maker">
         <div className="face-now">
           <HerPicture className="face-current" width={768} height={768} />
-          <p className="eyebrow">Her face now{custom ? ' (made here)' : ''}</p>
+          <p className="eyebrow">Her face now{custom ? ' (made here)' : custom === false ? ' (the default)' : ''}</p>
         </div>
         <div className="face-form">
           <h3>Her face</h3>
@@ -107,27 +119,41 @@ export function InterviewerScreen() {
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
               {busy === 'create' ? 'Drawing… (about fifteen seconds, longer if ComfyUI is busy)' : made.length ? 'Draw another' : 'Draw a face'}
             </button>
-            {custom && (
-              <button disabled={busy !== null} onClick={() => void original()}>
-                Back to the original
-              </button>
-            )}
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           {note && <p className="notice" role="status">{note}</p>}
         </div>
-        {made.length > 0 && (
-          <div className="face-made">
-            {made.map((p) => (
-              <button key={p.id} className={`face-pick ${picked === p.id ? 'on' : ''}`} aria-pressed={picked === p.id} onClick={() => setPicked(p.id ?? null)}>
-                <img src={dataUrl(p.png)} alt="A portrait Krea drew" width={1024} height={1024} />
+        <div className="face-made">
+          <h4 className="eyebrow">Faces{made.length ? ` (the default and the last ${made.length} drawn)` : ''}</h4>
+          <div className="face-grid">
+            <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
+              <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
+              <span className="face-cap">Default{inUse === DEFAULT ? ' · in use' : ''}</span>
+            </button>
+            {made.map((m) => (
+              <button
+                key={m.id}
+                className={`face-pick ${picked === m.id ? 'on' : ''}`}
+                aria-pressed={picked === m.id}
+                title={m.description}
+                onClick={() => {
+                  setPicked(m.id)
+                  if (m.description) setWish(m.description)
+                }}
+              >
+                {m.src ? <img src={m.src} alt={m.description || 'A portrait Krea drew'} width={1024} height={1024} /> : <span className="face-wait" />}
+                <span className="face-cap">
+                  {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                  {inUse === m.id ? ' · in use' : ''}
+                </span>
               </button>
             ))}
-            <button className="primary" disabled={busy !== null || !picked} onClick={() => void use()}>
-              {busy === 'use' ? 'Setting…' : 'Use the selected face'}
-            </button>
           </div>
-        )}
+          {custom === null && <p className="muted small-text">The faces drawn before are kept on the PC: they show here when the companion is running and this page is open on that PC.</p>}
+          <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
+            {busy === 'use' ? 'Setting…' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
+          </button>
+        </div>
       </section>
       <section className="panel">
         <h3>Her voice</h3>

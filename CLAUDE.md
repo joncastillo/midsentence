@@ -72,7 +72,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress**: placeholder only.
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
-  `/face/original`, `/face/picture`; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
+  `/face/original`, `/face/picture`, `/face/history`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
   it) and the page stores a 768 px JPEG on the site (`/api/interviewer/face.jpg`, `face_jpg` in `midsentence_settings`);
   `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
@@ -129,17 +129,18 @@ and runs Sophon v2 (29B) with her FlashHead face; the Worker reaches it through 
 conversation has been held this way (2026-12-11). A cron destroys the machine at the budget cap or after 30 idle minutes.
 See `docs/REFERENCE.md` before touching any of it.
 
-## Look (user's references, 2026-12-11)
+## Look (direction B, chosen by the user from three previews, 2026-12-11)
 
-One dark theme, tokens in `frontend/src/index.css`: black ground, grey text, square corners, hairlines instead of shadows,
-no colour in the chrome except green for "passed", orange/red on feedback and the red dash of the logo.
-Colour arrives through geometric pictures drawn in the page (`frontend/src/GeoArt.tsx`: a seeded grid of circles, quarter
-circles, triangles, stripes and rings in six colours; one per section, group and question, and a large faint one fixed behind each page, `.page-bg`).
-No marquee, no title taglines and no introductory blurbs under page titles: the user called them cheesy (2026-12-11). The user rejected staged still-life photographs for these (user asked for "artsy and fun", 2026-12-11). Headings and the question are light Fraunces (large); labels,
-tabs and buttons are uppercase JetBrains Mono; running text is Inter. The drill's question and the sign-in card are white
-panels (the same tokens turned over on `.drill-question`, `.signin-card`), with her picture filling the side beside it.
-The overrides sit in the "2026-12 restyle" block at the end of `App.css`. The user disliked the earlier cream, serif,
-teal-and-amber, rounded look ("smells strongly of ai"): do not bring back gradients, pills, sparkle icons or drop edges.
+Light and dark themes, tokens in `frontend/src/index.css` (`:root` and `:root[data-theme='dark']`; `theme.ts` applies the
+person's choice from the header switch, else the system's). A top bar across the window, pill tabs, rounded cards with
+soft shadows, one blue accent, Inter throughout (mono only for numbers and keys). Never name a colour in `App.css` except
+through a token, or one theme breaks. The current rules are the "Direction B" block at the end of `App.css`.
+Colour arrives through painted pictures made with Krea in a flat geometric gouache style (`frontend/public/art/<id>.jpg`,
+shown by `frontend/src/Art.tsx`; `HAVE` lists the ids that exist: sections by id, groups as `g_<id>`, questions by id).
+Only the three sections are painted so far; the rest need the card free (her face unloaded).
+The user rejected, in order: a cream serif rounded look ("smells strongly of ai"), a black square hairline look, staged
+still-life photographs, and pictures drawn in code (SVG shapes): they want real painted images. No marquee, no title
+taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no sparkle icons.
 
 ## Not yet seen working
 
@@ -154,8 +155,9 @@ Say so when relevant; do not describe these as working.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
 - Tidying of a Word file or a real resume (one made-up PDF was tried).
-- The new look on the feedback, recording, review, Models, Settings and Vast screens (only Practice, a question, Profile,
-  Interview and sign-in were looked at, in Chromium and iPhone-size WebKit).
+- Direction B on the feedback, recording, review, Interviewer, Models, Settings and Vast screens (only Practice, a section,
+  a question, Profile, Interview and sign-in were looked at, light and dark, in Chromium and iPhone-size WebKit).
+- The Interviewer tab's face history and default tile, and the companion freeing an idle ComfyUI before loading her face.
 
 ## Pitfalls
 

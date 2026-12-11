@@ -5,6 +5,7 @@ The picture is of an invented person. It is kept as a candidate until the owner 
 """
 from __future__ import annotations
 
+import filecmp
 import json
 import os
 import re
@@ -24,7 +25,7 @@ SIZE = 1024   # the original portrait is 1024 x 1024
 FRAME = ("Studio portrait photograph of an invented character (a person, or whatever the description says) who resembles no real or famous person, head and shoulders, facing the camera "
          "squarely, looking into the lens, mouth closed with a slight friendly smile, both eyes open, face evenly lit and fully "
          "visible, nothing covering the face, plain softly blurred office background, sharp focus. The character: ")
-KEEP = 12   # candidates kept on disk
+KEEP = 24   # candidates kept on disk: the history the Interviewer tab shows
 
 
 class PortraitError(RuntimeError):
@@ -75,8 +76,10 @@ def create(description: str, folder: Path, wait_s: float = 240) -> tuple[str, Pa
         name = secrets.token_hex(6)
         path = folder / f"{name}.png"
         path.write_bytes(_get("/view?" + urllib.parse.urlencode(images[0])))
+        path.with_suffix(".txt").write_text(description.strip(), encoding="utf-8")   # what was asked for, shown in the history
         for old in sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
             old.unlink(missing_ok=True)
+            old.with_suffix(".txt").unlink(missing_ok=True)
         return name, path
     raise PortraitError("ComfyUI did not finish in time: it may be busy with other pictures. Try again.")
 
@@ -90,3 +93,33 @@ def candidate(folder: Path, name: str) -> Path:
 def use(folder: Path, name: str, custom: Path) -> Path:
     shutil.copyfile(candidate(folder, name), custom)
     return custom
+
+
+def history(folder: Path, custom: Path) -> list[dict]:
+    """Every portrait still kept, newest first: its id, what was asked for, when, and whether it is her face now."""
+    made = []
+    for png in sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not re.fullmatch(r"[0-9a-f]{12}", png.stem):
+            continue
+        note = png.with_suffix(".txt")
+        made.append({
+            "id": png.stem,
+            "description": note.read_text(encoding="utf-8") if note.exists() else "",
+            "made": int(png.stat().st_mtime),
+            "current": custom.exists() and filecmp.cmp(png, custom, shallow=False),
+        })
+    return made
+
+
+def release() -> bool:
+    """Asks an idle ComfyUI to unload its models, so her face (about 8 GB) fits beside it on the card. It loads them again by
+    itself for its next picture. Does nothing while ComfyUI has work queued or is not running. True when it was asked."""
+    try:
+        queue = json.loads(_get("/queue"))
+        if queue.get("queue_running") or queue.get("queue_pending"):
+            return False
+        req = urllib.request.Request(COMFY + "/free", data=b'{"unload_models": true, "free_memory": true}', headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10):
+            return True
+    except (OSError, ValueError):
+        return False

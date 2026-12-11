@@ -1,155 +1,248 @@
-import { useEffect, useState } from 'react'
-import { GeoArt } from './GeoArt'
-import './App.css'
-import { api, type AppConfig, type Health, type RentalStatus } from './api'
-import { authApi, SignIn, type User } from './auth/SignIn'
-import { CompanionBox } from './CompanionBox'
-import { Icon, Logo, type IconName } from './Icons'
-import { InterviewScreen } from './interview/InterviewScreen'
-import { InterviewerScreen } from './interviewer/InterviewerScreen'
-import { HostedRentalBox, OrphanCheck, PcRentalBox, RentalHud } from './RentalHud'
-import { Settings } from './Settings'
-import { ModelsScreen } from './models/ModelsScreen'
-import { PracticeScreen } from './practice/PracticeScreen'
-import { ProfileScreen } from './profile/ProfileScreen'
+import { useEffect, useState } from "react";
+import "./App.css";
+import { api, type AppConfig, type Health, type RentalStatus } from "./api";
+import { authApi, SignIn, type User } from "./auth/SignIn";
+import { CompanionBox } from "./CompanionBox";
+import { Icon, Logo, type IconName } from "./Icons";
+import { InterviewScreen } from "./interview/InterviewScreen";
+import { InterviewerScreen } from "./interviewer/InterviewerScreen";
+import {
+  HostedRentalBox,
+  OrphanCheck,
+  PcRentalBox,
+  RentalHud,
+} from "./RentalHud";
+import { Settings } from "./Settings";
+import { currentTheme, toggleTheme } from "./theme";
+import { ModelsScreen } from "./models/ModelsScreen";
+import { PracticeScreen } from "./practice/PracticeScreen";
+import { ProfileScreen } from "./profile/ProfileScreen";
 
-const SCREENS = ['Profile', 'Practice', 'Mock interview', 'Progress', 'Interviewer', 'Models', 'Settings'] as const
-type Screen = (typeof SCREENS)[number]
+const SCREENS = [
+  "Profile",
+  "Practice",
+  "Mock interview",
+  "Progress",
+  "Interviewer",
+  "Models",
+  "Settings",
+] as const;
+type Screen = (typeof SCREENS)[number];
 
 const PHASE: Partial<Record<Screen, string>> = {
-  Progress: 'Not built yet. Each practice section shows how many answers you have passed.',
-}
+  Progress:
+    "Not built yet. Each practice section shows how many answers you have passed.",
+};
 
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; icon: IconName }> = {
-  Practice: { label: 'Practice', icon: 'practice' },
-  'Mock interview': { label: 'Interview', icon: 'interview' },
-  Profile: { label: 'Profile', icon: 'profile' },
-  Progress: { label: 'Progress', icon: 'progress' },
-  Interviewer: { label: 'Interviewer', icon: 'profile' },
-  Models: { label: 'Models', icon: 'models' },
-  Settings: { label: 'Settings', icon: 'settings' },
-}
+  Practice: { label: "Practice", icon: "practice" },
+  "Mock interview": { label: "Interview", icon: "interview" },
+  Profile: { label: "Profile", icon: "profile" },
+  Progress: { label: "Progress", icon: "progress" },
+  Interviewer: { label: "Interviewer", icon: "profile" },
+  Models: { label: "Models", icon: "models" },
+  Settings: { label: "Settings", icon: "settings" },
+};
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('Practice')
-  const [health, setHealth] = useState<Health | null>(null)
-  const [config, setConfig] = useState<AppConfig | null>(null)
-  const [status, setStatus] = useState<RentalStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [user, setUser] = useState<User | null | undefined>(undefined) // undefined = not checked yet
+  const [screen, setScreen] = useState<Screen>("Practice");
+  const [health, setHealth] = useState<Health | null>(null);
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [status, setStatus] = useState<RentalStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null | undefined>(undefined); // undefined = not checked yet
+  const [theme, setTheme] = useState(currentTheme);
 
   // The hosted address has no settings or rental screens yet.
-  const admin = !!user?.is_admin && !(health as { hosted?: boolean } | null)?.hosted
+  const admin =
+    !!user?.is_admin && !(health as { hosted?: boolean } | null)?.hosted;
   // Interviewer (her face and voice) is the administrator's, on the site as well as on the PC.
-  const screens = SCREENS.filter((s) => (s === 'Interviewer' ? !!user?.is_admin : admin || (s !== 'Models' && s !== 'Settings')))
+  const screens = SCREENS.filter((s) =>
+    s === "Interviewer"
+      ? !!user?.is_admin
+      : admin || (s !== "Models" && s !== "Settings"),
+  );
 
   useEffect(() => {
-    authApi.me().then(setUser).catch(() => setUser(null))
-  }, [])
+    authApi
+      .me()
+      .then(setUser)
+      .catch(() => setUser(null));
+  }, []);
 
   // Settings and rentals belong to the administrator; nobody else asks for them.
   useEffect(() => {
-    if (!admin) return
-    let alive = true
-    api.config().then((c) => alive && setConfig(c)).catch(() => {})
+    if (!admin) return;
+    let alive = true;
+    api
+      .config()
+      .then((c) => alive && setConfig(c))
+      .catch(() => {});
     return () => {
-      alive = false
-    }
-  }, [admin])
+      alive = false;
+    };
+  }, [admin]);
 
   useEffect(() => {
-    let alive = true
+    let alive = true;
     const poll = () =>
       api
         .health()
         .then((h) => alive && (setHealth(h), setError(null)))
-        .catch((e: Error) => alive && (setHealth(null), setError(e.message)))
-    poll()
-    const t = setInterval(poll, 5000)
+        .catch((e: Error) => alive && (setHealth(null), setError(e.message)));
+    poll();
+    const t = setInterval(poll, 5000);
     return () => {
-      alive = false
-      clearInterval(t)
-    }
-  }, [user])
+      alive = false;
+      clearInterval(t);
+    };
+  }, [user]);
 
   // The HUD ticks once a second while anything is rented or starting, and relaxes otherwise.
-  const live = !!status && (status.rental !== null || !['idle', 'done', 'failed', 'preempted'].includes(status.phase))
+  const live =
+    !!status &&
+    (status.rental !== null ||
+      !["idle", "done", "failed", "preempted"].includes(status.phase));
   useEffect(() => {
-    if (!admin) return
-    let alive = true
-    const poll = () => api.status().then((s) => alive && setStatus(s)).catch(() => {})
-    poll()
-    const t = setInterval(poll, live ? 1000 : 4000)
+    if (!admin) return;
+    let alive = true;
+    const poll = () =>
+      api
+        .status()
+        .then((s) => alive && setStatus(s))
+        .catch(() => {});
+    poll();
+    const t = setInterval(poll, live ? 1000 : 4000);
     return () => {
-      alive = false
-      clearInterval(t)
-    }
-  }, [live, admin])
+      alive = false;
+      clearInterval(t);
+    };
+  }, [live, admin]);
 
-  if (user === undefined) return null
-  if (user === null) return <SignIn onUser={setUser} />
+  if (user === undefined) return null;
+  if (user === null) return <SignIn onUser={setUser} />;
 
   return (
-    <div className="shell">
+    <>
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <GeoArt className="page-bg" seed={`bg-${screen}`} cols={6} rows={4} />
-      <header className="app-header">
-        <div className="brand">
-          <Logo />
-          <h1 className="wordmark">MidSentence</h1>
-        </div>
-        <nav className="tabs" aria-label="Screens">
-          {screens.map((s) => (
-            <button
-              key={s}
-              className={s === screen ? 'tab active' : 'tab'}
-              aria-current={s === screen ? 'page' : undefined}
-              aria-label={s}
-              onClick={() => setScreen(s)}
-            >
-              <Icon name={TAB[s].icon} />
-              <span className="tab-label">{TAB[s].label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="account">
-          {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
-          {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
-          {!health && <span className="status-pill" role="status">Offline</span>}
-          <span className="account-name">{user.name}</span>
-          <button className="link" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Practice')))}>
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      {admin && <RentalHud status={status} onStatus={setStatus} />}
-
-      <main id="main" tabIndex={-1}>
-        <h2 className="page-title">{screen}</h2>
-        {error && (
-          <p className="error" role="alert" title={error}>
-            We can't reach your coach right now. Check that MidSentence is running; this page keeps trying.
-          </p>
-        )}
-        {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
-        {screen === 'Practice' && <PracticeScreen onProfile={() => setScreen('Profile')} />}
-        {screen === 'Profile' && <ProfileScreen />}
-        {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
-        {screen === 'Mock interview' && <InterviewScreen />}
-        {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
-        {PHASE[screen] && (
-          <div className="art-note">
-            <GeoArt seed="progress" cols={4} rows={3} />
-            <p>{PHASE[screen]}</p>
+      {/* The bar spans the window; its contents line up with the page below. */}
+      <div className="topbar">
+        <header className="app-header">
+          <div className="brand">
+            <Logo />
+            <h1 className="wordmark">MidSentence</h1>
           </div>
-        )}
-      </main>
+          <nav className="tabs" aria-label="Screens">
+            {screens.map((s) => (
+              <button
+                key={s}
+                className={s === screen ? "tab active" : "tab"}
+                aria-current={s === screen ? "page" : undefined}
+                aria-label={s}
+                onClick={() => setScreen(s)}
+              >
+                <Icon name={TAB[s].icon} />
+                <span className="tab-label">{TAB[s].label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="account">
+            {(health as { hosted?: boolean } | null)?.hosted && (
+              <CompanionBox />
+            )}
+            {(health as { hosted?: boolean } | null)?.hosted ? (
+              <HostedRentalBox canDestroy={!!user?.is_admin} />
+            ) : (
+              admin && <PcRentalBox status={status} onStatus={setStatus} />
+            )}
+            {!health && (
+              <span className="status-pill" role="status">
+                Offline
+              </span>
+            )}
+            <button
+              className="theme-switch"
+              aria-label={
+                theme === "dark"
+                  ? "Switch to the light theme"
+                  : "Switch to the dark theme"
+              }
+              title={theme === "dark" ? "Light theme" : "Dark theme"}
+              onClick={() => setTheme(toggleTheme())}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {theme === "dark" ? (
+                  <>
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                  </>
+                ) : (
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+                )}
+              </svg>
+            </button>
+            <span className="account-name">{user.name}</span>
+            <button
+              className="link"
+              onClick={() =>
+                void authApi
+                  .logout()
+                  .then(() => (setUser(null), setScreen("Practice")))
+              }
+            >
+              Sign out
+            </button>
+          </div>
+        </header>
+      </div>
+      <div className="shell">
+        {admin && <RentalHud status={status} onStatus={setStatus} />}
 
-      {admin && health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}
-    </div>
-  )
+        <main id="main" tabIndex={-1}>
+          <h2 className="page-title">{screen}</h2>
+          {error && (
+            <p className="error" role="alert" title={error}>
+              We can't reach your coach right now. Check that MidSentence is
+              running; this page keeps trying.
+            </p>
+          )}
+          {admin && screen === "Settings" && (
+            <Settings config={config} onSaved={setConfig} />
+          )}
+          {screen === "Practice" && (
+            <PracticeScreen onProfile={() => setScreen("Profile")} />
+          )}
+          {screen === "Profile" && <ProfileScreen />}
+          {screen === "Interviewer" && user?.is_admin && <InterviewerScreen />}
+          {screen === "Mock interview" && <InterviewScreen />}
+          {admin && screen === "Models" && (
+            <ModelsScreen
+              config={config}
+              onConfig={setConfig}
+              status={status}
+              onStatus={setStatus}
+            />
+          )}
+          {PHASE[screen] && <p className="panel muted">{PHASE[screen]}</p>}
+        </main>
+
+        {admin && health && (
+          <OrphanCheck activeId={status?.rental?.instance_id ?? null} />
+        )}
+      </div>
+    </>
+  );
 }

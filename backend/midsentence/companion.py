@@ -266,6 +266,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/face/start")
     def face_start() -> dict[str, Any]:
         """Loads her face on the GPU (about 8 GB, about a minute). Safe to call again."""
+        # A ComfyUI that has finished its pictures still holds their models (15 GB and more): with them her face runs fifty
+        # times too slowly and never connects. Idle, it is asked to let go first.
+        if not app.state.neural.worker_running and portrait.release():
+            log.info("face: asked the idle ComfyUI to unload its models")
         try:
             app.state.neural.start_worker()
         except FileNotFoundError as e:
@@ -300,6 +304,17 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         except portrait.PortraitError as e:
             raise HTTPException(502, detail=str(e)) from e
         return {"id": name, **picture(path)}
+
+    @app.get("/face/history")
+    def face_history() -> dict[str, Any]:
+        return {"made": portrait.history(candidates, custom), "custom": custom.exists()}
+
+    @app.get("/face/made/{name}")
+    def face_made(name: str) -> Response:
+        try:
+            return Response(portrait.candidate(candidates, name).read_bytes(), media_type="image/png")
+        except portrait.PortraitError as e:
+            raise HTTPException(404, detail=str(e)) from e
 
     @app.post("/face/use")
     def face_use(body: FaceChoice) -> dict[str, Any]:

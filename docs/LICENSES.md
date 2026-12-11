@@ -60,8 +60,8 @@ No real person's voice is cloned without their agreement.
 
 | What | Licence | Notes |
 | --- | --- | --- |
-| Inter, JetBrains Mono, Fraunces (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Self-hosted with the site: text, labels, headings. |
+| Inter, JetBrains Mono (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Self-hosted with the site: text, labels, headings. |
 | `@anthropic-ai/sdk`, `@msgpack/msgpack` | MIT / ISC | Used by the Worker (`talk.ts`, `fish.ts`). |
-| Sign-in photograph (`frontend/public/signin.jpg`) | Generated locally with Krea 2 | Same terms as the interviewer portrait: non-commercial. |
 | `flag-icons` | MIT | Country flags in the offers table. |
-| Geometric pictures (`frontend/src/GeoArt.tsx`) and the logo | Drawn in code for this project | Ours. |
+| Painted pictures (`frontend/public/art/`) | Made for this project with Krea 2 in the owner's ComfyUI | Ours; see the Krea 2 row for the model's terms. |
+| The logo | Drawn in code for this project | Ours. |

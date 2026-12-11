@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { GeoArt } from '../GeoArt'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { useCompanion } from '../interview/companion'
@@ -77,10 +76,16 @@ const JOBS: [keyof ModelsInfo, string][] = [
 
 /** A small (i): which model does each job. Opens on hover, on keyboard focus and on tap. */
 function ModelInfo() {
-  const [info, setInfo] = useState<ModelsInfo | null>(null)
+  const [site, setInfo] = useState<ModelsInfo | null>(null)
   useEffect(() => {
     practiceApi.models().then(setInfo).catch(() => {})
   }, [])
+  // With the companion's face loaded, her voice and face come from this PC, whatever the site says about itself.
+  const companion = useCompanion()
+  const info: ModelsInfo | null =
+    site && companion.face
+      ? { ...site, speech: { ...site.speech, model: 'Kokoro (emma)', where: 'companion on your PC' }, interviewer: { ...site.interviewer, model: 'FlashHead', where: 'companion on your PC' } }
+      : site
   return (
     <span className="model-info">
       <button type="button" className="info-dot" aria-label="Which models are used">
@@ -98,6 +103,7 @@ function ModelInfo() {
               </span>
             ))
           : 'Loading…'}
+        {info && <span className="info-row info-note">Claude Code (through the companion) writes her replies in the mock interview. Practice answers are scored by the coach above.</span>}
       </span>
     </span>
   )
@@ -361,7 +367,6 @@ export function Drill({
           {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
         </div>
         <div className="drill-question">
-          <GeoArt className="question-art" seed={question.id} cols={3} rows={3} />
           <p className="eyebrow">
             Your question <ModelInfo />
           </p>
