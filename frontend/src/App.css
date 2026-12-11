@@ -2999,3 +2999,6 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 
 /* Advice read aloud: a stop button in the dialog's head while she reads. */
 .advice-head .advice-stop { margin-left: auto; border-color: var(--accent); color: var(--accent); }
+
+/* Phone: the companion's state in one or two words after the dot (a Claude Code only companion has no button to show it). */
+@media (max-width: 720px) { .companion-state[data-short]::after { content: attr(data-short); font-size: var(--fs-xs); } }

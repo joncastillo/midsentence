@@ -65,14 +65,15 @@ export function CompanionBox() {
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   const busy = looking || link.waking
-  const tone = pairing && !busy ? 'pairing' : on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
+  const tone = pairing && !busy ? 'pairing' : on || (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = pairing && !busy ? (on ? 'Pairing on, her face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0}>
       {state && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
-          <span className="companion-state" role="status">{state}</span>
+          {/* A phone has no room for the words: it shows this short form after the dot instead. */}
+          <span className="companion-state" role="status" data-short={pairing && !busy ? 'Pairing' : on ? 'On' : busy ? '' : link.found && !link.hasFace ? 'Claude Code on' : ''}>{state}</span>
         </>
       )}
       {on && (

@@ -175,7 +175,8 @@ in `midsentence_settings`) so the site can read the README of their private proj
 
 - `--text` (`make text`; user, 2026-12-11): Claude Code only, for written answers: `/face*`, `/voice*`, `/transcribe` answer 409,
   `/health` says `"face": null` (the page then reads "Claude Code connected" and shows no Connect button), the graphics
-  card is never used. Tunnel and pairing as usual. Tried on a test port without a tunnel (health and the 409s); never with a page.
+  card is never used. Tunnel and pairing as usual. On a phone the header shows a short state after the dot (`data-short`: "Claude Code on", "On", "Pairing").
+  The site reaching a `--text` companion through the tunnel was checked with the operator key (`/api/companion/health`). Tried on a test port without a tunnel (health and the 409s); never with a page.
 - `--replies claude|none`: who writes her lines there (none = the site does; `/reply` and `/ask` then answer 409).
   `/health` says `where` (pc or vast) and `replies`.
 - `/transcribe` (raw audio in, timed words out; faster-whisper, loaded on the first call): the site uses it before its own
