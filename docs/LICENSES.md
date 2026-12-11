@@ -55,3 +55,10 @@ No real person's voice is cloned without their agreement.
 | `onnxruntime-web` 1.29.0, `three` | MIT | |
 | Sample head `Jane.zip` from the gsplat-talkinghead repo | repo is MIT; origin of the face not stated | **Bench only, kept outside the repo (`D:\ai_models\splat_trial`), never deployed** |
 | LAM (`aigc3d/LAM`) for building her own head | code Apache-2.0; **weights licence not read yet**; FLAME is non-commercial | Not installed yet |
+
+## Typefaces and site libraries (2026-12-11)
+
+| What | Licence | Notes |
+| --- | --- | --- |
+| Inter, JetBrains Mono, Fraunces (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Self-hosted with the site: text, labels, headings. |
+| `@anthropic-ai/sdk`, `@msgpack/msgpack` | MIT / ISC | Used by the Worker (`talk.ts`, `fish.ts`). |

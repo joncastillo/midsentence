@@ -38,10 +38,8 @@
 .eyebrow {
   display: block;
   font-size: var(--fs-xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--brand);
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .lede {
@@ -104,14 +102,12 @@ button.primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent-edge);
-  box-shadow: 0 2px 0 var(--accent-edge);
 }
 button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 button.primary:active:not(:disabled) {
-  box-shadow: 0 0 0 var(--accent-edge);
-  transform: translateY(2px);
+  transform: translateY(1px);
 }
 button.big {
   min-height: 3.5rem;
@@ -183,7 +179,6 @@ input[type='radio'] {
   padding: var(--space-3) var(--space-4);
   color: var(--danger);
   background: var(--danger-soft);
-  border-left: 4px solid var(--danger);
   border-radius: var(--radius-sm);
   font-weight: 500;
 }
@@ -201,7 +196,6 @@ span.error {
   padding: var(--space-3) var(--space-4);
   background: var(--notice-bg);
   border: 1px solid var(--brand-soft);
-  border-left: 4px solid var(--brand);
   border-radius: var(--radius-md);
 }
 .notice > span {
@@ -615,7 +609,7 @@ button.section-card:hover:not(:disabled) {
   display: block;
   height: 100%;
   min-width: 0;
-  background: linear-gradient(90deg, var(--accent-graphic), var(--accent));
+  background: var(--accent-graphic);
   border-radius: var(--radius-pill);
   transform-origin: left center;
   animation: bar-grow var(--dur-3) var(--ease) both;
@@ -755,7 +749,7 @@ button.question:hover:not(:disabled) {
   aspect-ratio: 16 / 9;
   overflow: hidden;
   color: var(--on-stage);
-  background: radial-gradient(120% 90% at 50% 0%, #1b4b48 0%, var(--stage) 70%);
+  background: radial-gradient(120% 90% at 50% 0%, #22252d 0%, var(--stage) 70%);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
 }
@@ -1026,9 +1020,7 @@ button.stream-overlay.primary {
     bottom: var(--dock-bottom);
     z-index: 5;
     margin-top: var(--space-2);
-    box-shadow:
-      0 2px 0 var(--accent-edge),
-      var(--shadow-2);
+    box-shadow: var(--shadow-2);
   }
   /* Leave room for the question under the picture. */
   .drill-stage {
@@ -1953,10 +1945,10 @@ dd input[type='number'] {
 .rent-limit-input em { font-style: normal; }
 @media (max-width: 720px) { .rental-rent { font-size: 0; padding: 0 0.6rem; } .rental-rent::after { content: 'Rent GPU'; font-size: var(--fs-sm); } }
 .rent-check { display: flex !important; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
-.rent-limits select { min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--line, #c9c3b6); border-radius: 0.6rem; background: #fff; color: inherit; }
+.rent-limits select { min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--surface); color: inherit; }
 
 .doc-versions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
-.doc-versions select { flex: 1 1 12rem; min-width: 0; min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--line, #c9c3b6); border-radius: 0.6rem; background: #fff; color: inherit; }
+.doc-versions select { flex: 1 1 12rem; min-width: 0; min-height: 2.75rem; font: inherit; font-size: 1rem; padding: 0 0.6rem; border: 1px solid var(--edge); border-radius: var(--radius-sm); background: var(--surface); color: inherit; }
 .doc-versions button { min-height: 2.75rem; }
 .doc-versions button.danger { color: #c0392b; border-color: #c0392b; }
 
@@ -2006,4 +1998,92 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
   .companion-connect::after { content: 'Companion'; font-size: var(--fs-sm); }
   .companion-state { font-size: 0; }
   .companion-pop { right: auto; left: 0; }
+}
+
+/* ================= 2026-12 restyle (see index.css): labels in uppercase mono, flat square surfaces ================= */
+button, .tab, .eyebrow, .badge, .tally, .section-step, .account, .rental-box, .status-pill, .small-text, label, summary, .rental-pop dt {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+button { font-size: var(--fs-xs); font-weight: 500; }
+button.link, button.back { font-family: var(--font-mono); font-size: 0.75rem; text-decoration: underline; text-underline-offset: 0.3em; color: var(--text); }
+button.link:hover:not(:disabled) { color: var(--brand); }
+button.big { min-height: 3.25rem; padding-inline: var(--space-6); font-size: var(--fs-sm); }
+button.section-card, button.section-card *, .rental-pop, .rental-pop p, .rental-pop li, .info-pop { font-family: var(--font-body); text-transform: none; letter-spacing: normal; }
+.eyebrow, .small-text, .tally, .badge, label, summary { font-size: 0.75rem; }
+.eyebrow { font-weight: 500; color: var(--muted); }
+.wordmark { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); }
+.brand-mark { display: none; }
+.signin-card .brand-mark { display: none; }
+.lede { font-size: var(--fs-md); color: var(--muted); max-width: 46ch; }
+.question-text { font-family: var(--font-display); font-size: clamp(1.75rem, 1.1rem + 2.4vw, 2.75rem); font-weight: 300; font-variation-settings: 'opsz' 144; letter-spacing: -0.02em; line-height: 1.1; }
+.section-card h3, .section-title { font-family: var(--font-display) !important; font-size: 1.75rem; font-weight: 300; font-variation-settings: 'opsz' 144; letter-spacing: -0.015em; line-height: 1.1; }
+button.section-card { background: var(--bg); border-color: var(--border); padding: var(--space-5) var(--space-4); }
+button.section-card:hover:not(:disabled) { background: var(--surface); border-color: var(--text); box-shadow: none; transform: none; }
+.section-top { color: var(--muted); }
+.section-step { display: inline-flex; width: auto; height: auto; font-family: var(--font-mono) !important; font-size: 0.75rem; font-weight: 500; color: var(--muted); background: none; border-radius: 0; }
+.section-step::before { content: '0'; }
+.bar { height: 2px; border: 0; background: var(--border); }
+.bar > span { background: var(--text); }
+.tip { padding: 0 0 0 var(--space-3); background: none; border-left: 1px solid var(--edge); color: var(--muted); font-size: var(--fs-sm); }
+.tip .icon, .sparkles { display: none; }
+.notice { background: none; border-color: var(--border); }
+.tabs { background: var(--bg); box-shadow: none; }
+.tab { font-size: 0.6875rem; font-weight: 500; }
+.tab.active { color: var(--brand); font-weight: 500; }
+.tab.active .icon { background: none; padding-inline: 0.125rem; }
+.tab.active::before { background: var(--brand); height: 1px; }
+.rental-box { padding: 0 0 0 var(--space-3); background: none; font-size: 0.75rem; }
+.rental-box.empty, .companion-box.empty { padding: 0; }
+.rental-rent, .companion-connect { background: transparent; color: var(--text); font-weight: 500; }
+.rental-box, .rental-box button, .rental-chip, .companion-pop code, .status-pill, .badge { border-radius: 0; }
+@media (min-width: 720.02px) { .rental-box button { font-size: 0.75rem; } }
+@media (max-width: 720px) { .rental-rent::after, .companion-connect::after { font-size: 0.75rem; } .app-header { row-gap: var(--space-2); } }
+.rental-rent:hover:not(:disabled), .companion-connect:hover:not(:disabled), .rental-gear:hover:not(:disabled) { background: var(--text); color: var(--bg); }
+.rental-pop { background: var(--surface); }
+.account { font-size: 0.75rem; }
+.account-name { font-weight: 500; color: var(--muted); }
+input[type='text'], input[type='number'], input[type='password'], input:not([type]), textarea, select { background: var(--bg); border-color: var(--edge); }
+input:focus-visible, textarea:focus-visible { outline-offset: 0; }
+.drill-stage, .drill-stage * { border-radius: 0 !important; box-shadow: none !important; }
+@media (min-width: 56.25em) {
+  .app-header { gap: var(--space-5); border-bottom-color: var(--border); }
+  .tab { min-height: 2.25rem; padding: var(--space-1) var(--space-3); font-size: 0.75rem; color: var(--muted); }
+  .tab:hover:not(:disabled) { background: none; color: var(--text); }
+  .tab.active, .tab.active:hover:not(:disabled) { background: none; }
+  .tab.active::before { display: block; left: var(--space-3); right: var(--space-3); bottom: 0.25rem; }
+  main { gap: var(--space-6); padding-top: var(--space-7); }
+}
+
+/* White panels (second reference): the same tokens turned over, so everything inside keeps working. */
+.drill-question, .signin-card {
+  --bg: #ffffff; --surface: #ffffff; --sunken: #efefef; --text: #0a0a0a; --muted: #5c5c5c; --border: #d6d6d6; --edge: #777777;
+  --brand: #000000; --brand-strong: #000000; --brand-soft: #ececec; --on-brand: #ffffff;
+  --accent: #0a0a0a; --accent-hover: #333333; --on-accent: #ffffff; --accent-edge: #0a0a0a;
+  --accent-ink: #0f6b3a; --accent-soft: #e4f5ea; --danger: #b3261e; --danger-soft: #fdecea; --notice-bg: #f4f4f4;
+  color-scheme: light;
+  color: var(--text);
+  background: #ffffff;
+  border: 0;
+}
+.drill-question { padding: var(--space-5) var(--space-4); gap: var(--space-3); }
+.signin-card { padding: var(--space-6); }
+.signin-card .wordmark { font-family: var(--font-display); font-size: 3rem; font-weight: 300; font-variation-settings: 'opsz' 144; text-transform: none; letter-spacing: -0.02em; line-height: 1; }
+button.question, button.question * { font-family: var(--font-body); text-transform: none; letter-spacing: normal; }
+button.question { font-size: var(--fs-md); font-weight: 400; border-width: 0 0 1px; padding: var(--space-3) 0; }
+button.question:hover:not(:disabled) { background: none; border-color: var(--text); color: var(--brand); }
+button.question .badge { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+.questions { gap: 0; }
+@media (min-width: 45em) {
+  .drill-top { gap: 0; align-items: stretch; }
+  .drill-question { padding: var(--space-6); }
+}
+/* Her picture meets the white panel edge to edge and fills its side, cropped rather than letterboxed. */
+.drill-top { gap: 0; }
+.drill-stage { width: 100%; height: 42dvh; margin: 0; }
+.drill-stage .stream { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
+.drill-stage .stream :is(img, canvas, video):not(.selfview) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+@media (min-width: 45em) {
+  .drill-stage { height: 100%; min-height: 26rem; }
 }

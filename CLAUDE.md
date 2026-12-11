@@ -114,6 +114,15 @@ and runs Sophon v2 (29B) with her FlashHead face; the Worker reaches it through 
 conversation has been held this way (2026-12-11). A cron destroys the machine at the budget cap or after 30 idle minutes.
 See `docs/REFERENCE.md` before touching any of it.
 
+## Look (user's references, 2026-12-11)
+
+One dark theme, tokens in `frontend/src/index.css`: black ground, grey text, square corners, hairlines instead of shadows,
+no colour except green for "passed" and red for errors. Headings and the question are light Fraunces (large); labels,
+tabs and buttons are uppercase JetBrains Mono; running text is Inter. The drill's question and the sign-in card are white
+panels (the same tokens turned over on `.drill-question`, `.signin-card`), with her picture filling the side beside it.
+The overrides sit in the "2026-12 restyle" block at the end of `App.css`. The user disliked the earlier cream, serif,
+teal-and-amber, rounded look ("smells strongly of ai"): do not bring back gradients, pills, sparkle icons or drop edges.
+
 ## Not yet seen working
 
 Say so when relevant; do not describe these as working.
@@ -125,6 +134,8 @@ Say so when relevant; do not describe these as working.
 - Fish Audio live mode (`hosted/src/fish.ts`): built against a stand-in, off until a key is stored, never run against Fish.
 - Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
 - Tidying of a Word file or a real resume (one made-up PDF was tried).
+- The new look on the feedback, recording, review, Models, Settings and Vast screens (only Practice, a question, Profile,
+  Interview and sign-in were looked at, in Chromium and iPhone-size WebKit).
 
 ## Pitfalls
 
