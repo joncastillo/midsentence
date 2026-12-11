@@ -61,6 +61,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ## The product
 
+- The app opens on Customized questions (user, 2026-12-12), also after signing out and in.
+
 - **Profile**: resume, job description (with saved versions), additional context (the person's notes or research about
   this interview: `context` in `midsentence_profiles`, typed or uploaded, with instructions for making the file with
   Claude desktop and a signed-in browser; hosted only) and a list of projects. Customized questions (sections
