@@ -108,6 +108,8 @@ export const practiceApi = {
   },
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
   models: () => call<ModelsInfo>('/api/practice/models'),
+  /** Who would write the customized questions right now (the site asks the companion). */
+  writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),
 }
 
 export const key = (s: string, g: string, q: string) => `${s}/${g}/${q}`

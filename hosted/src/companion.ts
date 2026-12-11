@@ -128,6 +128,24 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
  * its model in. Null when no such companion is registered (none, or a rented machine, which writes nothing). The caller
  * falls back to the free Llama when this one fails, and uses it for the administrator only: it is the owner's own account.
  */
+/**
+ * Asked now, not assumed: which model on this device's companion would write, or null when it cannot (none tied to the
+ * device, a rented machine, one started without replies, or one that does not answer within five seconds).
+ */
+export async function companionWriter(env: Env, who: Who, model = ''): Promise<string | null> {
+  const reg = await target(env, who).catch(() => null)
+  if (!reg || reg.rented || !reg.model) return null
+  try {
+    const r = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) })
+    if (!r.ok) return null
+    const h = (await r.json()) as { model?: string | null; models?: string[]; replies?: string }
+    if (h.replies !== 'claude' || !h.model) return null
+    return (h.models ?? []).includes(model) ? model : h.model
+  } catch {
+    return null
+  }
+}
+
 /** `model`: the Claude Code model the page asked for (sonnet, opus, fable, haiku, codex); the companion's usual one when empty or unknown. */
 export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
   const reg = await target(env, who)

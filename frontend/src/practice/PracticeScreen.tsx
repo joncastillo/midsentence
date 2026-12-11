@@ -4,7 +4,7 @@ import { Art } from '../Art'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
-import { coachModel, key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
+import { key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
 
@@ -17,22 +17,26 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   const [avatar, setAvatar] = useState<AvatarStatus | null>(null)
 
   const load = useCallback(() => practiceApi.course().then(setData).catch((e: Error) => setError(e.message)), [])
-  // Who will write them, for the button's hover: Claude Code through the companion when the site can reach it, else the free model.
+  // Who will write them, for the button's hover. Asked when the screen opens and again on each hover: the site checks
+  // that the companion answers at that moment. The PC app has no such route and says nothing.
   const [writer, setWriter] = useState('')
-  useEffect(() => {
+  const [wrote, setWrote] = useState('') // after a run: who actually wrote the groups
+  const askWriter = useCallback(() => {
     if (kind !== 'generated') return
     practiceApi
-      .models()
-      .then((m) => {
-        const chosen = coachModel()
+      .writer()
+      .then((w) =>
         setWriter(
-          m.coach.model === 'Claude Code'
-            ? `Written by Claude ${chosen ? chosen.replace(/^./, (c) => c.toUpperCase()) : ''} through Claude Code (companion on the PC); the free Llama if it does not answer.`.replace('  ', ' ')
-            : `Written by ${m.coach.model ?? 'the free model'} (free, ${m.coach.where}). Start the companion program on the PC to have Claude Code write them.`,
-        )
-      })
+          w.by === 'companion'
+            ? w.model === 'codex'
+              ? 'Codex on the companion will write them (it answered just now). The free Llama takes over if it stops answering.'
+              : `Claude ${w.model.replace(/^./, (c) => c.toUpperCase())}, through Claude Code on the companion, will write them (it answered just now). The free Llama takes over if it stops answering.`
+            : `The free ${w.model} on Cloudflare will write them: no companion that writes answered for this device.`,
+        ),
+      )
       .catch(() => {})
   }, [kind])
+  useEffect(askWriter, [askWriter])
   useEffect(() => {
     void load()
     let alive = true
@@ -126,14 +130,18 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   /** Writes them, one request a group. What was written stays written if a later one fails, and only the rest is due next time. */
   const writeNew = async () => {
     setError(null)
+    const by: Record<string, number> = {}
     try {
       for (const [i, x] of due.entries()) {
         setBusy(`Writing ${i + 1} of ${due.length}...`)
-        await practiceApi.generate(x.s.id, x.g.id)
+        const made = await practiceApi.generate(x.s.id, x.g.id)
+        if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
       }
     } catch (e) {
       setError((e as Error).message)
     } finally {
+      const said = [by.companion ? `${by.companion} by Claude Code on the companion` : '', by.llama ? `${by.llama} by the free Llama` : ''].filter(Boolean).join(', ')
+      setWrote(said ? `Groups written: ${said}.` : '')
       await load()
       setBusy(null)
     }
@@ -246,7 +254,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       </section>
       <div className="sections">
         {kind === 'generated' && (due.length > 0 || busy) && hasProfile && (
-          <span className="regen-wrap">
+          <span className="regen-wrap" onMouseEnter={askWriter} onFocus={askWriter}>
             <button className="regen home-regen" disabled={busy !== null} onClick={() => void writeNew()} aria-describedby="regen-by">
               {busy ?? 'Regenerate all questions'}
             </button>
@@ -257,6 +265,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
             )}
           </span>
         )}
+        {kind === 'generated' && wrote && !busy && <p className="regen-done" role="status">{wrote}</p>}
         {course.sections.map((s, i) => {
           const c = count(s)
           const complete = c.total > 0 && c.done === c.total

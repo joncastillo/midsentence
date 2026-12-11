@@ -211,3 +211,7 @@ canvas {
 :root[data-theme='dark'][data-screen='Interviewer'] { --window-art: url('/art/bg_interviewer_dark.jpg'); }
 :root[data-screen='Custom'] { --window-art: url('/art/bg_custom_light.jpg'); }
 :root[data-theme='dark'][data-screen='Custom'] { --window-art: url('/art/bg_custom_dark.jpg'); }
+:root[data-screen='Mock interview'] { --window-art: url('/art/bg_interview_light.jpg'); }
+:root[data-theme='dark'][data-screen='Mock interview'] { --window-art: url('/art/bg_interview_dark.jpg'); }
+:root[data-screen='Progress'] { --window-art: url('/art/bg_progress_light.jpg'); }
+:root[data-theme='dark'][data-screen='Progress'] { --window-art: url('/art/bg_progress_dark.jpg'); }

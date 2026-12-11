@@ -5,7 +5,7 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
+import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
@@ -408,6 +408,11 @@ async function practice(path: string, request: Request, env: Env, user: User): P
       return done ? json({ id, kind: done.kind, name, text, updated_at: stamp }) : fail(404, 'That version no longer exists.')
     }
     return fail(404, 'Not found')
+  }
+  if (path === 'writer' && request.method === 'GET') {
+    // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.
+    const model = await companionWriter(env, asking(user), new URL(request.url).searchParams.get('model') ?? '')
+    return json(model ? { by: 'companion', model } : { by: 'llama', model: short(COACH_MODEL) })
   }
   if (path === 'models' && request.method === 'GET') {
     const cf = 'Cloudflare'

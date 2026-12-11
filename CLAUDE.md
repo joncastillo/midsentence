@@ -64,8 +64,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   Claude desktop and a signed-in browser; hosted only) and a list of projects. Customized questions (sections
   `custom_intro` Generic Intro with the usual openers, `custom_behavioral` Behavioral Questions (STAR format), `technical`
   Technical and Role Questions, `custom_ask` Questions for the interviewer: she invites, the candidate asks, rubric `asking`) are written from all
-  three by one button, "Regenerate all questions" (hover says which model writes them: the companion's Claude Code for
-  the administrator, else the free Llama; never tried through the companion), shown only while some group predates the profile (`stale` in the course
+  three by one button, "Regenerate all questions" (hover says which model will write them: `/api/practice/writer` asks the device's companion
+  for `/health` at that moment, else the free Llama; after a run the page says who wrote the groups; never tried through a
+  real companion), shown only while some group predates the profile (`stale` in the course
   answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
   (`tidyDocument`; its answer is used only if it keeps >= 75% of the distinct words and adds < 3%).
@@ -259,8 +260,8 @@ of focus and the app is a rounded window floating on it (`#root`, `--window-gap`
 picture inside; panes are forest-green glass; section cards carry their picture across the top. Phones keep the whole
 screen. The name and the two question screens' title are in a script face (Imperial Script, `--font-brand`).
 **A picture for each tab** (user, 2026-12-11): `data-screen` on the root picks `art/bg_<tab>_<dark|light>.jpg` in `index.css`
-(painted: profile, interviewer, custom; Interview and Progress are not painted yet and keep the forest room; Generic
-questions keeps it by design). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
+(profile, interviewer, custom, interview, progress; Generic questions keeps the forest room by design; the Interview
+and Progress ones were never looked at in the page). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
 `--window-art`, `data-backdrop='question'`) and back on the way out.
 **Light theme (user, 2026-12-11: "light mode is terrible"):** its own picture (`art/forest_light.jpg`, a pale timber and
 glass room in a birch forest; `--window-art` is set per theme in `index.css`), pale green-white glass, deep green for

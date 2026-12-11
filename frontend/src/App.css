@@ -2826,3 +2826,4 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .regen-by { position: absolute; right: calc(100% + var(--space-2)); top: 0; width: 17rem; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-2); font-size: var(--text-sm); color: var(--text); opacity: 0; pointer-events: none; transition: opacity 0.15s; z-index: 5; }
 .regen-wrap:hover .regen-by, .regen-wrap:focus-within .regen-by { opacity: 1; }
 @media (max-width: 56.24em) { .regen-by { position: static; display: block; width: auto; opacity: 1; margin-top: var(--space-1); background: none; border: 0; box-shadow: none; padding: 0; color: var(--muted); } }
+.regen-done { margin: 0; font-size: var(--text-sm); color: var(--on-art); text-shadow: var(--on-art-shadow); }
