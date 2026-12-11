@@ -1,20 +1,25 @@
-// The companion on the owner's PC (backend/midsentence/companion.py), reached from a page that is open somewhere else:
-// a phone asks this Worker, and the Worker asks the PC through the same private tunnel a rented machine would use.
+// The companion (backend/midsentence/companion.py), reached through this Worker and the private tunnel. It is one program
+// in one of two places, never both at once (the tunnel has one far end):
+//   - the owner's PC: her face and voice, and replies written by the owner's Claude Code. Administrator only.
+//   - a machine rented from the site (remote/companion.sh): her face and voice only. It holds no model key: her lines are
+//     written here, by the site's own models. Any member may use it. It registers with that rental's key
+//     (/api/machine/companion, see rent.ts) and counts only while that rental exists.
 //
 // The companion starts the tunnel itself and tells us a random token made for that run (PUT /api/companion every minute,
 // authorised by RUNTIME_KEY). Only the administrator may use it: her replies are written by the owner's own Claude Code
 // account and her face is drawn by the owner's graphics card. The tunnel has one far end at a time, so the companion is
 // refused while a machine is rented, and it lets go of the tunnel when it hears that.
 import type { Env } from './index'
-import { isOperator, loadRuntime } from './live'
+import { isOperator, loadRuntime, touch } from './live'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
 const FRESH_S = 150
 const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'face/start', 'face/stop'])
+const RENTED_PATHS = new Set(['health', 'face/start', 'face/stop']) // a rented machine writes no replies
 const MAX_BODY = 200_000
 
-type Registration = { token: string; model: string; at: number }
+type Registration = { token: string; model: string; at: number; rented?: boolean }
 
 const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -23,7 +28,22 @@ async function registered(env: Env): Promise<Registration | null> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(KEY).first<{ value: string }>()
   if (!row) return null
   const r = JSON.parse(row.value) as Registration
-  return now() - r.at < FRESH_S ? r : null
+  if (now() - r.at >= FRESH_S) return null
+  const rental = await loadRuntime(env)
+  // One place at a time: a rented machine's companion counts only while that machine exists, the PC's only while none does.
+  return !!r.rented === !!(rental && rental.instance_id > 0) ? r : null
+}
+
+/** Whether the companion that would answer now is the rented machine's (any member may use that one). */
+export const companionIsRented = async (env: Env) => !!(await registered(env))?.rented
+
+/** The rented machine's companion says it is there (rent.ts has checked that the caller is the current rental). */
+export async function machineCompanion(request: Request, env: Env): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { token?: unknown } | null
+  if (!b || typeof b.token !== 'string' || b.token.length < 24 || b.token.length > 200) return json({ detail: 'a token of at least 24 characters is required' }, 422)
+  const value: Registration = { token: b.token, model: '', at: now(), rented: true }
+  await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
+  return json({ ok: true })
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
@@ -52,7 +72,9 @@ export async function companionRoute(sub: string, request: Request, env: Env): P
   const isHealth = sub === 'health'
   if (request.method !== (isHealth ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await registered(env)
-  if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'The companion on the PC is not running.' }, 503)
+  if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'The companion is not running.' }, 503)
+  if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives her a voice and a face: her lines are written by the site's models." }, 409)
+  if (reg.rented && sub === 'face/start') await touch(env) // loading her face is use: the idle rule counts from here
   const body = isHealth ? undefined : await request.text()
   if (body && body.length > MAX_BODY) return json({ detail: 'Too large' }, 413)
   try {
@@ -65,7 +87,7 @@ export async function companionRoute(sub: string, request: Request, env: Env): P
     if (isHealth && !r.ok) return json({ ok: false })
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
   } catch {
-    return isHealth ? json({ ok: false }) : json({ detail: 'The PC did not answer.' }, 502)
+    return isHealth ? json({ ok: false }) : json({ detail: reg.rented ? 'The rented machine did not answer.' : 'The PC did not answer.' }, 502)
   }
 }
 
@@ -73,6 +95,7 @@ export async function companionRoute(sub: string, request: Request, env: Env): P
 export async function companionFace(request: Request, env: Env): Promise<Response> {
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
   const reg = await registered(env)
-  if (!reg) return json({ detail: 'The companion on the PC is not running.' }, 503)
+  if (!reg) return json({ detail: 'The companion is not running.' }, 503)
+  if (reg.rented) await touch(env)
   return env.GPU.fetch(`${PC}/face`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${reg.token}` } })
 }

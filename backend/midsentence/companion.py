@@ -77,18 +77,30 @@ class Question(BaseModel):
     model: str | None = Field(default=None, max_length=40)
 
 
-def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> None:
-    """Keeps the site told that this companion is here, and the tunnel up while the site accepts it."""
+NO_REPLIES = "This companion only gives her a voice and a face: her lines are written by the site's models."
+
+
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented: bool = False) -> None:
+    """Keeps the site told that this companion is here, and the tunnel up while the site accepts it.
+
+    On the owner's PC the two keys are files in data/keys and the site is told with the operator key. On a machine the
+    site rented (`rented`), the tunnel token and that rental's own key arrive in the environment from the site's start-up
+    script, and the site is told at /api/machine/companion: such a machine never holds the operator key or any model key.
+    """
     keys = REPO_ROOT / "data" / "keys"
     exe = shutil.which("cloudflared")
-    try:
-        tunnel_token = (keys / "gpu_tunnel_token.txt").read_text().strip()
-        operator = (keys / "hosted_runtime_key.txt").read_text().strip()
-    except OSError:
-        tunnel_token = operator = ""
+    if rented:
+        tunnel_token, operator = os.environ.get("TUNNEL_TOKEN", ""), os.environ.get("MS_REPORT_KEY", "")
+    else:
+        try:
+            tunnel_token = (keys / "gpu_tunnel_token.txt").read_text().strip()
+            operator = (keys / "hosted_runtime_key.txt").read_text().strip()
+        except OSError:
+            tunnel_token = operator = ""
     if not (exe and tunnel_token and operator):
-        print("Phone access: off (needs cloudflared and the two key files in data/keys).", flush=True)
+        print("Phone access: off (needs cloudflared and the two keys)." if rented else "Phone access: off (needs cloudflared and the two key files in data/keys).", flush=True)
         return
+    register = "/api/machine/companion" if rented else "/api/companion"
     logfile = REPO_ROOT / "data" / "logs" / "companion_tunnel.log"
     logfile.parent.mkdir(parents=True, exist_ok=True)
     pidfile = logfile.with_suffix(".pid")
@@ -118,7 +130,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> Non
         try:
             while True:
                 try:
-                    r = http.put("/api/companion", json={"token": token, "model": model})
+                    r = http.put(register, json={"token": token, "model": model})
                     if r.status_code == 409:
                         drop()
                         note("off while a rented machine is using the tunnel.")
@@ -141,7 +153,8 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> Non
         finally:
             drop()
             try:
-                http.delete("/api/companion")
+                if not rented:
+                    http.delete("/api/companion")
             except httpx.HTTPError:
                 pass
 
@@ -157,8 +170,12 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
         writer.close()
 
 
-def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "") -> FastAPI:
-    claude = shutil.which("claude")
+def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
+               rented: bool = False, stage_file: Path | None = None) -> FastAPI:
+    """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
+    writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
+    site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
+    claude = shutil.which("claude") if replies == "claude" else None
     cfg = load_config()
     token = secrets.token_urlsafe(32)   # for requests that come through the tunnel; made again at every start
 
@@ -192,10 +209,33 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 await asyncio.gather(_pipe(reader, w2), _pipe(r2, writer))
             try:
                 door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
-                threading.Thread(target=tunnel_loop, args=(site, model, token, stop), daemon=True).start()
+                threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
+        watch = None
+        if rented:
+            # Nobody presses Connect on a rented machine before it counts as ready: her face is loaded now, and the
+            # set-up script (remote/companion.sh) reads the stage from this file.
+            async def report() -> None:
+                said = ""
+                while True:
+                    s = app.state.neural.status()
+                    now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading her face"
+                    if stage_file and now != said:
+                        stage_file.write_text(now)
+                        said = now
+                    await asyncio.sleep(3)
+            try:
+                app.state.neural.start_worker()
+            except FileNotFoundError as e:
+                log.error("face: %s", e)
+                if stage_file:
+                    stage_file.write_text("failed: her face is not installed")
+            else:
+                watch = asyncio.create_task(report())
         yield
+        if watch:
+            watch.cancel()
         stop.set()
         if door:
             door.close()
@@ -228,7 +268,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state()}
+        # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
+        # only speaks and moves her face while the site writes her lines.
+        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state(),
+                "where": "vast" if rented else "pc", "replies": "claude" if claude else "site"}
 
     @app.post("/warm")
     async def warm(body: Ask) -> dict[str, bool]:
@@ -240,7 +283,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/reply")
     async def reply(body: Ask) -> dict[str, str]:
         if not claude:
-            raise HTTPException(502, detail="Claude Code (the `claude` command) was not found on this computer.")
+            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
         try:
             chosen, run = pick(body.model)
             history = [t.model_dump() for t in body.history]
@@ -254,7 +297,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     async def ask(body: Question) -> dict[str, str]:
         """Hints during the interview and the review after it: the site's instructions and request, as they are."""
         if not claude:
-            raise HTTPException(502, detail="Claude Code (the `claude` command) was not found on this computer.")
+            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
         try:
             chosen, run = pick(body.model)
             if chosen == bridge.CODEX and codex:
@@ -395,9 +438,14 @@ def main() -> None:
     p.add_argument("--no-tunnel", action="store_true", help="this computer only: do not start the tunnel for other devices")
     p.add_argument("--tunnel-port", type=int, default=8001, help="where the tunnel delivers on this computer")
     p.add_argument("--site", default="https://midsentence.joncastillo.dev")
+    p.add_argument("--replies", choices=["claude", "none"], default="claude",
+                   help="who writes her lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
+    p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load her face at once")
+    p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
-    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: Claude Code {a.model}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site)
+    who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"
+    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

@@ -2,7 +2,7 @@
 # Runs ON a machine the site rented. Every 20 seconds it tells the site what the machine is doing; the site's "ok" is the
 # heartbeat for watchdog.sh. If the site says this machine is no longer wanted (410), or cannot be reached for 10 minutes,
 # the watchdog destroys the machine with the per-instance key Vast gave it. Needs MS_SITE and MS_REPORT_KEY.
-DIR=/root/midsentence; M=/root/Sophon-Realtime-v2-29B
+DIR=/root/midsentence; M=${MS_MODEL_DIR:-/root/Sophon-Realtime-v2-29B}   # MS_MODEL_DIR: what this machine downloads (set by the start-up script)
 while true; do
   stage=$(cat "$DIR/stage" 2> /dev/null || echo starting)
   # The downloader gathers pieces in its cache before writing the files, so both places count (seen 2026-12-11: the model

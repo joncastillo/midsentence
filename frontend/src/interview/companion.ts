@@ -8,23 +8,28 @@ export const AWAY = '/api/companion' // the same companion, asked through the si
 /** Where the companion was last found. */
 export const bridge = { base: HERE }
 export const faceSocket = () => (bridge.base === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${bridge.base.replace('http', 'ws')}/face`)
-export type BridgeHealth = { ok?: boolean; model?: string; models?: string[]; face?: object }
+export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site' }
 
-/** This computer first; failing that, the owner's PC through the site. Throws when neither answers. */
+/**
+ * Where the companion is, as the site rules it: a machine rented from the site when there is one (never the PC as well:
+ * her voice and face come from one place at a time), else this computer, else the owner's PC through the site.
+ * Throws when none answers.
+ */
 export async function bridgeHealth(waitMs: number): Promise<BridgeHealth> {
-  try {
-    const d = (await (await fetch(`${HERE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as BridgeHealth
-    if (d.ok) {
-      bridge.base = HERE
-      return d
+  const ask = async (base: string, wait: number) => {
+    try {
+      const d = (await (await fetch(`${base}/health`, { signal: AbortSignal.timeout(wait) })).json()) as BridgeHealth
+      return d.ok ? d : null
+    } catch {
+      return null // not there
     }
-  } catch {
-    /* not on this computer */
   }
-  const d = (await (await fetch(`${AWAY}/health`, { signal: AbortSignal.timeout(8000) })).json()) as BridgeHealth
-  if (!d.ok) throw new Error('no companion')
-  bridge.base = AWAY
-  return d
+  const [here, away] = await Promise.all([ask(HERE, waitMs), ask(AWAY, 8000)])
+  const use = (base: string, d: BridgeHealth) => ((bridge.base = base), d)
+  if (away?.where === 'vast') return use(AWAY, away)
+  if (here) return use(HERE, here)
+  if (away) return use(AWAY, away)
+  throw new Error('no companion')
 }
 
 const post = async <T,>(path: string): Promise<T> => {
@@ -78,10 +83,13 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     if (gaps.length >= 3) judge(gaps.reduce((a, b) => a + b, 0) / gaps.length > 1500)
   }
   const watch = setInterval(() => last && performance.now() - last > 4000 && judge(true), 1000)
+  // Through the site this may be a rented machine, destroyed after a while without use: her face being connected is use.
+  const inUse = bridge.base === AWAY ? setInterval(() => void fetch('/api/sophon/touch', { method: 'POST' }).catch(() => {}), 60_000) : undefined
   await new Promise<void>((resolve, reject) => {
     ws.onerror = () => reject(new Error('The connection to her face failed.'))
     ws.onclose = () => {
       clearInterval(watch)
+      clearInterval(inUse)
       done?.()
       reject(new Error('The connection to her face closed.'))
     }
@@ -109,6 +117,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
   })
   ws.onclose = () => {
     clearInterval(watch)
+      clearInterval(inUse)
     done?.()
     onLost()
   }
@@ -134,6 +143,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     close: (unload = true) => {
       done?.()
       clearInterval(watch)
+      clearInterval(inUse)
       ws.onclose = null
       ws.close()
       if (unload) void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
@@ -148,12 +158,13 @@ export type Link = {
   model: string | null // the model it uses when the page names none
   models: string[] // what it offers: Claude Code's sonnet, opus, fable, haiku, and codex when that is signed in
   hasFace: boolean // it can animate her (the plain bridge cannot)
+  where: 'pc' | 'vast' | null // the owner's PC, or a machine rented from the site (voice and face only: the site writes her lines)
   face: CompanionFace | null // loaded and connected
   waking: boolean
   slow: boolean // her face is connected but far behind: the graphics card is busy with something else
   note: string | null // why the last try failed, in words for the person
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, face: null, waking: false, slow: false, note: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -173,7 +184,9 @@ export const useCompanion = () =>
 export async function findCompanion(waitMs: number): Promise<boolean> {
   try {
     const d = await bridgeHealth(waitMs)
-    set({ found: true, model: d.model ?? 'sonnet', models: d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, note: null })
+    // A companion that writes no replies (a rented machine, or one started with --replies none) offers no models.
+    const speaksOnly = d.replies === 'site'
+    set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null })
     return true
   } catch {
     if (waitMs <= 5000) return false

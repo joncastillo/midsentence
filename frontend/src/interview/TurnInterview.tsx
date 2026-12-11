@@ -168,6 +168,7 @@ export function TurnInterview() {
     // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
     if (!(await findCompanion(waitMs))) return
     const { model: usual, models: names } = companionLink()
+    if (!names.length) return setModels((list) => list.filter((m) => !m.id.startsWith('code:'))) // voice and face only: the site's models write her lines
     const where = bridge.base === AWAY ? ' on your PC' : ''
     const offered = names.map((name) => ({
       id: `code:${name}`,

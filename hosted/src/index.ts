@@ -5,7 +5,7 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionFace, companionRegister, companionRoute } from './companion'
+import { companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -591,7 +591,10 @@ export default {
       return liveRoute(request, env, await interviewerPrompt(env, member.id))
     }
     if (path === '/ws/companion/face') {
-      if (!isOperator(request, env) && !(await sessionUser(request, env))?.is_admin) return fail(403, 'Only the administrator can do this.')
+      // The owner's PC is the administrator's; a rented machine's companion is for any member.
+      const member = isOperator(request, env) ? null : await sessionUser(request, env)
+      if (!isOperator(request, env) && !member) return fail(401, 'Sign in first')
+      if (member && !member.is_admin && !(await companionIsRented(env))) return fail(403, 'Only the administrator can do this.')
       return companionFace(request, env)
     }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
@@ -662,7 +665,8 @@ export default {
       }
       if (path.startsWith('/api/companion/')) {
         // The owner's PC: their Claude Code account and their graphics card. Nobody else may spend those.
-        if (!user.is_admin) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
+        // A rented machine's companion (voice and face only, no account behind it) is for any member.
+        if (!user.is_admin && !(await companionIsRented(env))) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
         return await companionRoute(path.slice(15), request, env)
       }
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })

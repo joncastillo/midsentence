@@ -94,7 +94,7 @@ export type RentalStatus = {
   }
 }
 
-export type SophonStatus = { running: boolean; starting: boolean; starting_for_s: number | null; error: string | null; model: string; voice: string }
+export type SophonStatus = { running: boolean; kind?: 'companion' | 'duplex' | null; starting: boolean; starting_for_s: number | null; error: string | null; model: string; voice: string }
 export type AvatarStatus = {
   unreal_connected: boolean
   audio2face: boolean

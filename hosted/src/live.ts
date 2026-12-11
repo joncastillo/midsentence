@@ -79,7 +79,7 @@ export const costSoFar = (r: Runtime) => ((now() - r.started_at) / 3600) * r.dph
 
 /** What the page shows: is a model up, how long has it been rented, what has it cost, when will it be destroyed. */
 export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
-  if (!r) return { running: false, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
+  if (!r) return { running: false, kind: null, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const alive = now() - r.heartbeat_at < 180
   const d = JSON.parse(r.details || '{}') as { stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
@@ -87,6 +87,8 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   const activity = !alive ? 'not answering' : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
   return {
     running: ready,
+    // What the machine runs: 'companion' (her voice and face; the site writes her lines) or the older full-duplex model.
+    kind: (d as { kind?: string }).kind === 'companion' ? 'companion' : 'duplex',
     activity,
     percent: ready ? null : (d.percent ?? null),
     starting: alive && !ready,

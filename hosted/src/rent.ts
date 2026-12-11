@@ -2,27 +2,27 @@
 //
 // The administrator presses Rent on a machine. The Worker checks every limit again on a fresh copy of that machine's offer,
 // creates the instance, and from then on the machine sets itself up: its start-up script fetches the set-up files from
-// here (authorised by a random per-rental key), downloads the model, starts it behind the gate and the private tunnel, and
-// reports progress every 20 seconds. The model download doubles as the speed test: a machine that downloads too slowly
-// is destroyed and blocklisted. Idle and budget rules are enforced by live.ts on a schedule.
+// here (authorised by a random per-rental key), installs the companion (remote/companion.sh: her voice and face, the same
+// program as on the owner's PC, with no model key), and reports progress every 20 seconds. Her lines are written by the
+// site's own models and sent to the machine as text. The download of her face model doubles as the speed test: a machine
+// that downloads too slowly is destroyed and blocklisted. Idle and budget rules are enforced by live.ts on a schedule.
+// (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model instead: remote/sophon_v2.sh, face.sh and gate.py are
+// kept in the repository for that, unused here.)
 import type { Env } from './index'
 import { clearRuntime, destroyRental, IDLE_MINUTES, loadRuntime, rentalVastKey, sealRentalKey, type Runtime } from './live'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
+import { machineCompanion } from './companion'
 import agentSh from '../../remote/hosted_agent.sh'
-import gatePy from '../../remote/gate.py'
-import setupSh from '../../remote/sophon_v2.sh'
+import setupSh from '../../remote/companion.sh'
 import watchdogSh from '../../remote/watchdog.sh'
-import faceSh from '../../remote/face.sh'
-import faceWorkerPy from '../../avatar_worker/flashhead_worker.py'
 import portraitPng from '../assets/interviewer.png'
-import voiceWav from '../assets/clone_emmainterviewer.wav'
 
 const VAST = 'https://console.vast.ai/api/v0'
 const SITE = 'https://midsentence.joncastillo.dev'
 const IMAGE = 'vastai/base-image:cuda-13.2.1-auto'
 const LABEL = 'midsentence'
 export const VOICE = 'clone_emmainterviewer'
-export const MODEL_BYTES = 57.5e9 // what the machine downloads: the 29B model
+export const MODEL_BYTES = 8.6e9 // what the machine downloads: her face model (SoulX-FlashHead Lite and wav2vec)
 const SETUP_MINUTES = 60 // a machine that is not ready by then is destroyed
 const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
@@ -38,8 +38,9 @@ export type Settings = { vast: Limits & { min_sustained_mbps: number }; lifecycl
 /** config/default.yaml plus what the user set on 2026-12-11 (reliability 94%, bid ceiling $0.70, idle 30 minutes). */
 const DEFAULTS: Settings = {
   vast: {
-    gpu_names: ['RTX PRO 6000 WS', 'RTX PRO 6000 S', 'RTX PRO 6000 Max-Q'],
-    min_gpu_ram_gb: 90,
+    // Her face needs about 8 GB and a fast card to keep up with speech (measured on a 4090 only: 0.33 s to draw 0.96 s).
+    gpu_names: ['RTX 4090', 'RTX 4090D', 'RTX 5090', 'RTX 5080', 'RTX 4080S', 'RTX 4080', 'RTX 3090 Ti', 'RTX 3090'],
+    min_gpu_ram_gb: 15,
     num_gpus: 1,
     pricing_mode: 'on_demand',
     max_dph_total: 1.2,
@@ -48,14 +49,14 @@ const DEFAULTS: Settings = {
     max_storage_cost_gb_month: 0.3,
     max_download_cost_gb: 0.01,
     max_upload_cost_gb: 0.01,
-    disk_gb: 150,
+    disk_gb: 60,
     min_reliability: 0.94,
     min_cuda: 13.0,
     min_host_inet_down_mbps: 500,
     preferred_regions: [],
     verified_only: true,
     planned_hours: 1,
-    weights_gb: 57,
+    weights_gb: 9,
     min_sustained_mbps: 400,
   },
   lifecycle: { budget_cap_usd: 10, idle_minutes: IDLE_MINUTES },
@@ -176,14 +177,15 @@ async function fresh(env: Env, limits: Limits, type: string, machine: number, gp
 
 /** The start-up script of the machine: fetch the set-up files from the site, then run them. Under Vast's 4048 characters. */
 const ONSTART = `#!/bin/bash
-# MidSentence: this machine sets itself up and reports to the site. No account key is on this machine.
+# MidSentence: this machine sets itself up and reports to the site. No account key and no model key is on this machine.
 env | grep -E '^(CONTAINER_|VAST_|GPU_COUNT|PUBLIC_IPADDR)' >> /etc/environment
-D=/root/midsentence; mkdir -p $D/voices /workspace; cd $D; touch /tmp/midsentence_heartbeat
+D=/root/midsentence; mkdir -p $D /workspace; cd $D; touch /tmp/midsentence_heartbeat
 get() { for i in 1 2 3 4 5; do curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/file/$1" -o "$2" && return 0; sleep 5; done; return 1; }
-get sophon_v2.sh sophon_v2.sh; get gate.py gate.py; get face.sh face.sh; get flashhead_worker.py flashhead_worker.py; get interviewer.png interviewer.png; get watchdog.sh watchdog.sh; get hosted_agent.sh hosted_agent.sh; get voice.wav voices/${VOICE}.wav
+get companion.sh companion.sh; get interviewer.png interviewer.png; get watchdog.sh watchdog.sh; get hosted_agent.sh hosted_agent.sh
+curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/file/face.jpg" -o face.jpg || rm -f face.jpg
 nohup bash watchdog.sh 10 > watchdog.log 2>&1 < /dev/null &
-nohup bash hosted_agent.sh > agent.log 2>&1 < /dev/null &
-nohup bash sophon_v2.sh > setup.log 2>&1 < /dev/null &
+MS_MODEL_DIR=/root/SoulX-FlashHead/models nohup bash hosted_agent.sh > agent.log 2>&1 < /dev/null &
+nohup bash companion.sh > setup.log 2>&1 < /dev/null &
 `
 
 // ---- Who may rent ------------------------------------------------------------------------------------------------
@@ -256,18 +258,18 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const label = `${LABEL}-${random(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
   const made = await vast<{ success?: boolean; new_contract?: number }>(env, 'PUT', `/asks/${offer.id}/`, {
     image: IMAGE, disk: settings.vast.disk_gb, label, runtype: 'ssh_direct', onstart: ONSTART, cancel_unavail: true, ...(bid ? { price: bid } : {}),
-    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, GATE_TOKEN: gate, TUNNEL_TOKEN: env.TUNNEL_TOKEN },
+    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, TUNNEL_TOKEN: env.TUNNEL_TOKEN },
   })
   if (!made.ok || !made.data?.success || !made.data.new_contract) return fail(502, `Vast did not create the machine: ${made.text}`)
   const t = now()
   const details = JSON.stringify({
     gpu: offer.gpu_name, location: offer.geolocation, pricing: isBid ? 'interruptible' : 'on demand', download_usd_gb: offer.inet_down_cost ?? null, upload_usd_gb: offer.inet_up_cost ?? null,
-    stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
+    kind: 'companion', stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
   })
   await env.DB.prepare(
     'INSERT OR REPLACE INTO midsentence_runtime (id, url, token, model, voice, instance_id, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, report_key) VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)',
   )
-    .bind('tunnel', gate, 'Sophon-Realtime v2 29B', VOICE, made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
+    .bind('tunnel', gate, 'Companion: her voice and face', 'emma', made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
     .run()
   // Whose machine it is, and (for a member's own key) the key that can destroy it: clearRuntime removes both.
   if (userId) await kv(env, 'rental_owner', String(userId))
@@ -278,7 +280,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
 
 // ---- the machine talks to the site ----------------------------------------------------------------------------------
 
-const FILES: Record<string, string | ArrayBuffer> = { 'sophon_v2.sh': setupSh, 'gate.py': gatePy, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'voice.wav': voiceWav, 'face.sh': faceSh, 'flashhead_worker.py': faceWorkerPy, 'interviewer.png': portraitPng }
+const FILES: Record<string, string | ArrayBuffer> = { 'companion.sh': setupSh, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'interviewer.png': portraitPng }
 
 async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
   const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
@@ -290,6 +292,12 @@ async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
 export async function machineRoute(path: string, request: Request, env: Env): Promise<Response> {
   const r = await machineOf(request, env)
   if (!r) return fail(410, 'This machine is not the current rental.')
+  if (path === 'companion' && request.method === 'PUT') return machineCompanion(request, env)
+  if (path === 'file/face.jpg') {
+    // The face the owner chose in the Interviewer tab, when there is one: the machine then animates it, not the built-in portrait.
+    const own = await kv(env, 'face_jpg')
+    return own ? new Response(Uint8Array.from(atob(own), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' } }) : fail(404, 'No such file')
+  }
   if (path.startsWith('file/')) {
     const f = FILES[path.slice(5)]
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })

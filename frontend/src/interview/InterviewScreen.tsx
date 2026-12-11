@@ -41,8 +41,9 @@ export function InterviewScreen() {
   }
 
   if (status && status.engine === 'unreal') return <UnrealInterviewer status={status} />
-  // On the site, with no GPU rented, the interview is turn-based: her replies come from a language model of your choice.
-  if (hosted && model && !model.running && !inCall) return <TurnInterview />
+  // On the site the interview is turn-based: her replies come from a language model of your choice, and her voice and face
+  // from the companion (a PC, or a rented machine) when one is connected. Only the older full-duplex machine has its own screen.
+  if (hosted && model && (!model.running || model.kind === 'companion') && !inCall) return <TurnInterview />
 
   const n = status?.neural
   const starting = !!n?.worker_running && !n.connected

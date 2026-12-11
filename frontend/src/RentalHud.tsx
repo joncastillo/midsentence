@@ -242,10 +242,12 @@ type HostedRental = {
 }
 type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean }
 
-// Whether a machine is rented, for the companion's switch: her face comes from one place at a time.
-let rentedNow = false
+// What is rented, for the companion's switch: her voice and face come from one place at a time. While a machine is rented
+// the companion is that machine (once it is ready), never the PC as well.
+export type RentedState = 'none' | 'setting-up' | 'ready'
+let rentedNow: RentedState = 'none'
 const rentedSeen = new Set<() => void>()
-const setRented = (v: boolean) => {
+const setRented = (v: RentedState) => {
   if (v === rentedNow) return
   rentedNow = v
   rentedSeen.forEach((f) => f())
@@ -273,7 +275,8 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
     }
   }, [])
   const x = status?.rental
-  useEffect(() => setRented(!!x), [x])
+  const ready = !!x && !!status?.running && status.kind === 'companion'
+  useEffect(() => setRented(!x ? 'none' : ready ? 'ready' : 'setting-up'), [x, ready])
   const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
   if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (

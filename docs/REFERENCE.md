@@ -473,6 +473,20 @@ in everything a person sees (user, same day); code, package and folder names sta
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 
+- **One companion, on a PC or on a rented machine (user, 2026-12-11).** "should the vast just be using the same companion app
+  (which is configurable, use local/cloud models)"; "cloud should be accessed by the midsentence not the cloud vast server";
+  "the midsentence dictates where models could be accessed (direct), companion (a pc) or companion (a vast server)"; "we
+  shouldnt allow models cross connect from both a pc and a vast server"; "the companion can launch codex, launch claude
+  code, launch face animator, launch duplex audio (small, mid, or large)".
+  Built: `--replies none` and `--rented` in the companion; `remote/companion.sh`; the site's start-up script fetches it
+  (938 characters) with the portrait and, when the owner made one, `face.jpg`; the machine registers at
+  `/api/machine/companion` with the rental's key; `publicStatus.kind` is `companion`; the page asks the site and this
+  computer at once and a rented machine wins. Cloud keys stay Worker secrets: a rented machine is someone else's computer.
+  Checked on a local copy with a made-up rental row: files 200 / wrong key 410, registration 200 / short token 422, a
+  second member's `/api/companion/reply` 409 and, with no rental, 403. **No machine has been rented with it.**
+  Not built: duplex audio as a companion service (small = Sophon 4B, large = v2 29B; "mid" is presumably the 22 GB 4-bit
+  build, never run), and a screen where the site's owner chooses the source of each job.
+
 ## Interview loop (Phase 4, started 2026-12-10)
 
 - `sophon/realtime.py` (`SophonRealtime`): client for `/v1/realtime`, written from the verified v1 protocol above; yields

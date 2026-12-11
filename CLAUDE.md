@@ -103,6 +103,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ### Companion
 
+- `--replies claude|none`: who writes her lines there (none = the site does; `/reply` and `/ask` then answer 409).
+  `/health` says `where` (pc or vast) and `replies`.
 - `/health`, `/warm`, `/reply`, `/ask` (models: sonnet, opus, fable, haiku through Claude Code; codex only when its
   command-line tool is signed in, which it is not), `/face/start|stop`, `WS /face` (Kokoro voice → FlashHead worker).
   Answers only the origins in `ALLOWED` in `scripts/claude_bridge.py`, or the per-run token.
@@ -124,9 +126,17 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ### Rented GPU (paused)
 
-The site can rent a Vast machine itself (`hosted/src/rent.ts`, administrator only) that sets itself up from `onstart`
-and runs Sophon v2 (29B) with her FlashHead face; the Worker reaches it through the `midsentence-gpu` tunnel. One full
-conversation has been held this way (2026-12-11). A cron destroys the machine at the budget cap or after 30 idle minutes.
+Since 2026-12-11 a machine rented from the site runs **the same companion** as the PC (`remote/companion.sh`: clone of the
+public repository, `python -m midsentence.companion --replies none --rented`): her Kokoro voice and FlashHead face only.
+It holds no model key and no operator key: her lines are written by the site's models (`talk.ts`) and sent as text. It
+registers with that rental's key (`PUT /api/machine/companion`), any member may use it (`companionIsRented`), and the
+owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a time** (user, 2026-12-11): while a machine
+is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
+in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
+speed test. A cron destroys the machine at the budget cap or after 30 idle minutes (a connected face counts as use).
+**None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one
+conversation held 2026-12-11) is kept in `remote/` but the site no longer starts it; the user wants duplex audio (small,
+mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Not built.
 See `docs/REFERENCE.md` before touching any of it.
 
 ## Look (direction B, chosen by the user from three previews, 2026-12-11)
@@ -146,6 +156,10 @@ taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no 
 
 Say so when relevant; do not describe these as working.
 
+- The companion on a rented machine: `remote/companion.sh`, the new start-up script, registration through the tunnel, her
+  face from there, FlashHead keeping up on any card but a 4090. Checked only: the routes on a local copy with a made-up
+  rental row, and a PC companion started with `--replies none`.
+- The "GPU busy" banner (built from log timings).
 - Header "Companion on" with her face loaded, and the browser's prompt for the `midsentence://` link.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).

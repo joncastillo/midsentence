@@ -3,8 +3,9 @@ import { useRented } from './RentalHud'
 import { companionLink, findCompanion, launchCompanion, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
- * The header's switch for the companion on the owner's PC. Connected once here, her moving face and own voice are used
- * by Practice and by the mock interview alike, and stay loaded while you move between them.
+ * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
+ * owner's PC, or on a machine rented from the site (then the site writes her lines); never both at once. Connected once
+ * here, she is used by Practice and by the mock interview alike, and stays loaded while you move between them.
  */
 export function CompanionBox() {
   const link = useCompanion()
@@ -18,7 +19,7 @@ export function CompanionBox() {
     setLooking(true)
     try {
       let found = link.found || (await findCompanion(2500))
-      if (!found) {
+      if (!found && rented === 'none') {
         // Not running: ask Windows to start it (works where the midsentence:// link is registered), then keep looking.
         launchCompanion()
         for (let i = 0; i < 20 && !found; i++) {
@@ -36,7 +37,7 @@ export function CompanionBox() {
   const on = !!link.face
   const busy = looking || link.waking
   const tone = on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = on ? 'Companion on' : link.waking ? 'Waking her up…' : looking ? 'Looking…' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up…' : looking ? 'Looking…' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'}`} tabIndex={0}>
       {state && (
@@ -51,7 +52,7 @@ export function CompanionBox() {
         </button>
       )}
       {!on && !busy && (link.hasFace || !link.found) && (
-        <button className="rental-rent companion-connect" disabled={rented} title={rented ? 'A GPU server is rented: destroy it first. Her face comes from one place at a time.' : undefined} onClick={() => void connect()}>
+        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: her voice and face come from there.' : undefined} onClick={() => void connect()}>
           Connect companion
         </button>
       )}
@@ -78,6 +79,10 @@ export function CompanionBox() {
           <li>Press Disconnect when you have finished: that gives back about 8 GB of graphics memory.</li>
         </ol>
         <p>On a phone it works through the site while the companion is running on the PC (administrator only).</p>
+        <p>
+          <b>Or rent one:</b> "Rent GPU server now" starts the same companion on a rented machine. It gives her face and voice to any member, and the site's own models write her
+          lines. While a machine is rented, the companion is that machine: the PC's is not used at the same time.
+        </p>
         {link.note && <p className="error" role="alert">{link.note}</p>}
       </div>
     </div>
