@@ -308,7 +308,14 @@ owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a
 is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
 in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
 speed test. A cron destroys the machine at the budget cap or after 15 idle minutes (user, 2026-12-12; a connected face counts as use);
-the header's Destroy asks first. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand, at most $0.75 an hour, download traffic at most
+the header's Destroy asks first.
+A machine Vast cannot start (an error from Vast, or no report from our set-up after 12 minutes, `START_MINUTES`; seen
+2026-12-12: a host that never began loading the image) is destroyed by `enforceRental`, its host blocklisted, and the reason
+shown for 30 minutes (`rental_failure`, `last_failure` in `/api/sophon/status`; "Last rental failed" in the header). Until the
+first report the status asks Vast at most once a minute (`checkStarting`) and says "loading the system image".
+The rent dialog's simple view (user, 2026-12-12): Interviewer duplex model (None, Normal, Max, Ultra; card names hidden),
+"Automatically find best GPU server", then Rent it; the limits and offer list sit under Advanced settings (`ms.rentadv`).
+The size goes with each request (`?size=`, `size` in the rent body) and is kept in the rental's details for its companion. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand, at most $0.75 an hour, download traffic at most
 $0.005/GB. The rent dialog's "Duplex model size" also picks the card (`CARDS` in `rent.ts`; user, 2026-12-12): None = RTX
 4090, Small = RTX 5090 (the default), Medium = RTX 6000 Ada, Large = RTX PRO 6000 Blackwell, with disk sized to match.
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one

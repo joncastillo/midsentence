@@ -10,7 +10,7 @@ import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
-import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
+import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
@@ -1118,7 +1118,10 @@ export default {
       if (path === '/api/config' || path.startsWith('/api/vast/')) {
         return await vastRoute(path, request, env, { admin: user.is_admin, userId: user.id })
       }
-      if (path === '/api/sophon/status') return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: user.is_admin || (await rentalOwner(env)) === user.id })
+      if (path === '/api/sophon/status') {
+        await checkStarting(env)
+        return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: user.is_admin || (await rentalOwner(env)) === user.id, last_failure: await lastRentalFailure(env) })
+      }
       if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
       if (path === '/api/sophon/stop' && request.method === 'POST') {
         if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can destroy it.')

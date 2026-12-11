@@ -3151,3 +3151,4 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .rent-quick-note { margin: 0; }
 .rent-quick-found { display: grid; gap: var(--space-2); }
 .rent-advanced { margin-bottom: var(--space-2); }
+.rental-failed { color: var(--danger); background: none; border: 0; font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 0 0.4rem; }

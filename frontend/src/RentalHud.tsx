@@ -240,7 +240,8 @@ type HostedRental = {
   started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number
   gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
-type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean }
+type Failure = { reason: string; at: number; gpu: string; location: string }
+type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; last_failure?: Failure | null }
 
 // What is rented, for the companion's switch: her voice and face come from one place at a time. While a machine is rented
 // the companion is that machine (once it is ready), never the PC as well.
@@ -278,7 +279,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   const ready = !!x && !!status?.running && status.kind === 'companion'
   useEffect(() => setRented(!x ? 'none' : ready ? 'ready' : 'setting-up'), [x, ready])
   const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
-  if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} onStatus={() => setTimeout(poll.current, 1500)} /> : null
+  if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (
     <RentalBox
       r={{
@@ -468,7 +469,7 @@ function RentGate({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-function RentButton({ status, onStatus, gate = false, limits = true }: { status: RentalStatus; onStatus: (s: RentalStatus) => void; gate?: boolean; limits?: boolean }) {
+function RentButton({ status, onStatus, gate = false, limits = true, failure = null }: { status: RentalStatus; onStatus: (s: RentalStatus) => void; gate?: boolean; limits?: boolean; failure?: Failure | null }) {
   const [open, setOpen] = useState(false)
   const [unlocked, setUnlocked] = useState(() => !gate || hasRentPass())
   const link = useCompanion()
@@ -485,6 +486,11 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
   return (
       <>
         <div className="rental-box empty">
+          {failure && (
+            <button className="rental-failed" title={`The last rented machine was destroyed: ${failure.reason}. Billing stopped.`} onClick={() => setOpen(true)}>
+              Last rental failed
+            </button>
+          )}
           <button className="rental-rent" disabled={companion} title={why} onClick={() => setOpen(true)}>
             Rent GPU server now
           </button>
@@ -501,6 +507,12 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
                   Close
                 </button>
               </div>
+              {failure && (
+                <p className="error" role="alert">
+                  The last rented machine ({new Date(failure.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}) was destroyed: {failure.reason}. Billing
+                  stopped, and that machine will not be offered again. Renting again picks another.
+                </p>
+              )}
               {!unlocked ? (
                 <RentGate onOpen={() => setUnlocked(true)} />
               ) : (

@@ -25,6 +25,7 @@ const LABEL = 'midsentence'
 export const VOICE = 'clone_emmainterviewer'
 export const MODEL_BYTES = 8.6e9 // what the machine downloads: her face model (SoulX-FlashHead Lite and wav2vec)
 const SETUP_MINUTES = 60 // a machine that is not ready by then is destroyed
+const START_MINUTES = 12 // Vast must have started the machine, and our set-up reported once, by then (the image is 7.4 GB)
 const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
 const now = () => Math.floor(Date.now() / 1000)
@@ -361,20 +362,58 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   return json({ ok: true })
 }
 
+/**
+ * A rental that ended badly: the reason is kept for the page (shown for 30 minutes after), the host is kept out of later
+ * searches, and the machine is destroyed.
+ */
+async function rentalFailed(env: Env, r: Runtime, reason: string): Promise<void> {
+  const d = JSON.parse(r.details || '{}') as { gpu?: string; location?: string; machine_id?: number }
+  await kv(env, 'rental_failure', JSON.stringify({ reason, at: now(), gpu: d.gpu ?? '', location: d.location ?? '' }))
+  if (d.machine_id) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?, 0, ?)').bind(d.machine_id, now()).run()
+  await destroyRental(env, reason)
+}
+
+/** Why the last rental was destroyed by a fault, if that was in the last 30 minutes. */
+export async function lastRentalFailure(env: Env): Promise<{ reason: string; at: number; gpu: string; location: string } | null> {
+  const f = JSON.parse((await kv(env, 'rental_failure')) ?? 'null') as { reason: string; at: number; gpu: string; location: string } | null
+  return f && now() - f.at < 30 * 60 ? f : null
+}
+
+/** While a new machine has not reported, the status page asks Vast at most once a minute instead of waiting for the schedule. */
+export async function checkStarting(env: Env): Promise<void> {
+  const r = await loadRuntime(env)
+  if (!r || r.heartbeat_at > r.started_at) return
+  const d = JSON.parse(r.details || '{}') as { vast_checked?: number }
+  if (now() - (d.vast_checked ?? 0) >= 60) await enforceRental(env)
+}
+
 /** Rules for a machine this site rented, run on the schedule: price as billed, set-up time, a machine that went quiet or vanished. */
 export async function enforceRental(env: Env): Promise<void> {
   const r = await loadRuntime(env)
   const vastKey = r ? await rentalVastKey(env) : null
   if (!r || !r.report_key || !vastKey) return
   env = { ...env, VAST_API_KEY: vastKey }
-  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number }
-  const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number } | null }>(env, 'GET', `/instances/${r.instance_id}/`)
+  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number }
+  const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number; status_msg?: string | null } | null }>(env, 'GET', `/instances/${r.instance_id}/`)
   const inst = shown.ok ? shown.data?.instances : undefined
   if (shown.ok && !inst) return void (await clearRuntime(env)) // gone (outbid, or destroyed elsewhere)
-  if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await destroyRental(env, `machine is ${inst.actual_status}`))
+  // Until our set-up first reports, only Vast can say what is happening: keep its words for the page, and give up on a
+  // host that cannot start the machine (seen 2026-12-12: an image that never began loading).
+  const never = r.heartbeat_at <= r.started_at
+  if (never && inst) {
+    const status = String(inst.actual_status ?? ''), msg = String(inst.status_msg ?? '').slice(0, 300)
+    await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify({ ...d, vast_status: status, vast_msg: msg, vast_checked: now() })).run()
+    if (/error|fail|unable|could not|cannot/i.test(msg)) return void (await rentalFailed(env, r, `Vast could not start the machine: ${msg}`))
+    if (now() - r.started_at > START_MINUTES * 60) {
+      return void (await rentalFailed(env, r, status === 'loading'
+        ? `the host had not loaded the system image after ${START_MINUTES} minutes`
+        : `the machine had not started after ${START_MINUTES} minutes (Vast says ${status || 'nothing'})`))
+    }
+  }
+  if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
   if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, `billing $${inst.dph_total}/h, above the cap`))
   if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await destroyRental(env, `not ready after ${SETUP_MINUTES} minutes`))
-  if (String(d.stage).startsWith('failed') && now() - r.heartbeat_at > 60) return void (await destroyRental(env, String(d.stage)))
+  if (String(d.stage).startsWith('failed') && now() - r.heartbeat_at > 60) return void (await rentalFailed(env, r, `set-up ${d.stage}`))
   if (now() - r.heartbeat_at > 15 * 60 && now() - r.started_at > 20 * 60) await destroyRental(env, 'the machine stopped reporting')
 }
 
