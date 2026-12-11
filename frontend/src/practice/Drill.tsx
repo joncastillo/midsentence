@@ -168,6 +168,7 @@ export function Drill({
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
+  const [narrating, setNarrating] = useState(false) // she is reading the advice aloud
   // Kept with the account on the site for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
   useEffect(() => {
     let live = true
@@ -260,6 +261,25 @@ export function Drill({
     } catch {
       /* no voice: the question is on the page */
     }
+  }
+
+  /** Reads the advice and the model answer aloud in her voice (user, 2026-12-11); pressing again stops her. */
+  const narrate = () => {
+    turn.current++ // a question being asked no longer opens the microphone afterwards
+    hush()
+    if (narrating || !advice) return setNarrating(false)
+    const mine = turn.current
+    setNarrating(true)
+    const text = `Here is how to approach it. ${advice.advice.join(' ')} And here is a model answer. ${advice.ideal.replace(/[[\]]/g, '')}`
+    void say(text).finally(() => mine === turn.current && setNarrating(false))
+  }
+  const closeAdvice = () => {
+    if (narrating) {
+      turn.current++
+      hush()
+      setNarrating(false)
+    }
+    setAdviceOpen(false)
   }
 
   /** Asks the question; in hands-free mode the microphone then opens by itself. */
@@ -557,11 +577,11 @@ export function Drill({
   return (
     <div className={`drill is-${phase}`}>
       {adviceOpen && (
-        <div className="modal advice-modal" role="dialog" aria-modal="true" aria-label="Advice for this question" onClick={(e) => e.target === e.currentTarget && setAdviceOpen(false)}>
+        <div className="modal advice-modal" role="dialog" aria-modal="true" aria-label="Advice for this question" onClick={(e) => e.target === e.currentTarget && closeAdvice()}>
           <div className="panel advice-panel">
             <header className="advice-head">
               <h2>Advice</h2>
-              <button className="link" onClick={() => setAdviceOpen(false)}>
+              <button className="link" onClick={closeAdvice}>
                 Close
               </button>
             </header>
@@ -590,7 +610,11 @@ export function Drill({
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
                 </p>
                 <p className="actions">
-                  <button onClick={() => void askAdvice(true)} title="Write the advice again, for instance after changing your profile">
+                  <button onClick={narrate} title="She reads the advice and the model answer aloud">
+                    <Icon name="sound" />
+                    {narrating ? 'Stop reading' : 'Read it aloud'}
+                  </button>
+                  <button onClick={() => (narrating && narrate(), void askAdvice(true))} title="Write the advice again, for instance after changing your profile">
                     Regenerate
                   </button>
                 </p>
