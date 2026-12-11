@@ -3085,3 +3085,6 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .followup p { margin: 0; }
 .followup-q { font-weight: 600; }
 .followup-a { color: var(--muted); white-space: pre-wrap; }
+
+/* A question too long for the panel with the interviewer's picture: the picture steps aside (set by Drill.tsx). */
+.drill .drill-main.tight .drill-stage { display: none; }

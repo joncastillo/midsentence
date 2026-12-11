@@ -122,7 +122,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   its computer, and Claude Code with Read, Glob and Grep only writes What it is, Goals, Architecture, Technical stack,
   What stands out; secrets are told off and patterns redacted. Fills the description box (now up to 12,000 characters);
   the person saves. Claude Code's read-only flags were tried on a folder; the job itself never run.
-- **Question screen**: the question's words shrink until the panel fits (`questionText` in `Drill.tsx`); on a phone
+- **Question screen**: the question's words shrink until the panel fits (`questionText` in `Drill.tsx`, measured once per
+  window size: re-measuring on every layout blanked the words on a real iPhone), down to 15 px; if still too long the
+  interviewer's picture steps aside on that question (`.tight`); on a phone
   Options sits under her picture on the right and Back to the question is pinned at the foot of the Options panel (seen
   in iPhone-size WebKit).
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to

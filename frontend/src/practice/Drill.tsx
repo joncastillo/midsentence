@@ -195,18 +195,44 @@ export function Drill({
     const h = questionText.current
     const box = h?.closest<HTMLElement>('.drill-main')
     if (!h || !box) return
+    // Measured once for each window size, never from inside its own changes (a real iPhone left the words blank when the
+    // size was reset and measured again on every layout). Smaller steps of 1 px down to 15 px; past that the panel scrolls.
+    let size0 = 0
+    let frame = 0
     const fit = () => {
-      h.style.fontSize = ''
-      let size = parseFloat(getComputedStyle(h).fontSize)
-      while (box.scrollHeight > box.clientHeight + 1 && size > 14) {
-        size -= 1
-        h.style.fontSize = `${size}px`
-      }
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const shrink = () => {
+          h.style.fontSize = ''
+          size0 = parseFloat(getComputedStyle(h).fontSize) || 16
+          let size = size0
+          for (let i = 0; i < 24 && box.scrollHeight > box.clientHeight + 1 && size > 15; i++) {
+            size -= 1
+            h.style.fontSize = `${size}px`
+          }
+        }
+        box.classList.remove('tight')
+        shrink()
+        // Still too long: the interviewer's picture steps aside on this question so the words and the button fit.
+        if (box.scrollHeight > box.clientHeight + 1) {
+          box.classList.add('tight')
+          shrink()
+        }
+      })
     }
     fit()
-    const watch = new ResizeObserver(() => fit())
-    watch.observe(box)
-    return () => watch.disconnect()
+    let last = `${innerWidth}x${innerHeight}`
+    const resized = () => {
+      const now = `${innerWidth}x${innerHeight}`
+      if (now !== last) (last = now), fit()
+    }
+    addEventListener('resize', resized)
+    return () => {
+      cancelAnimationFrame(frame)
+      removeEventListener('resize', resized)
+      h.style.fontSize = ''
+      box.classList.remove('tight')
+    }
   }, [question.id, question.text, writing, follow?.asking])
   const askAdvice = async (again = false) => {
     setAdviceOpen(true)
