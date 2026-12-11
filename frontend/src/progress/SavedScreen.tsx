@@ -1,4 +1,5 @@
 import { Panes } from "../Panes";
+import { SavedChat } from "./SavedChat";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Score = { id: string; title: string; score: number };
@@ -292,6 +293,7 @@ export function SavedScreen() {
           <Panes
             key={`a${answer.id}`}
             label="Parts of this answer"
+            keep // the chat survives a look at another tab
             items={[
               {
                 id: "scores",
@@ -328,6 +330,7 @@ export function SavedScreen() {
                 node: <section className="panel"><ul>{answer.improvements.map((t) => <li key={t}>{t}</li>)}</ul></section>,
               },
               !!answer.example && { id: "example", label: "Stronger", node: <section className="panel"><p className="saved-example">{answer.example}</p></section> },
+              { id: "chat", label: "Chat about this", node: <SavedChat kind="answer" id={answer.id} /> },
             ]}
           />
         )}
@@ -335,6 +338,7 @@ export function SavedScreen() {
           <Panes
             key={`i${interview.id}`}
             label="Parts of this interview"
+            keep // the chat survives a look at another tab
             items={[
               {
                 id: "talk",
@@ -354,6 +358,7 @@ export function SavedScreen() {
                 ),
               },
               !!interview.review && { id: "review", label: "How it went", node: <section className="panel"><p className="saved-review">{interview.review}</p></section> },
+              { id: "chat", label: "Chat about this", node: <SavedChat kind="interview" id={interview.id} /> },
             ]}
           />
         )}

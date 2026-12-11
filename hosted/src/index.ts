@@ -5,7 +5,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
@@ -677,6 +677,66 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
 }
 
 /**
+ * Chat about this (user, 2026-12-12): a chat in Progress about one saved answer or interview. Claude Code on the companion
+ * first, else the free Llama. The page keeps the turns and sends the last ones with each question: nothing is stored.
+ */
+async function savedChat(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { kind?: unknown; id?: unknown; ask?: unknown; history?: unknown; model?: unknown } | null
+  if (!b || !Number.isInteger(b.id) || (b.kind !== 'answer' && b.kind !== 'interview')) return fail(422, 'Which answer or interview?')
+  const ask = typeof b.ask === 'string' ? b.ask.trim().slice(0, 2000) : ''
+  if (!ask) return fail(422, 'Type a question first.')
+  const history = (Array.isArray(b.history) ? b.history : [])
+    .filter((h): h is { q: string; a: string } => !!h && typeof (h as { q?: unknown }).q === 'string' && typeof (h as { a?: unknown }).a === 'string')
+    .slice(-10)
+    .map((h) => ({ q: h.q.slice(0, 2000), a: h.a.slice(0, 4000) }))
+  let about: string
+  if (b.kind === 'answer') {
+    const a = await env.DB.prepare('SELECT question_text, attempt_no, transcript, scores_json, average, passed, feedback_json FROM midsentence_attempts WHERE id = ? AND user_id = ?')
+      .bind(b.id, user.id)
+      .first<{ question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string }>()
+    if (!a) return fail(404, 'That answer is not there any more.')
+    const scores = JSON.parse(a.scores_json) as { title: string; score: number }[]
+    const f = JSON.parse(a.feedback_json) as { strengths?: string[]; improvements?: string[]; example?: string }
+    about = `A practice answer (attempt ${a.attempt_no}).
+Question: ${a.question_text}
+Their answer: ${a.transcript.slice(0, 6000) || '(nothing)'}
+Scores out of 5: ${scores.map((s) => `${s.title} ${s.score}`).join(', ')}; average ${a.average.toFixed(1)}, ${a.passed ? 'passed' : 'not passed yet'}
+What worked: ${(f.strengths ?? []).join(' | ') || '(none noted)'}
+What to change: ${(f.improvements ?? []).join(' | ') || '(none noted)'}
+A stronger answer the coach wrote: ${f.example || '(none)'}`
+  } else {
+    const i = await env.DB.prepare('SELECT turns_json, review FROM midsentence_interviews WHERE id = ? AND user_id = ?').bind(b.id, user.id).first<{ turns_json: string; review: string }>()
+    if (!i) return fail(404, 'That interview is not there any more.')
+    const turns = JSON.parse(i.turns_json) as { role: string; text: string }[]
+    about = `A mock interview.
+${turns.map((t) => `${t.role === 'candidate' ? 'Candidate' : 'Interviewer'}: ${t.text}`).join('\n').slice(-12000)}
+
+The review written at the end: ${i.review.slice(0, 4000) || '(none)'}`
+  }
+  const profile = await loadProfile(env, user.id)
+  const model = typeof b.model === 'string' ? b.model : ''
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  let made: Awaited<ReturnType<typeof progressChat>> | null = null
+  let by = 'llama'
+  let why = whyNot(model, own)
+  try {
+    if (own)
+      try {
+        made = await progressChat(own as never, about, profile, history, ask)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (!made) made = await progressChat(await freeModel(env), about, profile, history, ask)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  return json({ q: ask, a: made.answer, by, ...(by === 'llama' ? { why } : {}) })
+}
+
+/**
  * Looks for the capabilities the interview assesses in the job description and the notes, once for each version of them,
  * before the questions are written: the behavioural section is then grouped by them. Claude Code on the companion first,
  * else the free Llama.
@@ -1201,6 +1261,7 @@ export default {
         return await companionRoute(path.slice(15), request, env, asking(user))
       }
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user, await rentalOwner(env))
+      if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
       // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).

@@ -384,6 +384,48 @@ Return JSON: {"answer": "..."}`
 }
 
 /**
+ * A chat about one saved answer or interview in Progress (user, 2026-12-12): the candidate asks, the coach answers about
+ * that attempt, its scores and advice, or that interview and its review. The page keeps the turns and sends them back;
+ * nothing is stored.
+ */
+export async function progressChat(
+  ai: Runner,
+  about: string,
+  profile: { resume: string; job_description: string; context?: string },
+  history: { q: string; a: string }[],
+  ask: string,
+): Promise<{ answer: string; neurons: number }> {
+  const user = `You are coaching a candidate. They are looking back at this from their practice:
+
+${about}
+
+Job description:
+${(profile.job_description || '(not given)').slice(0, 4000)}
+
+Candidate's resume:
+${(profile.resume || '(not given)').slice(0, 4000)}
+
+Additional context from the candidate:
+${(profile.context || '(not given)').slice(0, 2000)}
+
+${history.length ? `The conversation so far:\n${history.map((h) => `Candidate: ${h.q}\nYou: ${h.a}`).join('\n\n')}\n\n` : ''}The candidate now asks: ${ask}
+
+Answer as their coach: direct, specific to what they said and to this job, plain text (a short list with "- " is fine),
+at most about 200 words unless they ask for a rewritten answer. Never invent facts about the candidate: put a missing
+detail in [square brackets].
+
+Return JSON: {"answer": "..."}`
+  const { data, neurons } = await chat(ai, 'You are an interview coach talking a candidate through their practice. Reply with one JSON object and nothing else.', user, 0.4, 1200, {
+    type: 'object',
+    properties: { answer: { type: 'string' } },
+    required: ['answer'],
+  })
+  const answer = typeof data.answer === 'string' ? data.answer.trim() : ''
+  if (!answer) throw new CoachError('The coach gave no answer. Ask again.')
+  return { answer, neurons }
+}
+
+/**
  * Looks over every written customized question at once (user, 2026-12-12) and names the ones to drop: near-duplicates of
  * another question (anywhere in the list) and ones this interview is unlikely to ask, judged from the job description and
  * the notes. Each group keeps at least `keep` questions; the caller enforces that too.

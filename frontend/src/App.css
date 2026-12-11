@@ -3167,3 +3167,8 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 @media (hover: none) { .companion-box:not(.open) .rental-pop { display: none !important; } }
 .companion-heading-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .companion-close { min-height: 2.75rem; padding-inline: var(--space-2); }
+
+/* Chat about this, in Progress (user, 2026-12-12): the advice chat's terminal box, filling its pane. */
+.saved-chat { margin-top: 0; min-height: 0; height: 100%; }
+.saved-chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.saved-chat .term { flex: 1 1 auto; max-height: none; min-height: 8rem; }
