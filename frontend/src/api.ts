@@ -111,16 +111,37 @@ export type AvatarStatus = {
 export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
 export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; created_at: string }
 
-// On the site, prices and renting need the member's own Vast key or the access code. It is kept in memory only (gone on
-// reload, never written to storage) and sent only with the renting requests.
+// On the site, prices and renting need the member's own Vast key or the access code, sent only with the renting requests.
+// The access code is remembered by this browser (user, 2026-12-12; `ms.rentcode`, forgotten when the site refuses it);
+// a Vast API key is kept in memory only (gone on reload, never written to storage).
 export type RentPass = { key: string } | { code: string }
-let rentPass: RentPass | null = null
+const CODE_KEY = 'ms.rentcode'
+let rentPass: RentPass | null = (() => {
+  try {
+    const code = localStorage.getItem(CODE_KEY)
+    return code ? { code } : null
+  } catch {
+    return null
+  }
+})()
+const forgetCode = () => {
+  try {
+    localStorage.removeItem(CODE_KEY)
+  } catch {
+    /* storage blocked */
+  }
+}
 export const hasRentPass = () => rentPass !== null
 const passHeaders = (p: RentPass | null): Record<string, string> => (!p ? {} : 'key' in p ? { 'X-Vast-Key': p.key } : { 'X-Rent-Code': p.code })
 /** Asks the site whether this key or code is accepted, and keeps it for this visit when it is. */
 export async function unlockRent(p: RentPass): Promise<void> {
   await json<{ ok: boolean }>('/api/vast/unlock', { method: 'POST', headers: passHeaders(p) })
   rentPass = p
+  try {
+    if ('code' in p) localStorage.setItem(CODE_KEY, p.code)
+  } catch {
+    /* storage blocked: kept for this visit only */
+  }
 }
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
@@ -133,6 +154,10 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
       detail = typeof d === 'string' ? d : JSON.stringify(d)
     } catch {
       /* keep raw text */
+    }
+    if (r.status === 403 && /access code/i.test(detail) && rentPass && 'code' in rentPass) {
+      rentPass = null // the code was changed on the site: ask for it again
+      forgetCode()
     }
     throw new Error(detail)
   }

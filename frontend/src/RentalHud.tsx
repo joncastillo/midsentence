@@ -451,7 +451,7 @@ function RentGate({ onOpen }: { onOpen: () => void }) {
   }
   return (
     <form className="rent-gate" onSubmit={go}>
-      <p className="muted">A rented machine is paid for from a Vast.ai account. Enter one of these to see prices and rent. It is kept only until you reload the page.</p>
+      <p className="muted">A rented machine is paid for from a Vast.ai account. Enter one of these to see prices and rent. This browser remembers the access code; a Vast API key is kept only until you reload the page.</p>
       <label>
         <span>Your Vast API key</span>
         <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} disabled={!!code} />
@@ -459,7 +459,7 @@ function RentGate({ onOpen }: { onOpen: () => void }) {
       <span className="rent-gate-or">or</span>
       <label>
         <span>Access code (uses the owner's Vast account)</span>
-        <input type="password" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} disabled={!!key} />
+        <input type="password" autoComplete="current-password" name="rent-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} disabled={!!key} />
       </label>
       <button className="primary" disabled={busy || !(key.trim() || code.trim())}>
         {busy ? 'Checking...' : 'Continue'}
