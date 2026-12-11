@@ -90,10 +90,10 @@ export function InterviewScreen() {
       {model && !model.running && !model.starting && !hosted && (
         <p className="muted">
           This takes about five minutes and uses the whole graphics card, so the animated face is switched off while it runs: you
-          talk to her picture and hear her voice.
+          talk to the interviewer's picture and hear their voice.
         </p>
       )}
-      {model?.running && !inCall && <p className="muted">She listens the whole time: say hello to begin, and talk over her whenever you like. Headphones help.</p>}
+      {model?.running && !inCall && <p className="muted">The interviewer listens the whole time: say hello to begin, and talk over them whenever you like. Headphones help.</p>}
       {interview.error && <p className="error" role="alert">{interview.error}</p>}
       {inCall && interview.standIn && (
         <p className="notice">

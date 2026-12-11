@@ -274,7 +274,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   await env.DB.prepare(
     'INSERT OR REPLACE INTO midsentence_runtime (id, url, token, model, voice, instance_id, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, report_key) VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)',
   )
-    .bind('tunnel', gate, 'Companion: her voice and face', 'emma', made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
+    .bind('tunnel', gate, 'Companion: voice and face', 'emma', made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
     .run()
   // Whose machine it is, and (for a member's own key) the key that can destroy it: clearRuntime removes both.
   if (userId) await kv(env, 'rental_owner', String(userId))

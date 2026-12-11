@@ -346,7 +346,7 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           <option value="interruptible">Interruptible (can be outbid)</option>
         </select>
       </label>
-      <label title="The companion runs the largest full-duplex voice model its graphics card holds, never above this. None: her Kokoro voice with a language model.">
+      <label title="The companion runs the largest full-duplex voice model its graphics card holds, never above this. None: the Kokoro voice with a language model.">
         <span>Largest duplex model</span>
         <select value={String(config.companion?.max_duplex ?? 'large')} onChange={(e) => choose({ companion: { max_duplex: e.target.value } })}>
           <option value="none">None (Kokoro voice)</option>
@@ -409,7 +409,7 @@ function RentButton({ status, onStatus, gate = false, limits = true }: { status:
   const [unlocked, setUnlocked] = useState(() => !gate || hasRentPass())
   const link = useCompanion()
   const companion = !!link.face || link.waking // her face is coming from the companion: one source at a time
-  const why = companion ? 'Disconnect the companion first: her face comes from one place at a time.' : undefined
+  const why = companion ? 'Disconnect the companion first: the face comes from one place at a time.' : undefined
   const [limitsVersion, setLimitsVersion] = useState(0)
   const rented = (s: RentalStatus) => {
     onStatus(s)

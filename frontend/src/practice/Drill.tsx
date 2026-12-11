@@ -14,7 +14,7 @@ import { addBody, addLook, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDO
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
-// Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
+// Hands-free answering: the microphone opens once the question has been asked, and the answer ends when you stop talking.
 const END_AFTER_SILENCE_S = 2.5 // long enough to breathe and think mid-answer
 // Transcription starts at this shorter pause and runs during the rest of the wait (an idea from Agent Assist: the time
 // spent transcribing counts toward the pause). If you speak again, that draft is thrown away.
@@ -616,7 +616,7 @@ export function Drill({
             {adviceError && <p className="error" role="alert">{adviceError}</p>}
             {advice?.id === question.id && !adviceBusy && (
               <div className="advice-body">
-                <div ref={adviceText} className="advice-text" onDoubleClick={narrateFromWord} title="Double click a word to have her read from there">
+                <div ref={adviceText} className="advice-text" onDoubleClick={narrateFromWord} title="Double click a word to have it read from there">
                 <h3>How to answer it</h3>
                 <ul>
                   {advice.advice.map((a) => (
@@ -633,7 +633,7 @@ export function Drill({
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
                 </p>
                 <p className="actions">
-                  <button onClick={() => narrate()} title="She reads the advice and the model answer aloud. Double click a word to start there.">
+                  <button onClick={() => narrate()} title="The interviewer reads the advice and the model answer aloud. Double click a word to start there.">
                     <Icon name="sound" />
                     {narrating ? 'Stop reading' : 'Read it aloud'}
                   </button>
@@ -670,7 +670,7 @@ export function Drill({
               </p>
             )}
             {error && <p className="error" role="alert">{error}</p>}
-            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">She stopped you for: {stopped}</p>}
+            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">Stopped for: {stopped}</p>}
             {phase !== 'feedback' && !writing && (
               <div className="drill-actions">
                 {phase === 'ready' && !begun && (
@@ -775,11 +775,11 @@ export function Drill({
             )}
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
-              <span>Listen automatically: the microphone opens when she has asked, and the answer ends when I stop talking</span>
+              <span>Listen automatically: the microphone opens once the question has been asked, and the answer ends when I stop talking</span>
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={coaching} disabled={writing} onChange={(e) => toggleCoaching(e.target.checked)} />
-              <span>Live coach: she stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
+              <span>Live coach: the interviewer stops me when fillers, rushing, wandering eyes, a hand at my face or slouching pile up, says what to change, and we start again</span>
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : undefined}>
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
@@ -812,7 +812,7 @@ export function Drill({
               </p>
             )}
             <p className="muted small-text">
-              Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For her moving face and own voice, press "Connect companion" at the top.' : ''}
+              Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For a moving face and its own voice, press "Connect companion" at the top.' : ''}
             </p>
           </section>
         )}

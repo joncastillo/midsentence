@@ -96,7 +96,7 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await target(env, who)
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
-  if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives her a voice and a face: her lines are written by the site's models." }, 409)
+  if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives the interviewer a voice and a face: the lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env) // loading her face is use: the idle rule counts from here
   const body = reads ? undefined : await request.text()
   if (body && body.length > MAX_BODY) return json({ detail: 'Too large' }, 413)

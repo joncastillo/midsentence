@@ -228,7 +228,7 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
   )
 }
 
-const START = 'A woman in her mid thirties with shoulder-length dark hair, a calm attentive expression, wearing a charcoal blazer over a white top.'
+const START = 'A person in their mid thirties with dark hair, a calm attentive expression, wearing a charcoal blazer over a white top.'
 
 /** The administrator's page for who the interviewer is: her face (made with Krea on the PC) and, later, her voice. */
 export function InterviewerScreen() {
@@ -313,7 +313,7 @@ export function InterviewerScreen() {
         if (!r.ok) throw new Error('The site could not set that picture.')
         facePictureChanged()
         await loadFromSite()
-        return 'Her still picture is changed. Her moving face changes when you choose it on the PC with the companion running.'
+        return 'The still picture is changed. The moving face changes when you choose it on the PC with the companion running.'
       }
       if (picked === DEFAULT) {
         await companion<Picture>('/face/original', {})
@@ -326,7 +326,7 @@ export function InterviewerScreen() {
       const r = await fetch('/api/interviewer/face.jpg', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await toJpeg(p.png) })
       facePictureChanged()
       await loadHistory()
-      return r.ok ? 'This is her face now, with its own voice. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
+      return r.ok ? 'This is the face in use now, with its own voice. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
     })
   const inUse = custom === false ? DEFAULT : (made.find((m) => m.current)?.id ?? null)
   const [sure, setSure] = useState<string | null>(null) // the picture whose Delete was pressed once
@@ -348,20 +348,20 @@ export function InterviewerScreen() {
       items={[
         {
           id: 'face',
-          label: 'Her face',
+          label: 'Face',
           node: (
       <section className="panel face-maker">
         <div className="face-now">
           <HerPicture className="face-current" width={768} height={768} />
-          <p className="eyebrow">Her face now{custom ? ' (made here)' : custom === false ? ' (the default)' : ''}</p>
+          <p className="eyebrow">In use now{custom ? ' (made here)' : custom === false ? ' (the default)' : ''}</p>
         </div>
         <div className="face-form">
-          <h3>Her face</h3>
+          <h3>The interviewer's face</h3>
           <p className="muted">
             Describe an invented person or character and a portrait is drawn. Pick one and it becomes the interviewer. Needs the companion.
           </p>
           <label>
-            <span className="eyebrow">Who is she or he?</span>
+            <span className="eyebrow">Who is the interviewer?</span>
             <textarea rows={4} maxLength={600} value={wish} onChange={(e) => setWish(e.target.value)} />
           </label>
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
@@ -410,13 +410,13 @@ export function InterviewerScreen() {
             ))}
           </div>
           {custom === null && <p className="muted small-text">No faces are kept yet. Drawing one needs the companion on this computer.</p>}
-          {fromSite && <p className="muted small-text">These are the copies kept on the site. Drawing, deleting and her moving face need the companion on the PC.</p>}
+          {fromSite && <p className="muted small-text">These are the copies kept on the site. Drawing, deleting and the moving face need the companion on the PC.</p>}
           <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
             {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
           </button>{' '}
           {picked && picked !== DEFAULT && (
             <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>
-              {sure === picked ? (picked === inUse ? 'Delete it? She keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
+              {sure === picked ? (picked === inUse ? 'Delete it? The interviewer keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
             </button>
           )}
           {error && <p className="error" role="alert">{error}</p>}

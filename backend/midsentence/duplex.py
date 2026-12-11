@@ -41,7 +41,7 @@ def choose(wanted: str, total_gb: float | None, cap: str | None = None, with_fac
     if wanted == "auto":
         chosen, why = largest, f"the largest that fits this card ({total_gb:.0f} GB)" if total_gb else "no NVIDIA graphics card was found"
         if with_face and total_gb and chosen != "none":
-            why += f", leaving {FACE_GB} GB for her face"
+            why += f", leaving {FACE_GB} GB for the face"
     elif wanted != "none" and wanted not in fits:
         chosen, why = "none", f"{wanted} does not fit this card ({total_gb:.0f} GB)" if total_gb else "no NVIDIA graphics card was found"
     else:

@@ -30,6 +30,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ## Rules that must hold
 
+- Wording a person reads never calls the interviewer "she" or "her" (user, 2026-12-12: the interviewer can be a man): say
+  "the interviewer", "the face", "the voice". These notes and code comments still say "her" in places.
+
 - Ask the user before any Vast rental (money) and before anything that deletes recordings. Rentals are **paused** until
   the user says go; tests go through the live site's own Rent path.
 - Every code path that rents, keeps alive or restarts a machine checks the `max_*` limits and `budget_cap_usd` first.

@@ -4,7 +4,7 @@
 # model and no model key is on this machine. Her lines are written by the site and arrive here as text to say.
 #   companion (127.0.0.1:8766) <- its second door (127.0.0.1:8001) <- cloudflared (named tunnel, dials out; the companion starts it)
 # Needs MS_SITE, MS_REPORT_KEY and TUNNEL_TOKEN in the environment. Progress is one line in $DIR/stage (hosted_agent.sh reports it):
-#   installing | downloading models | loading her face | ready | failed: <what>
+#   installing | downloading models | loading the face | ready | failed: <what>
 set -u
 DIR=/root/midsentence; APP=/root/app; FH=/root/SoulX-FlashHead; V=/root/fh-venv
 say() { echo "$1" > "$DIR/stage"; echo "== $1 ($(date -u +%H:%M:%S))"; }
@@ -44,7 +44,7 @@ cp "$DIR/interviewer.png" "$APP/data/avatar/interviewer.png" || fail "no portrai
 cd "$APP"
 # Her voice: the Kokoro files (about 350 MB) are fetched by the first sentence, so say one now.
 try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice (voice.log)"
-say "loading her face"
+say "loading the face"
 # From here the companion writes the stage itself: "ready" once her face is loaded and connected.
 MS_FACE_JPEG_QUALITY=72 nohup uv run --project backend --no-dev python -m midsentence.companion --replies none --rented --stage-file "$DIR/stage" --site "$MS_SITE" > "$DIR/companion.log" 2>&1 < /dev/null &
 C=$!

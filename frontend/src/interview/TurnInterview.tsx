@@ -362,7 +362,7 @@ export function TurnInterview() {
       try {
         animated = !!(await wakeFace())
       } catch (e) {
-        setError(`${e instanceof Error ? e.message : 'Her face could not start.'} Carrying on with her picture and this device's voice.`)
+        setError(`${e instanceof Error ? e.message : 'The face could not start.'} Carrying on with the picture and this device's voice.`)
       }
       if (mine !== run.current) return
     }
@@ -387,7 +387,7 @@ export function TurnInterview() {
           // model carries on, so the interview is never silent, and the page says which model is speaking.
           if (model === 'llama') throw e
           text = await fromSite('llama')
-          setNote(`${models.find((m) => m.id === model)?.label ?? 'The chosen model'} did not answer, so the free model on the site is writing her lines.`)
+          setNote(`${models.find((m) => m.id === model)?.label ?? 'The chosen model'} did not answer, so the free model on the site is writing the lines.`)
         }
         if (mine !== run.current) break
         add({ role: 'interviewer', text })
@@ -467,13 +467,13 @@ export function TurnInterview() {
   )
   const status: Record<Phase, string> = {
     idle: '',
-    face: 'Waking her up... the first time takes about twenty seconds.',
-    thinking: 'She is thinking...',
-    speaking: 'She is speaking. Tap Interrupt to cut in.',
+    face: 'Loading the interviewer... the first time takes about twenty seconds.',
+    thinking: 'Thinking...',
+    speaking: 'Speaking. Tap Interrupt to cut in.',
     listening: 'Listening. Pause when you have finished.',
     transcribing: 'Got it...',
     connecting: 'Connecting...',
-    live: 'Live. Speak naturally; you can talk over her.',
+    live: 'Live. Speak naturally; you can talk over the interviewer.',
   }
   const groups = [
     ['anthropic', 'Claude'],
@@ -531,14 +531,14 @@ export function TurnInterview() {
                   localStorage.setItem(MODE_KEY, m)
                 }}
               >
-                <option value="turns">Turn by turn (she waits for your pause)</option>
+                <option value="turns">Turn by turn (the interviewer waits for your pause)</option>
                 <option value="live" disabled={!liveOffered}>
                   Live, talk over each other (Sophon on the companion){liveOffered ? '' : ': not built yet'}
                 </option>
               </select>
             </label>
             <label className="talk-model">
-              <span>Her replies come from</span>
+              <span>Replies come from</span>
               <select
                 value={model}
                 onChange={(e) => {
@@ -570,7 +570,7 @@ export function TurnInterview() {
             )}
             {faceOffered && (
               <label className="talk-model">
-                <span>Her face</span>
+                <span>Face</span>
                 <select
                   value={faceOn ? 'on' : 'off'}
                   onChange={(e) => {
@@ -578,7 +578,7 @@ export function TurnInterview() {
                     localStorage.setItem(FACE_KEY, e.target.value)
                   }}
                 >
-                  <option value="on">Animated, with her own voice (through the companion)</option>
+                  <option value="on">Animated, with its own voice (through the companion)</option>
                   <option value="off">Still picture, this device's voice</option>
                 </select>
               </label>
@@ -600,7 +600,7 @@ export function TurnInterview() {
               </label>
             )}
             <label className="talk-model">
-              <span>She answers after a pause of {pause.toFixed(1)} s</span>
+              <span>The answer comes after a pause of {pause.toFixed(1)} s</span>
               <input
                 type="range"
                 min={1}
@@ -613,8 +613,8 @@ export function TurnInterview() {
                 }}
               />
             </label>
-            <p className="muted small-text">Your resume, the job description and your projects are in the Profile tab. Her questions, the Help button and the review all draw on them.</p>
-            <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama, or the Claude Code bridge, is running here and allows this site.</p>
+            <p className="muted small-text">Your resume, the job description and your projects are in the Profile tab. The questions, the Help button and the review all draw on them.</p>
+            <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. The voice is this device's own. Models on this computer appear when Ollama, or the Claude Code bridge, is running here and allows this site.</p>
           </div>
         </details>
       )}
@@ -648,7 +648,7 @@ export function TurnInterview() {
                   <button className="link" onClick={() => setHelp(null)}>Hide</button>
                 </div>
                 {help.loading ? <p className="muted">Thinking of hints...</p> : help.error ? <p className="error">{help.error}</p> : <Lines text={help.text} />}
-                {!help.loading && phase === 'listening' && <p className="muted small-text">Take your time: she waits until you start speaking.</p>}
+                {!help.loading && phase === 'listening' && <p className="muted small-text">Take your time: the interviewer waits until you start speaking.</p>}
               </section>
             )}
             {review && !live && (

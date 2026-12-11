@@ -83,7 +83,7 @@ class Question(BaseModel):
     model: str | None = Field(default=None, max_length=40)
 
 
-NO_REPLIES = "This companion only gives her a voice and a face: her lines are written by the site's models."
+NO_REPLIES = "This companion only gives the interviewer a voice and a face: the lines are written by the site's models."
 
 
 def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented: bool = False, told: dict | None = None) -> None:
@@ -342,7 +342,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 said = ""
                 while True:
                     s = app.state.neural.status()
-                    now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading her face"
+                    now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading the face"
                     if stage_file and now != said:
                         stage_file.write_text(now)
                         said = now
@@ -352,7 +352,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except FileNotFoundError as e:
                 log.error("face: %s", e)
                 if stage_file:
-                    stage_file.write_text("failed: her face is not installed")
+                    stage_file.write_text("failed: the face is not installed")
             else:
                 watch = asyncio.create_task(report())
         yield
@@ -464,7 +464,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         try:
             app.state.neural.start_worker()
         except FileNotFoundError as e:
-            raise HTTPException(409, detail=f"Her face is not installed on this computer: {e}") from e
+            raise HTTPException(409, detail=f"The face is not installed on this computer: {e}") from e
         return face_state()
 
     @app.post("/face/stop")
@@ -666,19 +666,19 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    p = argparse.ArgumentParser(description="Claude Code replies and her animated face for the interview page, on this computer.")
+    p = argparse.ArgumentParser(description="Claude Code replies and the interviewer's animated face for the interview page, on this computer.")
     p.add_argument("--port", type=int, default=8766)
     p.add_argument("--model", default="sonnet")
     p.add_argument("--no-tunnel", action="store_true", help="this computer only: do not start the tunnel for other devices")
     p.add_argument("--tunnel-port", type=int, default=8001, help="where the tunnel delivers on this computer")
     p.add_argument("--site", default="https://midsentence.joncastillo.dev")
     p.add_argument("--replies", choices=["claude", "none"], default="claude",
-                   help="who writes her lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
+                   help="who writes the interviewer's lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
-                   help="the full-duplex voice model: auto = the largest this graphics card holds beside her face; the site's setting is the ceiling")
+                   help="the full-duplex voice model: auto = the largest this graphics card holds beside the face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
     p.add_argument("--text", action="store_true", help="Claude Code only, for written answers: no face, no voice, no hearing; the graphics card is not used")
-    p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load her face at once")
+    p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
     who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"

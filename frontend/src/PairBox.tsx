@@ -96,7 +96,7 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
         className="pair-enter"
         onSubmit={(e) => {
           e.preventDefault()
-          void send('/api/pair/claim', { code }, 'Paired. Press Connect to load her face.')
+          void send('/api/pair/claim', { code }, 'Paired. Press Connect to load the face.')
         }}
       >
         <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Code from another device" aria-label="Pairing code from the other device" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} />

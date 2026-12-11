@@ -64,7 +64,7 @@ export type CompanionFace = {
 }
 
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
-export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so her face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and her still picture."
+export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and her still picture."
 
 export async function openCompanionFace(wanted: () => boolean = () => true, onLost: () => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
@@ -75,7 +75,7 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
     if (face.error || Date.now() - began > 75000) {
       // Usually the graphics card is full (another program holds it): stop trying, so it is not left half loaded.
       void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
-      throw new Error(face.error ?? "GPU busy: her face took too long to load. Another program is probably using the PC's graphics card (ComfyUI, a game, another model). Stop it and connect again.")
+      throw new Error(face.error ?? "GPU busy: the face took too long to load. Another program is probably using the PC's graphics card (ComfyUI, a game, another model). Stop it and connect again.")
     }
     await new Promise((r) => setTimeout(r, 1500))
     face = ((await (await fetch(`${bridge.base}/health`)).json()) as { face: State }).face
@@ -101,12 +101,12 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
   // Through the site this may be a rented machine, destroyed after a while without use: her face being connected is use.
   const inUse = bridge.base === AWAY ? setInterval(() => void fetch('/api/sophon/touch', { method: 'POST' }).catch(() => {}), 60_000) : undefined
   await new Promise<void>((resolve, reject) => {
-    ws.onerror = () => reject(new Error('The connection to her face failed.'))
+    ws.onerror = () => reject(new Error('The connection to the face failed.'))
     ws.onclose = () => {
       clearInterval(watch)
       clearInterval(inUse)
       done?.()
-      reject(new Error('The connection to her face closed.'))
+      reject(new Error('The connection to the face closed.'))
     }
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {

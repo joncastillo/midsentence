@@ -67,7 +67,7 @@ export function CompanionBox() {
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   const busy = looking || link.waking
   const tone = pairing && !busy ? 'pairing' : on || (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = pairing && !busy ? (on ? 'Pairing on, her face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const state = pairing && !busy ? (on ? 'Pairing on, face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0}>
       {state && (
@@ -78,7 +78,7 @@ export function CompanionBox() {
         </>
       )}
       {on && (
-        <button className="companion-off" onClick={sleepFace} title="Unload her face and free the graphics memory">
+        <button className="companion-off" onClick={sleepFace} title="Unload the face and free the graphics memory">
           Disconnect
         </button>
       )}
@@ -88,7 +88,7 @@ export function CompanionBox() {
         </button>
       )}
       {!on && !busy && (link.hasFace || !link.found) && (
-        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: her voice and face come from there.' : undefined} onClick={() => void connect()}>
+        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()}>
           Connect companion
         </button>
       )}
@@ -113,7 +113,7 @@ export function CompanionBox() {
                 </option>
               ))}
             </select>
-            <span className="muted">Writes her lines in the interview and scores your practice answers, through Claude Code on the PC.</span>
+            <span className="muted">Writes the interviewer's lines in the interview and scores your practice answers, through Claude Code on the PC.</span>
           </label>
         )}
         <PairBox onState={setPairing} />
@@ -123,7 +123,7 @@ export function CompanionBox() {
             <dl className="companion-models">
               <dt>Runs on</dt>
               <dd>{link.where === 'vast' ? 'Rented machine' : 'Your PC'}</dd>
-              <dt>Her lines</dt>
+              <dt>Lines</dt>
               <dd>{link.model ? ((link.models.includes(chosen) ? chosen : link.model) === 'codex' ? 'Codex' : `Claude ${cap(link.models.includes(chosen) ? chosen : link.model)} (Claude Code)`) : "The site's models"}</dd>
               <dt>Voice</dt>
               <dd>{voice ?? 'Kokoro (emma)'}</dd>
@@ -135,13 +135,13 @@ export function CompanionBox() {
           </>
         )}
         <strong>The companion</strong>
-        <p>A program on your own computer: Claude Code there writes her lines and scores answers, and a graphics card gives her a moving face and her own voice.</p>
+        <p>A program on your own computer: Claude Code there writes the interviewer's lines and scores answers, and a graphics card gives the interviewer a moving face and a voice of their own.</p>
         <ul className="companion-how">
           <li>
             <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code>.
           </li>
           <li>
-            <b>Start:</b> <code>make companion</code>, leave it open, press Connect companion (her face loads in about twenty seconds; Disconnect frees the memory).
+            <b>Start:</b> <code>make companion</code>, leave it open, press Connect companion (the face loads in about twenty seconds; Disconnect frees the memory).
           </li>
           <li>
             <b>Claude Code only:</b> <code>make text</code> starts it with no face and no voice, so the graphics card is not used. For written answers, question writing and advice. Add <code>ARGS=--pair</code> for a pairing code.
@@ -151,14 +151,14 @@ export function CompanionBox() {
             above on the phone. On a computer that is not the owner's, plain <code>make companion</code> pairs by itself.
           </li>
           <li>
-            <b>Other options:</b> <code>ARGS="--replies none"</code> (the site writes her lines), <code>--no-tunnel</code> (this computer only), <code>--port 8767</code>.
+            <b>Other options:</b> <code>ARGS="--replies none"</code> (the site writes the lines), <code>--no-tunnel</code> (this computer only), <code>--port 8767</code>.
           </li>
           <li>
-            <b>Needs:</b> Claude Code (or Codex) signed in for her lines. Her face and voice need an NVIDIA card with about 8 GB free; on a Mac or an AMD card they are not
-            built yet, so she stays a still picture with the device's voice.
+            <b>Needs:</b> Claude Code (or Codex) signed in for the lines. The face and voice need an NVIDIA card with about 8 GB free; on a Mac or an AMD card they are not
+            built yet, so the interviewer stays a still picture with the device's voice.
           </li>
           <li>
-            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for her face and voice; the site writes her lines, and the PC's companion is not
+            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for the face and voice; the site writes the lines, and the PC's companion is not
             used meanwhile.
           </li>
         </ul>
@@ -192,7 +192,7 @@ export function CompanionBox() {
         <label className="companion-voice">
           <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
           <span>
-            <b>Without the companion</b>, make her own voice (Kokoro) in this browser: a 90 to 310 MB download, once. Where the device is too slow for it, the system's voice speaks.
+            <b>Without the companion</b>, make the interviewer's own voice (Kokoro) in this browser: a 90 to 310 MB download, once. Where the device is too slow for it, the system's voice speaks.
           </span>
         </label>
         {link.note && <p className="error" role="alert">{link.note}</p>}
