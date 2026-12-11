@@ -607,6 +607,11 @@ export function Drill({
               </button>
             </header>
             <p className="advice-question">{question.text}</p>
+            {question.code && (
+              <pre className="question-code">
+                <code>{question.code}</code>
+              </pre>
+            )}
             {adviceBusy && (
               <p className="scoring" role="status">
                 <span className="spinner" aria-hidden="true" />
@@ -653,12 +658,17 @@ export function Drill({
         </span>
       </button>
       <div className={`drill-swipe ${phase === 'feedback' ? 'is-done' : ''}`} ref={swipe} style={roomH ? ({ '--drill-h': `${roomH}px` } as CSSProperties) : undefined}>
-        <section className={`drill-top drill-main ${writing ? 'is-writing' : ''}`}>
+        <section className={`drill-top drill-main ${writing ? 'is-writing' : ''} ${question.code ? 'has-code' : ''}`}>
           <div className="drill-question">
             <p className="eyebrow">
               Your question <ModelInfo />
             </p>
             <h3 className="question-text">{question.text}</h3>
+            {question.code && (
+              <pre className="question-code" aria-label="Code for this question">
+                <code>{question.code}</code>
+              </pre>
+            )}
             {phase !== 'feedback' && (
               <p className="lights" aria-label="Live signals">
                 {lights.map((l) => (

@@ -71,11 +71,22 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   for `/health` at that moment, else the free Llama; after a run the page says who wrote the groups; never tried through a
   real companion), shown only while some group predates the profile (`stale` in the course
   answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
-  coach all read them. An uploaded PDF is read with pdf.js (`unpdf`, `pdfText` in `index.ts`; user, 2026-12-12: Workers AI's converter left
-  tables empty, which lost a role description's focus capabilities; checked with the user's own PDF on a local copy). A Word
+  coach all read them. When the job description or notes list the capabilities the interview assesses, Behavioral Questions (STAR
+  format) is grouped by exactly those (user, 2026-12-12; `findCapabilities`/`tableCapabilities` in `coach.ts`, NSW framework
+  names read from the Focus capabilities table, else Claude Code or Llama with every name checked word for word;
+  `_capabilities` in `generated_json`, `sectionsOf` in `index.ts`, three questions a capability; asked by Regenerate first). An uploaded PDF is read with pdf.js (`unpdf`, `pdfText` in `index.ts`; user, 2026-12-12: Workers AI's converter left
+  tables empty, which lost a role description's focus capabilities; checked with the user's own PDF on a local copy). Then (user, 2026-12-12) Claude Code on the device's companion lays it out
+  (`reformatDocument`), used only if `wordsKept` finds >= 98% of the words, counted with repeats and leaving out lines repeated
+  in the original (page headers), and < 3% added; else the plain text stays. Never the free model. Measured on the user's PDF:
+  98.5% kept in 29 s; the same copy with one 340-character section removed scores 96.1% and would be refused. A Word
   file, or a PDF pdf.js cannot read, is converted by Workers AI, then only the converter's marks are removed (`plainLayout` in
   `index.ts`: table pipes and rules, heading and bold marks, image placeholders, link addresses). No model touches the words
   (user, 2026-12-12: the free model's tidy dropped a job description's focus areas twice, even behind a 97% word check)..
+- **Technical and Role Questions** (user, 2026-12-12): groups From your notes, Resume deep-dive, Language know-how (C++
+  first when named), Data structures, Algorithms, Find the bug, Make it faster, System design, Troubleshooting. A written
+  question may carry `code` (shown in a monospace block on the question screen and in Advice, never read aloud; the face is
+  hidden on such a question; the coach and the advice get it through `withCode`). Seen once with Llama on a local copy
+  (four Find the bug questions, all with C++). `coach.py` in the PC app does not write `code`.
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
   sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried

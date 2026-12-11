@@ -264,7 +264,11 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
         setJd(p.job_description)
         setContext(p.context ?? '')
         setNames({ resume: p.resume_name, job_description: p.job_description_name })
-        setMessage(`Read ${file.name}: ${((p as { chars_kept?: number }).chars_kept ?? 0).toLocaleString()} characters, every word kept. Check the text below; if a part of the file is missing, paste that part in.`)
+        {
+          const r = p as { chars_kept?: number; formatted_by?: string }
+          const how = r.formatted_by === 'companion' ? 'laid out by Claude Code, every word checked' : `plain layout, every word kept (Claude Code ${(r.formatted_by ?? '').replace(/^(not done|refused): /, '') || 'did not lay it out'})`
+          setMessage(`Read ${file.name}: ${(r.chars_kept ?? 0).toLocaleString()} characters, ${how}. Check the text below; if a part of the file is missing, paste that part in.`)
+        }
         onSaved()
       })
       .catch((e: Error) => setError(e.message))

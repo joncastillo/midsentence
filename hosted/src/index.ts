@@ -4,7 +4,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviseAnswer, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviseAnswer, evaluate, findCapabilities, generateQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
@@ -306,6 +306,30 @@ type CourseData = {
   sections: { id: string; title: string; kind: string; rubric: string; groups: { id: string; title: string; guidance: string; count: number | null; questions: Question[] }[] }[]
 }
 const COURSE = course as unknown as CourseData
+
+// When the job description or the notes name the capabilities the interview assesses, the customized behavioural section
+// is grouped by exactly those (user, 2026-12-12); otherwise it keeps its own groups. Found by findCapabilities.
+const CAP_SECTION = 'custom_behavioral'
+const capId = (name: string) => 'cap_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)
+function sectionsOf(generated: Generated): CourseData['sections'] {
+  const names = (generated._capabilities as { names?: string[] } | undefined)?.names ?? []
+  if (!names.length) return COURSE.sections
+  return COURSE.sections.map((s) =>
+    s.id !== CAP_SECTION
+      ? s
+      : {
+          ...s,
+          groups: names.map((name) => ({
+            id: capId(name),
+            title: name,
+            summary: `Questions that assess ${name}, one of the capabilities this role is assessed on.`,
+            count: 3,
+            guidance: `Behavioural questions, each answered with a real past example in the STAR format, that let the interviewer assess the capability "${name}" exactly as the job description or the candidate's notes describe it (its behavioural indicators and the level asked for). Name the capability's behaviours in the questions where it helps.`,
+            questions: [],
+          })),
+        },
+  )
+}
 const BOM = String.fromCharCode(65279)
 
 async function practice(path: string, request: Request, env: Env, user: User): Promise<Response> {
@@ -315,7 +339,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const basis = await basisOf(profile)
     // The groups whose questions were not written from the profile as it is now (never written counts too).
     const stale: string[] = []
-    const data = structuredClone(course) as unknown as { sections: { id: string; kind: string; groups: { id: string; questions: unknown }[] }[] }
+    const data = structuredClone({ ...course, sections: sectionsOf(generated) }) as unknown as { sections: { id: string; kind: string; groups: { id: string; questions: unknown }[] }[] }
     for (const s of data.sections) if (s.kind === 'generated') for (const g of s.groups) {
       g.questions = generated[`${s.id}/${g.id}`] ?? []
       if (generated._basis?.[`${s.id}/${g.id}`] !== basis) stale.push(`${s.id}/${g.id}`)
@@ -375,16 +399,33 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     // No language model touches the words any more (user, 2026-12-12: the model dropped a short part of a job description
     // twice, and a short part is too few words for any share-of-words check to notice). Only the converter's marks go.
     const extracted = text.length
-    if (kind !== 'context' && /\.(pdf|docx)$/i.test(file.name)) {
-      const clean = plainLayout(text)
-      tidied = clean !== text
-      text = clean
+    let formattedBy = ''
+    if (/\.(pdf|docx)$/i.test(file.name)) {
+      text = plainLayout(text)
+      // Then Claude Code on the companion lays it out properly (user, 2026-12-12). Its copy is used only when at least 98% of
+      // the words, counted with repeats, are still there and it added next to nothing; otherwise the plain text stays.
+      // The free model is not used for this: it dropped parts of documents.
+      const own = text.length <= 40_000 ? await companionCoach(env, asking(user), String(form?.get('model') ?? ''), 240000).catch(() => null) : null
+      if (own) {
+        try {
+          const made = await reformatDocument(own as never, kind === 'resume' ? 'a resume' : kind === 'job_description' ? 'a job description' : 'notes about an interview', text)
+          const check = wordsKept(text, made.text)
+          console.log('reformat: kept', check.kept.toFixed(3), 'added', check.added.toFixed(3)) // shares only, never the words
+          if (check.kept >= 0.98 && check.added <= 0.03) {
+            text = made.text.slice(0, MAX_TEXT)
+            tidied = true
+            formattedBy = 'companion'
+          } else formattedBy = `refused: ${Math.round((1 - check.kept) * 1000) / 10}% of the words would have been lost`
+        } catch (e) {
+          formattedBy = `not done: ${e instanceof Error ? e.message.slice(0, 100) : 'error'}`
+        }
+      } else formattedBy = 'not done: no companion with Claude Code is connected for this device'
     }
     // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
     const before = await loadProfile(env, user.id)
     const next = await resumeChanged(env, user.id, before, (kind === 'context' ? { ...before, context: text } : { ...before, [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile)
     await saveProfile(env, user.id, next)
-    return json({ ...publicProfile(next), tidied, chars_read: extracted, chars_kept: text.length })
+    return json({ ...publicProfile(next), tidied, chars_read: extracted, chars_kept: text.length, formatted_by: formattedBy })
   }
   // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
   if (path === 'documents' || path.startsWith('documents/')) {
@@ -442,6 +483,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   // The visitor's own device speaks (see frontend/src/practice/speak.ts); nothing to do here.
   if (path === 'say' && request.method === 'POST') return json({ ok: true, seconds: 0, browser: true })
+  if (path === 'capabilities' && request.method === 'POST') return capabilities(env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path.startsWith('generate/') && request.method === 'POST') return generate(path.slice(9), env, user, new URL(request.url).searchParams.get('model') ?? '')
   if (path === 'attempt' && request.method === 'POST') return attempt(request, env, user)
   if (path === 'transcribe' && request.method === 'POST') return transcribeNow(request, env, user)
@@ -453,7 +495,7 @@ type Generated = Record<string, unknown> & { _serial?: number; _basis?: Record<s
 const basisOf = async (p: Profile) => (await sha256(`${p.resume}\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16)
 
 function findQuestion(generated: Generated, sectionId: string, groupId: string, questionId: string) {
-  const section = COURSE.sections.find((s) => s.id === sectionId)
+  const section = sectionsOf(generated).find((s) => s.id === sectionId)
   const group = section?.groups.find((g) => g.id === groupId)
   if (!section || !group) return null
   const list = section.kind === 'generated' ? ((generated[`${sectionId}/${groupId}`] as Question[] | undefined) ?? []) : group.questions
@@ -483,7 +525,7 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   if (!found) return fail(404, 'Unknown question')
   if (!profile.resume && !profile.job_description) return fail(409, 'Add your resume or the job description in Profile first: the advice is written from them.')
   if (!(await allowanceLeft(env))) return fail(429, USED_UP)
-  const asked = { question: found.question, section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000) }
+  const asked = { question: withCode(found.question), section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000) }
   const own = await companionCoach(env, asking(user), typeof b.model === 'string' ? b.model : '', 90000).catch(() => null)
   try {
     let made: Awaited<ReturnType<typeof adviseAnswer>> | null = null
@@ -512,15 +554,50 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   }
 }
 
+/**
+ * Looks for the capabilities the interview assesses in the job description and the notes, once for each version of them,
+ * before the questions are written: the behavioural section is then grouped by them. Claude Code on the companion first,
+ * else the free Llama.
+ */
+async function capabilities(env: Env, user: User, model: string): Promise<Response> {
+  const profile = await loadProfile(env, user.id)
+  const generated = JSON.parse(profile.generated_json) as Generated
+  const basis = await basisOf(profile)
+  const had = generated._capabilities as { basis?: string; names?: string[] } | undefined
+  if (had?.basis === basis) return json({ names: had.names ?? [], fresh: false })
+  if (!(await allowanceLeft(env))) return fail(429, USED_UP)
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  let found: Awaited<ReturnType<typeof findCapabilities>> | null = null
+  let by = 'llama'
+  try {
+    if (own) {
+      try {
+        found = await findCapabilities(own as never, profile)
+        by = 'companion'
+      } catch (e) {
+        console.log('capabilities: the companion did not answer, the free model looks:', e instanceof Error ? e.message.slice(0, 120) : 'error')
+      }
+    }
+    if (!found) found = await findCapabilities(env.AI as never, profile)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, found.neurons)
+  generated._capabilities = { basis, names: found.names }
+  await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
+  return json({ names: found.names, fresh: true, found_by: by })
+}
+
 /** Writes this group's questions from the resume and the job description. Replaces the group's previous questions. */
 async function generate(where: string, env: Env, user: User, model = ''): Promise<Response> {
   const [sectionId, groupId] = where.split('/')
-  const section = COURSE.sections.find((s) => s.id === sectionId)
+  const profile = await loadProfile(env, user.id)
+  const generated = JSON.parse(profile.generated_json) as Generated
+  const section = sectionsOf(generated).find((s) => s.id === sectionId)
   const group = section?.groups.find((g) => g.id === groupId)
   if (!section || section.kind !== 'generated' || !group) return fail(404, 'This group is not generated')
   if (!(await allowanceLeft(env))) return fail(429, USED_UP)
-  const profile = await loadProfile(env, user.id)
-  const generated = JSON.parse(profile.generated_json) as Generated
   const avoid = Object.entries(generated).flatMap(([name, qs]) => (name.startsWith('_') ? [] : (qs as Question[]).map((q) => q.text)))
   const serial = Number(generated._serial ?? 0) + 1 // new ids, so progress on replaced questions is not inherited
   let made: Awaited<ReturnType<typeof generateQuestions>>
@@ -637,7 +714,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   let judged: Awaited<ReturnType<typeof evaluate>>
   const asked = {
     sectionTitle: section.title,
-    question,
+    question: withCode(question),
     criteria,
     transcript: heard.text,
     delivery: spoken,

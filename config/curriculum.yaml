@@ -1000,16 +1000,31 @@ sections:
         summary: "Explain a piece of work from your resume: the decisions, the trade-offs and exactly what you did."
         count: 4
         guidance: "Pick a specific project, achievement or responsibility named on the resume, preferring recent items and ones close to the job description, and ask the candidate to explain it in depth. The question should press for the decisions they made, the alternatives they turned down and why, and their exact personal contribution as distinct from the team's. Quote the resume's own wording so the candidate knows which item you mean, and use a different item for each question."
-      - id: role_fundamentals
-        title: Role fundamentals
-        summary: "The core knowledge and methods the job description names."
-        count: 5
-        guidance: "Take a skill, method, tool, standard or area of knowledge that the job description names as required, and ask a question that a competent practitioner in that profession should answer well. Ask the candidate to explain how or why something works, or when they would choose one approach over another, rather than to recite a definition. Match the difficulty to the seniority of the job and use the vocabulary of that profession, whether it is software, nursing, finance, design, sales or anything else."
-      - id: applied_scenario
-        title: Applied scenario
-        summary: "A realistic situation from the job, and how you would approach it."
+      - id: language
+        title: "Language know-how"
+        summary: "How the programming language you will use works: memory, objects, the standard library."
         count: 4
-        guidance: "Write a short, realistic situation that someone in this job at this kind of organisation could face in their first few months, and ask how the candidate would approach it. Give just enough detail to make it concrete, such as a goal, a constraint and one complication, and leave room for the candidate to ask clarifying questions and state assumptions. Draw on the duties in the job description, and do not ask for anything that needs a whiteboard, a screen or written calculation to answer aloud."
+        guidance: "Ask about the programming language this role uses most, taken from the job description and the resume (C++ first whenever either names it). Cover what a working engineer must know: object lifetime and memory, RAII and smart pointers, pointers and references, const-correctness, copy and move semantics, templates, the standard library containers and algorithms, undefined behaviour, and threads. Ask how or why something works, or what a short piece of code does (put that code in the code field), never for a bare definition."
+      - id: data_structures
+        title: "Data structures"
+        summary: "Choosing and building the right structure, and what each operation costs."
+        count: 4
+        guidance: "Ask the candidate to choose, compare or build a data structure for a concrete need, preferably one from this job's domain (for real-time or traffic systems: a ring buffer of sensor readings, a priority queue of timed events, a lookup of detectors by id). Ask about the cost of each operation, memory use and the trade-offs against an alternative. Where it helps, show a short declaration or partial implementation in the role's main language in the code field."
+      - id: algorithms
+        title: "Algorithms"
+        summary: "A small problem to solve aloud: the approach, the complexity and the edge cases."
+        count: 4
+        guidance: "Set a small, self-contained algorithmic problem of interview size (searching, sorting, graphs and shortest paths, intervals and scheduling, sliding windows, two pointers, recursion, dynamic programming), framed in this job's domain where it fits naturally. Ask the candidate to talk through an approach, its time and space complexity, and the edge cases. Give the input and output clearly; a function signature in the role's main language may go in the code field."
+      - id: find_the_bug
+        title: "Find the bug"
+        summary: "A short piece of code with a real bug: find it and fix it."
+        count: 4
+        guidance: "Show 6 to 20 lines of code in the role's main language (C++ when it is named) that compile but contain one or two real bugs of the kind that reach production: off-by-one, a dangling reference or pointer, iterator invalidation, a data race, integer overflow, a missing virtual destructor, a resource leak, wrong use of a standard algorithm. The code goes in the code field, without comments that give the bug away. The question asks what is wrong, what would happen at run time and how to fix it."
+      - id: optimise
+        title: "Make it faster"
+        summary: "Correct but slow code: make it faster and say why."
+        count: 3
+        guidance: "Show 6 to 20 lines of correct but slow or wasteful code in the role's main language (needless copies, a quadratic loop, repeated lookups, allocation inside a hot loop, a poor container choice, false sharing). The code goes in the code field. The question asks how the candidate would make it faster, what the complexity is before and after, and how they would measure the gain."
       - id: design
         title: System or process design
         summary: "Design something at the level this job would expect of you."
@@ -1020,16 +1035,6 @@ sections:
         summary: "Something has gone wrong: show how you would find the cause and fix it."
         count: 3
         guidance: "Describe a realistic failure or unexpected result in the candidate's field, such as a system outage, numbers that do not reconcile, a patient who is not responding as expected, a design that tests badly, or a deal that has stalled, and ask how they would work out what is wrong. Give a few symptoms but not the cause, so the candidate has to explain what they would check first, how they would narrow it down and what they would do in the meantime to limit harm. Base it on the tools and responsibilities named in the resume and job description."
-      - id: gaps
-        title: Gaps to close
-        summary: "Skills the job asks for that your resume does not yet show."
-        count: 3
-        guidance: "Compare the job description with the resume and find a required or preferred skill, tool, sector or level of responsibility that the resume does not clearly show. Ask about it directly but kindly: what the candidate knows about it, any related experience they can draw on, and how they would get up to speed. The question should give the candidate a fair chance to show transferable experience and honest self-assessment, and should not assume they have no knowledge of the area."
-      - id: explain_simply
-        title: Explain it simply
-        summary: "Explain something technical from your field to someone outside it."
-        count: 3
-        guidance: "Choose a technical concept, method or piece of jargon that appears in the resume or job description, and ask the candidate to explain it to a named kind of non-specialist, such as a new client, a patient's relative, a senior executive from another department or a curious friend. The question should say who the listener is and why they need to understand it. Pick topics that matter in the job and are hard to explain without jargon."
 
   # ---------------------------------------------------------------------------------------------
   # The candidate's own questions: she invites them, the candidate asks, and the asking is scored.

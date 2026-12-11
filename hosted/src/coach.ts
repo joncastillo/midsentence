@@ -57,7 +57,9 @@ export function dropLoops(words: Word[]): Word[] {
 }
 
 export type Criterion = { id: string; title: string; description: string; anchors: Record<string, string> }
-export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string }
+export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string; code?: string }
+/** The question as a model must read it: with its code, when it shows some. */
+export const withCode = (q: Question): Question => (q.code ? { ...q, text: `${q.text}\n\nThe code shown with the question:\n${q.code}` } : q)
 export type Feedback = { scores: Record<string, number>; strengths: string[]; improvements: string[]; example: string; spoken: string }
 type Runner = { run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> }
 
@@ -291,6 +293,129 @@ Return JSON: {"advice": ["..."], "ideal": "..."}`
   return { advice, ideal, neurons }
 }
 
+/**
+ * The text extracted from an uploaded file, laid out cleanly by Claude Code on the companion (user, 2026-12-12). The
+ * caller checks that the words are all still there before it is used.
+ */
+export async function reformatDocument(ai: Runner, what: string, text: string): Promise<{ text: string; neurons: number }> {
+  const user = `Below is the text extracted from a PDF or Word file: ${what}. The extraction broke its layout.
+
+Lay it out cleanly as plain text:
+- each heading on a line of its own, with a blank line before it;
+- list items one per line, starting with "- ";
+- a table as one block per row: the row's first cell on its own line, then its other cells under it (keep every cell, every
+  behavioural indicator and every level such as "Adept");
+- sentences that were broken across lines joined again, and words that ran together separated ("togive" becomes "to give").
+
+Remove only: page numbers, page headers and footers repeated on every page, empty bullets, and link addresses (keep the
+link's words). Keep every other word, in the original order and wording: every name, date, number, heading, table cell and
+capability. Do not summarise, shorten, reword, translate, comment or add anything.
+
+The extracted text:
+
+${text}
+
+Return JSON: {"text": "the cleaned document"}`
+  const { data, neurons } = await chat(ai, 'You lay out documents cleanly without changing their content. Reply with one JSON object and nothing else.', user, 0, 12000, {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+  })
+  const clean = typeof data.text === 'string' ? data.text.trim() : ''
+  if (!clean) throw new CoachError('The reformatting came back empty.')
+  return { text: clean, neurons }
+}
+
+/** The share of the original's words (numbers aside) still in the copy, counted with repeats, and the share it added. */
+export function wordsKept(before: string, after: string): { kept: number; added: number } {
+  const count = (t: string) => {
+    const m = new Map<string, number>()
+    for (const w of t.toLowerCase().match(/[\p{L}]+/gu) ?? []) m.set(w, (m.get(w) ?? 0) + 1)
+    return m
+  }
+  // Lines repeated in the original (a page header or footer, a table's head on every page) may go: they are not counted.
+  const lines = before.split('\n').map((l) => l.trim())
+  const seen = new Map<string, number>()
+  for (const l of lines) if (l && l.length <= 80) seen.set(l, (seen.get(l) ?? 0) + 1)
+  const a = count(lines.filter((l) => !(l && l.length <= 80 && (seen.get(l) ?? 0) >= 2)).join('\n'))
+  const b = count(after)
+  let total = 0
+  let same = 0
+  for (const [w, n] of a) {
+    total += n
+    same += Math.min(n, b.get(w) ?? 0)
+  }
+  let extra = 0
+  let all = 0
+  for (const [w, n] of b) {
+    all += n
+    extra += Math.max(0, n - (a.get(w) ?? 0))
+  }
+  return { kept: same / Math.max(1, total), added: extra / Math.max(1, all) }
+}
+
+/**
+ * The capabilities, competencies or selection criteria the interview will assess, when the job description or the notes
+ * name them (user, 2026-12-12: the behavioural questions are then grouped exactly that way). Only names found word for word
+ * in those texts are kept, so nothing is invented; an empty list when there are none.
+ */
+// The NSW public sector capability framework's names: a role description lists its focus capabilities in a table under
+// "Focus capabilities", before "Complementary capabilities". Read from the table directly, no model needed.
+const NSW_CAPABILITIES = ['Display Resilience and Courage', 'Act with Integrity', 'Manage Self', 'Value Diversity and Inclusion', 'Communicate Effectively', 'Commit to Customer Service', 'Work Collaboratively', 'Influence and Negotiate', 'Deliver Results', 'Plan and Prioritise', 'Think and Solve Problems', 'Demonstrate Accountability', 'Finance', 'Technology', 'Procurement and Contract Management', 'Project Management', 'Manage and Develop People', 'Inspire Direction and Purpose', 'Optimise Business Outcomes', 'Manage Reform and Change']
+
+/** The focus capabilities named in a framework table, in table order; empty when the text has no such table. */
+export function tableCapabilities(text: string): string[] {
+  // The headings stand on lines of their own; the same words inside a sentence ("separated into focus capabilities and
+  // complementary capabilities") are not the table.
+  const start = text.search(/(^|\n)[ \t#]*focus capabilities[ \t]*(\n|$)/i)
+  if (start < 0) return []
+  const rest = text.slice(start + 1)
+  const end = rest.search(/\n[ \t#]*complementary capabilities[ \t]*(\n|$)/i)
+  const part = end > 0 ? rest.slice(0, end) : rest.slice(0, 12000)
+  // A name stands at the start of a table cell (a line of its own), sometimes broken over two lines.
+  const found = NSW_CAPABILITIES.map((name) => ({ name, at: part.search(new RegExp(`(^|\\n)[ \\t]*${name.split(' ').join('\\s+')}[ \\t]*(\\n|$)`)) }))
+  return found.filter((f) => f.at >= 0).sort((x, y) => x.at - y.at).map((f) => f.name)
+}
+
+const HEADING = /^(focus|complementary|key|core|essential|desirable|required)?\s*(capabilities|capability|competencies|selection criteria|requirements)( for (the|this) role)?$/i
+
+export async function findCapabilities(ai: Runner, profile: { job_description: string; context?: string }): Promise<{ names: string[]; neurons: number }> {
+  const jd = profile.job_description || ''
+  const notes = profile.context || ''
+  if (!jd.trim() && !notes.trim()) return { names: [], neurons: 0 }
+  const table = tableCapabilities(jd)
+  const fromNotes = table.length ? [] : tableCapabilities(notes)
+  if (table.length >= 2 || fromNotes.length >= 2) return { names: (table.length ? table : fromNotes).slice(0, 8), neurons: 0 }
+  const user = `Below are a job description and the candidate's notes about the interview. Does either name a set of capabilities,
+competencies or selection criteria that this interview will assess (for example "focus capabilities", "key selection
+criteria", "core competencies", "what we are looking for")? If so, list those names exactly as they are written there, in
+the order they appear. Only the ones the text says are assessed or most important (for example the focus capabilities, not
+the complementary ones). Give the names of the items themselves, never the heading of the list (not "Focus capabilities" or
+"Key selection criteria"). Names only: no levels, groups, numbers or descriptions. If there is no such set, return an empty list.
+
+Job description:
+${jd.slice(0, 16000) || '(not given)'}
+
+Notes:
+${notes.slice(0, 12000) || '(not given)'}
+
+Return JSON: {"capabilities": ["..."]}`
+  const { data, neurons } = await chat(ai, 'You read job documents carefully and copy names exactly. Reply with one JSON object and nothing else.', user, 0, 400, {
+    type: 'object',
+    properties: { capabilities: { type: 'array', items: { type: 'string' }, maxItems: 12 } },
+    required: ['capabilities'],
+  })
+  // Line breaks in a PDF's table split a name ("Display Resilience and / Courage"): compared with spaces made even.
+  const flat = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim()
+  const where = flat(`${jd} ${notes}`)
+  const names: string[] = []
+  for (const raw of Array.isArray(data.capabilities) ? data.capabilities : []) {
+    const name = String(raw ?? '').replace(/\s+/g, ' ').trim()
+    if (name.length >= 3 && name.length <= 80 && !HEADING.test(name) && where.includes(flat(name)) && !names.some((n) => flat(n) === flat(name))) names.push(name)
+  }
+  return { names: names.slice(0, 8), neurons }
+}
+
 export async function generateQuestions(
   ai: Runner,
   group: { id: string; title: string; guidance: string; count: number | null },
@@ -313,8 +438,10 @@ ${(profile.context || '(not given)').slice(0, 9000)}
 Do not repeat any of these: ${JSON.stringify(avoid.slice(-30))}
 Each question must be answerable aloud in one to three minutes, mention specifics from the resume, the job description or
 the additional context where it helps, and sound like a real interviewer speaking.
+When a question shows code, put the code alone in "code" (at most 25 lines, no markdown fences, real line breaks) and keep
+"text" to what the interviewer says about it, without the code. Otherwise "code" is an empty string.
 
-Return JSON: {"questions": [{"text": "...", "listen_for": ["3-5 short phrases a strong answer contains"], "tip": "one sentence of advice before answering"}]}`
+Return JSON: {"questions": [{"text": "...", "code": "", "listen_for": ["3-5 short phrases a strong answer contains"], "tip": "one sentence of advice before answering"}]}`
   const { data, neurons } = await chat(ai, 'You write realistic interview questions. Reply with one JSON object and nothing else.', user, 0.7, 1200, {
     type: 'object',
     properties: {
@@ -324,7 +451,7 @@ Return JSON: {"questions": [{"text": "...", "listen_for": ["3-5 short phrases a 
         maxItems: group.count || 4,
         items: {
           type: 'object',
-          properties: { text: { type: 'string' }, listen_for: { type: 'array', items: { type: 'string' } }, tip: { type: 'string' } },
+          properties: { text: { type: 'string' }, code: { type: 'string' }, listen_for: { type: 'array', items: { type: 'string' } }, tip: { type: 'string' } },
           required: ['text', 'listen_for', 'tip'],
         },
       },
@@ -334,9 +461,10 @@ Return JSON: {"questions": [{"text": "...", "listen_for": ["3-5 short phrases a 
   const questions: Question[] = []
   const list = Array.isArray(data.questions) ? data.questions : []
   list.slice(0, group.count || 4).forEach((q, i) => {
-    const item = q as { text?: unknown; listen_for?: unknown; tip?: unknown }
+    const item = q as { text?: unknown; code?: unknown; listen_for?: unknown; tip?: unknown }
+    const code = typeof item?.code === 'string' ? item.code.replace(/^```[a-z+]*\n?|```\s*$/g, '').replace(/\s+$/, '').slice(0, 2500) : ''
     if (item && typeof item === 'object' && item.text)
-      questions.push({ id: `${group.id}_${i + 1}`, text: String(item.text).trim(), target_seconds: [60, 180], listen_for: strings(item.listen_for, 5), tip: String(item.tip ?? '') })
+      questions.push({ id: `${group.id}_${i + 1}`, text: String(item.text).trim(), target_seconds: [60, 180], listen_for: strings(item.listen_for, 5), tip: String(item.tip ?? ''), ...(code.trim() ? { code } : {}) })
   })
   if (!questions.length) throw new CoachError('The coach wrote no questions. Try again.')
   return { questions, neurons }

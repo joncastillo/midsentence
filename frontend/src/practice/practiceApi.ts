@@ -1,6 +1,6 @@
 import type { FaceSummary } from './useFaceSignals'
 
-export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string }
+export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string; code?: string } // code: shown, never read aloud
 export type Group = { id: string; title: string; summary: string; questions: Question[]; count: number | null; guidance: string }
 export type Section = { id: string; title: string; summary: string; kind: 'fixed' | 'generated'; rubric: string; groups: Group[] }
 export type Course = { pass_average: number; max_attempts: number; sections: Section[] }
@@ -74,6 +74,7 @@ export const practiceApi = {
     const form = new FormData()
     form.set('kind', kind)
     form.set('file', file)
+    form.set('model', coachModel()) // Claude Code on the companion lays the text out
     return call<Profile>('/api/practice/document', { method: 'POST', body: form })
   },
   generate: (sectionId: string, groupId: string) =>
@@ -116,6 +117,8 @@ export const practiceApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
     }),
+  /** The capabilities the job description or notes say are assessed (the behavioural groups follow them). Hosted only. */
+  capabilities: () => call<{ names: string[]; fresh: boolean }>(`/api/practice/capabilities?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
   /** The advice already kept for this question, if any. */
   keptAdvice: (sectionId: string, groupId: string, questionId: string) =>
     call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string; fallback_reason?: string }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),

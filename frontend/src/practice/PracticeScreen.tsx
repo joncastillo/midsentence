@@ -132,9 +132,22 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
     setError(null)
     const by: Record<string, number> = {}
     let why = ''
+    let todo = due
+    let caps: string[] = []
     try {
-      for (const [i, x] of due.entries()) {
-        setBusy(`Writing ${i + 1} of ${due.length}...`)
+      if (data.stale) {
+        // First, whether the job description or the notes list the capabilities that will be assessed: the behavioural
+        // groups follow them, so the list of groups to write is read again afterwards.
+        setBusy('Reading the job description for the capabilities it assesses...')
+        caps = (await practiceApi.capabilities()).names
+        const fresh = await practiceApi.course()
+        todo = fresh.course.sections
+          .filter((s) => s.kind === 'generated')
+          .flatMap((s) => s.groups.map((g) => ({ s, g })))
+          .filter((x) => !fresh.stale || fresh.stale.includes(`${x.s.id}/${x.g.id}`))
+      }
+      for (const [i, x] of todo.entries()) {
+        setBusy(`Writing ${i + 1} of ${todo.length}...`)
         const made = await practiceApi.generate(x.s.id, x.g.id)
         if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
         if (made.fallback_reason) why = made.fallback_reason
@@ -143,7 +156,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       setError((e as Error).message)
     } finally {
       const said = [by.companion ? `${by.companion} by Claude Code on the companion` : '', by.llama ? `${by.llama} by the free Llama${why ? ` (not Claude Code: ${why})` : ''}` : ''].filter(Boolean).join(', ')
-      setWrote(said ? `Groups written: ${said}.` : '')
+      setWrote(said ? `Groups written: ${said}.${caps.length ? ` Behavioral questions follow the capabilities assessed: ${caps.join(', ')}.` : ''}` : '')
       await load()
       setBusy(null)
     }

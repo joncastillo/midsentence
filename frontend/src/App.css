@@ -3034,3 +3034,13 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 }
 
 .scored-by { margin: 0 0 var(--space-2); }
+
+/* Code shown with a technical question: on a solid ground so it reads over any picture; never read aloud. */
+.question-code { order: 2; margin: 0; max-height: 40dvh; overflow: auto; text-align: left; padding: var(--space-3); border-radius: var(--radius-sm, 6px); background: var(--solid); color: var(--text); border: 1px solid var(--border); font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; line-height: 1.5; white-space: pre; tab-size: 4; }
+.drill .drill-main .question-code { align-self: stretch; width: min(100%, 52rem); margin-inline: auto; }
+
+/* A question with code: the code gets the room, the face steps aside, the question is set smaller. */
+.drill .drill-main.has-code .drill-stage { display: none; }
+.drill .drill-main.has-code .question-text { font-size: clamp(1.05rem, 1.6vw, 1.35rem); line-height: 1.4; }
+.drill .drill-main.has-code .question-code { flex: 1 1 auto; min-height: 10rem; max-height: none; }
+.drill .drill-main.has-code.is-writing .question-code { flex: 0 1 auto; min-height: 6rem; max-height: 30dvh; }
