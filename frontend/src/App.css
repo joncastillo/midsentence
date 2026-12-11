@@ -2397,3 +2397,9 @@ p, li, label { text-wrap: pretty; }
 @media (max-width: 56.24em) { .app-header { grid-template-areas: 'account'; grid-template-columns: minmax(0, 1fr); } }
 
 .brand-mark { width: 2rem; height: 2rem; border-radius: 0; }
+
+/* Progress detail: the question with its scores, the answer, what worked, what to change and the stronger version are
+   each a panel of their own. */
+.saved-detail { gap: var(--space-4); min-height: 0; }
+.saved-detail > .panel { display: grid; gap: var(--space-3); align-content: start; }
+.saved-detail > .panel > h4:first-child { margin-top: 0; }
