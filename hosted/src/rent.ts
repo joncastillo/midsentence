@@ -68,7 +68,19 @@ const DEFAULTS: Settings = {
   },
   lifecycle: { budget_cap_usd: 10, idle_minutes: IDLE_MINUTES },
   // The largest full-duplex voice model a companion may run (it picks the largest its card holds, up to this).
-  companion: { max_duplex: 'large' },
+  companion: { max_duplex: 'small' },
+}
+
+/**
+ * "Duplex model size" in the rent dialog also picks the card (user, 2026-12-12): none on an RTX 4090 (24 GB, her face
+ * only), small on an RTX 5090 (32 GB), medium on an RTX 6000 Ada (48 GB), large on an RTX PRO 6000 Blackwell (96 GB).
+ * Disk and download size follow the model (backend/midsentence/duplex.py sizes them the same way).
+ */
+const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_gb: number; weights_gb: number }> = {
+  none: { gpu_names: ['RTX 4090'], min_gpu_ram_gb: 23, disk_gb: 60, weights_gb: 9 },
+  small: { gpu_names: ['RTX 5090'], min_gpu_ram_gb: 31, disk_gb: 90, weights_gb: 22 },
+  mid: { gpu_names: ['RTX 6000Ada'], min_gpu_ram_gb: 47, disk_gb: 120, weights_gb: 30 },
+  large: { gpu_names: ['RTX PRO 6000 WS', 'RTX PRO 6000 S', 'RTX PRO 6000 Max-Q'], min_gpu_ram_gb: 94, disk_gb: 160, weights_gb: 70 },
 }
 /** What the page may change, each with the range it must stay inside. Nothing else is writable from the page. */
 const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string[]>> = {
@@ -90,7 +102,9 @@ async function kv(env: Env, key: string, value?: string): Promise<string | null>
 
 export async function loadSettings(env: Env): Promise<Settings> {
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
-  return { vast: { ...DEFAULTS.vast, ...saved.vast }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion: { ...DEFAULTS.companion, ...saved.companion } } as Settings
+  const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
+  const card = CARDS[companion.max_duplex] ?? CARDS.small
+  return { vast: { ...DEFAULTS.vast, ...saved.vast, ...card }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
 }
 
 async function patchSettings(request: Request, env: Env): Promise<Response> {

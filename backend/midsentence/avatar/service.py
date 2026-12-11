@@ -1,76 +1,21 @@
-"""Keeps one bridge connection to the Unreal app alive and exposes its state to the UI."""
+"""The neural interviewer (SoulX-FlashHead worker) for the PC app: its state, start and stop, and the page's socket."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
-
-from .bridge import AvatarBridge
 
 log = logging.getLogger("midsentence.avatar")
 router = APIRouter(prefix="/api/avatar")
 
 
-class AvatarService:
-    def __init__(self, bridge_port: int, player_port: int, keys_dir: Path):
-        self.bridge = AvatarBridge(port=bridge_port)
-        self.player_port = player_port
-        self._token_file = keys_dir / "pixelstreaming_player_token"
-        self._task: asyncio.Task | None = None
-
-    def start(self) -> None:
-        self._task = asyncio.create_task(self._keep_connected())
-
-    async def stop(self) -> None:
-        if self._task:
-            self._task.cancel()
-        await self.bridge.close()
-
-    async def _keep_connected(self) -> None:
-        """Unreal may start after the backend, or restart; retry quietly every two seconds."""
-        was_connected = False
-        while True:
-            if not self.bridge.connected:
-                if was_connected:
-                    log.info("Unreal bridge disconnected")
-                    was_connected = False
-                    await self.bridge.close()
-                try:
-                    await self.bridge.connect(timeout=1.0)
-                    was_connected = True
-                    log.info("Unreal bridge connected on port %s", self.bridge.port)
-                except (OSError, asyncio.TimeoutError):
-                    pass
-            await asyncio.sleep(2.0)
-
-    def signalling_url(self) -> str | None:
-        """Player URL for the browser, including the per-launch token written by unreal/signalling.ps1."""
-        try:
-            token = self._token_file.read_text(encoding="utf-8").strip()
-        except OSError:
-            return None
-        return f"ws://127.0.0.1:{self.player_port}/?token={token}" if token else None
-
-    def status(self) -> dict[str, Any]:
-        b = self.bridge
-        return {
-            "unreal_connected": b.connected and b.ready.is_set(),
-            "audio2face": bool(b.info.get("audio2face")),
-            "bridge_rtt_ms": b.rtt_ms,
-            "last_stop_ms": b.last_stop_ms,
-            "stats": b.stats if b.connected else {},
-            "signalling_url": self.signalling_url(),   # served to the local UI only; the backend binds to 127.0.0.1
-        }
-
-
 @router.get("/status")
 def status(request: Request) -> dict[str, Any]:
     state = request.app.state
-    return {**state.avatar.status(), "engine": state.config.avatar.engine, "neural": state.neural.status()}
+    return {"neural": state.neural.status()}
 
 
 @router.post("/start")

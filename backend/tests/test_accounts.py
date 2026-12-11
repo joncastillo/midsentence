@@ -135,19 +135,8 @@ def test_accounts_cannot_be_created_through_the_public_address(tmp_path, monkeyp
     c = TestClient(app)
     r = c.post("/api/auth/register", json={"name": "stranger", "password": "secret-1"}, headers=REMOTE)
     assert r.status_code == 403
-    assert c.get("/api/auth/policy", headers=REMOTE).json() == {"can_register": False, "needs_invite": False}
+    assert c.get("/api/auth/policy", headers=REMOTE).json() == {"can_register": False}
     assert c.get("/api/auth/policy").json()["can_register"] is True
-
-
-def test_invite_code_allows_remote_accounts_but_never_the_first_one(tmp_path, monkeypatch):
-    app = _fresh(tmp_path, monkeypatch, registration="invite", invite_code="blue-heron")
-    c = TestClient(app)
-    body = {"name": "friend", "password": "secret-1", "invite_code": "blue-heron"}
-    assert c.post("/api/auth/register", json=body, headers=REMOTE).status_code == 403   # no admin exists yet
-    assert TestClient(app).post("/api/auth/register", json={"name": "owner", "password": "secret-1"}).status_code == 200
-    assert c.post("/api/auth/register", json={**body, "invite_code": "wrong"}, headers=REMOTE).status_code == 403
-    r = c.post("/api/auth/register", json=body, headers=REMOTE)
-    assert r.status_code == 200 and r.json()["is_admin"] is False
 
 
 def test_repeated_wrong_passwords_lock_sign_in(tmp_path, monkeypatch):

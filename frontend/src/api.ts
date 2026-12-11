@@ -96,13 +96,6 @@ export type RentalStatus = {
 
 export type SophonStatus = { running: boolean; kind?: 'companion' | 'duplex' | null; starting: boolean; starting_for_s: number | null; error: string | null; model: string; voice: string }
 export type AvatarStatus = {
-  unreal_connected: boolean
-  audio2face: boolean
-  bridge_rtt_ms: number | null
-  last_stop_ms: number | null
-  stats: { fps?: number; gpu_ms?: number; buffered_ms?: number; underruns?: number; chunk_age_ms?: number; level?: number }
-  signalling_url: string | null
-  engine: 'neural' | 'unreal'
   neural: {
     worker_running: boolean
     connected: boolean

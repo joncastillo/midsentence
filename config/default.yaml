@@ -82,13 +82,6 @@ practice:
   tts_dir: data/models/kokoro        # model files, about 350 MB, fetched once
 
 avatar:
-  bridge_port: 18790              # MidsentenceBridge TCP port inside the Unreal app (127.0.0.1 only)
-  signalling_player_port: 8880   # browser connects here (token required; see unreal/signalling.ps1)
-  signalling_streamer_port: 8888 # Unreal connects here (127.0.0.1 only)
-  width: 1920
-  height: 1080
-  fps: 30
-  engine: neural                 # neural = SoulX-FlashHead worker; unreal = MetaHuman fallback
   worker_port: 18791             # avatar_worker/flashhead_worker.py (127.0.0.1 only)
   worker_python: D:/ai_models/flashhead/.venv/Scripts/python.exe
   worker_dir: D:/ai_models/flashhead/SoulX-FlashHead
@@ -101,7 +94,6 @@ avatar:
   comfy_wait_s: 240
 
 auth:
-  registration: local            # local = accounts can only be created on this computer | invite | closed
-  invite_code: ""                # for "invite": set it in config/local.yaml, never here
+  registration: local            # local = accounts can only be created on this computer | closed
   max_failed_logins: 5
   lockout_minutes: 15

@@ -123,7 +123,6 @@ async def websocket_user(ws: WebSocket) -> int | None:
 class Credentials(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     password: str = Field(min_length=6, max_length=200)
-    invite_code: str = Field("", max_length=200)
 
 
 def _start_session(request: Request, response: Response, user_id: int) -> None:
@@ -146,12 +145,6 @@ def register(body: Credentials, request: Request, response: Response) -> dict[st
         raise HTTPException(403, detail="New accounts are switched off.")
     if policy.registration == "local" and is_remote(request):
         raise HTTPException(403, detail="New accounts can only be created on the computer that runs MidSentence.")
-    if policy.registration == "invite" and is_remote(request):
-        if _throttled(request, "invite"):
-            raise HTTPException(429, detail="Too many tries. Wait a while and try again.")
-        if not policy.invite_code or not hmac.compare_digest(body.invite_code, policy.invite_code):
-            _record_failure(request, "invite")
-            raise HTTPException(403, detail="That invite code is not right.")
     with closing(_conn(request)) as conn, conn:
         try:
             first = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
@@ -205,5 +198,4 @@ def policy(request: Request) -> dict[str, object]:
     """What the sign-in screen needs to know before anyone is signed in."""
     p = request.app.state.config.auth
     remote = is_remote(request)
-    can_register = p.registration == "invite" or (p.registration == "local" and not remote)
-    return {"can_register": can_register, "needs_invite": p.registration == "invite" and remote}
+    return {"can_register": p.registration == "local" and not remote}

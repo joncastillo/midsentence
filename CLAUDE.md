@@ -11,7 +11,7 @@ Two copies of the product share one frontend:
 Plus the **companion** (`make companion`, 127.0.0.1:8766): a small program on the owner's PC that gives the hosted site
 her moving face, her own voice and replies written by Claude Code.
 
-Detailed protocol notes, measurements and set-up recipes (Sophon, Vast, the rented machine, avatar engines, Unreal) are
+Detailed protocol notes, measurements and set-up recipes (Sophon, Vast, the rented machine, avatar engines) are
 in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ## Commands
@@ -58,7 +58,6 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | `remote/` | What runs on a rented machine: `hosted_agent.sh`, `sophon_v2.sh`, `face.sh`, `gate.py`, `watchdog.sh` |
 | `avatar_worker/` | `flashhead_worker.py` (in use), `ditto_worker.py` and `musetalk_worker.py` (rejected trials) |
 | `config/` | `default.yaml` + git-ignored `local.yaml` (strict: unknown keys fail at start), `curriculum.yaml` |
-| `unreal/` | MetaHuman interviewer, rejected by the user; kept as a fallback only |
 
 ## The product
 
@@ -227,8 +226,8 @@ in `midsentence_settings`) so the site can read the README of their private proj
   `midsentence_settings`) only while their machine exists, so the cron can destroy it; the site key must never stand in
   for it (`rentalVastKey`). Limits stay the administrator's. The renter or the administrator can destroy.
 - Rent is disabled while the companion's face is connected and Connect while a machine is rented.
-- Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11; the `INVITE_CODE` secret is
-  unused), first member is the administrator, cookie
+- Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11, and its
+  code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
   `midsentence_session`.
 - Git-ignored files the build needs from this PC: `frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`,
   `hosted/assets/clone_emmainterviewer.wav`.
@@ -309,8 +308,9 @@ owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a
 is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
 in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
 speed test. A cron destroys the machine at the budget cap or after 15 idle minutes (user, 2026-12-12; a connected face counts as use);
-the header's Destroy asks first. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): only RTX 5090, RTX 6000 Ada and
-RTX PRO 6000 (Vast's names), on demand, at most $0.75 an hour, download traffic at most $0.005/GB, 90 GB disk.
+the header's Destroy asks first. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand, at most $0.75 an hour, download traffic at most
+$0.005/GB. The rent dialog's "Duplex model size" also picks the card (`CARDS` in `rent.ts`; user, 2026-12-12): None = RTX
+4090, Small = RTX 5090 (the default), Medium = RTX 6000 Ada, Large = RTX PRO 6000 Blackwell, with disk sized to match.
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one
 conversation held 2026-12-11) is kept in `remote/` but the site no longer starts it; the user wants duplex audio (small,
 mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Only the **choice** is

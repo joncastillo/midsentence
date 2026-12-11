@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@epicgames-ps/lib-pixelstreamingfrontend-ue5.8':
-        specifier: ^0.1.5
-        version: 0.1.5
       '@fontsource-variable/fraunces':
         specifier: ^5.3.1
         version: 5.3.1
@@ -83,12 +80,6 @@ packages:
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
-
-  '@epicgames-ps/lib-pixelstreamingcommon-ue5.8@0.1.1':
-    resolution: {integrity: sha512-sen9pUUVde/Jqb/0et2PEbg+S38gAuG35wxwjYM3AXDSRpaRrx4WF54b3rg8AAZqJPYVn3sDA+L8h0O8TFKsvw==}
-
-  '@epicgames-ps/lib-pixelstreamingfrontend-ue5.8@0.1.5':
-    resolution: {integrity: sha512-3OM5UXKTPv4WIt1rwcg+gRMtPJQ429mWsoW63PWV6fj4sv/3a27w2bme6DzsR1Dt1lnAA07J4QRHxAOkeoZX8w==}
 
   '@fontsource-variable/fraunces@5.3.1':
     resolution: {integrity: sha512-/OitBdfr1lVvUPNyR/AYqc0qhzcA0woIXa+aaVj07oXBr9eTvKa7L9S9tpLTgW/9s6Ye6sZ9f+wSlmLGhGZO3g==}
@@ -376,9 +367,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@protobuf-ts/runtime@2.11.1':
-    resolution: {integrity: sha512-KuDaT1IfHkugM2pyz+FwiY80ejWrkH1pAtOBOZFuR6SXEFTsnb/jiQWQ1rCIrcKx2BtyxnxW6BWwsVSA/Ie+WQ==}
-
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
 
@@ -526,9 +514,6 @@ packages:
 
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
-
-  '@types/ws@8.18.2':
-    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -964,9 +949,6 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
-  sdp@3.2.3:
-    resolution: {integrity: sha512-UYuY3JFaVa7Zc+rxxi8iblwD7mdloGxCzMEQIJPcCLiHKjjqMqLsruMkI+emgnYARkfHk4o7seEETABc4bwokg==}
-
   semver-compare@1.0.0:
     resolution: {integrity: sha512-YM3/ITh2MJ5MtzaM429anh+x2jiLVjqILF4m4oyQB18W7Ggea7BfqdH/wGMK7dDiMghv/6WG7znWMwUDzJiXow==}
 
@@ -1071,18 +1053,6 @@ packages:
       yaml:
         optional: true
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   yallist@5.0.0:
     resolution: {integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==}
     engines: {node: '>=18'}
@@ -1098,23 +1068,6 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
-
-  '@epicgames-ps/lib-pixelstreamingcommon-ue5.8@0.1.1':
-    dependencies:
-      '@protobuf-ts/runtime': 2.11.1
-      '@types/ws': 8.18.2
-      ws: 8.23.2
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@epicgames-ps/lib-pixelstreamingfrontend-ue5.8@0.1.5':
-    dependencies:
-      '@epicgames-ps/lib-pixelstreamingcommon-ue5.8': 0.1.1
-      sdp: 3.2.3
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
 
   '@fontsource-variable/fraunces@5.3.1': {}
 
@@ -1299,8 +1252,6 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.97.0':
     optional: true
 
-  '@protobuf-ts/runtime@2.11.1': {}
-
   '@protobufjs/aspromise@1.1.2': {}
 
   '@protobufjs/base64@1.1.2': {}
@@ -1399,10 +1350,6 @@ snapshots:
       meshoptimizer: 1.1.1
 
   '@types/webxr@0.5.24': {}
-
-  '@types/ws@8.18.2':
-    dependencies:
-      '@types/node': 26.6.11
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -1771,8 +1718,6 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  sdp@3.2.3: {}
-
   semver-compare@1.0.0: {}
 
   semver@7.8.6: {}
@@ -1882,8 +1827,6 @@ snapshots:
       '@types/node': 26.6.11
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
-
-  ws@8.23.2: {}
 
   yallist@5.0.0: {}
 

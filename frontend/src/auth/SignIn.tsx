@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Logo } from '../Icons'
 
 export type User = { id: number; name: string; is_admin: boolean }
-type Policy = { can_register: boolean; needs_invite: boolean; min_password?: number }
+type Policy = { can_register: boolean; min_password?: number }
 
 async function post(path: string, body?: unknown): Promise<User> {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -29,9 +29,7 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [invite, setInvite] = useState('')
-  const [askInvite, setAskInvite] = useState(false) // an existing account joining with its invite code
-  const [policy, setPolicy] = useState<Policy>({ can_register: false, needs_invite: false })
+  const [policy, setPolicy] = useState<Policy>({ can_register: false })
 
   useEffect(() => {
     fetch('/api/auth/policy')
@@ -44,12 +42,9 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    post(`/api/auth/${mode}`, { name, password, invite_code: mode === 'register' || askInvite ? invite : '' })
+    post(`/api/auth/${mode}`, { name, password })
       .then(onUser)
-      .catch((err: Error) => {
-        setError(err.message)
-        if (mode === 'login' && /invite code/i.test(err.message)) setAskInvite(true)
-      })
+      .catch((err: Error) => setError(err.message))
       .finally(() => setBusy(false))
   }
 
@@ -93,12 +88,6 @@ export function SignIn({ onUser }: { onUser: (u: User) => void }) {
             </span>
           )}
         </label>
-        {((mode === 'register' && policy.needs_invite) || (mode === 'login' && askInvite)) && (
-          <label className="field">
-            <span className="field-label">Invite code</span>
-            <input value={invite} onChange={(e) => setInvite(e.target.value)} autoComplete="off" required maxLength={200} />
-          </label>
-        )}
         {error && <p className="error" role="alert" id="signin-error">{error}</p>}
         <button className="primary big" disabled={busy}>
           {mode === 'login' ? 'Sign in' : 'Create my account'}

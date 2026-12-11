@@ -116,23 +116,14 @@ class PracticeCfg(_Strict):
 
 
 class AuthCfg(_Strict):
-    # Who may create an account: "local" = only from this computer (never through the public address),
-    # "invite" = anyone who knows invite_code, "closed" = nobody.
-    registration: Literal["local", "invite", "closed"] = "local"
-    invite_code: str = ""
+    # Who may create an account: "local" = only from this computer (never through the public address), "closed" = nobody.
+    registration: Literal["local", "closed"] = "local"
     max_failed_logins: int = Field(5, ge=1, le=50)
     lockout_minutes: int = Field(15, ge=1, le=1440)
 
 
 class AvatarCfg(_Strict):
-    bridge_port: int = Field(18790, ge=1, le=65535)          # MidsentenceBridge TCP port inside the Unreal app
-    signalling_player_port: int = Field(8880, ge=1, le=65535)
-    signalling_streamer_port: int = Field(8888, ge=1, le=65535)
-    width: int = 1920
-    height: int = 1080
-    fps: int = Field(30, ge=15, le=60)
-    # Neural interviewer (the default). The Unreal fields above belong to the MetaHuman fallback.
-    engine: Literal["neural", "unreal"] = "neural"
+    # The neural interviewer (SoulX-FlashHead). The MetaHuman (Unreal) fallback was removed on 2026-12-12.
     worker_port: int = Field(18791, ge=1, le=65535)          # avatar_worker/flashhead_worker.py, 127.0.0.1 only
     worker_python: str = ""                                   # python.exe of the FlashHead environment
     worker_dir: str = ""                                      # FlashHead checkout (the worker's working directory)

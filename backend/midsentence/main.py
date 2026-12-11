@@ -14,7 +14,6 @@ from pydantic import ValidationError
 
 from . import __version__
 from .config import PROMPTS_DIR, AppConfig, Secrets, load_config, save_overrides
-from .avatar.service import AvatarService
 from .auth import _session_user, current_user, require_admin
 from .auth import router as auth_router
 from .avatar.neural import NeuralAvatar
@@ -43,16 +42,12 @@ async def lifespan(app: FastAPI):
     app.state.rentals = RentalManager(lambda: app.state.config, app.state.secrets)
     await app.state.rentals.recover()
     app.state.rentals.start_ticker()
-    app.state.avatar = AvatarService(cfg.avatar.bridge_port, cfg.avatar.signalling_player_port,
-                                     cfg.paths.resolve(cfg.paths.data_dir) / "keys")
-    app.state.avatar.start()
     app.state.neural = NeuralAvatar(lambda: app.state.config)
     app.state.neural.start()
     app.state.sophon_local = LocalSophon(lambda: app.state.config)
     app.state.interview = None
     yield
     await app.state.neural.close()   # also stops the worker if this process started it
-    await app.state.avatar.stop()
     active = app.state.rentals.active
     if active:  # cannot prompt during shutdown: the on-instance watchdog and the next startup's orphan check cover it
         logging.getLogger("midsentence").warning(

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { api, type AvatarStatus, type SophonStatus } from '../api'
 import { Icon } from '../Icons'
-import { InterviewerStream } from './InterviewerStream'
 import { NeuralInterviewer, type PlayerStats } from './NeuralInterviewer'
 import { TurnInterview } from './TurnInterview'
 import { useInterview } from './useInterview'
@@ -40,7 +39,6 @@ export function InterviewScreen() {
       .catch((e: Error) => setError(e.message))
   }
 
-  if (status && status.engine === 'unreal') return <UnrealInterviewer status={status} />
   // On the site the interview is turn-based: her replies come from a language model of your choice, and her voice and face
   // from the companion (a PC, or a rented machine) when one is connected. Only the older full-duplex machine has its own screen.
   if (hosted && model && (!model.running || model.kind === 'companion') && !inCall) return <TurnInterview />
@@ -144,40 +142,6 @@ export function InterviewScreen() {
             about a minute to start.
           </p>
         </div>
-      </details>
-    </div>
-  )
-}
-
-function UnrealInterviewer({ status }: { status: AvatarStatus }) {
-  const s = status.stats
-  const ready = status.unreal_connected && !!status.signalling_url
-  return (
-    <div className="interview">
-      {ready ? (
-        <InterviewerStream signallingUrl={status.signalling_url!} />
-      ) : (
-        <div className="stream placeholder">
-          <div>
-            <p>The interviewer is not running.</p>
-            <p className="muted">
-              {!status.signalling_url && <>Start the signalling server: <code>.\unreal\signalling.ps1</code><br /></>}
-              {!status.unreal_connected && <>Start the Unreal app: <code>.\unreal\run.ps1</code></>}
-            </p>
-          </div>
-        </div>
-      )}
-      <details className="panel disclosure">
-        <summary>Details</summary>
-        <section className="disclosure-body avatar-stats" aria-label="Interviewer diagnostics">
-        <div><span className="k">Unreal</span><span className="v">{status.unreal_connected ? 'connected' : 'not connected'}</span></div>
-        <div><span className="k">Face animation</span><span className="v">{status.unreal_connected ? (status.audio2face ? 'Audio2Face' : 'audio level only') : '-'}</span></div>
-        <div><span className="k">Frame rate</span><span className="v">{s?.fps != null ? `${s.fps.toFixed(0)} fps` : '-'}</span></div>
-        <div><span className="k">GPU frame</span><span className="v">{ms(s?.gpu_ms, 1)}</span></div>
-        <div><span className="k">Audio buffered</span><span className="v">{ms(s?.buffered_ms)}</span></div>
-        <div><span className="k">Chunk age</span><span className="v">{ms(s?.chunk_age_ms)}</span></div>
-        <div><span className="k">Last interruption cut</span><span className="v">{ms(status.last_stop_ms, 1)}</span></div>
-        </section>
       </details>
     </div>
   )

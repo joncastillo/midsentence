@@ -56,7 +56,7 @@ export function RentalHud({ status, onStatus }: { status: RentalStatus | null; o
           <span className="k">Audio latency</span>
           <span className="v">-</span>
         </div>
-        <button onClick={() => act(api.shutdown('destroy'))} title="Destroy the instance now; billing stops">
+        <button onClick={() => window.confirm('Destroy the rented GPU now? Billing stops, and nothing on it is kept.') && act(api.shutdown('destroy'))} title="Destroy the instance now; billing stops">
           Shut down
         </button>
       </aside>
@@ -166,7 +166,7 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
   const tone = r.activity === 'in conversation' ? 'live' : r.activity === 'not answering' ? 'bad' : working ? 'working' : 'idle'
   const destroy = () => {
     if (!onDestroy) return
-    if (!window.confirm('Destroy the rented GPU now? Next time the model must be downloaded and loaded again (billed minutes).')) return
+    if (!window.confirm('Destroy the rented GPU now?\n\nBilling stops at once, and nothing on the machine is kept. Renting again means setting it all up again: about 20 to 30 minutes of downloading and loading, which are billed.')) return
     setBusy(true)
     setError(null)
     onDestroy()
@@ -346,13 +346,13 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
           <option value="interruptible">Interruptible (can be outbid)</option>
         </select>
       </label>
-      <label title="The companion runs the largest full-duplex voice model its graphics card holds, never above this. None: the Kokoro voice with a language model.">
-        <span>Largest duplex model</span>
-        <select value={String(config.companion?.max_duplex ?? 'large')} onChange={(e) => choose({ companion: { max_duplex: e.target.value } })}>
-          <option value="none">None (Kokoro voice)</option>
-          <option value="small">Small</option>
-          <option value="mid">Mid</option>
-          <option value="large">Large</option>
+      <label title="Also chooses the graphics card. Without duplex the interviewer speaks with the Kokoro voice, turn by turn, and cannot be interrupted.">
+        <span>Duplex model size</span>
+        <select value={String(config.companion?.max_duplex ?? 'small')} onChange={(e) => choose({ companion: { max_duplex: e.target.value } })}>
+          <option value="none">None: RTX 4090 (24 GB)</option>
+          <option value="small">Small: RTX 5090 (32 GB)</option>
+          <option value="mid">Medium: RTX 6000 Ada (48 GB)</option>
+          <option value="large">Large: RTX 6000 Blackwell (96 GB)</option>
         </select>
       </label>
       <label className="rent-check">

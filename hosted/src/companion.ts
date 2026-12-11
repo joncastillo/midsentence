@@ -86,7 +86,7 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
   // The ceiling on the full-duplex voice model, so the companion never runs a larger one than the site allows.
   const saved = JSON.parse((await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'settings'").first<{ value: string }>())?.value ?? '{}') as { companion?: { max_duplex?: string } }
-  return json({ ok: true, max_duplex: saved.companion?.max_duplex ?? 'large' })
+  return json({ ok: true, max_duplex: saved.companion?.max_duplex ?? 'small' })
 }
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */

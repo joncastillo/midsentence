@@ -134,7 +134,7 @@ async function credentials(request: Request): Promise<Credentials | null> {
 
 async function auth(path: string, request: Request, env: Env): Promise<Response> {
   const ip = `ms:ip:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`
-  if (path === 'policy') return json({ can_register: true, needs_invite: false, min_password: 8 }) // anyone may join (the user removed the invite code, 2026-12-11)
+  if (path === 'policy') return json({ can_register: true, min_password: 8 }) // anyone may join (the user removed the invite code, 2026-12-11)
   if (path === 'me') {
     const user = await sessionUser(request, env)
     return user ? json(user) : fail(401, 'Sign in first')
