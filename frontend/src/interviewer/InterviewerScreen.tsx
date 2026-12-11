@@ -96,6 +96,15 @@ export function InterviewerScreen() {
       return r.ok ? 'This is her face now. Press Connect companion to see it move.' : 'The companion will use this face, but the site could not store the still picture.'
     })
   const inUse = custom === false ? DEFAULT : (made.find((m) => m.current)?.id ?? null)
+  const [sure, setSure] = useState<string | null>(null) // the picture whose Delete was pressed once
+  const remove = () =>
+    run('use', async () => {
+      await companion('/face/delete', { id: picked })
+      setPicked(null)
+      setSure(null)
+      await loadHistory()
+      return 'Deleted from the PC.'
+    })
 
   return (
     <div className="interviewer-page">
@@ -152,7 +161,12 @@ export function InterviewerScreen() {
           {custom === null && <p className="muted small-text">The faces drawn before are kept on the PC: they show here when the companion is running and this page is open on that PC.</p>}
           <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
             {busy === 'use' ? 'Setting…' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
-          </button>
+          </button>{' '}
+          {picked && picked !== DEFAULT && (
+            <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>
+              {sure === picked ? (picked === inUse ? 'Delete it? She keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
+            </button>
+          )}
         </div>
       </section>
       <section className="panel">

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Icon } from './Icons'
+import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { useRented } from './RentalHud'
 import { companionLink, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
@@ -13,6 +15,8 @@ export function CompanionBox() {
   const [looking, setLooking] = useState(false)
   const [address, setAddress] = useState(HERE)
   const [badAddress, setBadAddress] = useState(false)
+  const [ownVoice, setOwnVoice] = useState(browserVoiceWanted)
+  const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
   useEffect(() => {
     void findCompanion(1500) // a quiet look: on a phone, or with nothing running, silence is the normal answer
   }, [])
@@ -41,7 +45,7 @@ export function CompanionBox() {
   const tone = on ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Waking her up…' : looking ? 'Looking…' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
-    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'}`} tabIndex={0}>
+    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${open ? 'open' : ''}`} tabIndex={0}>
       {state && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
@@ -58,6 +62,9 @@ export function CompanionBox() {
           Connect companion
         </button>
       )}
+      <button className="rental-gear" aria-label="About the companion and its address" aria-expanded={open} title="About the companion and its address" onClick={() => setOpen(!open)}>
+        <Icon name="settings" />
+      </button>
       <div className="rental-pop companion-pop" role="tooltip">
         <strong>The companion</strong>
         <p>
@@ -102,6 +109,13 @@ export function CompanionBox() {
           </button>
           {badAddress && <p className="error" role="alert">Write it as http://address:port, for example {DEFAULT_HERE}.</p>}
         </form>
+        <label className="companion-voice">
+          <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
+          <span>
+            <b>Without the companion</b>, make her own voice (Kokoro) in this browser instead of this device's voice. Trial: a 90 to 310 MB download, and it needs a fast computer; when
+            it is too slow the device's voice speaks.
+          </span>
+        </label>
         {link.note && <p className="error" role="alert">{link.note}</p>}
       </div>
     </div>

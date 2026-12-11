@@ -379,6 +379,15 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         app.state.neural.stop_worker()
         return picture(custom)
 
+    @app.post("/face/delete")
+    def face_delete(body: FaceChoice) -> dict[str, Any]:
+        """Removes one drawn portrait from the history. If it is her face now she keeps it: that is a separate copy."""
+        try:
+            portrait.forget(candidates, body.id)
+        except portrait.PortraitError as e:
+            raise HTTPException(404, detail=str(e)) from e
+        return {"made": portrait.history(candidates, custom), "custom": custom.exists()}
+
     @app.post("/face/original")
     def face_original() -> dict[str, Any]:
         custom.unlink(missing_ok=True)

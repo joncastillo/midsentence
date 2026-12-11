@@ -29,3 +29,14 @@ def test_the_site_ceiling_wins():
 def test_unknown_size_is_refused():
     with pytest.raises(ValueError):
         choose("huge", 96)
+
+
+def test_a_drawn_portrait_can_be_deleted(tmp_path):
+    from midsentence.avatar import portrait
+
+    (tmp_path / "0123456789ab.png").write_bytes(b"x")
+    (tmp_path / "0123456789ab.txt").write_text("a face", encoding="utf-8")
+    portrait.forget(tmp_path, "0123456789ab")
+    assert list(tmp_path.iterdir()) == []
+    with pytest.raises(portrait.PortraitError):
+        portrait.forget(tmp_path, "../custom")

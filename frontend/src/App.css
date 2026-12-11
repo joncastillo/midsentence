@@ -2176,3 +2176,9 @@ button.question:hover:not(:disabled) { background: var(--sunken); border-color: 
 .companion-address { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .companion-address label { display: grid; gap: 0.25rem; flex: 1 1 14rem; font-size: var(--fs-sm); }
 .companion-address input { min-height: 2.5rem; padding: 0 0.6rem; font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius-sm); }
+
+/* The companion's box is long (set-up steps, its address): it scrolls inside the window, which matters on a phone. */
+.companion-pop { max-height: calc(100dvh - 6rem); overflow-y: auto; overscroll-behavior: contain; }
+.github-token { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.github-token label { display: grid; gap: 0.25rem; }
+.companion-voice { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-3); font-size: var(--fs-xs); }

@@ -6,6 +6,7 @@ const backend = process.env.MIDSENTENCE_BACKEND ?? 'http://127.0.0.1:8765'
 
 export default defineConfig({
   plugins: [react()],
+  worker: { format: 'es' }, // the in-browser voice (kokoroWorker.ts) loads its WebAssembly through import.meta
   server: {
     host: '127.0.0.1',
     proxy: {

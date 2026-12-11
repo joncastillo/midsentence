@@ -1,7 +1,9 @@
 // Help during an interview: the candidate is stuck on a question and asks for hints. The hints are written from what
 // they have told the site about themselves: resume, job description, and a list of their projects (a name, an optional
-// address, a description). For a public GitHub address the site reads the project's README once, when the entry is saved.
+// address, a description). For a GitHub address the site reads the project's README once, when the entry is saved: public
+// ones as anyone can, private ones with the member's own GitHub token when they stored one (sealed, never sent to a page).
 import type { Env } from './index'
+import { sealRentalKey, unseal } from './live'
 import type { Turn } from './talk'
 
 const MAX_PROJECTS = 20
@@ -14,14 +16,35 @@ type Row = { id: number; name: string; url: string; description: string; readme:
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 const shown = (r: Row) => ({ id: r.id, name: r.name, url: r.url, description: r.description, readme_chars: r.readme.length })
 
-/** The README of a public GitHub project, or '' (private, missing, or not a GitHub address). Only GitHub is ever fetched. */
-async function readme(url: string): Promise<string> {
+const AGENT = { 'User-Agent': 'readme-reader' } // GitHub refuses requests without one; it says nothing about the site or the member
+const TOKEN = /^(ghp_|github_pat_|gho_)[A-Za-z0-9_]{20,250}$/
+const tokenKey = (userId: number) => `github:${userId}`
+
+/** The member's stored GitHub token, or null. Used only to read READMEs of the projects they list. Never logged. */
+async function githubToken(env: Env, userId: number): Promise<string | null> {
+  const sealed = (await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(tokenKey(userId)).first<{ value: string }>())?.value
+  return sealed ? unseal(env, sealed) : null
+}
+
+/** The README of a GitHub project, or '' (missing, private without a token that can read it, or not a GitHub address). Only GitHub is ever fetched. */
+async function readme(url: string, token: string | null = null): Promise<string> {
   const m = GITHUB.exec(url)
   if (!m) return ''
   const repo = m[2].replace(/\.git$/, '')
+  if (token) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${m[1]}/${repo}/readme`, {
+        headers: { ...AGENT, Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        signal: AbortSignal.timeout(8000),
+      })
+      if (r.ok) return (await r.text()).slice(0, MAX_README)
+    } catch {
+      /* fall through to the public address */
+    }
+  }
   for (const name of ['README.md', 'readme.md', 'README.rst', 'README']) {
     try {
-      const r = await fetch(`https://raw.githubusercontent.com/${m[1]}/${repo}/HEAD/${name}`, { headers: { 'User-Agent': 'midsentence' }, signal: AbortSignal.timeout(6000) })
+      const r = await fetch(`https://raw.githubusercontent.com/${m[1]}/${repo}/HEAD/${name}`, { headers: AGENT, signal: AbortSignal.timeout(6000) })
       if (r.ok) return (await r.text()).slice(0, MAX_README)
     } catch {
       /* try the next spelling */
@@ -30,11 +53,41 @@ async function readme(url: string): Promise<string> {
   return ''
 }
 
+/** GET: whether a token is stored. PUT {token}: check it with GitHub, store it sealed, read the READMEs it unlocks. DELETE: forget it. */
+async function githubRoute(request: Request, env: Env, userId: number): Promise<Response> {
+  const stored = async () => json({ stored: !!(await githubToken(env, userId)), projects: (await list(env, userId)).map(shown) })
+  if (request.method === 'GET') return stored()
+  if (request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(tokenKey(userId)).run()
+    return stored()
+  }
+  if (request.method !== 'PUT') return json({ detail: 'Not found' }, 404)
+  const b = (await request.json().catch(() => null)) as { token?: unknown } | null
+  const token = typeof b?.token === 'string' ? b.token.trim() : ''
+  if (!TOKEN.test(token)) return json({ detail: 'That does not look like a GitHub token (they start with github_pat_ or ghp_).' }, 422)
+  let ok = false
+  try {
+    ok = (await fetch('https://api.github.com/rate_limit', { headers: { ...AGENT, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) })).ok
+  } catch {
+    return json({ detail: 'GitHub did not answer. Try again.' }, 502)
+  }
+  if (!ok) return json({ detail: 'GitHub refused that token. Check that it has not expired.' }, 422)
+  await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(tokenKey(userId), await sealRentalKey(env, token)).run()
+  // The projects whose README could not be read before: try them again with the token.
+  for (const p of await list(env, userId)) {
+    if (p.readme || !GITHUB.test(p.url)) continue
+    const text = await readme(p.url, token)
+    if (text) await env.DB.prepare('UPDATE midsentence_projects SET readme = ? WHERE id = ? AND user_id = ?').bind(text, p.id, userId).run()
+  }
+  return stored()
+}
+
 const list = async (env: Env, userId: number) =>
   (await env.DB.prepare('SELECT id, name, url, description, readme FROM midsentence_projects WHERE user_id = ? ORDER BY id').bind(userId).all<Row>()).results
 
 /** GET list, POST add, PUT /<id> change, DELETE /<id> remove. Each person sees only their own. */
 export async function projectsRoute(sub: string, request: Request, env: Env, userId: number): Promise<Response> {
+  if (sub === '/github') return githubRoute(request, env, userId)
   const id = /^\/(\d+)$/.exec(sub)?.[1]
   if (sub === '' && request.method === 'GET') return json({ projects: (await list(env, userId)).map(shown) })
   if (id && request.method === 'DELETE') {
@@ -50,7 +103,7 @@ export async function projectsRoute(sub: string, request: Request, env: Env, use
   if (!url && !description) return json({ detail: 'Give the project an address or a description.' }, 422)
   const github = GITHUB.exec(url)
   const name = (typeof b.name === 'string' && b.name.trim() ? b.name.trim() : github ? github[2].replace(/\.git$/, '') : description.split(/[.\n]/)[0]).slice(0, 80)
-  const text = await readme(url)
+  const text = await readme(url, github ? await githubToken(env, userId) : null)
   const stamp = new Date().toISOString()
   if (id) {
     await env.DB.prepare('UPDATE midsentence_projects SET name = ?, url = ?, description = ?, readme = ?, updated_at = ? WHERE id = ? AND user_id = ?')

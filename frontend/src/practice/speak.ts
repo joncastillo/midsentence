@@ -1,5 +1,8 @@
-// The interviewer's voice on the hosted address: the visitor's own device speaks, which costs nothing and works on phones.
+// The interviewer's voice on the hosted address when no companion is connected: Kokoro (emma) made in this browser where it
+// is loaded and fast enough (kokoroVoice.ts), else the visitor's own device speaks, which costs nothing and works on phones.
 // On the PC the voice comes from the backend with the animated face instead (practiceApi.say).
+
+import { browserVoiceReady, loadBrowserVoice, sayInBrowser, stopBrowserVoice } from './kokoroVoice'
 
 const PREFERRED = [/Sonia/i, /Libby/i, /Google UK English Female/i, /Serena/i, /Kate/i, /Martha/i, /Stephanie/i, /Female/i]
 
@@ -17,6 +20,7 @@ function pickVoice(): SpeechSynthesisVoice | undefined {
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 
 export function stopSpeaking(): void {
+  stopBrowserVoice()
   if (canSpeak()) speechSynthesis.cancel()
 }
 
@@ -24,8 +28,17 @@ export function stopSpeaking(): void {
  * Says the text aloud, replacing anything being said; resolves when she has finished (or was cut off, or could not speak).
  * Phones allow speech only after a tap on the page.
  */
-export function speak(text: string): Promise<void> {
-  if (!canSpeak() || !text.trim()) return Promise.resolve()
+export async function speak(text: string): Promise<void> {
+  if (!text.trim()) return
+  if (browserVoiceReady()) {
+    if (canSpeak()) speechSynthesis.cancel()
+    if (await sayInBrowser(text)) return
+  } else loadBrowserVoice() // fetched in the background; the device speaks until it is ready
+  return deviceSpeak(text)
+}
+
+function deviceSpeak(text: string): Promise<void> {
+  if (!canSpeak()) return Promise.resolve()
   return new Promise((resolve) => {
     let done = false
     let giveUp = 0

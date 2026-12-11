@@ -90,6 +90,13 @@ def candidate(folder: Path, name: str) -> Path:
     return folder / f"{name}.png"
 
 
+def forget(folder: Path, name: str) -> None:
+    """Deletes one kept portrait and its description. Her face in use is a copy elsewhere, so it is not touched."""
+    png = candidate(folder, name)
+    png.with_suffix(".txt").unlink(missing_ok=True)
+    png.unlink()
+
+
 def use(folder: Path, name: str, custom: Path) -> Path:
     shutil.copyfile(candidate(folder, name), custom)
     return custom

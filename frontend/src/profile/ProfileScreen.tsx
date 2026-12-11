@@ -61,12 +61,26 @@ function ProjectsEditor() {
     call<{ projects: Project[] }>(`/api/interview/projects/${id}`, {}, 'DELETE')
       .then((d) => setProjects(d.projects))
       .catch((e: Error) => setProjectNote(e.message))
+  const [hasToken, setHasToken] = useState<boolean | null>(null)
+  const [token, setToken] = useState('')
+  const [tokenNote, setTokenNote] = useState<string | null>(null)
+  useEffect(() => {
+    call<{ stored: boolean }>('/api/interview/projects/github')
+      .then((d) => setHasToken(d.stored))
+      .catch(() => setHasToken(null)) // this address keeps no tokens (the PC app)
+  }, [])
+  const changeToken = (method: 'PUT' | 'DELETE') => {
+    setTokenNote(null)
+    call<{ stored: boolean; projects: Project[] }>('/api/interview/projects/github', method === 'PUT' ? { token } : {}, method)
+      .then((d) => (setHasToken(d.stored), setProjects(d.projects), setToken(''), setTokenNote(d.stored ? 'Stored. READMEs it can read were fetched.' : 'Removed.')))
+      .catch((e: Error) => setTokenNote(e.message))
+  }
   if (!projects) return null
   return (
     <section className="panel profile projects">
       <h4>Your projects</h4>
       <p className="muted">
-        Things you have built or led, in your own words. The coach suggests which one to use for a question; for a public GitHub address the site also reads the project's README.
+        Things you have built or led, in your own words. The coach suggests which one to use for a question; for a GitHub address the site also reads the project's README (a private one needs your GitHub token, below).
       </p>
               {projects.map((p) => (
                 <div key={p.id} className="project">
@@ -79,7 +93,7 @@ function ProjectsEditor() {
                     )}
                     {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '…' : p.description}</p>}
                     {/^https:\/\/github\.com\//.test(p.url) && (
-                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used.'}</p>
+                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used. A GitHub token below lets the site read private ones.'}</p>
                     )}
                   </div>
                   <div className="actions">
@@ -109,6 +123,35 @@ function ProjectsEditor() {
                 </div>
               ) : (
                 <button onClick={() => setDraft({ id: 0, name: '', url: '', description: '' })}>Add a project</button>
+              )}
+              {hasToken !== null && (
+                <form
+                  className="project-form github-token"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    changeToken('PUT')
+                  }}
+                >
+                  <label className="small-text">
+                    <b>GitHub token for private projects</b> {hasToken ? '(one is stored)' : ''}
+                    <input type="password" autoComplete="off" placeholder="github_pat_…" maxLength={260} value={token} onChange={(e) => setToken(e.target.value)} />
+                  </label>
+                  <p className="muted small-text">
+                    Make a fine-grained token on GitHub with read-only "Contents" access to just the repositories you list here. The site keeps it encrypted, uses it only to read
+                    their READMEs, and never shows it again.
+                  </p>
+                  <div className="actions">
+                    <button type="submit" disabled={!token.trim()}>
+                      {hasToken ? 'Replace token' : 'Store token'}
+                    </button>
+                    {hasToken && (
+                      <button type="button" onClick={() => changeToken('DELETE')}>
+                        Remove token
+                      </button>
+                    )}
+                  </div>
+                  {tokenNote && <p className="small-text" role="status">{tokenNote}</p>}
+                </form>
               )}
               {projectNote && <p className="error small-text" role="alert">{projectNote}</p>}
             </section>

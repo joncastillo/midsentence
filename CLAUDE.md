@@ -72,7 +72,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress**: placeholder only.
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
-  `/face/original`, `/face/picture`, `/face/history`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
+  `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
   it) and the page stores a 768 px JPEG on the site (`/api/interviewer/face.jpg`, `face_jpg` in `midsentence_settings`);
   `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
@@ -87,7 +87,14 @@ picks them; they are never the default and their keys never go to a rented machi
 Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
 administrator and `attempt` falls back to Llama when it fails (response field `coached_by`).
 The header's Connect companion uses the address saved on that device (`midsentence_companion_address`, default
-`http://127.0.0.1:8766`; edited at the foot of the companion box). The companion still listens on 127.0.0.1 only.
+`http://127.0.0.1:8766`; edited at the foot of the companion box, which the gear button opens by tap on a phone). The
+companion still listens on 127.0.0.1 only.
+Trial, off by default (a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
+(`practice/kokoroVoice.ts` + `kokoroWorker.ts`, `kokoro-js`) ahead of the device's speech. Measured in headless Chromium
+on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so it mostly gives way to the device's voice
+(first sound must come within 6 s). The WebGPU path never finished loading in the headless test.
+A member can store a GitHub token (`/api/interview/projects/github`, sealed like the rental key under `github:<user id>`
+in `midsentence_settings`) so the site can read the README of their private projects; it is never sent back to a page.
 
 ### Hosted site
 
@@ -176,6 +183,8 @@ Say so when relevant; do not describe these as working.
   rental row, and a PC companion started with `--replies none`.
 - The "GPU busy" banner (built from log timings).
 - Practice scored by Claude Code through the companion (`coached_by: companion`), and the companion address box.
+- Kokoro in the browser heard by a person, and on WebGPU at all. A real GitHub token reading a private README (checked:
+  a made-up token is refused). Deleting a drawn face against a running companion (unit test only).
 - Header "Companion on" with her face loaded, and the browser's prompt for the `midsentence://` link.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).

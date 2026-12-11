@@ -62,6 +62,7 @@ No real person's voice is cloned without their agreement.
 | --- | --- | --- |
 | Inter, JetBrains Mono (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Self-hosted with the site: text, labels, headings. |
 | `@anthropic-ai/sdk`, `@msgpack/msgpack` | MIT / ISC | Used by the Worker (`talk.ts`, `fish.ts`). |
+| `kokoro-js` with `@huggingface/transformers`, `onnxruntime-web`, `phonemizer` | Apache-2.0 / Apache-2.0 / MIT / Apache-2.0 (phonemizer carries eSpeak NG, **GPL-3.0**) | Her voice made in the browser (trial, off by default). The model `onnx-community/Kokoro-82M-v1.0-ONNX` (Apache-2.0) is fetched by the visitor's browser from Hugging Face, not shipped with the site. |
 | `flag-icons` | MIT | Country flags in the offers table. |
 | Painted pictures (`frontend/public/art/`) | Made for this project with Krea 2 in the owner's ComfyUI | Ours; see the Krea 2 row for the model's terms. |
 | The logo | Drawn in code for this project | Ours. |

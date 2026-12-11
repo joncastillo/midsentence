@@ -47,6 +47,15 @@ export async function sealRentalKey(env: Env, vastKey: string): Promise<string> 
   const out = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(env), new TextEncoder().encode(vastKey))
   return hex(iv) + ':' + hex(new Uint8Array(out))
 }
+/** Reads back something sealed with sealRentalKey; null when it cannot be read (the sealing secret changed). */
+export async function unseal(env: Env, sealed: string): Promise<string | null> {
+  try {
+    const [iv, data] = sealed.split(':')
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv) }, await sealKey(env), unhex(data)))
+  } catch {
+    return null
+  }
+}
 /**
  * The Vast key the current rental was made with: the member's own (stored sealed) or the site's. Null when a member's
  * key was used and cannot be read back: the site's key must never stand in for it, because Vast would answer "no such
