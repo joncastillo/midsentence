@@ -82,7 +82,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Advice** (question screen, hosted only; user, 2026-12-11): a button beside Hear the question opens a dialog with how to
   answer it and a model answer written from the resume, job description, projects and notes (`adviseAnswer` in `coach.ts`,
   `POST /api/practice/advice`; the device's companion first, then Llama; nothing stored; details not found are left in
-  square brackets). Tried once with the free Llama on a made-up profile; not in the PC app.
+  square brackets). Tried once with the free Llama on a made-up profile; not in the PC app. The advice is kept on the device for each
+  question (`midsentence_advice_<question id>`, removed at sign-out); the button shows the kept one and the dialog has Regenerate.
 - **Written answers** (Practice, hosted only): "Write the answer instead (no voice)" sends the text as `written` to
   `/api/practice/attempt`; same coach (companion for the administrator, then Llama), no delivery score and no rubric
   `delivery` line. Not in the PC app; `coach.py` does not have the `written` line of the prompt.

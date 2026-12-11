@@ -12,6 +12,7 @@ import { useFaceSignals } from './useFaceSignals'
 
 import { addBody, addLook, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
 
+export const ADVICE_KEY = 'midsentence_advice_'
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
 // Hands-free answering: the microphone opens when she has asked, and the answer ends when you stop talking.
@@ -166,14 +167,28 @@ export function Drill({
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
-  const askAdvice = async () => {
+  // Kept on this device for each question (user, 2026-12-11): opening Advice again shows the kept one; Regenerate writes anew.
+  const askAdvice = async (again = false) => {
     setAdviceOpen(true)
-    if (advice?.id === question.id || adviceBusy) return
+    if (adviceBusy || (!again && advice?.id === question.id)) return
+    if (!again) {
+      try {
+        const kept = JSON.parse(localStorage.getItem(ADVICE_KEY + question.id) ?? 'null')
+        if (kept && Array.isArray(kept.advice) && typeof kept.ideal === 'string') return setAdvice({ id: question.id, ...kept })
+      } catch {
+        /* unreadable: write it again */
+      }
+    }
     setAdviceBusy(true)
     setAdviceError(null)
     try {
       const made = await practiceApi.advice(section.id, group.id, question.id)
       setAdvice({ id: question.id, ...made })
+      try {
+        localStorage.setItem(ADVICE_KEY + question.id, JSON.stringify(made))
+      } catch {
+        /* storage full or off: it is still shown */
+      }
     } catch (e) {
       setAdviceError((e as Error).message)
     } finally {
@@ -575,6 +590,11 @@ export function Drill({
                 <p className="muted small-text">
                   Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : 'the free Llama'} from your resume, job description, projects and notes. Parts in [square
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
+                </p>
+                <p className="actions">
+                  <button onClick={() => void askAdvice(true)} title="Write the advice again, for instance after changing your profile">
+                    Regenerate
+                  </button>
                 </p>
               </div>
             )}
