@@ -10,9 +10,16 @@ import App from './App.tsx'
 // Development only: a bench for the splat interviewer (see splat/SplatTrial.tsx). Never part of the built site.
 const SplatTrial = import.meta.env.DEV && location.search.includes('splat-trial') ? lazy(() => import('./splat/SplatTrial.tsx')) : null
 
+// The redesign directions for the owner to choose from: the site opened with ?preview (see Preview.tsx).
+const Preview = location.search.includes('preview') ? lazy(() => import('./Preview.tsx').then((m) => ({ default: m.Preview }))) : null
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {SplatTrial ? (
+    {Preview ? (
+      <Suspense fallback={null}>
+        <Preview />
+      </Suspense>
+    ) : SplatTrial ? (
       <Suspense fallback={null}>
         <SplatTrial />
       </Suspense>
