@@ -792,6 +792,51 @@ export default {
         }
         return fail(405, 'Method not allowed')
       }
+      // The faces drawn for her, kept on the site as well as on the PC (user, 2026-12-11), so the tab shows them from any device.
+      if (path === '/api/interviewer/faces' || path.startsWith('/api/interviewer/faces/')) {
+        if (!user.is_admin) return fail(403, 'Only the administrator can do this.')
+        if (path === '/api/interviewer/faces') {
+          const rows = await env.DB.prepare('SELECT id, description, voice, made, current FROM midsentence_faces ORDER BY made DESC LIMIT 24').all<{ id: string; description: string; voice: string | null; made: number; current: number }>()
+          return json({ made: rows.results.map((r) => ({ ...r, current: !!r.current })) })
+        }
+        const m = /^\/api\/interviewer\/faces\/([0-9a-z_-]{4,40})(\.jpg|\/use)$/.exec(path)
+        if (!m) return fail(404, 'Not found')
+        const id = m[1]
+        if (m[2] === '/use') {
+          if (request.method !== 'POST') return fail(405, 'Method not allowed')
+          const row = await env.DB.prepare('SELECT jpg FROM midsentence_faces WHERE id = ?').bind(id).first<{ jpg: string }>()
+          if (!row) return fail(404, 'That face is not kept on the site.')
+          await env.DB.batch([
+            env.DB.prepare("INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES ('face_jpg', ?)").bind(row.jpg),
+            env.DB.prepare('UPDATE midsentence_faces SET current = (id = ?)').bind(id),
+          ])
+          return json({ ok: true })
+        }
+        if (request.method === 'GET') {
+          const row = await env.DB.prepare('SELECT jpg FROM midsentence_faces WHERE id = ?').bind(id).first<{ jpg: string }>()
+          if (!row) return fail(404, 'Not found')
+          return new Response(Uint8Array.from(atob(row.jpg), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' } })
+        }
+        if (request.method === 'DELETE') {
+          await env.DB.prepare('DELETE FROM midsentence_faces WHERE id = ?').bind(id).run()
+          return json({ ok: true })
+        }
+        if (request.method === 'PUT') {
+          const q = new URL(request.url).searchParams
+          const bytes = new Uint8Array(await request.arrayBuffer())
+          if (bytes.length < 1000 || bytes.length > 400_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(422, 'Send a JPEG of at most 400 KB.')
+          let text = ''
+          for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+          const current = q.get('current') === '1'
+          await env.DB.batch([
+            ...(current ? [env.DB.prepare('UPDATE midsentence_faces SET current = 0')] : []),
+            env.DB.prepare('INSERT OR REPLACE INTO midsentence_faces (id, description, voice, made, current, jpg) VALUES (?, ?, ?, ?, ?, ?)').bind(id, (q.get('description') ?? '').slice(0, 600), q.get('voice')?.slice(0, 120) || null, Math.floor(Number(q.get('made')) || Date.now() / 1000), current ? 1 : 0, btoa(text)),
+            env.DB.prepare('DELETE FROM midsentence_faces WHERE id NOT IN (SELECT id FROM midsentence_faces ORDER BY made DESC LIMIT 24)'),
+          ])
+          return json({ ok: true })
+        }
+        return fail(405, 'Method not allowed')
+      }
       if (path.startsWith('/api/companion/')) {
         // The owner's PC is the administrator's; a rented machine and a member's own companion belong to the device
         // that holds their pairing code. companion.ts decides; with none, health says so and the rest answer 503.

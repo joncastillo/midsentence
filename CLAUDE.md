@@ -112,7 +112,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers
   it) and the page stores a 768 px JPEG on the site (`/api/interviewer/face.jpg`, `face_jpg` in `midsentence_settings`);
-  `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. Only from a browser on the PC (not through the
+  `HerPicture` shows it everywhere, falling back to `/interviewer.jpg`. The drawn faces are also kept on the site (user, 2026-12-11:
+  table `midsentence_faces`, 768 px JPEGs, 24 kept; `/api/interviewer/faces...`): the tab on the PC sends new and changed ones
+  after loading the companion's list, and shows the site's copies when no companion answers (choosing one there changes
+  only her still picture). Routes tried with curl on a local copy; the tab's syncing was never run against a companion. Only from a browser on the PC (not through the
   tunnel). A rented machine still gets the built-in portrait.
   The companion starts ComfyUI itself when a face is asked for and none is open (`avatar.comfy_start`, `comfy_dir` in
   `config/local.yaml`; log in `data/logs/comfyui.log`), and closes **only the one it started**: before her face loads if

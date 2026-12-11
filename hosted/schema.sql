@@ -96,3 +96,13 @@ CREATE TABLE IF NOT EXISTS midsentence_advice (
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, question_key)
 );
+-- The faces drawn for the interviewer (768 px JPEG, base64), kept on the site too so the Interviewer tab shows them from
+-- any device; the PC keeps the full pictures her moving face is made from.
+CREATE TABLE IF NOT EXISTS midsentence_faces (
+    id TEXT PRIMARY KEY,
+    description TEXT NOT NULL DEFAULT '',
+    voice TEXT,
+    made INTEGER NOT NULL,
+    current INTEGER NOT NULL DEFAULT 0,
+    jpg TEXT NOT NULL
+);

@@ -32,9 +32,9 @@ async function companion<T>(path: string, body?: unknown): Promise<T> {
 const dataUrl = (png: string) => `data:image/png;base64,${png}`
 
 /** The still picture the site shows when her moving face is not loaded: the same portrait, 768 px, as a JPEG. */
-async function toJpeg(png: string): Promise<Blob> {
+async function toJpeg(png: string, address = false): Promise<Blob> {
   const img = new Image()
-  img.src = dataUrl(png)
+  img.src = address ? png : dataUrl(png)
   await img.decode()
   const c = document.createElement('canvas')
   c.width = c.height = 768
@@ -241,9 +241,35 @@ export function InterviewerScreen() {
   const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
   const [defaultVoice, setDefaultVoice] = useState<string | null>(null)
 
+  // The faces are also kept on the site (user, 2026-12-11): away from the PC, or while its companion is not running, the
+  // tab shows the site's copies; choosing one there changes her still picture only.
+  const [fromSite, setFromSite] = useState(false)
+  type Kept = { id: string; description: string; voice: string | null; made: number; current: boolean }
+  const siteFaces = async () => ((await (await fetch('/api/interviewer/faces')).json()) as { made?: Kept[] }).made ?? []
+  const loadFromSite = async () => {
+    const kept = await siteFaces()
+    if (!kept.length) return setCustom(null)
+    setFromSite(true)
+    setCustom(kept.some((k) => k.current))
+    setMade(kept.map((k) => ({ ...k, src: `/api/interviewer/faces/${k.id}.jpg` })))
+  }
+  /** Brings the site's copies in line with the PC's: new and changed faces are sent, deleted ones removed. */
+  const syncToSite = async (onPc: Made[]) => {
+    const kept = await siteFaces().catch(() => null)
+    if (!kept) return
+    for (const m of onPc) {
+      const k = kept.find((x) => x.id === m.id)
+      if (!m.src || (k && k.current === m.current && (k.voice ?? null) === (m.voice ?? null))) continue
+      const q = new URLSearchParams({ description: m.description, voice: m.voice ?? '', made: String(m.made), current: m.current ? '1' : '0' })
+      await fetch(`/api/interviewer/faces/${m.id}.jpg?${q}`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: await toJpeg(m.src, true) }).catch(() => null)
+    }
+    for (const k of kept) if (!onPc.some((m) => m.id === k.id)) await fetch(`/api/interviewer/faces/${k.id}.jpg`, { method: 'DELETE' }).catch(() => null)
+  }
+
   // Everything drawn before and still kept on the PC, newest first. The pictures arrive one by one.
   const loadHistory = async () => {
     const h = await companion<{ made: Made[]; custom: boolean; default_voice?: string | null }>('/face/history')
+    setFromSite(false)
     setCustom(h.custom)
     setDefaultVoice(h.default_voice ?? null)
     setMade((old) => h.made.map((m) => ({ ...m, src: old.find((o) => o.id === m.id)?.src })))
@@ -251,11 +277,13 @@ export function InterviewerScreen() {
       const r = await fetch(`${HERE}/face/made/${m.id}`).catch(() => null)
       if (!r?.ok) continue
       const src = URL.createObjectURL(await r.blob())
+      m.src = src
       setMade((now) => now.map((o) => (o.id === m.id && !o.src ? { ...o, src } : o)))
     }
+    void syncToSite(h.made)
   }
   useEffect(() => {
-    loadHistory().catch(() => setCustom(null))
+    loadHistory().catch(() => loadFromSite().catch(() => setCustom(null)))
   }, [])
 
   const run = async (what: 'create' | 'use', work: () => Promise<string | null>) => {
@@ -279,6 +307,14 @@ export function InterviewerScreen() {
     })
   const use = () =>
     run('use', async () => {
+      if (fromSite) {
+        // No companion here: only her still picture changes. Her moving face follows when this is done on the PC.
+        const r = picked === DEFAULT ? await fetch('/api/interviewer/face.jpg', { method: 'DELETE' }) : await fetch(`/api/interviewer/faces/${picked}/use`, { method: 'POST' })
+        if (!r.ok) throw new Error('The site could not set that picture.')
+        facePictureChanged()
+        await loadFromSite()
+        return 'Her still picture is changed. Her moving face changes when you choose it on the PC with the companion running.'
+      }
       if (picked === DEFAULT) {
         await companion<Picture>('/face/original', {})
         await fetch('/api/interviewer/face.jpg', { method: 'DELETE' })
@@ -296,6 +332,7 @@ export function InterviewerScreen() {
   const [sure, setSure] = useState<string | null>(null) // the picture whose Delete was pressed once
   const remove = () =>
     run('use', async () => {
+      if (fromSite) throw new Error('Delete it on the PC with the companion running: the picture itself is kept there.')
       await companion('/face/delete', { id: picked })
       setPicked(null)
       setSure(null)
@@ -372,7 +409,8 @@ export function InterviewerScreen() {
               </button>
             ))}
           </div>
-          {custom === null && <p className="muted small-text">The faces drawn before are kept on the PC: they show here when the companion is running and this page is open on that PC.</p>}
+          {custom === null && <p className="muted small-text">No faces are kept yet. Drawing one needs the companion on this computer.</p>}
+          {fromSite && <p className="muted small-text">These are the copies kept on the site. Drawing, deleting and her moving face need the companion on the PC.</p>}
           <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
             {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
           </button>{' '}
