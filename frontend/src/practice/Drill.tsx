@@ -16,6 +16,54 @@ const DRAFT_AFTER_SILENCE_S = 1.0
 const MIN_SPEECH_S = 1.0 // what counts as having started to answer
 const GIVE_UP_AFTER_S = 25 // nothing heard at all
 const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
+type Tone = 'good' | 'improve' | 'bad'
+const TONE_WORD: Record<Tone, string> = { good: 'Good', improve: 'Could be better', bad: 'Work on this' }
+
+/**
+ * "How you sounded" as lines marked good, could be better, or work on this. The coach's notes only mention what was off
+ * (the limits are the ones its score uses, practice/delivery.py), so the things that went well are added here.
+ */
+function soundedItems(d: AttemptResult['delivery']): { text: string; tone: Tone }[] {
+  const rate = d.fillers_per_minute ?? (d.seconds ? (d.filler_total / d.seconds) * 60 : 0)
+  const wpm = d.words_per_minute
+  const out = d.notes.map((text) => {
+    let tone: Tone = 'improve'
+    if (/^No filler/.test(text)) tone = 'good'
+    else if (/filler words/.test(text)) tone = rate <= 2 ? 'good' : rate <= 5 ? 'improve' : 'bad'
+    else if (/^Pace was/.test(text)) tone = wpm < 95 || wpm > 200 ? 'bad' : 'improve'
+    else if (/long pause/.test(text)) tone = (d.long_pauses ?? 0) >= 3 || (d.longest_pause_seconds ?? 0) >= 5 ? 'bad' : 'improve'
+    return { text, tone }
+  })
+  const has = (re: RegExp) => d.notes.some((n) => re.test(n))
+  if (wpm > 0 && !has(/^Pace was/)) out.push({ text: `Pace was ${Math.round(wpm)} words a minute: easy to follow.`, tone: 'good' })
+  if (d.words >= 8 && !has(/long pause/)) out.push({ text: 'No long pauses.', tone: 'good' })
+  if (d.words >= 8 && !has(/^The answer ran/)) out.push({ text: `The length was about right (${Math.round(d.seconds)} seconds).`, tone: 'good' })
+  const order: Tone[] = ['bad', 'improve', 'good']
+  return out.sort((a, b) => order.indexOf(a.tone) - order.indexOf(b.tone))
+}
+
+/** The camera's notes say in words whether each thing was good: read that. */
+function cameraTone(text: string): Tone {
+  if (/keep it|comes across as warm|steady eye contact|natural and|well/i.test(text) && !/can make|try|aim/i.test(text)) return 'good'
+  const pct = /about (\d+)% of the answer/.exec(text)
+  if (pct && /camera/.test(text)) return Number(pct[1]) >= 65 ? 'good' : Number(pct[1]) >= 50 ? 'improve' : 'bad'
+  return 'improve'
+}
+
+/** plain: the heading above already says which kind every line is, so the word is not repeated on each. */
+function Toned({ items, plain }: { items: { text: string; tone: Tone }[]; plain?: boolean }) {
+  return (
+    <ul className="toned">
+      {items.map((it, i) => (
+        <li key={i} className={`tone-${it.tone}`}>
+          {!plain && <span className="tone-word">{TONE_WORD[it.tone]}</span>}
+          {it.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds * 1000))
 
 const JOBS: [keyof ModelsInfo, string][] = [
@@ -451,7 +499,7 @@ export function Drill({
           </div>
           <ul className="scores">
             {result.scores.map((s, row) => (
-              <li key={s.id} style={{ '--row': row } as CSSProperties}>
+              <li key={s.id} className={`tone-${s.score >= 4 ? 'good' : s.score === 3 ? 'improve' : 'bad'}`} style={{ '--row': row } as CSSProperties}>
                 <span className="score-title">{s.title}</span>
                 <span className="score-val">
                   <span className="dots" role="img" aria-label={`${s.score} of 5`}>
@@ -468,18 +516,18 @@ export function Drill({
           </ul>
           <div className="columns">
             <div className="fb-block">
-              <h4>
+              <h4 className="tone-good">
                 <Icon name="check" />
                 What worked
               </h4>
-              <ul>{result.strengths.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              <Toned plain items={result.strengths.map((text) => ({ text, tone: 'good' as Tone }))} />
             </div>
             <div className="fb-block">
-              <h4>
+              <h4 className="tone-improve">
                 <Icon name="next" />
                 {result.passed ? 'To make it even better' : 'Change this next time'}
               </h4>
-              <ul>{result.improvements.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              <Toned plain items={result.improvements.map((text) => ({ text, tone: 'improve' as Tone }))} />
             </div>
           </div>
           {result.example && (
@@ -494,7 +542,7 @@ export function Drill({
                 <Icon name="sound" />
                 How you sounded
               </h4>
-              <ul>{result.delivery.notes.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              <Toned items={soundedItems(result.delivery)} />
             </div>
             {result.presence_notes.length > 0 && (
               <div className="fb-block">
@@ -502,7 +550,7 @@ export function Drill({
                   <Icon name="camera" />
                   On camera
                 </h4>
-                <ul>{result.presence_notes.map((s, i) => <li key={i}>{s}</li>)}</ul>
+                <Toned items={result.presence_notes.map((text) => ({ text, tone: cameraTone(text) }))} />
               </div>
             )}
           </div>

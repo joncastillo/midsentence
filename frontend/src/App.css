@@ -2133,3 +2133,31 @@ button.question .badge { font-family: var(--font-mono); text-transform: uppercas
   mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
 }
 .mic > span { background: var(--text); transition: width 60ms linear; }
+/* Feedback lines marked by how they went: a coloured bar and a word (never colour alone). */
+.feedback ul.toned { list-style: none; padding: 0; }
+.toned li { display: grid; gap: 0.125rem; padding-left: var(--space-3); border-left: 3px solid var(--tone); }
+.tone-word { font-family: var(--font-mono); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tone); }
+.tone-good { --tone: #3fae6a; }
+.tone-improve { --tone: #f0a04b; }
+.tone-bad { --tone: #ff6b5e; }
+/* Feedback: one tidy list of scores (title left, five blocks and the number right), each coloured by how it went. */
+.feedback { gap: var(--space-6); padding: var(--space-5); }
+.feedback .verdict h3, .average-num strong, .example { font-family: var(--font-display); font-weight: 300; font-variation-settings: 'opsz' 144; letter-spacing: -0.015em; }
+.feedback .verdict h3 { font-size: 1.75rem; line-height: 1.1; }
+.example { font-size: 1.25rem; line-height: 1.35; background: none; border-left: 1px solid var(--edge); border-radius: 0; }
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 var(--space-6); margin: 0; padding: 0; list-style: none; }
+.scores li { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--border); background: none; }
+.scores .score-title { font-weight: 500; }
+.scores .score-val { display: flex; align-items: center; gap: var(--space-3); flex: none; }
+.scores .dots { display: flex; gap: 3px; }
+.scores .dots i { width: 1.125rem; height: 0.5rem; border: 0; border-radius: 0; background: var(--sunken); }
+.scores .dots i.on { background: var(--tone); }
+.scores .score-num { font-family: var(--font-mono); font-size: 0.75rem; color: var(--tone); min-width: 2rem; text-align: right; }
+.fb-block h4.tone-good, .fb-block h4.tone-improve { color: var(--tone); }
+.fb-block h4 .icon { color: currentColor; background: none; padding: 0; width: 1.125rem; height: 1.125rem; }
+.fb-block h4 { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+.ring-fill { stroke: var(--text); }
+.average.pass .ring-fill { stroke: var(--accent-graphic); }
+.scores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); column-gap: var(--space-7); }
+.scores li { flex-wrap: nowrap; }
+.example { letter-spacing: 0; font-variation-settings: 'opsz' 36; font-size: 1.1875rem; }

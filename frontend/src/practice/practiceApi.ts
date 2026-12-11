@@ -29,6 +29,10 @@ export type AttemptResult = {
     words_per_minute: number
     fillers: Record<string, number>
     filler_total: number
+    fillers_per_minute?: number
+    long_pauses?: number
+    longest_pause_seconds?: number
+    length?: 'ok' | 'short' | 'long'
     notes: string[]
   }
   presence_notes: string[]
