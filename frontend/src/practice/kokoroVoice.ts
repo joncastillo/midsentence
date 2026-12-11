@@ -1,3 +1,4 @@
+import { playback } from '../phoneAudio'
 // Her own voice (Kokoro, emma) made in the browser, for when no companion is connected. The device's built-in speech stays
 // the last resort: while the model is still arriving, where it is switched off, and on a device too slow to keep up.
 
@@ -80,6 +81,7 @@ export function sayInBrowser(text: string): Promise<boolean> {
   const id = run
   const parts = sentences(text)
   ctx ??= new AudioContext()
+  playback() // an iPhone may still be on the earpiece from the microphone
   void ctx.resume()
   const audio = ctx
   return new Promise((resolve) => {

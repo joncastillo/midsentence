@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { keepRunning } from '../phoneAudio'
 
 export type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
 /** On the hosted address the face arrives on the interview's own socket; useInterview hands it over through this. */
@@ -39,6 +40,7 @@ export function NeuralInterviewer({
     const audio = new AudioContext({ latencyHint: 'interactive' })
     const gain = audio.createGain()
     gain.connect(audio.destination)
+    const unkeep = keepRunning(audio) // a phone pauses it while the microphone is open
     const frames: Frame[] = []
     const sources = new Set<AudioBufferSourceNode>()
     let hello: Hello | null = null
@@ -164,6 +166,7 @@ export function NeuralInterviewer({
 
     return () => {
       closed = true
+      unkeep()
       if (feed) feed.onSlice = feed.onFlush = null
       clearTimeout(retry)
       clearInterval(report)

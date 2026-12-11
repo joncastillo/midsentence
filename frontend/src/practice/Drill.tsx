@@ -1,4 +1,5 @@
 import { Panes } from '../Panes'
+import { playback, recording } from '../phoneAudio'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
@@ -456,6 +457,7 @@ export function Drill({
     hush() // or the microphone records her
     let stream: MediaStream
     try {
+      recording()
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       })
@@ -469,6 +471,7 @@ export function Drill({
     }
     if (mine !== turn.current) {
       stream.getTracks().forEach((t) => t.stop()) // the question changed while the browser was asking for the microphone
+      playback()
       return
     }
     const media = new MediaRecorder(stream)
@@ -613,6 +616,7 @@ export function Drill({
       setTally(null)
       stream.getTracks().forEach((t) => t.stop())
       void audio.close()
+      playback() // her voice to the loudspeaker again (an iPhone left it on the earpiece)
       setLevel(0)
       recorder.current = null
     }

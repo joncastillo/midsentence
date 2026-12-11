@@ -3,6 +3,7 @@
 // On the PC the voice comes from the backend with the animated face instead (practiceApi.say).
 
 import { browserVoiceReady, loadBrowserVoice, sayInBrowser, stopBrowserVoice } from './kokoroVoice'
+import { playback } from '../phoneAudio'
 
 const PREFERRED = [/Sonia/i, /Libby/i, /Google UK English Female/i, /Serena/i, /Kate/i, /Martha/i, /Stephanie/i, /Female/i]
 
@@ -65,6 +66,7 @@ function deviceSpeak(text: string): Promise<void> {
       // Some phones never report the end: give up waiting after a generous estimate of how long the sentence takes.
       clearTimeout(giveUp)
       giveUp = window.setTimeout(finish, 4500 + text.length * 90)
+      playback() // an iPhone may still be on the earpiece from the microphone
       speechSynthesis.speak(say)
     }
     attempt(pickVoice(), false)
