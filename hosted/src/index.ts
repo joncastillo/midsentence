@@ -7,7 +7,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
+import { companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
@@ -492,10 +492,18 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   if (path === 'models' && request.method === 'GET') {
     const cf = 'Cloudflare'
+    // How the conversation runs (user, 2026-12-12): duplex voice (Sophon on the companion, both talking at once) or turn by
+    // turn, each line written by Claude Code on the companion or by the free Llama.
+    const wanted = new URL(request.url).searchParams.get('model') ?? ''
+    const health = wanted === 'off' ? null : await companionHealth(env, asking(user))
+    const writes = health?.replies === 'claude' && health.model ? `Claude Code (${/^(sonnet|opus|fable|haiku)$/.test(wanted) ? wanted : health.model})` : ''
     return json({
       // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
       // Only what will be used as things stand now. The page replaces voice and face when the companion is connected.
-      coach: (await companionCoach(env, asking(user)).catch(() => null)) ? { model: 'Claude Code', where: 'Companion program on the PC' } : { model: short(COACH_MODEL), where: cf },
+      conversation: health?.duplex?.running
+        ? { model: `Duplex voice: Sophon${health.duplex.chosen ? ` ${health.duplex.chosen}` : ''}, both can talk at once`, where: 'Companion program on the PC' }
+        : { model: `Turn by turn, each line by ${writes || `the free ${short(COACH_MODEL)}`}`, where: writes ? 'Companion program on the PC' : cf },
+      coach: writes ? { model: writes, where: 'Companion program on the PC' } : { model: short(COACH_MODEL), where: cf },
       transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion program on the PC' } : { model: short(TRANSCRIBE_MODEL), where: cf },
       interviewer: { model: 'still picture', where: 'This device' },
       speech: { model: 'system voice', where: 'This device' },

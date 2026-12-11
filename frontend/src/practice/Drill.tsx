@@ -77,6 +77,7 @@ function Toned({ items, plain }: { items: { text: string; tone: Tone }[]; plain?
 const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds * 1000))
 
 const JOBS: [keyof ModelsInfo, string][] = [
+  ['conversation', 'Conversation'],
   ['coach', 'Coach (scoring and advice)'],
   ['transcription', 'Hearing your answer'],
   ['speech', "Interviewer's voice"],

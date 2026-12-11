@@ -40,7 +40,7 @@ export type AttemptResult = {
   coached_by?: 'companion' | 'llama'
   fallback_reason?: string // why the free model scored it and not Claude Code
 }
-export type ModelsInfo = Record<'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>
+export type ModelsInfo = Record<'conversation' | 'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, init)
@@ -137,7 +137,7 @@ export const practiceApi = {
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
-  models: () => call<ModelsInfo>('/api/practice/models'),
+  models: () => call<ModelsInfo>(`/api/practice/models?model=${encodeURIComponent(coachModel())}`),
   /** How to approach this question and a model answer from your own profile. Hosted site only. */
   advice: (sectionId: string, groupId: string, questionId: string, again = false) =>
     call<{ advice: string[]; ideal: string; written_by: string; fallback_reason?: string }>('/api/practice/advice', {

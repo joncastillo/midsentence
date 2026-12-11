@@ -148,6 +148,18 @@ export async function companionWriter(env: Env, who: Who, model = ''): Promise<s
   }
 }
 
+/** The companion's /health for this device, or null (none, or no answer within five seconds). For the page's (i). */
+export async function companionHealth(env: Env, who: Who): Promise<{ model?: string | null; replies?: string; duplex?: { running?: boolean; chosen?: string | null } } | null> {
+  const reg = await target(env, who).catch(() => null)
+  if (!reg) return null
+  try {
+    const r = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) })
+    return r.ok ? ((await r.json()) as never) : null
+  } catch {
+    return null
+  }
+}
+
 /** `model`: the Claude Code model the page asked for (sonnet, opus, fable, haiku, codex); the companion's usual one when empty or unknown. */
 export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
   if (model === 'off') return null // the device pressed Disconnect
