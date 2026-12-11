@@ -11,6 +11,7 @@
 // refused while a machine is rented, and it lets go of the tunnel when it hears that.
 import type { Env } from './index'
 import { isOperator, loadRuntime, touch } from './live'
+import { heldPairing, holdsRental } from './pair'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
@@ -36,8 +37,25 @@ async function registered(env: Env): Promise<Registration | null> {
   return !!r.rented === !!(rental && rental.instance_id > 0) ? r : null
 }
 
-/** Whether the companion that would answer now is the rented machine's (any member may use that one). */
-export const companionIsRented = async (env: Env) => !!(await registered(env))?.rented
+/** Who is asking: the signed-in device (pair.ts), whether it is the administrator's, or the operator's own test. */
+export type Who = { holder: string; isAdmin: boolean; operator?: boolean }
+type Target = { rented: boolean; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
+
+/**
+ * The companion this device may use, first match:
+ *  1. the rented machine, for the device that holds its pairing code and nobody else;
+ *  2. a member's own companion, for the device that entered its code (reached at its own tunnel);
+ *  3. the owner's PC, for the administrator, while no machine is rented.
+ */
+async function target(env: Env, who: Who): Promise<Target | null> {
+  const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
+  const reg = await registered(env)
+  if (reg?.rented) return who.operator || (await holdsRental(env, who.holder)) ? { rented: true, model: '', fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) } : null
+  const mine = await heldPairing(env, who.holder)
+  if (mine) return { rented: false, model: mine.model, fetch: (path, init) => fetch(mine.url + path, auth(mine.token, init)) }
+  if (reg && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
+  return null
+}
 
 /** The rented machine's companion says it is there (rent.ts has checked that the caller is the current rental). */
 export async function machineCompanion(request: Request, env: Env, maxDuplex: string): Promise<Response> {
@@ -71,21 +89,21 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
 }
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
-export async function companionRoute(sub: string, request: Request, env: Env): Promise<Response> {
+export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!PATHS.has(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
   const reads = READS.has(sub)
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
-  const reg = await registered(env)
-  if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'The companion is not running.' }, 503)
+  const reg = await target(env, who)
+  if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives her a voice and a face: her lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env) // loading her face is use: the idle rule counts from here
   const body = reads ? undefined : await request.text()
   if (body && body.length > MAX_BODY) return json({ detail: 'Too large' }, 413)
   try {
-    const r = await env.GPU.fetch(`${PC}/${sub}${sub === 'voice/list' ? new URL(request.url).search.slice(0, 400) : ''}`, {
+    const r = await reg.fetch(`/${sub}${sub === 'voice/list' ? new URL(request.url).search.slice(0, 400) : ''}`, {
       method: request.method,
-      headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body,
       signal: AbortSignal.timeout(isHealth ? 6000 : 95000),
     })
@@ -97,12 +115,12 @@ export async function companionRoute(sub: string, request: Request, env: Env): P
 }
 
 /** Her voice and frames from the PC, and "say this" / "stop" to it, joined to the page's socket untouched. */
-export async function companionFace(request: Request, env: Env): Promise<Response> {
+export async function companionFace(request: Request, env: Env, who: Who): Promise<Response> {
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
-  const reg = await registered(env)
-  if (!reg) return json({ detail: 'The companion is not running.' }, 503)
+  const reg = await target(env, who)
+  if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
   if (reg.rented) await touch(env)
-  return env.GPU.fetch(`${PC}/face`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${reg.token}` } })
+  return reg.fetch('/face', { headers: { Upgrade: 'websocket' } })
 }
 
 /**
@@ -110,17 +128,17 @@ export async function companionFace(request: Request, env: Env): Promise<Respons
  * its model in. Null when no such companion is registered (none, or a rented machine, which writes nothing). The caller
  * falls back to the free Llama when this one fails, and uses it for the administrator only: it is the owner's own account.
  */
-export async function companionCoach(env: Env): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
-  const reg = await registered(env)
+export async function companionCoach(env: Env, who: Who): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
+  const reg = await target(env, who)
   if (!reg || reg.rented || !reg.model) return null
   return {
     run: async (_model, inputs) => {
       const messages = (inputs.messages ?? []) as { role: string; content: string }[]
       const schema = (inputs.response_format as { json_schema?: unknown } | undefined)?.json_schema
       const instructions = `${messages.find((m) => m.role === 'system')?.content ?? ''}\n\nAnswer with one JSON object and nothing else (no code fence, no commentary). It must match this JSON schema:\n${JSON.stringify(schema)}`
-      const r = await env.GPU.fetch(`${PC}/ask`, {
+      const r = await reg.fetch('/ask', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ instructions, prompt: messages.find((m) => m.role === 'user')?.content ?? '' }),
         signal: AbortSignal.timeout(40000),
       })
@@ -135,13 +153,13 @@ export async function companionCoach(env: Env): Promise<{ run: (model: string, i
  * without spending the site's daily allowance. Null when there is no such companion or it fails: the site's own model
  * then hears it. The audio is passed on and never stored or logged.
  */
-export async function companionHear(env: Env, audio: Uint8Array, isAdmin: boolean): Promise<{ text: string; words: { text: string; start: number; end: number }[] } | null> {
+export async function companionHear(env: Env, audio: Uint8Array, who: Who): Promise<{ text: string; words: { text: string; start: number; end: number }[] } | null> {
   try {
-    const reg = await registered(env)
-    if (!reg || (!reg.rented && !isAdmin)) return null
-    const r = await env.GPU.fetch(`${PC}/transcribe`, {
+    const reg = await target(env, who)
+    if (!reg) return null
+    const r = await reg.fetch('/transcribe', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/octet-stream' },
+      headers: { 'Content-Type': 'application/octet-stream' },
       body: audio,
       signal: AbortSignal.timeout(25000),
     })
@@ -155,7 +173,6 @@ export async function companionHear(env: Env, audio: Uint8Array, isAdmin: boolea
   }
 }
 /** Whether an answer from this person would be heard by the companion as things stand (for the page's (i)). */
-export async function companionWouldHear(env: Env, isAdmin: boolean): Promise<boolean> {
-  const reg = await registered(env).catch(() => null)
-  return !!reg && (!!reg.rented || isAdmin)
+export async function companionWouldHear(env: Env, who: Who): Promise<boolean> {
+  return !!(await target(env, who).catch(() => null))
 }

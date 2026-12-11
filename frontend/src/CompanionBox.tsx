@@ -93,10 +93,10 @@ export function CompanionBox() {
           <li>Use Practice or the Interview as usual. She stays connected as you move between them.</li>
           <li>Press Disconnect when you have finished: that gives back about 8 GB of graphics memory.</li>
         </ol>
-        <p>On a phone it works through the site while the companion is running on the PC (administrator only).</p>
+        <p>On a phone: press the key button on the PC's page, show the pairing code, and enter it under the key button on the phone.</p>
         <p>
-          <b>Or rent one:</b> "Rent GPU server now" starts the same companion on a rented machine. It gives her face and voice to any member, and the site's own models write her
-          lines. While a machine is rented, the companion is that machine: the PC's is not used at the same time.
+          <b>Or rent one:</b> "Rent GPU server now" starts the same companion on a rented machine. It gives her face and voice to the device that rented it (another device takes over by
+          entering its pairing code), and the site's own models write her lines. While a machine is rented, the companion is that machine: the PC's is not used at the same time.
         </p>
         <form
           className="companion-address"

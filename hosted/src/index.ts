@@ -5,7 +5,8 @@
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, evaluate, generateQuestions, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionCoach, companionHear, companionWouldHear, companionFace, companionIsRented, companionRegister, companionRoute } from './companion'
+import { companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
+import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -59,7 +60,10 @@ function sameText(a: string, b: string): boolean {
   return diff === 0
 }
 
-type User = { id: number; name: string; is_admin: boolean }
+type User = { id: number; name: string; is_admin: boolean; holder?: string }
+
+/** Who is asking the companion: this signed-in device, and whether it is the administrator's. */
+const asking = (user: User): Who => ({ holder: user.holder ?? '', isAdmin: user.is_admin })
 
 const cookieToken = (request: Request) => /(?:^|;\s*)midsentence_session=([^;]+)/.exec(request.headers.get('Cookie') ?? '')?.[1]
 
@@ -72,7 +76,7 @@ async function sessionUser(request: Request, env: Env): Promise<User | null> {
   )
     .bind(await sha256(token), now())
     .first<{ id: number; username: string; is_admin: number }>()
-  return row ? { id: row.id, name: row.username, is_admin: !!row.is_admin } : null
+  return row ? { id: row.id, name: row.username, is_admin: !!row.is_admin, holder: await holderOf(request) } : null
 }
 
 async function startSession(env: Env, user: User): Promise<Response> {
@@ -401,8 +405,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     return json({
       // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
       // Only what will be used as things stand now. The page replaces voice and face when the companion is connected.
-      coach: user.is_admin && (await companionCoach(env).catch(() => null)) ? { model: 'Claude Code', where: 'Companion' } : { model: short(COACH_MODEL), where: cf },
-      transcription: (await companionWouldHear(env, user.is_admin)) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion' } : { model: short(TRANSCRIBE_MODEL), where: cf },
+      coach: (await companionCoach(env, asking(user)).catch(() => null)) ? { model: 'Claude Code', where: 'Companion' } : { model: short(COACH_MODEL), where: cf },
+      transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion' } : { model: short(TRANSCRIBE_MODEL), where: cf },
       interviewer: { model: 'still picture', where: 'This device' },
       speech: { model: 'system voice', where: 'This device' },
       voice: { model: null, where: 'not available here' },
@@ -470,7 +474,7 @@ async function heardFrom(audio: unknown, env: Env, user: User): Promise<{ text: 
   if (audio.size > MAX_AUDIO_BYTES) return fail(422, 'That recording is too long. Keep an answer under about five minutes.')
   const bytes = new Uint8Array(await audio.arrayBuffer())
   // Whisper on the companion when there is one for this person; the site's own model when not, or when that fails.
-  const there = await companionHear(env, bytes, user.is_admin)
+  const there = await companionHear(env, bytes, asking(user))
   if (there && there.words.length >= 3) return there // next to nothing heard there: let the site's own model try as well
   try {
     const heard = await transcribe(env.AI as never, bytes, 'en')
@@ -549,7 +553,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   }
   // The coach: the companion on the owner's PC when it is there (administrator only: it is their Claude Code account),
   // else the free Llama; and the Llama too whenever the companion fails.
-  const own = user.is_admin ? await companionCoach(env).catch(() => null) : null
+  const own = await companionCoach(env, asking(user)).catch(() => null)
   let coachedBy = 'llama'
   try {
     if (own) {
@@ -624,11 +628,10 @@ export default {
       return liveRoute(request, env, await interviewerPrompt(env, member.id))
     }
     if (path === '/ws/companion/face') {
-      // The owner's PC is the administrator's; a rented machine's companion is for any member.
+      // Which companion, if any, this device may use is decided in companion.ts (pairing codes, pair.ts).
       const member = isOperator(request, env) ? null : await sessionUser(request, env)
       if (!isOperator(request, env) && !member) return fail(401, 'Sign in first')
-      if (member && !member.is_admin && !(await companionIsRented(env))) return fail(403, 'Only the administrator can do this.')
-      return companionFace(request, env)
+      return companionFace(request, env, member ? asking(member) : { holder: '', isAdmin: true, operator: true })
     }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
     if (!path.startsWith('/api/')) {
@@ -648,8 +651,10 @@ export default {
       if (path === '/api/runtime') return await runtimeRoute(request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
       if (path === '/api/companion') return await companionRegister(request, env)
+      // A member's own companion saying it is there, with its pairing code (it has no account).
+      if (path === '/api/pair' && (request.method === 'PUT' || request.method === 'DELETE')) return await pairAnnounce(request, env)
       if (isOperator(request, env)) {
-        if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env)
+        if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env, { holder: '', isAdmin: true, operator: true })
         // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
         if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env, { admin: true, operator: true, userId: 0 })
         if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
@@ -697,11 +702,11 @@ export default {
         return fail(405, 'Method not allowed')
       }
       if (path.startsWith('/api/companion/')) {
-        // The owner's PC: their Claude Code account and their graphics card. Nobody else may spend those.
-        // A rented machine's companion (voice and face only, no account behind it) is for any member.
-        if (!user.is_admin && !(await companionIsRented(env))) return path === '/api/companion/health' ? json({ ok: false }) : fail(403, 'Only the administrator can do this.')
-        return await companionRoute(path.slice(15), request, env)
+        // The owner's PC is the administrator's; a rented machine and a member's own companion belong to the device
+        // that holds their pairing code. companion.ts decides; with none, health says so and the rest answer 503.
+        return await companionRoute(path.slice(15), request, env, asking(user))
       }
+      if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user, await rentalOwner(env))
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
       if (path === '/api/interview/turn' && request.method === 'POST') {

@@ -9,6 +9,7 @@
 // (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model instead: remote/sophon_v2.sh, face.sh and gate.py are
 // kept in the repository for that, unused here.)
 import type { Env } from './index'
+import { startRentalPair } from './pair'
 import { clearRuntime, destroyRental, IDLE_MINUTES, loadRuntime, rentalVastKey, sealRentalKey, type Runtime } from './live'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
 import { machineCompanion } from './companion'
@@ -277,6 +278,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
     .run()
   // Whose machine it is, and (for a member's own key) the key that can destroy it: clearRuntime removes both.
   if (userId) await kv(env, 'rental_owner', String(userId))
+  await startRentalPair(env, request, userId) // its pairing code: the renting device uses the machine, alone, until another enters the code
   if (own) await kv(env, 'rental_key', await sealRentalKey(env, env.VAST_API_KEY!))
   console.log('rented', made.data.new_contract, offer.gpu_name, offer.geolocation, hourlyRate(offer))
   return json(IDLE_STATUS)

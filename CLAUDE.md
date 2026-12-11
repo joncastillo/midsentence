@@ -171,6 +171,26 @@ in `midsentence_settings`) so the site can read the README of their private proj
   stop its face. Build tests with `VITE_BRIDGE=http://127.0.0.1:8767` and run a companion with `--port 8767 --no-tunnel`.
   Rebuild without it before deploying.
 
+### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)
+
+Which companion a signed-in **device** uses (the session cookie's hash, not the account). `target()` in
+`hosted/src/companion.ts` decides, first match: the rented machine for the device holding its code and nobody else;
+a member's own companion for the device that entered its code; the owner's PC for the administrator while nothing is
+rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
+- A companion started where `data/keys` has no tunnel keys (anybody else's computer), or with `--pair`, opens a
+  throwaway tunnel (`cloudflared tunnel --url`, no account), makes an 8-letter code and tells the site every minute
+  (`PUT /api/pair`, no login: code, `https://*.trycloudflare.com` address, this run's token). The site keeps the code
+  only as a hash, fetches nothing but such an address, holds at most 100, and counts 10 wrong codes a day per member.
+- The code is never on show: the key button in the header shows it on request, on the computer running the companion
+  (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
+  the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
+- A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting
+  device holds it. Any member could use a rented machine before; now only the holder. Idle limit is 20 minutes
+  (`IDLE_MINUTES`), the budget cap still destroys it, and so does the button.
+- Cloudflare refuses new throwaway tunnels after a few in a short time (seen: five starts in ten minutes were refused);
+  the companion then waits five minutes. Tried: a real throwaway tunnel from a test companion to a local copy of the site
+  (claim, relay of `/health`, `/voice`, `/reply`, take-over by a second session, 403 without the token).
+
 ### PC app
 
 - Coach = Ollama `qwen3:14b`, transcription = faster-whisper, voice = Kokoro, face = FlashHead (0.96 s slices, so her
@@ -256,6 +276,8 @@ Say so when relevant; do not describe these as working.
   a made-up token is refused). Deleting a drawn face against a running companion (unit test only).
 - Choosing her voice from a phone through the site's relay (never run through the tunnel), and the voice filters in a
   browser (the tag search itself was checked against Fish).
+- Pairing: her face (the WebSocket) through a throwaway tunnel, a phone entering a code, the code shown in the
+  header on the live site, a rented machine's code and take-over (no rental was made), `--pair` on another computer.
 - Header "Companion on" with her face loaded, and the browser's prompt for the `midsentence://` link.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).

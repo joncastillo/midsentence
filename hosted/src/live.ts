@@ -7,7 +7,7 @@
 // the budget cap. It only ever destroys the one instance it was told about, after checking the instance's label.
 import type { Env } from './index'
 
-export const IDLE_MINUTES = 30
+export const IDLE_MINUTES = 20
 const LABEL_PREFIX = 'midsentence' // the only instances this code may destroy
 const GATE = 'http://127.0.0.1:8001' // as seen from the rented machine, at the far end of the tunnel
 const VAST = 'https://console.vast.ai/api/v0'
@@ -32,7 +32,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 export const loadRuntime = (env: Env) => env.DB.prepare('SELECT * FROM midsentence_runtime WHERE id = 1').first<Runtime>()
 export const clearRuntime = (env: Env) =>
-  env.DB.batch([env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1'), env.DB.prepare("DELETE FROM midsentence_settings WHERE key IN ('rental_key', 'rental_owner')")])
+  env.DB.batch([env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1'), env.DB.prepare("DELETE FROM midsentence_settings WHERE key IN ('rental_key', 'rental_owner', 'rental_pair')")])
 
 // A member can rent with their own Vast key. The site needs that key again to destroy the machine (budget cap, idle rule),
 // so it is kept, encrypted, only while that machine exists, and is never logged or sent to a page.

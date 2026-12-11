@@ -2651,3 +2651,20 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
   .questions .question { padding-block: 0.6rem; }
   .pane-tab { padding: 0 0.55rem; font-size: var(--fs-xs); }
 }
+
+/* Pairing code: the key button in the companion box and its small dialog. */
+.companion-box { position: relative; }
+.pair-pop { position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 60; width: min(19rem, calc(100vw - 1.5rem)); display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-strong); box-shadow: inset 0 0 0 1px var(--glass-rim), var(--shadow-2); font-size: var(--fs-sm); font-weight: 400; text-align: left; cursor: default; }
+.pair-pop p { margin: 0; }
+.pair-own { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.pair-own button { min-height: 2rem; padding: 0 0.6rem; font-size: var(--fs-xs); }
+.pair-code { font-family: var(--font-mono); font-size: var(--fs-lg); letter-spacing: 0.12em; }
+.pair-enter { display: flex; gap: var(--space-2); }
+.pair-enter input { flex: 1 1 auto; min-width: 0; min-height: 2.25rem; font-family: var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.pair-enter button { flex: none; min-height: 2.25rem; padding: 0 0.7rem; }
+@media (max-width: 56.24em) { .pair-pop { position: fixed; top: 4rem; left: 0.75rem; right: 0.75rem; width: auto; } }
+.pair-box { position: relative; display: inline-flex; flex: none; }
+.pair-key { min-width: 2rem; min-height: 1.9rem; display: inline-grid; place-items: center; color: var(--muted); }
+.pair-key:hover, .pair-key[aria-expanded='true'] { color: var(--text); background: var(--sunken); }
+@media (max-width: 34em) { .app-header .brand { display: none; } .account { flex: 1 1 auto; justify-content: space-between; } }
+@media (max-width: 56.24em) { .practice-home { align-content: start; grid-auto-rows: max-content; } .practice-home .sections { align-content: start; } }

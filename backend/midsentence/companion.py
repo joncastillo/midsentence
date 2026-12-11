@@ -170,6 +170,90 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                 pass
 
 
+PAIR_LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # as hosted/src/pair.ts: no 0/O, 1/I/L, U
+
+
+def new_pair_code() -> str:
+    return "".join(secrets.choice(PAIR_LETTERS) for _ in range(8))
+
+
+def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, code: str) -> None:
+    """A member's own companion, used from their phone (user, 2026-12-11): a throwaway Cloudflare tunnel of its own
+    (`cloudflared tunnel --url`, no account) and a pairing code. The site is told the code, the tunnel's address and this
+    run's token every minute (PUT /api/pair); whoever enters the code on the site is relayed here, nobody else."""
+    exe = shutil.which("cloudflared")
+    if not exe:
+        print("Phone access: off (install cloudflared to use this companion from a phone).", flush=True)
+        return
+    logfile = REPO_ROOT / "data" / "logs" / "companion_pair.log"
+    logfile.parent.mkdir(parents=True, exist_ok=True)
+    proc: subprocess.Popen | None = None
+    out = None
+    last = ""
+
+    def note(text: str) -> None:
+        nonlocal last
+        if text != last:
+            print(f"Phone access: {text}", flush=True)
+            last = text
+
+    def drop() -> None:
+        nonlocal proc, out
+        if proc and proc.poll() is None:
+            proc.terminate()
+        proc = None
+        if out:
+            out.close()
+            out = None
+
+    def address() -> str:
+        """Starts the tunnel if it is not up and reads its address from what it prints (to a file: a pipe nobody reads
+        stalls cloudflared on Windows)."""
+        nonlocal proc, out
+        if proc is None or proc.poll() is not None:
+            drop()
+            out = logfile.open("w", encoding="utf-8", errors="replace")
+            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"],
+                                    stdout=out, stderr=out, stdin=subprocess.DEVNULL)
+        for _ in range(40):
+            found = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logfile.read_text(encoding="utf-8", errors="replace"))
+            if found:
+                return found.group(0)
+            if stop.wait(1) or proc.poll() is not None:
+                break
+        return ""
+
+    with httpx.Client(base_url=site, timeout=15, headers={"User-Agent": "midsentence-companion"}) as http:
+        try:
+            while True:
+                url = address()
+                if not url:
+                    # Cloudflare allows only a few new throwaway tunnels from one address in a short time: asking
+                    # again at once makes it refuse for longer, so the next try waits five minutes.
+                    drop()
+                    note("off, Cloudflare did not give a tunnel (it limits how often one may be asked for); trying again in five minutes.")
+                    if stop.wait(300):
+                        break
+                    continue
+                else:
+                    try:
+                        r = http.put("/api/pair", json={"code": code, "url": url, "token": token, "model": model})
+                        if r.is_success:
+                            note("on. Open the site on this computer and press the key button in the header to see the pairing code for your phone.")
+                        else:
+                            note(f"off, the site answered {r.status_code}.")
+                    except httpx.HTTPError as e:
+                        note(f"the site could not be reached ({type(e).__name__}); trying again every minute.")
+                if stop.wait(60):
+                    break
+        finally:
+            drop()
+            try:
+                http.request("DELETE", "/api/pair", json={"code": code, "token": token})
+            except httpx.HTTPError:
+                pass
+
+
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     try:
         while data := await reader.read(65536):
@@ -182,7 +266,7 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
-               rented: bool = False, stage_file: Path | None = None, duplex: str = "auto") -> FastAPI:
+               rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False) -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
@@ -191,6 +275,11 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     card_gb = duplex_choice.gpu_total_gb()
     cfg = load_config()
     token = secrets.token_urlsafe(32)   # for requests that come through the tunnel; made again at every start
+    # Which tunnel: the project's own (the owner's PC, where its two key files are) or, on anybody else's computer or
+    # with --pair, a throwaway one with a pairing code (pair_loop).
+    keys = REPO_ROOT / "data" / "keys"
+    pairing = not rented and (pair or not ((keys / "gpu_tunnel_token.txt").exists() and (keys / "hosted_runtime_key.txt").exists()))
+    pair_code = new_pair_code() if pairing and tunnel_port is not None else ""
 
     codex = bridge.find_codex()
     names = [*bridge.MODELS, *([bridge.CODEX] if bridge.codex_ready(codex) else [])]
@@ -222,7 +311,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 await asyncio.gather(_pipe(reader, w2), _pipe(r2, writer))
             try:
                 door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
-                threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented, told), daemon=True).start()
+                if pairing:
+                    threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
+                else:
+                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented, told), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         watch = None
@@ -281,13 +373,16 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 "starting_for_s": s["starting_for_s"], "error": s["error"]}
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
+    def health(request: Request) -> dict[str, Any]:
         # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
         # only speaks and moves her face while the site writes her lines.
         return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state(),
                 "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
                 # Which full-duplex voice model this companion would run (duplex.py). Starting one is not built yet.
-                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), "running": False}}
+                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), "running": False},
+                # The pairing code, only for a page open on this computer (never through the tunnel): it is what lets
+                # another device use this companion.
+                **({"pair_code": pair_code} if pair_code and request.headers.get("origin") in bridge.ALLOWED else {})}
 
     @app.post("/warm")
     async def warm(body: Ask) -> dict[str, bool]:
@@ -555,12 +650,13 @@ def main() -> None:
                    help="who writes her lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside her face; the site's setting is the ceiling")
+    p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load her face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
     who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"
     print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: SoulX-FlashHead). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
