@@ -2668,3 +2668,10 @@ main > :is(.practice, .drill, .panes, .saved, .interview, .interviewer-page, .pa
 .pair-key:hover, .pair-key[aria-expanded='true'] { color: var(--text); background: var(--sunken); }
 @media (max-width: 34em) { .app-header .brand { display: none; } .account { flex: 1 1 auto; justify-content: space-between; } }
 @media (max-width: 56.24em) { .practice-home { align-content: start; grid-auto-rows: max-content; } .practice-home .sections { align-content: start; } }
+
+/* A practice group fills its pane, but its rows keep their own height: no stretched header or question rows. */
+.practice-section .group { grid-template-rows: none; grid-auto-rows: max-content; align-content: start; gap: var(--space-2); padding-block: var(--space-3); }
+.practice-section .group-head { margin: 0; min-height: 0; align-items: baseline; }
+.practice-section .questions { grid-auto-rows: max-content; align-content: start; }
+.practice-section .questions li { display: block; }
+.practice-section .questions .question { padding-block: 0.55rem; }
