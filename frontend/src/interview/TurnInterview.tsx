@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
+import { AWAY, bridge, bridgeHealth, faceSocket, releaseFace } from './companion'
 import { startLive } from './liveTalk'
 import { NeuralInterviewer, type FaceFeed, type Hello } from './NeuralInterviewer'
 
@@ -18,27 +19,6 @@ const PAUSE_KEY = 'ms.talk.pause' // seconds of silence that hand the turn to he
 const MIN_SPEECH_S = 0.5
 const SPEECH_LEVEL = 0.07 // same guess as the practice drill
 const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
-const HERE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // the companion (or the plain bridge) on this computer
-const AWAY = '/api/companion' // the same companion on the owner's PC, asked through the site: a page open on a phone
-let BRIDGE = HERE
-const faceSocket = () => (BRIDGE === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${BRIDGE.replace('http', 'ws')}/face`)
-type BridgeHealth = { ok?: boolean; model?: string; face?: object }
-/** This computer first; failing that, the owner's PC through the site. */
-async function bridgeHealth(waitMs: number): Promise<BridgeHealth> {
-  try {
-    const d = (await (await fetch(`${HERE}/health`, { signal: AbortSignal.timeout(waitMs) })).json()) as BridgeHealth
-    if (d.ok) {
-      BRIDGE = HERE
-      return d
-    }
-  } catch {
-    /* not on this computer */
-  }
-  const d = (await (await fetch(`${AWAY}/health`, { signal: AbortSignal.timeout(8000) })).json()) as BridgeHealth
-  if (!d.ok) throw new Error('no companion')
-  BRIDGE = AWAY
-  return d
-}
 const KEY = 'ms.talk.model'
 const FACE_KEY = 'ms.talk.face' // 'off' = still picture even when this computer can animate her
 const HEAR_KEY = 'ms.talk.hearing' // 'browser' = the browser's own speech recognition (instant), 'site' = Whisper on the site
@@ -104,7 +84,7 @@ async function localReply(model: string, history: Turn[]): Promise<string> {
 /** Her next line from Claude Code on this computer, through the bridge script. */
 async function bridgeReply(history: Turn[]): Promise<string> {
   const setup = await call<{ instructions: string }>('/api/interview/setup')
-  return (await call<{ reply: string }>(`${BRIDGE}/reply`, { instructions: setup.instructions, history })).reply
+  return (await call<{ reply: string }>(`${bridge.base}/reply`, { instructions: setup.instructions, history })).reply
 }
 
 export function TurnInterview() {
@@ -193,7 +173,7 @@ export function TurnInterview() {
       const d = await bridgeHealth(waitMs)
       setFaceOffered(!!d.face)
       const id = `code:${d.model ?? 'sonnet'}`
-      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code${BRIDGE === AWAY ? ' on your PC' : ''})`
+      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code${bridge.base === AWAY ? ' on your PC' : ''})`
       setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
       const saved = localStorage.getItem(KEY)
       if (waitMs > 5000 || !saved || saved === id) {
@@ -202,7 +182,7 @@ export function TurnInterview() {
       }
       setBridgeNote(null)
       // Have Claude Code started and waiting before the first question is needed.
-      void call<{ instructions: string }>('/api/interview/setup').then((s) => call(`${BRIDGE}/warm`, { instructions: s.instructions })).catch(() => {})
+      void call<{ instructions: string }>('/api/interview/setup').then((s) => call(`${bridge.base}/warm`, { instructions: s.instructions })).catch(() => {})
     } catch {
       if (waitMs <= 5000) return // the quiet look at page load: say nothing
       let state = ''
@@ -226,7 +206,7 @@ export function TurnInterview() {
     const p = await call<{ instructions: string; prompt: string }>('/api/interview/help', { history, kind, prepare: true })
     if (model.startsWith('code:')) {
       try {
-        return (await call<{ reply: string }>(`${BRIDGE}/ask`, p)).reply
+        return (await call<{ reply: string }>(`${bridge.base}/ask`, p)).reply
       } catch {
         return (await call<{ reply: string }>('/api/interview/help', { history, kind, model: 'llama' })).reply // an older bridge: the free model instead
       }
@@ -280,13 +260,13 @@ export function TurnInterview() {
   const openFace = async (mine: number): Promise<boolean> => {
     type Face = { connected: boolean; error: string | null }
     try {
-      let face = await call<Face>(`${BRIDGE}/face/start`, {})
+      let face = await call<Face>(`${bridge.base}/face/start`, {})
       const began = Date.now()
       while (!face.connected) {
         if (mine !== run.current) return false
         if (face.error || Date.now() - began > 180000) throw new Error(face.error ?? 'Her face took too long to start.')
         await new Promise((r) => setTimeout(r, 1500))
-        face = (await call<{ face: Face }>(`${BRIDGE}/health`)).face
+        face = (await call<{ face: Face }>(`${bridge.base}/health`)).face
       }
       const ws = new WebSocket(faceSocket())
       ws.binaryType = 'arraybuffer'
@@ -347,7 +327,7 @@ export function TurnInterview() {
       faceWs.current.close()
       faceWs.current = null
       // Her face holds about 8 GB of this computer's graphics memory: give it back when the interview ends.
-      void fetch(`${BRIDGE}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
+      void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
     }
     feed.hello = null
     setFaceLive(false)
@@ -483,6 +463,7 @@ export function TurnInterview() {
     mic.current = stream
     let animated = false
     if (faceOffered && faceOn) {
+      releaseFace(true, false) // Practice may still hold her: let go without unloading
       setPhase('face')
       animated = await openFace(mine)
       if (mine !== run.current) return closeFace()

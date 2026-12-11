@@ -456,7 +456,13 @@ in everything a person sees (user, same day); code, package and folder names sta
     The conversation scrolls inside its own frame (`.captions` max-height; `scrollTop`, not `scrollIntoView`). Reviews are
     not saved. Checked in Chromium on the local copy with Llama; **a local copy of the production build finds the user's own
     companion on 8766 and will start and stop its face: build with `VITE_BRIDGE` set to a spare port for tests.**
-    The Practice tab still uses the still picture and the device's voice: it is not wired to the companion.
+  - **Practice uses the companion too (user, 2026-12-11: "practice dont have a start interviewer feature").** The companion
+    helpers moved to `frontend/src/interview/companion.ts` (`bridgeHealth`, `openCompanionFace` → `{feed, say, hush, close}`,
+    and `keepFace`/`keptFace`/`releaseFace`: Practice keeps her loaded between questions and unloads a minute after the last
+    drill closes, or when the page goes away). On the hosted page `Drill.tsx` shows "Start the interviewer" when the companion
+    offers a face; after that the question and the spoken feedback come in her voice with her face, and the choice is
+    remembered (`ms.practice.face`; "Use her picture instead" turns it off and unloads). Seen in Chromium on a test build
+    against a spare-port companion: start 14 s, still there on the next question, unloaded on request.
   - **The companion starts the tunnel itself (user, 2026-12-11: "it should"), so a phone can use it.** At start it runs
     `cloudflared tunnel run` with the `midsentence-gpu` token (environment, not command line; log and pid in `data/logs/companion_tunnel.*`),
     opens a second door on 127.0.0.1:8001 (where the tunnel delivers; a byte pipe to its own port) and tells the site a token made

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../Icons'
+import { bridgeHealth, keepFace, keptFace, openCompanionFace, releaseFace, type CompanionFace } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { practiceApi, type AttemptResult, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { speak, stopSpeaking } from './speak'
@@ -15,6 +16,7 @@ const DRAFT_AFTER_SILENCE_S = 1.0
 const MIN_SPEECH_S = 1.0 // what counts as having started to answer
 const GIVE_UP_AFTER_S = 25 // nothing heard at all
 const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
+const FACE_KEY = 'ms.practice.face' // 'on' = start her animated face by itself when the companion is there
 const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds * 1000))
 
 const JOBS: [keyof ModelsInfo, string][] = [
@@ -90,8 +92,65 @@ export function Drill({
   const turn = useRef(0) // goes up whenever the question or the attempt changes, so a late callback knows it is stale
   const auto = useRef({ handsFree, finish: () => {} })
 
+  // Her animated face and own voice, when the companion on the owner's PC is running (the hosted address only).
+  const [companion, setCompanion] = useState(false)
+  const [moving, setMoving] = useState<CompanionFace | null>(() => (browserVoice ? keptFace() : null))
+  const [waking, setWaking] = useState(false)
+  const movingNow = useRef(moving)
+  movingNow.current = moving
+  const phaseNow = useRef(phase)
+  phaseNow.current = phase
+  const hush = () => {
+    stopSpeaking()
+    movingNow.current?.hush()
+  }
+  const startInterviewer = async () => {
+    if (movingNow.current || waking) return
+    setWaking(true)
+    setError(null)
+    turn.current++ // whatever the device's voice was about to do next is off
+    stopSpeaking()
+    try {
+      const face = await openCompanionFace()
+      if (!face) return
+      keepFace(face)
+      movingNow.current = face
+      setMoving(face)
+      localStorage.setItem(FACE_KEY, 'on')
+      if (phaseNow.current === 'ready') ask() // now in her own voice
+    } catch (e) {
+      setError(`${e instanceof Error ? e.message : 'Her face could not start.'} Carrying on with her picture and this device's voice.`)
+      if (phaseNow.current === 'ready') ask()
+    } finally {
+      setWaking(false)
+    }
+  }
+  const stopInterviewer = () => {
+    localStorage.setItem(FACE_KEY, 'off')
+    releaseFace(true)
+    movingNow.current = null
+    setMoving(null)
+  }
+  useEffect(() => {
+    if (!browserVoice) return
+    let alive = true
+    bridgeHealth(1500)
+      .then((d) => {
+        if (!alive || !d.face) return
+        setCompanion(true)
+        if (!movingNow.current && localStorage.getItem(FACE_KEY) === 'on') void startInterviewer()
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      releaseFace() // unloads after a minute unless another question takes her over
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to a question list
+  }, [])
+
   /** She says it aloud. Resolves when she has finished, as nearly as can be known. */
   const say = async (text: string): Promise<void> => {
+    if (movingNow.current) return movingNow.current.say(text)
     if (browserVoice) return speak(text)
     try {
       const r = await practiceApi.say(text)
@@ -120,7 +179,7 @@ export function Drill({
     return () => {
       turn.current++
       recorder.current?.cancel()
-      stopSpeaking()
+      hush()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per question
   }, [question.id, question.text])
@@ -129,7 +188,7 @@ export function Drill({
     if (recorder.current) return
     const mine = ++turn.current
     setError(null)
-    stopSpeaking() // or the microphone records her
+    hush() // or the microphone records her
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -262,7 +321,7 @@ export function Drill({
   }
   /** Another go at the same question: in hands-free mode the microphone opens straight away. */
   const tryAgain = () => {
-    stopSpeaking()
+    hush()
     setPhase('ready')
     if (handsFree) void startAnswer()
   }
@@ -278,7 +337,9 @@ export function Drill({
       </button>
       <div className="drill-top">
         <div className="drill-stage">
-          {browserVoice ? (
+          {moving ? (
+            <NeuralInterviewer feed={moving.feed} autoStart />
+          ) : browserVoice ? (
             <div className="stream neural">
               <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
             </div>
@@ -286,6 +347,16 @@ export function Drill({
             <NeuralInterviewer autoStart off={!interviewerOn} />
           )}
           {face.status === 'on' && <video ref={face.videoRef} className="selfview" muted playsInline />}
+          {companion && !moving && (
+            <button onClick={() => void startInterviewer()} disabled={waking}>
+              {waking ? 'Waking her up… about twenty seconds' : 'Start the interviewer'}
+            </button>
+          )}
+          {moving && (
+            <button className="link" onClick={stopInterviewer}>
+              Use her picture instead
+            </button>
+          )}
         </div>
         <div className="drill-question">
           <p className="eyebrow">
