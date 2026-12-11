@@ -164,7 +164,7 @@ export function Drill({
   const writingNow = useRef(false)
   writingNow.current = writing
   // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
-  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string } | null>(null)
+  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string; fallback_reason?: string } | null>(null)
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
@@ -174,7 +174,7 @@ export function Drill({
     let live = true
     practiceApi
       .keptAdvice(section.id, group.id, question.id)
-      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama' }))
+      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason }))
       .catch(() => {}) // the PC app has no such route: the button stays plain
     return () => {
       live = false
@@ -629,7 +629,7 @@ export function Drill({
                 ))}
                 </div>
                 <p className="muted small-text">
-                  Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : 'the free Llama'} from your resume, job description, projects and notes. Parts in [square
+                  Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : `the free Llama${advice.fallback_reason ? ` (not Claude Code: ${advice.fallback_reason})` : ''}`} from your resume, job description, projects and notes. Parts in [square
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
                 </p>
                 <p className="actions">
@@ -867,6 +867,11 @@ export function Drill({
             label="Parts of the feedback"
             items={[
               { id: 'scores', label: 'Scores', node: (<>
+          {result.coached_by && (
+            <p className="muted small-text scored-by">
+              Scored by {result.coached_by === 'companion' ? 'Claude Code on the companion' : `the free Llama${result.fallback_reason ? ` (not Claude Code: ${result.fallback_reason})` : ''}`}.
+            </p>
+          )}
           <ul className="scores">
             {result.scores.map((s, row) => (
               <li key={s.id} className={`tone-${s.score >= 4 ? 'good' : s.score === 3 ? 'improve' : 'bad'}`} style={{ '--row': row } as CSSProperties}>

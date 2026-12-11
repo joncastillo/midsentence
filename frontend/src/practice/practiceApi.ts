@@ -38,6 +38,7 @@ export type AttemptResult = {
   presence_notes: string[]
   written?: boolean // typed, not spoken: no delivery score
   coached_by?: 'companion' | 'llama'
+  fallback_reason?: string // why the free model scored it and not Claude Code
 }
 export type ModelsInfo = Record<'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>
 
@@ -76,7 +77,7 @@ export const practiceApi = {
     return call<Profile>('/api/practice/document', { method: 'POST', body: form })
   },
   generate: (sectionId: string, groupId: string) =>
-    call<{ questions: Question[]; written_by?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
+    call<{ questions: Question[]; written_by?: string; fallback_reason?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
   /** Speech to timed words, nothing stored. Called while you pause, so scoring can start the moment you have finished. */
   transcribe: (audio: Blob, signal?: AbortSignal) => {
     const form = new FormData()
@@ -110,14 +111,14 @@ export const practiceApi = {
   models: () => call<ModelsInfo>('/api/practice/models'),
   /** How to approach this question and a model answer from your own profile. Hosted site only. */
   advice: (sectionId: string, groupId: string, questionId: string, again = false) =>
-    call<{ advice: string[]; ideal: string; written_by: string }>('/api/practice/advice', {
+    call<{ advice: string[]; ideal: string; written_by: string; fallback_reason?: string }>('/api/practice/advice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
     }),
   /** The advice already kept for this question, if any. */
   keptAdvice: (sectionId: string, groupId: string, questionId: string) =>
-    call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
+    call<{ saved: boolean; advice?: string[]; ideal?: string; written_by?: string; fallback_reason?: string }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
   /** Who would write the customized questions right now (the site asks the companion). */
   writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),
 }

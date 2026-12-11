@@ -142,7 +142,9 @@ The site chooses, first choice then fallback: **LLM** = the companion (Claude Co
 the device's speech. Paid cloud models (OpenAI, Claude) are called by the site with its own keys and only when someone
 picks them; they are never the default and their keys never go to a rented machine.
 Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
-administrator and `attempt` falls back to Llama when it fails (response field `coached_by`).
+administrator and `attempt` falls back to Llama when it fails (response field `coached_by`). When Llama does a job the companion
+could have done, the answer carries `fallback_reason` (`whyNot` in `index.ts`: Disconnect pressed, no companion for the device, or the
+error) and the page shows it with the scores, the advice and after Regenerate. `/ask` through the tunnel answered in about 2 s (operator key, 2026-12-12).
 The header's Connect companion uses the address saved on that device (`midsentence_companion_address`, default
 `http://127.0.0.1:8766`; edited at the foot of the companion box, which the gear button opens by tap on a phone). The
 companion still listens on 127.0.0.1 only.

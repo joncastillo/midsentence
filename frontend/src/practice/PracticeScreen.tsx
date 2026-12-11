@@ -131,16 +131,18 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   const writeNew = async () => {
     setError(null)
     const by: Record<string, number> = {}
+    let why = ''
     try {
       for (const [i, x] of due.entries()) {
         setBusy(`Writing ${i + 1} of ${due.length}...`)
         const made = await practiceApi.generate(x.s.id, x.g.id)
         if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
+        if (made.fallback_reason) why = made.fallback_reason
       }
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      const said = [by.companion ? `${by.companion} by Claude Code on the companion` : '', by.llama ? `${by.llama} by the free Llama` : ''].filter(Boolean).join(', ')
+      const said = [by.companion ? `${by.companion} by Claude Code on the companion` : '', by.llama ? `${by.llama} by the free Llama${why ? ` (not Claude Code: ${why})` : ''}` : ''].filter(Boolean).join(', ')
       setWrote(said ? `Groups written: ${said}.` : '')
       await load()
       setBusy(null)

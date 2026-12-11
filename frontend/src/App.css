@@ -3032,3 +3032,5 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .practice-home.practice-home { row-gap: var(--space-2); }
   .practice-home.practice-home .home-progress { padding-block: var(--space-2); }
 }
+
+.scored-by { margin: 0 0 var(--space-2); }

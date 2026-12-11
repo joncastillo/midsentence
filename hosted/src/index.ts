@@ -470,6 +470,10 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
  * Advice before answering and a model answer for one question, from the member's resume, job description, projects and
  * notes. Written by the device's companion when it answers, else by the free Llama. Nothing is stored.
  */
+/** Why the free model did the job and not Claude Code on the companion, in words the page can show (never the content). */
+const whyNot = (model: string, own: unknown, e?: unknown): string =>
+  !own ? (model === 'off' ? 'this device pressed Disconnect' : 'no companion is connected for this device') : `Claude Code did not answer usably (${e instanceof Error ? e.message.slice(0, 140) : 'error'})`
+
 async function advise(request: Request, env: Env, user: User): Promise<Response> {
   const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; again?: unknown } | null
   if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
@@ -489,17 +493,20 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   try {
     let made: Awaited<ReturnType<typeof adviseAnswer>> | null = null
     let by = 'llama'
+    let why = whyNot(typeof b.model === 'string' ? b.model : '', own)
     if (own) {
       try {
         made = await adviseAnswer(own as never, asked, profile)
         by = 'companion'
-      } catch {
+      } catch (e) {
+        why = whyNot('', own, e)
+        console.log('advice: the companion did not write it, the free model does:', why)
         made = null // the companion did not answer: the free model does
       }
     }
     if (!made) made = await adviseAnswer(env.AI as never, asked, profile)
     await spend(env, made.neurons)
-    const body = { advice: made.advice, ideal: made.ideal, written_by: by }
+    const body = { advice: made.advice, ideal: made.ideal, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) }
     await env.DB.prepare('INSERT INTO midsentence_advice (user_id, question_key, body_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, question_key) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at')
       .bind(user.id, key, JSON.stringify(body), new Date().toISOString())
       .run()
@@ -526,12 +533,14 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   // and by the Llama too whenever the companion does not answer.
   const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
   let writtenBy = 'llama'
+  let why = whyNot(model, own)
   try {
     try {
       if (!own) throw new Error('no companion')
       made = await generateQuestions(own as never, group, profile, avoid)
       writtenBy = 'companion'
     } catch (e) {
+      if (own) why = whyNot('', own, e)
       if (own) console.log('generate: the companion did not write the questions, the free model does', String((e as Error).message).slice(0, 120))
       made = await generateQuestions(env.AI as never, group, profile, avoid)
     }
@@ -547,7 +556,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
   // The advice kept for this group's replaced questions goes with them.
   await env.DB.prepare("DELETE FROM midsentence_advice WHERE user_id = ? AND question_key LIKE ? ESCAPE '!'").bind(user.id, `${sectionId}/${groupId}/`.replace(/[!%_]/g, '!$&') + '%').run()
-  return json({ questions, written_by: writtenBy })
+  return json({ questions, written_by: writtenBy, ...(writtenBy === 'llama' ? { fallback_reason: why } : {}) })
 }
 
 /** Timed words sent back by the page. They are the person's own practice data: checked for shape and size, not honesty. */
@@ -648,12 +657,14 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   // else the free Llama; and the Llama too whenever the companion fails.
   const own = await companionCoach(env, asking(user), String(form?.get('coach_model') ?? '')).catch(() => null)
   let coachedBy = 'llama'
+  let coachWhy = whyNot(String(form?.get('coach_model') ?? ''), own)
   try {
     if (own) {
       try {
         judged = await evaluate(own as never, asked)
         coachedBy = 'companion'
       } catch (e) {
+        coachWhy = whyNot('', own, e)
         console.log('companion coach failed, using the free model:', e instanceof Error ? e.message.slice(0, 120) : 'error')
         judged = await evaluate(env.AI as never, asked)
       }
@@ -688,6 +699,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     pass_average: COURSE.pass_average,
     written: !!written,
     coached_by: coachedBy, // 'companion' (Claude Code on the owner's PC) or 'llama' (the free model)
+    ...(coachedBy === 'llama' ? { fallback_reason: coachWhy } : {}),
     transcript: heard.text,
     scores,
     average,
