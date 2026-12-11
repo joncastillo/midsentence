@@ -2724,3 +2724,24 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
   .practice-home .section-art .art { width: 100%; height: 100%; object-fit: cover; }
 }
 @media (max-width: 56.24em) { body::before { inset: 0; filter: none; } }
+
+/* Progress as a graph (user, 2026-12-11): a trunk down the left, a node for each question, then its attempts along the
+   branch, oldest first, coloured by score. */
+@media (min-width: 56.25em) { .saved { grid-template-columns: minmax(22rem, 5fr) minmax(0, 6fr); } }
+.graph { position: relative; display: flex; flex-direction: column; gap: 0.5rem; padding-left: 1rem; }
+.graph::before { content: ''; position: absolute; left: 0.3rem; top: 0.9rem; bottom: 0.9rem; width: 2px; background: var(--edge); opacity: 0.6; }
+.graph-row { position: relative; display: flex; align-items: center; gap: 0; min-width: 0; }
+.graph-row::before { content: ''; position: absolute; left: -0.7rem; top: 50%; width: 0.7rem; height: 2px; background: var(--edge); opacity: 0.6; }
+.node { flex: none; border: 0; cursor: pointer; font: inherit; color: var(--text); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--glass-rim); }
+.node-q { flex: 0 1 13rem; min-width: 7rem; min-height: 2.5rem; padding: 0.35rem 0.6rem; border-radius: var(--radius-md); text-align: left; font-size: var(--fs-xs); font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.node-q.passed { box-shadow: inset 3px 0 0 var(--accent-graphic), inset 0 0 0 1px var(--glass-rim); }
+.graph-tries { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 0.2rem 0.2rem 0.2rem 0; }
+.graph-tries::-webkit-scrollbar { display: none; }
+.node-a { position: relative; width: 2.1rem; height: 2.1rem; margin-left: 1rem; border-radius: 50%; font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; }
+.node-a::before { content: ''; position: absolute; right: 100%; top: 50%; width: 1rem; height: 2px; background: var(--edge); opacity: 0.6; }
+.node-a.good { background: color-mix(in srgb, var(--good) 30%, transparent); box-shadow: inset 0 0 0 2px var(--good); }
+.node-a.fair { background: color-mix(in srgb, var(--warn) 26%, transparent); box-shadow: inset 0 0 0 2px var(--warn); }
+.node-a.low { background: color-mix(in srgb, var(--bad) 24%, transparent); box-shadow: inset 0 0 0 2px var(--bad); }
+.node.active { outline: 2px solid var(--brand); outline-offset: 2px; }
+.node:hover { filter: brightness(1.15); }
+.node-q { padding-block: 0; border-block: 0.35rem solid transparent; background-clip: border-box; } /* the clamp must not show a third line in the padding */

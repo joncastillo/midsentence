@@ -134,6 +134,12 @@ export function SavedScreen() {
       : undefined;
   const is = (kind: Pick["kind"], id: number) =>
     pick?.kind === kind && pick.id === id;
+  // One branch a question, most recently practised first; its attempts in the order they were made.
+  const byQuestion = new Map<string, Answer[]>();
+  for (const a of saved.answers) byQuestion.set(a.question, [...(byQuestion.get(a.question) ?? []), a]);
+  const branches = [...byQuestion.entries()]
+    .map(([question, tries]) => ({ question, tries: [...tries].sort((x, y) => x.at.localeCompare(y.at)) }))
+    .sort((x, y) => y.tries[y.tries.length - 1].at.localeCompare(x.tries[x.tries.length - 1].at));
   const passed = saved.answers.filter((a) => a.passed).length;
   const mean = saved.answers.length
     ? saved.answers.reduce((n, a) => n + a.average, 0) / saved.answers.length
@@ -174,29 +180,40 @@ export function SavedScreen() {
             </span>
           </button>
         ))}
-        <h4>Practice answers</h4>
+        <h4>Questions and your attempts</h4>
         {!saved.answers.length && (
           <p className="muted small-text">
             Each answer you give in Practice, spoken or written, is saved here
             with its scores.
           </p>
         )}
-        {saved.answers.map((a) => (
-          <button
-            key={`a${a.id}`}
-            className={`saved-item ${is("answer", a.id) ? "active" : ""}`}
-            onClick={() => choose({ kind: "answer", id: a.id })}
-          >
-            <span className={`saved-score ${tone(a.average)}`}>
-              {a.average.toFixed(1)}
-            </span>
-            <span className="saved-title">{a.question}</span>
-            <span className="saved-meta">
-              {day(a.at)} | {a.written ? "written" : "spoken"} | attempt{" "}
-              {a.attempt}
-            </span>
-          </button>
-        ))}
+        {/* A graph: each question is a first node, and every attempt at it follows along its branch, oldest first. */}
+        <div className="graph" role="tree" aria-label="Questions and your attempts at each">
+          {branches.map((b) => (
+            <div key={b.question} className="graph-row" role="treeitem" aria-label={b.question}>
+              <button
+                className={`node node-q ${b.tries.some((a) => is("answer", a.id)) ? "active" : ""} ${b.tries.some((a) => a.passed) ? "passed" : ""}`}
+                title={b.question}
+                onClick={() => choose({ kind: "answer", id: b.tries[b.tries.length - 1].id })}
+              >
+                {b.question}
+              </button>
+              <span className="graph-tries">
+                {b.tries.map((a) => (
+                  <button
+                    key={a.id}
+                    className={`node node-a ${tone(a.average)} ${is("answer", a.id) ? "active" : ""}`}
+                    title={`Attempt ${a.attempt}, ${day(a.at)}, ${a.written ? "written" : "spoken"}${a.passed ? ", passed" : ""}`}
+                    aria-label={`Attempt ${a.attempt}: ${a.average.toFixed(1)} out of 5${a.passed ? ", passed" : ""}`}
+                    onClick={() => choose({ kind: "answer", id: a.id })}
+                  >
+                    {a.average.toFixed(1)}
+                  </button>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
       </aside>
 
       <div className="saved-detail" aria-live="polite">

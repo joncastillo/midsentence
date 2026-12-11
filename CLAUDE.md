@@ -59,7 +59,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ## The product
 
-- **Profile**: resume, job description (with saved versions) and a list of projects. Practice, the interviewer and the
+- **Profile**: resume, job description (with saved versions), additional context (the person's notes or research about
+  this interview: `context` in `midsentence_profiles`, typed or uploaded, with instructions for making the file with
+  Claude desktop and a signed-in browser; hosted only) and a list of projects. The "This interview" section
+  (`tailored` in the curriculum) is written from all three. Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
   (`tidyDocument`; its answer is used only if it keeps >= 75% of the distinct words and adds < 3%).
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
@@ -84,7 +87,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress** (hosted only, `progress/SavedScreen.tsx`, `hosted/src/saved.ts`): every practice answer (spoken or written,
   from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
-  40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. No charts yet.
+  40 kept) to read again and delete. Deleting an answer also removes it from that question's progress. Practice answers
+  are drawn as a graph (user, 2026-12-11): a node for each question, then its attempts along the branch, oldest first,
+  coloured by score; a node opens that answer. Seen only with made-up answers.
 - **Practice question screen**: two panels (`.drill-swipe`): the question (the question's picture across the top on a wide
   screen, the question, signal lights and button, then her face as a sub-panel at the foot; user, 2026-12-11; signal lights for fillers, pace,
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
