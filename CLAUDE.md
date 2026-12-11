@@ -121,7 +121,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   Code first, else Llama), each answered the same way (spoken ones go through `/transcribe`), judged 1 to 5 with a note;
   then the feedback shows, with a Follow-ups part, and they are kept in that attempt's `feedback_json.followups`. Main
   scoring and passing are unchanged. Never run: the daily allowance was used up when it was built.
-- **Daily allowance**: checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
+- **Daily allowance**: Cloudflare's own refusal (4006, "daily free allocation of 10,000 neurons"; seen 2026-12-12 while our
+  count was under 9000) becomes a 429 that says so and marks the day used up (`cloudflareUsedUp`, `markUsedUp`), not a 500.
+  Checked only when the free model is about to run (`freeModel` in `index.ts`); with a companion
   connected, scoring, writing, advice and hearing go on after it is used up. `make text` companions now hear too, with
   Whisper turbo on the processor only (user, 2026-12-12: on the card it took about 6 GB beside ComfyUI; the site waits 60 s). Never run with real speech.
 - **The (i)** beside "Your question" (`ModelInfo` in `Drill.tsx`, `/api/practice/models?model=`): a Conversation line

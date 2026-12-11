@@ -239,6 +239,16 @@ const spend = (env: Env, neurons: number) =>
     .bind(today(), neurons)
     .run()
 const USED_UP = "Today's free practice allowance is used up. It starts again at midnight UTC."
+// Cloudflare's own refusal when its free daily allowance runs out before ours says so (our count misses calls made
+// elsewhere, such as a local copy of the site). It used to reach the page as "Something went wrong" (user, 2026-12-12).
+const CLOUDFLARE_USED_UP =
+  "Cloudflare's free allowance for the site's model is used up for today, so the free model cannot answer. It starts again at midnight UTC. Connect the companion to carry on with Claude Code."
+const cloudflareUsedUp = (e: unknown) => /neurons|daily free allocation|account limited|\b(3036|4006)\b/i.test(e instanceof Error ? e.message : String(e))
+/** After Cloudflare refused for the allowance: our count says used up too, so later requests stop before asking. */
+const markUsedUp = (env: Env) =>
+  env.DB.prepare('INSERT INTO midsentence_usage (day, neurons, calls) VALUES (?, ?, 0) ON CONFLICT(day) DO UPDATE SET neurons = MAX(neurons, excluded.neurons)')
+    .bind(today(), DAILY_NEURONS)
+    .run()
 /**
  * The free model, only while today's allowance lasts (user, 2026-12-12: the allowance used to be checked first, so a
  * connected companion could not do the job either once it ran out). Throws a CoachError when it is used up.
@@ -1300,6 +1310,10 @@ export default {
       return fail(user.is_admin ? 404 : 403, user.is_admin ? 'Not available on the hosted address yet.' : 'Only the administrator can do this.')
     } catch (e) {
       console.error('request failed', path, e instanceof Error ? e.message : e)
+      if (cloudflareUsedUp(e)) {
+        await markUsedUp(env).catch(() => null)
+        return fail(429, CLOUDFLARE_USED_UP)
+      }
       return fail(500, 'Something went wrong.')
     }
   },
