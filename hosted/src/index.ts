@@ -266,7 +266,9 @@ async function tidyDocument(env: Env, what: string, text: string): Promise<{ tex
     const after = words(clean)
     const kept = [...before].filter((w) => after.has(w)).length / Math.max(1, before.size)
     const added = [...after].filter((w) => !before.has(w)).length / Math.max(1, after.size)
-    if (kept < 0.75 || added > 0.03) {
+    // Nothing may be lost (user, 2026-12-12: a whole part of a job description went missing at 75%): unless nearly every
+    // distinct word is still there, the text is kept exactly as extracted, leftovers and all.
+    if (kept < 0.97 || added > 0.03) {
       console.log('tidy rejected: kept', kept.toFixed(2), 'added', added.toFixed(2))
       return null
     }

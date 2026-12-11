@@ -72,7 +72,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   real companion), shown only while some group predates the profile (`stale` in the course
   answer, `_basis` in `generated_json`). Never tried: an uploaded research PDF, or questions written from one. Practice, the interviewer and the
   coach all read them. An uploaded PDF or Word file is converted, then laid out as clean text by the free model
-  (`tidyDocument`; its answer is used only if it keeps >= 75% of the distinct words and adds < 3%).
+  (`tidyDocument`; its answer is used only if it keeps >= 97% of the distinct words and adds < 3%; it was 75% until the user found a
+  part of a job description missing, 2026-12-12; otherwise the text stays exactly as extracted).
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
   sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried
