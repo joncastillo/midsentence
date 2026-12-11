@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
-import { AWAY, bridge, bridgeHealth, faceSocket, releaseFace } from './companion'
+import { AWAY, bridge, companionLink, findCompanion, useCompanion, wakeFace } from './companion'
 import { startLive } from './liveTalk'
-import { NeuralInterviewer, type FaceFeed, type Hello } from './NeuralInterviewer'
+import { NeuralInterviewer } from './NeuralInterviewer'
 
 // The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
 // next line and the device says it. Nothing here needs a GPU.
@@ -36,8 +36,6 @@ type Recognition = {
 }
 const BrowserRecognition = (window as unknown as Record<string, (new () => Recognition) | undefined>).SpeechRecognition ?? (window as unknown as Record<string, (new () => Recognition) | undefined>).webkitSpeechRecognition
 
-type Project = { id: number; name: string; url: string; description: string; readme_chars: number }
-type Draft = { id: number; name: string; url: string; description: string } // id 0 = a new project
 type Note = { loading: boolean; text: string; error?: string } // hints, or the review after the interview
 
 /** A model's plain-text answer, line by line; lines that start with a dash are shown as points. */
@@ -82,9 +80,9 @@ async function localReply(model: string, history: Turn[]): Promise<string> {
 }
 
 /** Her next line from Claude Code on this computer, through the bridge script. */
-async function bridgeReply(history: Turn[]): Promise<string> {
+async function bridgeReply(name: string, history: Turn[]): Promise<string> {
   const setup = await call<{ instructions: string }>('/api/interview/setup')
-  return (await call<{ reply: string }>(`${bridge.base}/reply`, { instructions: setup.instructions, history })).reply
+  return (await call<{ reply: string }>(`${bridge.base}/reply`, { instructions: setup.instructions, history, model: name })).reply
 }
 
 export function TurnInterview() {
@@ -108,17 +106,10 @@ export function TurnInterview() {
   const [help, setHelp] = useState<Note | null>(null) // hints for the question she has just asked
   const [review, setReview] = useState<Note | null>(null) // scores and advice once the interview has ended
   const hold = useRef<'none' | 'waiting' | 'ready'>('none') // Help was pressed: a silence must not end the turn while you read
-  const [projects, setProjects] = useState<Project[]>([])
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [projectNote, setProjectNote] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
   // Her animated face (SoulX-FlashHead on this computer's GPU, through the companion). Voice and frames arrive together.
-  const [faceOffered, setFaceOffered] = useState(false)
+  const link = useCompanion() // one connection for the whole page, switched on from the header or by Start here
+  const faceOffered = link.hasFace
   const [faceOn, setFaceOn] = useState(() => localStorage.getItem(FACE_KEY) !== 'off')
-  const [faceLive, setFaceLive] = useState(false)
-  const feed = useRef<FaceFeed>({ hello: null, onSlice: null, onFlush: null }).current
-  const faceWs = useRef<WebSocket | null>(null)
-  const faceDone = useRef<(() => void) | null>(null) // ends the wait for her current line
   const pauseNow = useRef(pause)
   pauseNow.current = pause
   const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
@@ -127,7 +118,6 @@ export function TurnInterview() {
   const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
-  const [bridgeNote, setBridgeNote] = useState<string | null>(null)
   const isLive = mode === 'live' && liveOffered && !/^(local|code):/.test(model)
 
   useEffect(() => {
@@ -153,49 +143,43 @@ export function TurnInterview() {
       })
       .catch(() => {})
     void findBridge(1500)
-    call<{ projects: Project[] }>('/api/interview/projects')
-      .then((d) => alive && setProjects(d.projects))
-      .catch(() => {})
     return () => {
       alive = false
       run.current++
       stopSpeaking()
-      closeFace()
+      companionLink().face?.hush()
       endLive.current?.()
       mic.current?.getTracks().forEach((t) => t.stop())
     }
   }, [])
 
+  /** Has Claude Code started and waiting with her instructions, so the first question comes quickly. */
+  const warmBridge = (id: string) => {
+    if (!id.startsWith('code:')) return
+    void call<{ instructions: string }>('/api/interview/setup')
+      .then((s) => call(`${bridge.base}/warm`, { instructions: s.instructions, model: id.slice(5) }))
+      .catch(() => {})
+  }
+
   /** Claude Code on this computer, when its bridge is running. Preferred when nothing else was chosen before. */
   const findBridge = async (waitMs: number) => {
-    try {
-      // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
-      const d = await bridgeHealth(waitMs)
-      setFaceOffered(!!d.face)
-      const id = `code:${d.model ?? 'sonnet'}`
-      const label = `Claude ${(d.model ?? 'sonnet').replace(/^./, (c) => c.toUpperCase())} (Claude Code${bridge.base === AWAY ? ' on your PC' : ''})`
-      setModels((list) => [...list.filter((m) => m.id !== id), { id, label, provider: 'local', available: true }])
-      const saved = localStorage.getItem(KEY)
-      if (waitMs > 5000 || !saved || saved === id) {
-        setModel(id)
-        if (waitMs > 5000) localStorage.setItem(KEY, id)
-      }
-      setBridgeNote(null)
-      // Have Claude Code started and waiting before the first question is needed.
-      void call<{ instructions: string }>('/api/interview/setup').then((s) => call(`${bridge.base}/warm`, { instructions: s.instructions })).catch(() => {})
-    } catch {
-      if (waitMs <= 5000) return // the quiet look at page load: say nothing
-      let state = ''
-      try {
-        state = (await navigator.permissions.query({ name: 'local-network-access' as PermissionName })).state
-      } catch {
-        /* a browser without that permission */
-      }
-      setBridgeNote(
-        state === 'denied'
-          ? 'This browser is blocking the site from reaching this computer. Click the icon at the left of the address bar, open Site settings, set "Local network access" to Allow, then reload.'
-          : 'Nothing answered on this computer. Start the bridge (python scripts/claude_bridge.py) and, if the browser asks, allow the site to reach this computer.',
-      )
+    // Chrome asks the visitor before a site may reach their own computer; a long wait leaves time to answer.
+    if (!(await findCompanion(waitMs))) return
+    const { model: usual, models: names } = companionLink()
+    const where = bridge.base === AWAY ? ' on your PC' : ''
+    const offered = names.map((name) => ({
+      id: `code:${name}`,
+      label: name === 'codex' ? `Codex (ChatGPT account${where})` : `Claude ${name.replace(/^./, (c) => c.toUpperCase())} (Claude Code${where})`,
+      provider: 'local',
+      available: true,
+    }))
+    setModels((list) => [...list.filter((m) => !m.id.startsWith('code:')), ...offered])
+    const saved = localStorage.getItem(KEY)
+    const id = saved && offered.some((m) => m.id === saved) ? saved : `code:${usual ?? 'sonnet'}`
+    if (waitMs > 5000 || !saved || saved === id) {
+      setModel(id)
+      if (waitMs > 5000) localStorage.setItem(KEY, id)
+      warmBridge(id)
     }
   }
 
@@ -206,7 +190,7 @@ export function TurnInterview() {
     const p = await call<{ instructions: string; prompt: string }>('/api/interview/help', { history, kind, prepare: true })
     if (model.startsWith('code:')) {
       try {
-        return (await call<{ reply: string }>(`${bridge.base}/ask`, p)).reply
+        return (await call<{ reply: string }>(`${bridge.base}/ask`, { ...p, model: model.slice(5) })).reply
       } catch {
         return (await call<{ reply: string }>('/api/interview/help', { history, kind, model: 'llama' })).reply // an older bridge: the free model instead
       }
@@ -237,106 +221,9 @@ export function TurnInterview() {
     }
   }
 
-  const saveProject = async () => {
-    if (!draft) return
-    setSaving(true)
-    setProjectNote(null)
-    try {
-      const body = { name: draft.name, url: draft.url, description: draft.description }
-      const d = draft.id ? await call<{ projects: Project[] }>(`/api/interview/projects/${draft.id}`, body, 'PUT') : await call<{ projects: Project[] }>('/api/interview/projects', body)
-      setProjects(d.projects)
-      setDraft(null)
-    } catch (e) {
-      setProjectNote(e instanceof Error ? e.message : 'The project could not be saved.')
-    }
-    setSaving(false)
-  }
-  const removeProject = (id: number) =>
-    call<{ projects: Project[] }>(`/api/interview/projects/${id}`, {}, 'DELETE')
-      .then((d) => setProjects(d.projects))
-      .catch((e: Error) => setProjectNote(e.message))
-
-  /** Loads her face on this computer's GPU and opens the socket her voice and frames arrive on. False when it cannot. */
-  const openFace = async (mine: number): Promise<boolean> => {
-    type Face = { connected: boolean; error: string | null }
-    try {
-      let face = await call<Face>(`${bridge.base}/face/start`, {})
-      const began = Date.now()
-      while (!face.connected) {
-        if (mine !== run.current) return false
-        if (face.error || Date.now() - began > 180000) throw new Error(face.error ?? 'Her face took too long to start.')
-        await new Promise((r) => setTimeout(r, 1500))
-        face = (await call<{ face: Face }>(`${bridge.base}/health`)).face
-      }
-      const ws = new WebSocket(faceSocket())
-      ws.binaryType = 'arraybuffer'
-      let said = false // she has been given all of her line; the next silent slice means she has finished saying it
-      await new Promise<void>((resolve, reject) => {
-        ws.onerror = () => reject(new Error('The connection to her face failed.'))
-        ws.onclose = () => {
-          faceDone.current?.()
-          reject(new Error('The connection to her face closed.'))
-        }
-        ws.onmessage = (e) => {
-          if (typeof e.data === 'string') {
-            const m = JSON.parse(e.data) as { type: string; epoch?: number }
-            if (m.type === 'hello') {
-              feed.hello = m as unknown as Hello
-              resolve()
-            } else if (m.type === 'flush') feed.onFlush?.(m.epoch ?? 0)
-            else if (m.type === 'said') said = true
-            return
-          }
-          const data = e.data as ArrayBuffer
-          feed.onSlice?.(data)
-          if (said && faceDone.current) {
-            const n = new DataView(data).getUint32(0, true)
-            const header = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))) as { speech: boolean }
-            if (!header.speech) {
-              said = false
-              faceDone.current()
-            }
-          }
-        }
-      })
-      faceWs.current = ws
-      setFaceLive(true)
-      return true
-    } catch (e) {
-      setError(`${e instanceof Error ? e.message : 'Her face could not start.'} Carrying on with her picture and this device's voice.`)
-      return false
-    }
-  }
-
-  /** She says the line with her own voice and face; resolves when she has finished or was interrupted. */
-  const faceSay = (text: string) =>
-    new Promise<void>((resolve) => {
-      const guard = setTimeout(() => faceDone.current?.(), 5000 + text.length * 110) // never wait for ever
-      faceDone.current = () => {
-        clearTimeout(guard)
-        faceDone.current = null
-        resolve()
-      }
-      faceWs.current?.send(JSON.stringify({ type: 'say', text }))
-    })
-
-  const closeFace = () => {
-    faceDone.current?.()
-    if (faceWs.current) {
-      faceWs.current.onclose = null
-      faceWs.current.close()
-      faceWs.current = null
-      // Her face holds about 8 GB of this computer's graphics memory: give it back when the interview ends.
-      void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {})
-    }
-    feed.hello = null
-    setFaceLive(false)
-  }
-
   const interrupt = () => {
     stopSpeaking()
-    if (faceWs.current?.readyState === WebSocket.OPEN) faceWs.current.send(JSON.stringify({ type: 'stop' }))
-    faceDone.current?.()
+    companionLink().face?.hush()
   }
 
   /** Records until you pause (or press Done); resolves with the recording, or null when nothing was said. */
@@ -463,10 +350,14 @@ export function TurnInterview() {
     mic.current = stream
     let animated = false
     if (faceOffered && faceOn) {
-      releaseFace(true, false) // Practice may still hold her: let go without unloading
+      // Her face stays loaded after the interview, for the next one or for Practice: the header switches it off.
       setPhase('face')
-      animated = await openFace(mine)
-      if (mine !== run.current) return closeFace()
+      try {
+        animated = !!(await wakeFace())
+      } catch (e) {
+        setError(`${e instanceof Error ? e.message : 'Her face could not start.'} Carrying on with her picture and this device's voice.`)
+      }
+      if (mine !== run.current) return
     }
     const history: Turn[] = []
     const add = (t: Turn) => {
@@ -481,14 +372,15 @@ export function TurnInterview() {
       while (mine === run.current) {
         setPhase('thinking')
         const text = model.startsWith('code:')
-          ? await bridgeReply(history)
+          ? await bridgeReply(model.slice(5), history)
           : model.startsWith('local:')
           ? await localReply(model.slice(6), history)
           : (await call<{ reply: string }>('/api/interview/turn', { model, history })).reply
         if (mine !== run.current) break
         add({ role: 'interviewer', text })
         setPhase('speaking')
-        await (animated && faceWs.current ? faceSay(text) : speak(text))
+        const face = animated ? companionLink().face : null
+        await (face ? face.say(text) : speak(text))
         if (mine !== run.current) break
         let said = ''
         while (!said && mine === run.current) {
@@ -512,7 +404,7 @@ export function TurnInterview() {
     endLive.current?.()
     run.current++
     stopSpeaking()
-    closeFace()
+    companionLink().face?.hush()
     endTurn.current?.()
     mic.current?.getTracks().forEach((t) => t.stop())
     mic.current = null
@@ -579,8 +471,8 @@ export function TurnInterview() {
   return (
     <div className="interview">
       <p className="lede">A mock interview, one turn at a time. She asks, you answer aloud, and a pause hands the turn back to her.</p>
-      {faceLive ? (
-        <NeuralInterviewer feed={feed} autoStart />
+      {link.face && faceOn ? (
+        <NeuralInterviewer feed={link.face.feed} autoStart />
       ) : (
         <div className="stream neural">
           <img className="stream-canvas" src="/interviewer.jpg" alt="Your interviewer" onError={(e) => (e.currentTarget.hidden = true)} />
@@ -635,6 +527,7 @@ export function TurnInterview() {
                 onChange={(e) => {
                   setModel(e.target.value)
                   localStorage.setItem(KEY, e.target.value)
+                  warmBridge(e.target.value)
                 }}
               >
                 {groups.map(([provider, title]) => {
@@ -655,7 +548,7 @@ export function TurnInterview() {
             {!models.some((m) => m.id.startsWith('code:')) && (
               <div className="talk-model">
                 <button onClick={() => void findBridge(60000)}>Use Claude Code on this computer</button>
-                {bridgeNote && <p className="error small-text" role="alert">{bridgeNote}</p>}
+                {link.note && <p className="error small-text" role="alert">{link.note}</p>}
               </div>
             )}
             {faceOffered && (
@@ -703,55 +596,7 @@ export function TurnInterview() {
                 }}
               />
             </label>
-            <div className="talk-model projects">
-              <span>Your projects</span>
-              <p className="muted small-text">
-                The Help button and the review after an interview draw on these, with your resume. For a public GitHub address the site reads the project's README.
-              </p>
-              {projects.map((p) => (
-                <div key={p.id} className="project">
-                  <div className="project-text">
-                    <strong>{p.name}</strong>
-                    {p.url && (
-                      <a href={p.url} target="_blank" rel="noreferrer">
-                        {p.url.replace(/^https?:\/\//, '')}
-                      </a>
-                    )}
-                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '…' : p.description}</p>}
-                    {/^https:\/\/github\.com\//.test(p.url) && (
-                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used.'}</p>
-                    )}
-                  </div>
-                  <div className="actions">
-                    <button onClick={() => setDraft({ id: p.id, name: p.name, url: p.url, description: p.description })}>Edit</button>
-                    <button onClick={() => void removeProject(p.id)}>Remove</button>
-                  </div>
-                </div>
-              ))}
-              {draft ? (
-                <div className="project-form">
-                  <input aria-label="Project name" placeholder="Name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-                  <input aria-label="Project address" placeholder="https://github.com/you/project (optional)" maxLength={300} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
-                  <textarea
-                    aria-label="Project description"
-                    placeholder="What it is, what you did, the hard parts, results and numbers"
-                    rows={5}
-                    maxLength={4000}
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                  />
-                  <div className="actions">
-                    <button className="primary" disabled={saving || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
-                      {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add project'}
-                    </button>
-                    <button onClick={() => setDraft(null)}>Cancel</button>
-                  </div>
-                </div>
-              ) : (
-                <button onClick={() => setDraft({ id: 0, name: '', url: '', description: '' })}>Add a project</button>
-              )}
-              {projectNote && <p className="error small-text" role="alert">{projectNote}</p>}
-            </div>
+            <p className="muted small-text">Your resume, the job description and your projects are in the Profile tab. Her questions, the Help button and the review all draw on them.</p>
             <p className="muted small-text">Claude and OpenAI are billed to the site owner's keys. Her voice is this device's own. Models on this computer appear when Ollama, or the Claude Code bridge, is running here and allows this site.</p>
           </div>
         </details>

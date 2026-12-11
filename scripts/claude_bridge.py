@@ -17,6 +17,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +40,46 @@ RULE = (
     "\n\nYou are given the conversation so far. Write only your next spoken line as the interviewer: "
     "no stage directions, no labels, no markdown."
 )
+
+# What the page may pick. Claude Code takes the short names itself; Fable has no short name there, so its full id is given.
+MODELS = {"sonnet": "sonnet", "opus": "opus", "fable": "claude-fable-5-2", "haiku": "haiku"}
+CODEX = "codex"  # OpenAI's Codex command-line tool, signed in with the owner's ChatGPT account (`codex login`)
+
+
+def find_codex() -> str | None:
+    """The Codex program: on the PATH, or the one inside the Codex desktop app."""
+    found = shutil.which("codex")
+    if found:
+        return found
+    inside = sorted(Path(r"C:\Program Files\WindowsApps").glob(r"OpenAI.Codex_*\app\resources\codex.exe")) if sys.platform == "win32" else []
+    return str(inside[-1]) if inside else None
+
+
+def codex_ready(codex: str | None) -> bool:
+    if not codex:
+        return False
+    try:
+        return subprocess.run([codex, "login", "status"], capture_output=True, timeout=15, stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def codex_answer(codex: str, instructions: str, prompt: str) -> str:
+    """One answer from Codex: read-only, in the empty folder, nothing kept. It has no separate instructions, so they lead the request."""
+    out = workdir / f"codex_{threading.get_ident()}.txt"
+    out.unlink(missing_ok=True)
+    try:
+        done = subprocess.run(
+            [codex, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
+             "-c", 'model_reasoning_effort="low"', "-o", str(out), "-"],
+            input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=workdir)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(str(e)[:300]) from None
+    text = out.read_text(encoding="utf-8").strip() if out.exists() else ""
+    if done.returncode != 0 or not text:
+        raise RuntimeError((done.stderr or done.stdout or "Codex gave no answer.").strip()[-300:])
+    return text
+
 
 one_at_a_time = threading.Lock()
 workdir = Path(tempfile.mkdtemp(prefix="midsentence_bridge_"))  # empty: Claude Code finds no project to read
@@ -100,12 +141,15 @@ def answer_once(claude: str, model: str, instructions: str, prompt: str) -> str:
     return ask(spawn(claude, model, instructions, ""), prompt)
 
 
+def conversation(history: list[dict]) -> str:
+    if not history:
+        return OPENING
+    said = "\n\n".join(f"{'Candidate' if t['role'] == 'candidate' else 'You'}: {t['text']}" for t in history)
+    return f"The conversation so far:\n\n{said}\n\nYour next line:"
+
+
 def next_line(claude: str, model: str, instructions: str, history: list[dict]) -> str:
-    if history:
-        said = "\n\n".join(f"{'Candidate' if t['role'] == 'candidate' else 'You'}: {t['text']}" for t in history)
-        prompt = f"The conversation so far:\n\n{said}\n\nYour next line:"
-    else:
-        prompt = OPENING
+    prompt = conversation(history)
     with one_at_a_time:
         proc, key = warm["proc"], warm["key"]
         warm["proc"] = warm["key"] = None
@@ -123,6 +167,9 @@ def next_line(claude: str, model: str, instructions: str, history: list[dict]) -
         threading.Thread(target=make_ready, args=(claude, model, instructions), daemon=True).start()
 
 def make_handler(claude: str, model: str):
+    codex = find_codex()
+    names = [*MODELS, *([CODEX] if codex_ready(codex) else [])]
+
     class Handler(BaseHTTPRequestHandler):
         def origin(self) -> str | None:
             o = self.headers.get("Origin")
@@ -148,7 +195,7 @@ def make_handler(claude: str, model: str):
         def do_GET(self) -> None:
             if not self.origin():
                 return self.answer(403, {"detail": "This page may not use the bridge."})
-            self.answer(200, {"ok": True, "model": model}) if self.path == "/health" else self.answer(404)
+            self.answer(200, {"ok": True, "model": model, "models": names}) if self.path == "/health" else self.answer(404)
 
         def do_POST(self) -> None:
             # A page from any other site could otherwise spend the owner's Claude allowance: no listed Origin, no reply.
@@ -162,14 +209,19 @@ def make_handler(claude: str, model: str):
                     raise ValueError
                 body = json.loads(self.rfile.read(size))
                 instructions = body["instructions"]
+                chosen = body.get("model") or model  # the page's choice, or the one this bridge was started with
+                if chosen not in names and chosen != model:
+                    raise ValueError
+                run = MODELS.get(chosen, chosen)
                 if self.path == "/ask":
                     prompt = body["prompt"]
                     if not all(isinstance(v, str) and v.strip() for v in (instructions, prompt)) or len(instructions) > MAX_ASK or len(prompt) > MAX_ASK:
                         raise ValueError
                     try:
-                        return self.answer(200, {"reply": answer_once(claude, model, instructions, prompt)})
+                        text = codex_answer(codex, instructions, prompt) if chosen == CODEX and codex else answer_once(claude, run, instructions, prompt)
+                        return self.answer(200, {"reply": text})
                     except RuntimeError as e:
-                        return self.answer(502, {"detail": f"Claude Code could not answer: {e}"})
+                        return self.answer(502, {"detail": f"The model on this computer could not answer: {e}"})
                 history = body.get("history", [])
                 if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS:
                     raise ValueError
@@ -181,12 +233,15 @@ def make_handler(claude: str, model: str):
             except (ValueError, KeyError, TypeError):
                 return self.answer(422, {"detail": "That request is not in the expected shape."})
             if self.path == "/warm":  # the page says an interview is about to start: have Claude Code waiting
-                threading.Thread(target=make_ready, args=(claude, model, instructions), daemon=True).start()
+                if chosen != CODEX:
+                    threading.Thread(target=make_ready, args=(claude, run, instructions), daemon=True).start()
                 return self.answer(200, {"ok": True})
             try:
-                self.answer(200, {"reply": next_line(claude, model, instructions, history)})
+                if chosen == CODEX and codex:
+                    return self.answer(200, {"reply": codex_answer(codex, instructions + RULE, conversation(history))})
+                self.answer(200, {"reply": next_line(claude, run, instructions, history)})
             except RuntimeError as e:
-                self.answer(502, {"detail": f"Claude Code could not answer: {e}"})
+                self.answer(502, {"detail": f"The model on this computer could not answer: {e}"})
 
         def log_message(self, format: str, *args) -> None:  # one short line per request, never the conversation
             print(f"{self.command} {self.path} -> {args[1] if len(args) > 1 else ''}")

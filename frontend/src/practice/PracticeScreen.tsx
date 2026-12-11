@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
-import { key, practiceApi, type CourseResponse, type Group, type SavedDocument, type Section } from './practiceApi'
+import { key, practiceApi, type CourseResponse, type Group, type Section } from './practiceApi'
 
 type Where = { section: string; group?: string; question?: string }
 
-export function PracticeScreen() {
+export function PracticeScreen({ onProfile }: { onProfile: () => void }) {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [where, setWhere] = useState<Where | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -45,6 +45,18 @@ export function PracticeScreen() {
   // The public address has no animated interviewer: a still picture, and the visitor's device speaks for her.
   const hosted = !!(avatar as { hosted?: boolean } | null)?.hosted
   const interviewerOff = avatar && !avatar.neural.connected && !hosted
+
+  // Advice is about your own experience only when the coach knows it: point at the Profile tab while something is missing.
+  const missing = [!data.profile.resume.trim() && 'your resume', !data.profile.job_description.trim() && 'the job description'].filter(Boolean).join(' and ')
+  const profileNote = (need: boolean) =>
+    missing ? (
+      <p className="notice profile-note">
+        <span>
+          {need ? `These questions are written from your profile: add ${missing} first.` : `Add ${missing} for advice about your own experience and this exact role.`}
+        </span>
+        <button onClick={onProfile}>Open your profile</button>
+      </p>
+    ) : null
 
   const startInterviewer = () => api.avatarStart().then(() => api.avatarStatus().then(setAvatar)).catch((e: Error) => setError(e.message))
 
@@ -103,7 +115,18 @@ export function PracticeScreen() {
         <h3 className="section-title">{section.title}</h3>
         <p className="muted">{section.summary}</p>
         {error && <p className="error" role="alert">{error}</p>}
-        {section.kind === 'generated' && <ProfileEditor data={data} onSaved={load} />}
+        {section.kind === 'generated' ? (
+          profileNote(true) ?? (
+            <p className="muted">
+              Written from the resume and job description in your profile.{' '}
+              <button className="link" onClick={onProfile}>
+                Change them
+              </button>
+            </p>
+          )
+        ) : (
+          profileNote(false)
+        )}
         {section.groups.map((g) => {
           const c = count(section, g)
           return (
@@ -156,6 +179,7 @@ export function PracticeScreen() {
         answer reaches {course.pass_average.toFixed(1)} out of 5.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      {profileNote(false)}
       <div className="sections">
         {course.sections.map((s, i) => {
           const c = count(s)
@@ -180,130 +204,5 @@ export function PracticeScreen() {
         })}
       </div>
     </div>
-  )
-}
-
-function ProfileEditor({ data, onSaved }: { data: CourseResponse; onSaved: () => unknown }) {
-  const [resume, setResume] = useState(data.profile.resume)
-  const [jd, setJd] = useState(data.profile.job_description)
-  const [names, setNames] = useState({ resume: data.profile.resume_name, job_description: data.profile.job_description_name })
-  const [message, setMessage] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const dirty = resume !== data.profile.resume || jd !== data.profile.job_description
-  // Saved versions (null = this address does not keep versions, so the controls stay hidden).
-  const [docs, setDocs] = useState<SavedDocument[] | null>(null)
-  const [picked, setPicked] = useState<{ resume: number; job_description: number }>({ resume: 0, job_description: 0 })
-  useEffect(() => {
-    practiceApi.documents().then(setDocs).catch(() => setDocs(null))
-  }, [])
-  const run = (work: Promise<unknown>, done: string) => {
-    setError(null)
-    work.then(() => setMessage(done)).catch((e: Error) => setError(e.message))
-  }
-  const versions = (kind: 'resume' | 'job_description', label: string, value: string, set: (v: string) => void) => {
-    if (!docs) return null
-    const mine = docs.filter((d) => d.kind === kind)
-    const current = mine.find((d) => d.id === picked[kind])
-    const saveNew = () => {
-      const name = window.prompt(`Name this version of the ${label.toLowerCase()}`, current ? ` (copy)` : '')?.trim()
-      if (!name) return
-      run(practiceApi.saveDocument(kind, name, value).then((d) => (setDocs([d, ...docs]), setPicked({ ...picked, [kind]: d.id }))), `Saved as "${name}".`)
-    }
-    return (
-      <div className="doc-versions">
-        <select
-          aria-label={`Saved versions of the ${label.toLowerCase()}`}
-          value={picked[kind]}
-          onChange={(e) => {
-            const d = mine.find((x) => x.id === Number(e.target.value))
-            setPicked({ ...picked, [kind]: d?.id ?? 0 })
-            if (d) (set(d.text), setMessage(`Loaded "${d.name}". Press Save to use it.`))
-          }}
-        >
-          <option value={0}>{mine.length ? `Saved versions (${mine.length})` : 'No saved versions yet'}</option>
-          {mine.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        {current && current.text !== value.trim() && (
-          <button onClick={() => run(practiceApi.updateDocument(current.id, current.name, value).then((d) => setDocs(docs.map((x) => (x.id === d.id ? d : x)))), `Updated "${current.name}".`)}>Update</button>
-        )}
-        <button disabled={!value.trim()} onClick={saveNew}>
-          Save as new
-        </button>
-        {current && (
-          <button
-            className="danger"
-            onClick={() =>
-              window.confirm(`Delete the saved version "${current.name}"?`) &&
-              run(practiceApi.deleteDocument(current.id).then(() => (setDocs(docs.filter((x) => x.id !== current.id)), setPicked({ ...picked, [kind]: 0 }))), 'Deleted.')
-            }
-          >
-            Delete
-          </button>
-        )}
-      </div>
-    )
-  }
-
-  const upload = (kind: 'resume' | 'job_description', file: File | undefined) => {
-    if (!file) return
-    setError(null)
-    setMessage(null)
-    practiceApi
-      .uploadDocument(kind, file)
-      .then((p) => {
-        setResume(p.resume)
-        setJd(p.job_description)
-        setNames({ resume: p.resume_name, job_description: p.job_description_name })
-        setMessage(`Read ${file.name}. Check the text below.`)
-        onSaved()
-      })
-      .catch((e: Error) => setError(e.message))
-  }
-  const save = () =>
-    practiceApi
-      .saveProfile({ resume, job_description: jd })
-      .then((p) => {
-        setNames({ resume: p.resume_name, job_description: p.job_description_name })
-        setMessage('Saved')
-        onSaved()
-      })
-      .catch((e: Error) => setError(e.message))
-
-  const field = (kind: 'resume' | 'job_description', label: string, value: string, set: (v: string) => void) => (
-    <div className="doc-field">
-      <div className="doc-head">
-        <label htmlFor={`doc-${kind}`}>{label}</label>
-        <label className="upload">
-          <Icon name="upload" />
-          Upload PDF, Word or text
-          <input className="visually-hidden" type="file" aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.docx,.txt,.md,.rtf,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
-        </label>
-      </div>
-      {names[kind] && <p className="muted">From {names[kind]}</p>}
-      <textarea id={`doc-${kind}`} rows={8} value={value} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
-      {versions(kind, label, value, set)}
-    </div>
-  )
-
-  return (
-    <section className="panel profile">
-      <h4>Your role</h4>
-      <p className="muted">Add the job description and your resume. They are saved to your account and used to write questions for this exact role.</p>
-      <div className="columns">
-        {field('job_description', 'Job description', jd, setJd)}
-        {field('resume', 'Your resume', resume, setResume)}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="actions">
-        {message && <span className="muted" role="status">{message}</span>}
-        <button className="primary" disabled={!dirty} onClick={() => void save()}>
-          Save
-        </button>
-      </div>
-    </section>
   )
 }

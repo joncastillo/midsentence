@@ -1992,3 +1992,18 @@ body.popout .captions { max-height: calc(100vh - 9rem); }
 .project-form input, .project-form textarea { font: inherit; padding: 10px; border-radius: 10px; width: 100%; box-sizing: border-box; min-width: 0; }
 button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
 
+
+/* The header's companion switch: same pill as the rental box, with an explanation on hover or focus. */
+.companion-box.empty { padding: 0.15rem; }
+.companion-connect { background: var(--brand-strong, #1f6f5c); }
+.companion-state { white-space: nowrap; font-weight: 600; }
+.companion-off { min-height: 1.9rem; padding: 0 0.7rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; font-size: var(--fs-xs); font-weight: 600; }
+.companion-pop { width: min(22rem, calc(100vw - 2rem)); font-weight: 400; cursor: default; }
+.companion-pop ol { margin: var(--space-2) 0 0; padding-left: 1.2rem; font-size: var(--fs-xs); display: grid; gap: 0.25rem; }
+.companion-pop code { font-size: inherit; padding: 0 0.25rem; border-radius: 4px; background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (max-width: 720px) {
+  .companion-connect { font-size: 0; padding: 0 0.6rem; }
+  .companion-connect::after { content: 'Companion'; font-size: var(--fs-sm); }
+  .companion-state { font-size: 0; }
+  .companion-pop { right: auto; left: 0; }
+}

@@ -57,11 +57,13 @@ class Turn(BaseModel):
 class Ask(BaseModel):
     instructions: str = Field(min_length=1, max_length=bridge.MAX_INSTRUCTIONS)
     history: list[Turn] = Field(default_factory=list, max_length=bridge.MAX_TURNS)
+    model: str | None = Field(default=None, max_length=40)   # the page's choice; none = the one this companion was started with
 
 
 class Question(BaseModel):
     instructions: str = Field(min_length=1, max_length=bridge.MAX_ASK)
     prompt: str = Field(min_length=1, max_length=bridge.MAX_ASK)
+    model: str | None = Field(default=None, max_length=40)
 
 
 def tunnel_loop(site: str, model: str, token: str, stop: threading.Event) -> None:
@@ -149,6 +151,16 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     cfg = load_config()
     token = secrets.token_urlsafe(32)   # for requests that come through the tunnel; made again at every start
 
+    codex = bridge.find_codex()
+    names = [*bridge.MODELS, *([bridge.CODEX] if bridge.codex_ready(codex) else [])]
+
+    def pick(wanted: str | None) -> tuple[str, str]:
+        """(the name the page uses, what the command line is given). An unknown name is refused."""
+        chosen = wanted or model
+        if chosen not in names and chosen != model:
+            raise HTTPException(422, detail="That model is not offered by this companion.")
+        return chosen, bridge.MODELS.get(chosen, chosen)
+
     def may_use(headers: Any) -> bool:
         if headers.get("origin") in bridge.ALLOWED:
             return True
@@ -205,12 +217,13 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "model": model if claude else None, "face": face_state()}
+        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": face_state()}
 
     @app.post("/warm")
     async def warm(body: Ask) -> dict[str, bool]:
-        if claude:
-            asyncio.get_running_loop().run_in_executor(None, bridge.make_ready, claude, model, body.instructions)
+        chosen, run = pick(body.model)
+        if claude and chosen != bridge.CODEX:
+            asyncio.get_running_loop().run_in_executor(None, bridge.make_ready, claude, run, body.instructions)
         return {"ok": True}
 
     @app.post("/reply")
@@ -218,10 +231,13 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not claude:
             raise HTTPException(502, detail="Claude Code (the `claude` command) was not found on this computer.")
         try:
+            chosen, run = pick(body.model)
             history = [t.model_dump() for t in body.history]
-            return {"reply": await asyncio.to_thread(bridge.next_line, claude, model, body.instructions, history)}
+            if chosen == bridge.CODEX and codex:
+                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions + bridge.RULE, bridge.conversation(history))}
+            return {"reply": await asyncio.to_thread(bridge.next_line, claude, run, body.instructions, history)}
         except RuntimeError as e:
-            raise HTTPException(502, detail=f"Claude Code could not answer: {e}") from e
+            raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
 
     @app.post("/ask")
     async def ask(body: Question) -> dict[str, str]:
@@ -229,9 +245,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not claude:
             raise HTTPException(502, detail="Claude Code (the `claude` command) was not found on this computer.")
         try:
-            return {"reply": await asyncio.to_thread(bridge.answer_once, claude, model, body.instructions, body.prompt)}
+            chosen, run = pick(body.model)
+            if chosen == bridge.CODEX and codex:
+                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions, body.prompt)}
+            return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt)}
         except RuntimeError as e:
-            raise HTTPException(502, detail=f"Claude Code could not answer: {e}") from e
+            raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
 
     @app.post("/face/start")
     def face_start() -> dict[str, Any]:

@@ -463,6 +463,29 @@ in everything a person sees (user, same day); code, package and folder names sta
     offers a face; after that the question and the spoken feedback come in her voice with her face, and the choice is
     remembered (`ms.practice.face`; "Use her picture instead" turns it off and unloads). Seen in Chromium on a test build
     against a spare-port companion: start 14 s, still there on the next question, unloaded on request.
+  - **One connection, from the header (user, 2026-12-11: "a connect to companion button at the header, so that we dont need to
+    reconnect").** `frontend/src/interview/companion.ts` holds a page-wide store (`useCompanion`, `findCompanion`, `wakeFace`,
+    `sleepFace`); `CompanionBox.tsx` in the header (hosted page only) shows Connect companion / Waking her up / Companion on +
+    Disconnect, with what it is and how to use it on hover or focus. Practice and the interview both read `link.face`; neither
+    unloads her: only Disconnect or leaving the page does. This replaced the per-screen start in Practice and the
+    keep/release timers. Loading gives up after 75 s (a full graphics card) and tells the companion to stop trying.
+    **Practice questions wait for a Start button** (user: "interview immediately starts when i click on a question"); the
+    following questions of the same run ask by themselves.
+    `scripts/register_companion_link.py` registers `midsentence://` for the Windows account (HKCU, `--remove` undoes it;
+    registered on this PC 2026-12-11): Connect opens it when nothing answers, the browser asks, and the script's `--start`
+    opens the companion in its own console unless port 8766 already answers. Whatever follows `midsentence://` is ignored.
+    **Not seen working:** the browser's prompt for the link, and the header path with her face loaded (ComfyUI was running a
+    job and the card had 6 GB free; the test showed Start gating, the hover text and the wake-up state only).
+  - **Profile tab (user, 2026-12-11: "a separate profile tab that all of the interviews could share").**
+    `frontend/src/profile/ProfileScreen.tsx`: resume and job description (with saved versions) and the projects list, moved
+    out of Practice's technical section and the interview's Settings. Practice shows a note with "Open your profile" while the
+    resume or job description is missing. The projects text (`projectsContext` in `help.ts`) now also goes to the practice
+    scorer (`evaluate`, 4,000 characters; hosted only, `practice/coach.py` has no projects) and the interviewer's instructions.
+  - **Models through the companion (user, 2026-12-11).** `/health` lists `models` (`MODELS` in the bridge: sonnet, opus,
+    fable → `claude-fable-5-2`, haiku; plus `codex` when `codex login status` succeeds); `/warm`, `/reply`, `/ask` take an
+    optional `model`. Codex = the CLI inside the Codex desktop app (`find_codex`), run as `codex exec --ephemeral -s read-only`
+    with the instructions leading the request. Checked by script: opus 1.6 s, fable 3.9 s, unknown name 422.
+    **Codex is not signed in on this PC as a command-line tool, so it is not offered and has never answered.**
   - **The companion starts the tunnel itself (user, 2026-12-11: "it should"), so a phone can use it.** At start it runs
     `cloudflared tunnel run` with the `midsentence-gpu` token (environment, not command line; log and pid in `data/logs/companion_tunnel.*`),
     opens a second door on 127.0.0.1:8001 (where the tunnel delivers; a byte pipe to its own port) and tells the site a token made

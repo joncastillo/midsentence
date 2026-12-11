@@ -1,5 +1,6 @@
 // The companion on the owner's PC (backend/midsentence/companion.py): Claude Code for her replies, and her animated face
 // with her own voice. A page open on that PC talks to it directly; a page anywhere else asks through the site.
+import { useSyncExternalStore } from 'react'
 import type { FaceFeed, Hello } from './NeuralInterviewer'
 
 export const HERE = (import.meta.env.VITE_BRIDGE as string | undefined) ?? 'http://127.0.0.1:8766' // the companion (or the plain bridge) on this computer
@@ -7,7 +8,7 @@ export const AWAY = '/api/companion' // the same companion, asked through the si
 /** Where the companion was last found. */
 export const bridge = { base: HERE }
 export const faceSocket = () => (bridge.base === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${bridge.base.replace('http', 'ws')}/face`)
-export type BridgeHealth = { ok?: boolean; model?: string; face?: object }
+export type BridgeHealth = { ok?: boolean; model?: string; models?: string[]; face?: object }
 
 /** This computer first; failing that, the owner's PC through the site. Throws when neither answers. */
 export async function bridgeHealth(waitMs: number): Promise<BridgeHealth> {
@@ -43,13 +44,17 @@ export type CompanionFace = {
 }
 
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
-export async function openCompanionFace(wanted: () => boolean = () => true): Promise<CompanionFace | null> {
+export async function openCompanionFace(wanted: () => boolean = () => true, onLost: () => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
   let face = await post<State>('/face/start')
   const began = Date.now()
   while (!face.connected) {
     if (!wanted()) return null
-    if (face.error || Date.now() - began > 180000) throw new Error(face.error ?? 'Her face took too long to start.')
+    if (face.error || Date.now() - began > 75000) {
+      // Usually the graphics card is full (another program holds it): stop trying, so it is not left half loaded.
+      void fetch(`${bridge.base}/face/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
+      throw new Error(face.error ?? "Her face took too long to load. The PC's graphics card is probably busy with something else.")
+    }
     await new Promise((r) => setTimeout(r, 1500))
     face = ((await (await fetch(`${bridge.base}/health`)).json()) as { face: State }).face
   }
@@ -85,6 +90,10 @@ export async function openCompanionFace(wanted: () => boolean = () => true): Pro
       }
     }
   })
+  ws.onclose = () => {
+    done?.()
+    onLost()
+  }
   return {
     feed,
     say: (text) =>
@@ -113,26 +122,96 @@ export async function openCompanionFace(wanted: () => boolean = () => true): Pro
   }
 }
 
-// Practice keeps her face loaded between questions: leaving one question and opening the next must not cost twenty seconds.
-let kept: { face: CompanionFace; timer: ReturnType<typeof setTimeout> | null } | null = null
-export const keptFace = () => {
-  if (kept?.timer) clearTimeout(kept.timer)
-  if (kept) kept.timer = null
-  return kept?.face ?? null
+// One connection for the whole page, switched on from the header: Practice and the mock interview both use it, and her
+// face stays loaded while you move between them. It ends when you disconnect, or when the page goes away.
+export type Link = {
+  found: boolean // a companion (or the plain bridge) answered
+  model: string | null // the model it uses when the page names none
+  models: string[] // what it offers: Claude Code's sonnet, opus, fable, haiku, and codex when that is signed in
+  hasFace: boolean // it can animate her (the plain bridge cannot)
+  face: CompanionFace | null // loaded and connected
+  waking: boolean
+  note: string | null // why the last try failed, in words for the person
 }
-export const keepFace = (face: CompanionFace) => {
-  kept = { face, timer: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, face: null, waking: false, note: null }
+const watchers = new Set<() => void>()
+const set = (next: Partial<Link>) => {
+  link = { ...link, ...next }
+  watchers.forEach((w) => w())
 }
-/** Nobody is looking at her now: unload after a minute unless she is wanted again. `now` unloads (or just lets go) at once. */
-export function releaseFace(now = false, unload = true) {
-  if (!kept) return
-  if (kept.timer) clearTimeout(kept.timer)
-  const mine = kept
-  const end = () => {
-    mine.face.close(unload)
-    if (kept === mine) kept = null
+export const companionLink = () => link
+export const useCompanion = () =>
+  useSyncExternalStore(
+    (w) => {
+      watchers.add(w)
+      return () => watchers.delete(w)
+    },
+    companionLink,
+  )
+
+/** Looks for the companion. A short wait is the quiet look at page load; a long one leaves time to answer the browser's question. */
+export async function findCompanion(waitMs: number): Promise<boolean> {
+  try {
+    const d = await bridgeHealth(waitMs)
+    set({ found: true, model: d.model ?? 'sonnet', models: d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, note: null })
+    return true
+  } catch {
+    if (waitMs <= 5000) return false
+    let state = ''
+    try {
+      state = (await navigator.permissions.query({ name: 'local-network-access' as PermissionName })).state
+    } catch {
+      /* a browser without that permission */
+    }
+    set({
+      found: false,
+      note:
+        state === 'denied'
+          ? 'This browser is blocking the site from reaching this computer. Click the icon at the left of the address bar, open Site settings, set "Local network access" to Allow, then reload.'
+          : 'No companion answered. Start it on the PC (make companion) and, if the browser asks, allow the site to reach this computer.',
+    })
+    return false
   }
-  if (now) end()
-  else mine.timer = setTimeout(end, 60000)
 }
-if (typeof window !== 'undefined') window.addEventListener('pagehide', () => releaseFace(true))
+
+/**
+ * Asks Windows to start the companion through the midsentence:// link (scripts/register_companion_link.py registers it).
+ * Where the link is not registered nothing happens. Never on a phone: there is no companion to start there.
+ */
+export function launchCompanion() {
+  if (/iPhone|iPad|Android/i.test(navigator.userAgent)) return
+  if (/Chrome\//.test(navigator.userAgent)) {
+    location.href = 'midsentence://start' // Chromium stays on the page and shows its own "Open MidSentence?" question
+    return
+  }
+  const frame = document.createElement('iframe') // other browsers would leave the page for an error
+  frame.style.display = 'none'
+  frame.src = 'midsentence://start'
+  document.body.appendChild(frame)
+  setTimeout(() => frame.remove(), 3000)
+}
+
+let waking: Promise<CompanionFace | null> | null = null
+/** Loads her face (once: a second caller waits for the same one). Throws with a message when it cannot. */
+export function wakeFace(): Promise<CompanionFace | null> {
+  if (link.face) return Promise.resolve(link.face)
+  if (waking) return waking
+  set({ waking: true, note: null })
+  waking = openCompanionFace(undefined, () => set({ face: null }))
+    .then((face) => {
+      set({ face, waking: false })
+      return face
+    })
+    .catch((e: Error) => {
+      set({ waking: false, note: e.message })
+      throw e
+    })
+    .finally(() => (waking = null))
+  return waking
+}
+/** Lets her go and gives the graphics memory back. */
+export function sleepFace() {
+  link.face?.close(true)
+  set({ face: null })
+}
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => link.face?.close(true))

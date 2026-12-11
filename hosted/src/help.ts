@@ -93,20 +93,31 @@ To improve:
 Then, for each question they answered, one line: "Q: <the question in six words or fewer> - N/5 - <one piece of advice>"
 `
 
+/**
+ * The person's projects as reference text for a prompt: what they wrote, then an excerpt of each README while there is
+ * room. `room` is the number of characters for all of them together, so one long README cannot crowd out the others.
+ */
+export async function projectsContext(env: Env, userId: number, room: number): Promise<string> {
+  const projects = await list(env, userId)
+  const readme = Math.max(400, Math.min(2500, Math.floor(room / Math.max(1, projects.length) / 2)))
+  let out = ''
+  for (const p of projects) {
+    const about = p.readme ? `From its README:\n${p.readme.slice(0, readme)}\n` : ''
+    const head = `\nCandidate's project "${p.name}"${p.url ? ` (${p.url})` : ''}:\n${p.description ? p.description.slice(0, 1500) + '\n' : ''}`
+    const entry = head.length + about.length <= room ? head + about : head
+    if (entry.length > room) continue
+    room -= entry.length
+    out += entry
+  }
+  return out
+}
+
 /** The coach's instructions with this person's material, and the request itself. Any language model can take the pair. */
 export async function helpPrompt(env: Env, userId: number, profile: { resume: string; job_description: string }, turns: Turn[], review = false): Promise<{ instructions: string; prompt: string }> {
   let context = ''
   if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
   if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 5000)}\n`
-  const projects = await list(env, userId)
-  let room = 14000 // characters for all projects together, so one long README cannot crowd out the others
-  for (const p of projects) {
-    const about = p.readme ? `From its README:\n${p.readme.slice(0, 2500)}\n` : ''
-    const entry = `\nCandidate's project "${p.name}"${p.url ? ` (${p.url})` : ''}:\n${p.description ? p.description.slice(0, 1500) + '\n' : ''}${about}`
-    if (entry.length > room) continue
-    room -= entry.length
-    context += entry
-  }
+  context += await projectsContext(env, userId, 14000)
   const said = (review ? turns.slice(-40) : turns.slice(-8))
     .map((t) => `${t.role === 'candidate' ? 'Candidate' : 'Interviewer'}: ${review ? t.text.slice(0, 1500) : t.text}`)
     .join('\n\n')

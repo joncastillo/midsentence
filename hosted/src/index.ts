@@ -10,7 +10,7 @@ import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, re
 import { enforceRental, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
-import { helpPrompt, projectsRoute } from './help'
+import { helpPrompt, projectsContext, projectsRoute } from './help'
 
 export interface Env {
   DB: D1Database
@@ -257,7 +257,7 @@ async function interviewerPrompt(env: Env, userId: number): Promise<string> {
   let context = ''
   if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
   if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
-  return INTERVIEWER + context
+  return INTERVIEWER + context + (await projectsContext(env, userId, 5000))
 }
 
 type CourseData = {
@@ -485,6 +485,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
       passAverage: COURSE.pass_average,
       previous: last ? (JSON.parse(last.feedback_json) as { scores?: unknown; improvements?: unknown }) : null,
       profile,
+      projects: await projectsContext(env, user.id, 4000),
     })
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
@@ -624,6 +625,7 @@ export default {
         let context = ''
         if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
         if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 3000)}\n`
+        context += await projectsContext(env, user.id, 4000)
         const r = await loadRuntime(env)
         return json({ instructions: INTERVIEWER + context, voice: r?.voice || 'emma', language: 'en' })
       }

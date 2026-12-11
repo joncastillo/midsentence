@@ -59,6 +59,12 @@ const PATHS = {
     </>
   ),
   retry: <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" />,
+  profile: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </>
+  ),
   upload: <path d="M12 16V5m-5 5 5-5 5 5M5 19h14" />,
   spark: <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />,
 } satisfies Record<string, ReactNode>

@@ -1,0 +1,242 @@
+import { useEffect, useState } from 'react'
+import { Icon } from '../Icons'
+import { practiceApi, type CourseResponse, type SavedDocument } from '../practice/practiceApi'
+
+type Project = { id: number; name: string; url: string; description: string; readme_chars: number }
+type Draft = { id: number; name: string; url: string; description: string } // id 0 = a new project
+
+async function call<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+  const r = await fetch(path, method === 'GET' ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'That did not work.')
+  return r.json() as Promise<T>
+}
+
+/** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview. */
+export function ProfileScreen() {
+  const [data, setData] = useState<CourseResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => practiceApi.course().then(setData).catch((e: Error) => setError(e.message))
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!data)
+    return (
+      <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>
+        {error ?? 'Loading your profile…'}
+      </p>
+    )
+  return (
+    <div className="practice">
+      <p className="lede">Tell your coach about the role and about you. Practice and the mock interview both use what is here.</p>
+      <DocumentsEditor data={data} onSaved={load} />
+      <ProjectsEditor />
+    </div>
+  )
+}
+
+function ProjectsEditor() {
+  const [projects, setProjects] = useState<Project[] | null>(null) // null = this address does not keep projects
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [projectNote, setProjectNote] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    call<{ projects: Project[] }>('/api/interview/projects')
+      .then((d) => setProjects(d.projects))
+      .catch(() => setProjects(null))
+  }, [])
+  const saveProject = async () => {
+    if (!draft) return
+    setSaving(true)
+    setProjectNote(null)
+    try {
+      const body = { name: draft.name, url: draft.url, description: draft.description }
+      const d = draft.id ? await call<{ projects: Project[] }>(`/api/interview/projects/${draft.id}`, body, 'PUT') : await call<{ projects: Project[] }>('/api/interview/projects', body)
+      setProjects(d.projects)
+      setDraft(null)
+    } catch (e) {
+      setProjectNote(e instanceof Error ? e.message : 'The project could not be saved.')
+    }
+    setSaving(false)
+  }
+  const removeProject = (id: number) =>
+    call<{ projects: Project[] }>(`/api/interview/projects/${id}`, {}, 'DELETE')
+      .then((d) => setProjects(d.projects))
+      .catch((e: Error) => setProjectNote(e.message))
+  if (!projects) return null
+  return (
+    <section className="panel profile projects">
+      <h4>Your projects</h4>
+      <p className="muted">
+        Things you have built or led, in your own words. The coach suggests which one to use for a question; for a public GitHub address the site also reads the project's README.
+      </p>
+              {projects.map((p) => (
+                <div key={p.id} className="project">
+                  <div className="project-text">
+                    <strong>{p.name}</strong>
+                    {p.url && (
+                      <a href={p.url} target="_blank" rel="noreferrer">
+                        {p.url.replace(/^https?:\/\//, '')}
+                      </a>
+                    )}
+                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '…' : p.description}</p>}
+                    {/^https:\/\/github\.com\//.test(p.url) && (
+                      <p className="muted small-text">{p.readme_chars ? 'README read.' : 'README could not be read (private or missing): only your description is used.'}</p>
+                    )}
+                  </div>
+                  <div className="actions">
+                    <button onClick={() => setDraft({ id: p.id, name: p.name, url: p.url, description: p.description })}>Edit</button>
+                    <button onClick={() => void removeProject(p.id)}>Remove</button>
+                  </div>
+                </div>
+              ))}
+              {draft ? (
+                <div className="project-form">
+                  <input aria-label="Project name" placeholder="Name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                  <input aria-label="Project address" placeholder="https://github.com/you/project (optional)" maxLength={300} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+                  <textarea
+                    aria-label="Project description"
+                    placeholder="What it is, what you did, the hard parts, results and numbers"
+                    rows={5}
+                    maxLength={4000}
+                    value={draft.description}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  />
+                  <div className="actions">
+                    <button className="primary" disabled={saving || !(draft.url.trim() || draft.description.trim())} onClick={() => void saveProject()}>
+                      {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add project'}
+                    </button>
+                    <button onClick={() => setDraft(null)}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <button onClick={() => setDraft({ id: 0, name: '', url: '', description: '' })}>Add a project</button>
+              )}
+              {projectNote && <p className="error small-text" role="alert">{projectNote}</p>}
+            </section>
+  )
+}
+
+function DocumentsEditor({ data, onSaved }: { data: CourseResponse; onSaved: () => unknown }) {
+  const [resume, setResume] = useState(data.profile.resume)
+  const [jd, setJd] = useState(data.profile.job_description)
+  const [names, setNames] = useState({ resume: data.profile.resume_name, job_description: data.profile.job_description_name })
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const dirty = resume !== data.profile.resume || jd !== data.profile.job_description
+  // Saved versions (null = this address does not keep versions, so the controls stay hidden).
+  const [docs, setDocs] = useState<SavedDocument[] | null>(null)
+  const [picked, setPicked] = useState<{ resume: number; job_description: number }>({ resume: 0, job_description: 0 })
+  useEffect(() => {
+    practiceApi.documents().then(setDocs).catch(() => setDocs(null))
+  }, [])
+  const run = (work: Promise<unknown>, done: string) => {
+    setError(null)
+    work.then(() => setMessage(done)).catch((e: Error) => setError(e.message))
+  }
+  const versions = (kind: 'resume' | 'job_description', label: string, value: string, set: (v: string) => void) => {
+    if (!docs) return null
+    const mine = docs.filter((d) => d.kind === kind)
+    const current = mine.find((d) => d.id === picked[kind])
+    const saveNew = () => {
+      const name = window.prompt(`Name this version of the ${label.toLowerCase()}`, current ? ` (copy)` : '')?.trim()
+      if (!name) return
+      run(practiceApi.saveDocument(kind, name, value).then((d) => (setDocs([d, ...docs]), setPicked({ ...picked, [kind]: d.id }))), `Saved as "${name}".`)
+    }
+    return (
+      <div className="doc-versions">
+        <select
+          aria-label={`Saved versions of the ${label.toLowerCase()}`}
+          value={picked[kind]}
+          onChange={(e) => {
+            const d = mine.find((x) => x.id === Number(e.target.value))
+            setPicked({ ...picked, [kind]: d?.id ?? 0 })
+            if (d) (set(d.text), setMessage(`Loaded "${d.name}". Press Save to use it.`))
+          }}
+        >
+          <option value={0}>{mine.length ? `Saved versions (${mine.length})` : 'No saved versions yet'}</option>
+          {mine.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+        {current && current.text !== value.trim() && (
+          <button onClick={() => run(practiceApi.updateDocument(current.id, current.name, value).then((d) => setDocs(docs.map((x) => (x.id === d.id ? d : x)))), `Updated "${current.name}".`)}>Update</button>
+        )}
+        <button disabled={!value.trim()} onClick={saveNew}>
+          Save as new
+        </button>
+        {current && (
+          <button
+            className="danger"
+            onClick={() =>
+              window.confirm(`Delete the saved version "${current.name}"?`) &&
+              run(practiceApi.deleteDocument(current.id).then(() => (setDocs(docs.filter((x) => x.id !== current.id)), setPicked({ ...picked, [kind]: 0 }))), 'Deleted.')
+            }
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  const upload = (kind: 'resume' | 'job_description', file: File | undefined) => {
+    if (!file) return
+    setError(null)
+    setMessage(null)
+    practiceApi
+      .uploadDocument(kind, file)
+      .then((p) => {
+        setResume(p.resume)
+        setJd(p.job_description)
+        setNames({ resume: p.resume_name, job_description: p.job_description_name })
+        setMessage(`Read ${file.name}. Check the text below.`)
+        onSaved()
+      })
+      .catch((e: Error) => setError(e.message))
+  }
+  const save = () =>
+    practiceApi
+      .saveProfile({ resume, job_description: jd })
+      .then((p) => {
+        setNames({ resume: p.resume_name, job_description: p.job_description_name })
+        setMessage('Saved')
+        onSaved()
+      })
+      .catch((e: Error) => setError(e.message))
+
+  const field = (kind: 'resume' | 'job_description', label: string, value: string, set: (v: string) => void) => (
+    <div className="doc-field">
+      <div className="doc-head">
+        <label htmlFor={`doc-${kind}`}>{label}</label>
+        <label className="upload">
+          <Icon name="upload" />
+          Upload PDF, Word or text
+          <input className="visually-hidden" type="file" aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.docx,.txt,.md,.rtf,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
+        </label>
+      </div>
+      {names[kind] && <p className="muted">From {names[kind]}</p>}
+      <textarea id={`doc-${kind}`} rows={8} value={value} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
+      {versions(kind, label, value, set)}
+    </div>
+  )
+
+  return (
+    <section className="panel profile">
+      <h4>Your role</h4>
+      <p className="muted">The job you are going for and your resume. Questions are written from them, and scores, hints and reviews refer to them.</p>
+      <div className="columns">
+        {field('job_description', 'Job description', jd, setJd)}
+        {field('resume', 'Your resume', resume, setResume)}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        {message && <span className="muted" role="status">{message}</span>}
+        <button className="primary" disabled={!dirty} onClick={() => void save()}>
+          Save
+        </button>
+      </div>
+    </section>
+  )
+}

@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
+import { CompanionBox } from './CompanionBox'
 import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
 import { HostedRentalBox, OrphanCheck, PcRentalBox, RentalHud } from './RentalHud'
 import { Settings } from './Settings'
 import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
+import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Practice', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Practice', 'Mock interview', 'Profile', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 const PHASE: Partial<Record<Screen, string>> = {
@@ -20,6 +22,7 @@ const PHASE: Partial<Record<Screen, string>> = {
 const TAB: Record<Screen, { label: string; icon: IconName }> = {
   Practice: { label: 'Practice', icon: 'practice' },
   'Mock interview': { label: 'Interview', icon: 'interview' },
+  Profile: { label: 'Profile', icon: 'profile' },
   Progress: { label: 'Progress', icon: 'progress' },
   Models: { label: 'Models', icon: 'models' },
   Settings: { label: 'Settings', icon: 'settings' },
@@ -108,6 +111,7 @@ export default function App() {
           ))}
         </nav>
         <div className="account">
+          {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
           {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
           {!health && <span className="status-pill" role="status">Offline</span>}
           <span className="account-name">{user.name}</span>
@@ -127,7 +131,8 @@ export default function App() {
           </p>
         )}
         {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
-        {screen === 'Practice' && <PracticeScreen />}
+        {screen === 'Practice' && <PracticeScreen onProfile={() => setScreen('Profile')} />}
+        {screen === 'Profile' && <ProfileScreen />}
         {screen === 'Mock interview' && <InterviewScreen />}
         {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         {PHASE[screen] && (
