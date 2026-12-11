@@ -21,9 +21,9 @@ COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled.safetensors", "qwen_image_vae.safetensors"
 SIZE = 1024   # the original portrait is 1024 x 1024
 # The face worker needs one front-facing head and shoulders; the description only fills in who she or he is.
-FRAME = ("Studio portrait photograph of an invented person who resembles no real or famous person, head and shoulders, facing the camera "
+FRAME = ("Studio portrait photograph of an invented character (a person, or whatever the description says) who resembles no real or famous person, head and shoulders, facing the camera "
          "squarely, looking into the lens, mouth closed with a slight friendly smile, both eyes open, face evenly lit and fully "
-         "visible, nothing covering the face, plain softly blurred office background, sharp focus, natural skin. The person: ")
+         "visible, nothing covering the face, plain softly blurred office background, sharp focus. The character: ")
 KEEP = 12   # candidates kept on disk
 
 

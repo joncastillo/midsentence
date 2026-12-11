@@ -11,6 +11,8 @@ async function companion<T>(path: string, body?: unknown): Promise<T> {
   } catch {
     throw new Error('The companion is not running on this computer. Start it (make companion) and open this page on the same PC.')
   }
+  // A companion started before this tab existed has no such address.
+  if (r.status === 404 && path !== '/face/picture') throw new Error('The companion running on this PC is an older version. Close its window, start it again (make companion) and try once more.')
   const d = (await r.json().catch(() => ({}))) as T & { detail?: unknown }
   if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'The companion refused that.')
   return d
@@ -93,14 +95,14 @@ export function InterviewerScreen() {
         <div className="face-form">
           <h3>Her face</h3>
           <p className="muted">
-            Describe an invented person and Krea draws a portrait on this PC. Pick one and it becomes the interviewer: her still picture on the site, and her moving face
+            Describe an invented person or character and Krea draws a portrait on this PC. Pick one and it becomes the interviewer: her still picture on the site, and her moving face
             the next time the companion connects. This needs the companion and ComfyUI with Krea 2 running on this PC.
           </p>
           <label>
             <span className="eyebrow">Who is she or he?</span>
             <textarea rows={4} maxLength={600} value={wish} onChange={(e) => setWish(e.target.value)} />
           </label>
-          <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist.</p>
+          <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
               {busy === 'create' ? 'Drawing… (about fifteen seconds, longer if ComfyUI is busy)' : made.length ? 'Draw another' : 'Draw a face'}
