@@ -276,7 +276,8 @@ stays at the foot (user, 2026-12-11; last blocks of `App.css`).
 and Progress ones were never looked at in the page). An open question cross-fades the window's picture into its own (`Drill.tsx` sets
 `--window-art`, `data-backdrop='question'`) and back on the way out.
 **Pictures are never altered** (user, 2026-12-11): no tint, brightness, contrast or saturation on any picture or behind
-any pane, in either theme (`--backdrop-tint` is transparent, `--glass-blur` is blur only).
+any pane, in either theme (`--backdrop-tint` is transparent, `--glass-blur` is blur only). In the light theme the frame around the window is a plain pale colour, not
+the blurred picture (it read as a saturated glow), and words on the picture have no white glow.
 **Light theme (user, 2026-12-11: "light mode is terrible"):** its own picture (`art/forest_light.jpg`, a pale timber and
 glass room in a birch forest; `--window-art` is set per theme in `index.css`), pale green-white glass, deep green for
 selection, dark text on the picture (`--on-art`). The icon (`Icons.tsx`, `favicon.svg`, `logo.svg`) is a green square

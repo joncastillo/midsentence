@@ -2946,3 +2946,9 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .drill-options > * { flex: none; }
 .drill-options .actions > button { font-size: var(--text-sm); gap: 0.35rem; }
 .drill-options .actions > button:first-child { flex: 1.9 1 0; }
+
+/* Light theme (user, 2026-12-11: "still saturating"): no blurred copy of the picture around the window (blurring a bright
+   picture smears it into a vivid glow) and no white glow behind the words written on the picture. A plain pale frame. */
+@media (min-width: 56.25em) { :root:not([data-theme='dark']) body::before { background: var(--bg); filter: none; } }
+:root:not([data-theme='dark']) :is(.wordmark, .home-title, main > .page-title, .link.back, .saved-back, .regen-done) { text-shadow: none; }
+:root:not([data-theme='dark']) #root:has(.shell) { box-shadow: 0 0 0 5px var(--bezel), 0 0 0 6px rgb(20 50 34 / 0.12), 0 30px 70px -30px rgb(20 50 34 / 0.35); }
