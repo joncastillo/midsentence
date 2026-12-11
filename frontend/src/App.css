@@ -1974,3 +1974,9 @@ dd input[type='number'] {
 .splat-canvas canvas { width: 100% !important; height: 100% !important; display: block; }
 .splat-note { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; margin: 0; }
 
+
+/* The conversation in a window of its own */
+body.popout { margin: 0; padding: 12px; min-height: 100vh; box-sizing: border-box; }
+body.popout .captions { max-height: none; }
+button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
+

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
@@ -18,6 +19,20 @@ const SPEECH_LEVEL = 0.07 // same guess as the practice drill
 const LOCAL = 'http://127.0.0.1:11434' // Ollama on the visitor's own computer, when it is running and allows this site
 const BRIDGE = 'http://127.0.0.1:8766' // scripts/claude_bridge.py: Claude Code on the visitor's own computer
 const KEY = 'ms.talk.model'
+const HEAR_KEY = 'ms.talk.hearing' // 'browser' = the browser's own speech recognition (instant), 'site' = Whisper on the site
+
+// The browser's own recognition writes the words while you speak, so nothing is waited for after your pause.
+type Recognition = {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null
+  onend: (() => void) | null
+  onerror: (() => void) | null
+  start(): void
+  stop(): void
+}
+const BrowserRecognition = (window as unknown as Record<string, (new () => Recognition) | undefined>).SpeechRecognition ?? (window as unknown as Record<string, (new () => Recognition) | undefined>).webkitSpeechRecognition
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -60,7 +75,15 @@ export function TurnInterview() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [pause, setPause] = useState(() => Math.min(4, Math.max(1, Number(localStorage.getItem(PAUSE_KEY)) || 1.8)))
+  const [pause, setPause] = useState(() => Math.min(4, Math.max(1, Number(localStorage.getItem(PAUSE_KEY)) || 1.5)))
+  const [hearing, setHearing] = useState<'browser' | 'site'>(() => (BrowserRecognition && localStorage.getItem(HEAR_KEY) !== 'site' ? 'browser' : 'site'))
+  const hearingNow = useRef(hearing)
+  hearingNow.current = hearing
+  const [heard, setHeard] = useState('') // your words as the browser hears them
+  const [pop, setPop] = useState<Window | null>(null) // the conversation in a window of its own
+  const popNow = useRef<Window | null>(null)
+  popNow.current = pop
+  const lastLine = useRef<HTMLDivElement | null>(null)
   const pauseNow = useRef(pause)
   pauseNow.current = pause
   const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
@@ -119,6 +142,8 @@ export function TurnInterview() {
         if (waitMs > 5000) localStorage.setItem(KEY, id)
       }
       setBridgeNote(null)
+      // Have Claude Code started and waiting before the first question is needed.
+      void call<{ instructions: string }>('/api/interview/setup').then((s) => call(`${BRIDGE}/warm`, { instructions: s.instructions })).catch(() => {})
     } catch {
       if (waitMs <= 5000) return // the quiet look at page load: say nothing
       let state = ''
@@ -137,7 +162,7 @@ export function TurnInterview() {
 
   /** Records until you pause (or press Done); resolves with the recording, or null when nothing was said. */
   const listen = (stream: MediaStream, mine: number) =>
-    new Promise<Blob | null>((resolve) => {
+    new Promise<{ blob: Blob; text: string } | null>((resolve) => {
       const media = new MediaRecorder(stream)
       const chunks: Blob[] = []
       media.ondataavailable = (e) => e.data.size && chunks.push(e.data)
@@ -149,6 +174,32 @@ export function TurnInterview() {
       const samples = new Uint8Array(analyser.fftSize)
       let spoke = 0
       let silent = 0
+      let words = ''
+      let partial = ''
+      let recEnded = true
+      let rec: Recognition | null = null
+      if (hearingNow.current === 'browser' && BrowserRecognition) {
+        try {
+          rec = new BrowserRecognition()
+          rec.continuous = true
+          rec.interimResults = true
+          rec.lang = 'en-US'
+          rec.onresult = (e) => {
+            partial = ''
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+              if (e.results[i].isFinal) words += e.results[i][0].transcript + ' '
+              else partial += e.results[i][0].transcript
+            }
+            setHeard((words + partial).trim())
+          }
+          rec.onend = () => (recEnded = true)
+          rec.onerror = () => (recEnded = true)
+          rec.start()
+          recEnded = false
+        } catch {
+          rec = null
+        }
+      }
       const finish = () => {
         if (media.state !== 'inactive') media.stop()
       }
@@ -170,7 +221,20 @@ export function TurnInterview() {
         void audio.close()
         setLevel(0)
         endTurn.current = null
-        resolve(mine === run.current && spoke >= MIN_SPEECH_S ? new Blob(chunks, { type: media.mimeType }) : null)
+        const ok = mine === run.current && spoke >= MIN_SPEECH_S
+        const done = () => {
+          setHeard('')
+          resolve(ok ? { blob: new Blob(chunks, { type: media.mimeType }), text: (words + partial).trim() } : null)
+        }
+        if (!rec || recEnded) return done()
+        rec.stop() // the last words usually arrive within a moment of stopping
+        const began = Date.now()
+        const wait = setInterval(() => {
+          if (recEnded || Date.now() - began > 700) {
+            clearInterval(wait)
+            done()
+          }
+        }, 40)
       }
       media.start(1000)
     })
@@ -235,10 +299,12 @@ export function TurnInterview() {
         let said = ''
         while (!said && mine === run.current) {
           setPhase('listening')
-          const blob = await listen(stream, mine)
-          if (!blob) continue
-          setPhase('transcribing')
-          said = (await practiceApi.transcribe(blob)).text.trim()
+          const got = await listen(stream, mine)
+          if (!got) continue
+          said = got.text
+          if (said) break
+          setPhase('transcribing') // the browser heard nothing usable: the site's Whisper reads the recording
+          said = (await practiceApi.transcribe(got.blob)).text.trim()
         }
         if (said) add({ role: 'candidate', text: said })
       }
@@ -258,6 +324,35 @@ export function TurnInterview() {
     setPhase('idle')
     setLevel(0)
   }
+
+  /** Moves the conversation into a small window of its own (kept on top where the browser can do that). */
+  const popOut = async () => {
+    let w: Window | null = null
+    const onTop = (window as unknown as { documentPictureInPicture?: { requestWindow(o: object): Promise<Window> } }).documentPictureInPicture
+    try {
+      w = onTop ? await onTop.requestWindow({ width: 400, height: 560 }) : null
+    } catch {
+      w = null
+    }
+    w ??= window.open('', 'midsentence-conversation', 'popup,width=400,height=600')
+    if (!w) return setError('The browser blocked the window. Allow pop-ups for this site and try again.')
+    w.document.title = 'MidSentence conversation'
+    for (const a of document.documentElement.attributes) w.document.documentElement.setAttribute(a.name, a.value)
+    w.document.head.querySelectorAll('link[rel=stylesheet], style').forEach((n) => n.remove())
+    document.querySelectorAll('link[rel=stylesheet], style').forEach((n) => {
+      const copy = n.cloneNode(true) as HTMLElement
+      if (n instanceof HTMLLinkElement) (copy as HTMLLinkElement).href = n.href
+      w.document.head.appendChild(copy)
+    })
+    w.document.body.className = 'popout'
+    w.document.body.replaceChildren()
+    w.addEventListener('pagehide', () => setPop(null))
+    setPop(w)
+  }
+  useEffect(() => () => popNow.current?.close(), [])
+  useEffect(() => {
+    void lastLine.current?.scrollIntoView({ block: 'nearest' }) // newer browsers return a promise here: an effect must not
+  }, [turns, heard])
 
   const live = phase !== 'idle'
   const status: Record<Phase, string> = {
@@ -352,6 +447,22 @@ export function TurnInterview() {
                 {bridgeNote && <p className="error small-text" role="alert">{bridgeNote}</p>}
               </div>
             )}
+            {BrowserRecognition && (
+              <label className="talk-model">
+                <span>Hearing you</span>
+                <select
+                  value={hearing}
+                  onChange={(e) => {
+                    const h = e.target.value === 'site' ? 'site' : 'browser'
+                    setHearing(h)
+                    localStorage.setItem(HEAR_KEY, h)
+                  }}
+                >
+                  <option value="browser">This browser, as you speak (fastest)</option>
+                  <option value="site">The site's Whisper, after your pause (slower)</option>
+                </select>
+              </label>
+            )}
             <label className="talk-model">
               <span>She answers after a pause of {pause.toFixed(1)} s</span>
               <input
@@ -370,17 +481,55 @@ export function TurnInterview() {
           </div>
         </details>
       )}
-      {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
-      {turns.length > 0 && (
-        <section className="panel captions" aria-label="Conversation" aria-live="polite">
-          {turns.map((t, i) => (
-            <p key={i} className={t.role === 'candidate' ? 'muted' : undefined}>
-              {t.role === 'candidate' ? 'You: ' : ''}
-              {t.text}
+      {(() => {
+        const controls = live && (
+          <div className="actions">
+            {phase === 'speaking' && <button onClick={stopSpeaking}>Interrupt</button>}
+            {phase === 'listening' && <button onClick={() => endTurn.current?.()}>Done</button>}
+            <button onClick={stop}>End the interview</button>
+          </div>
+        )
+        const conversation = (
+          <>
+            {live && <p className="muted" aria-live="polite">{status[phase]}</p>}
+            {(turns.length > 0 || heard) && (
+              <section className="panel captions" aria-label="Conversation" aria-live="polite">
+                {turns.map((t, i) => (
+                  <p key={i} className={t.role === 'candidate' ? 'muted' : undefined}>
+                    {t.role === 'candidate' ? 'You: ' : ''}
+                    {t.text}
+                  </p>
+                ))}
+                {heard && <p className="muted">You: {heard}…</p>}
+                <div ref={lastLine} aria-hidden="true" />
+              </section>
+            )}
+          </>
+        )
+        if (pop)
+          return (
+            <>
+              <p className="muted">
+                The conversation is in its own window. <button className="link" onClick={() => pop.close()}>Bring it back</button>
+              </p>
+              {createPortal(
+                <>
+                  {controls}
+                  {conversation}
+                </>,
+                pop.document.body,
+              )}
+            </>
+          )
+        return (
+          <>
+            {conversation}
+            <p>
+              <button className="link" onClick={() => void popOut()}>Open the conversation in its own window</button>
             </p>
-          ))}
-        </section>
-      )}
+          </>
+        )
+      })()}
     </div>
   )
 }

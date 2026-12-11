@@ -13,6 +13,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -40,6 +41,57 @@ RULE = (
 
 one_at_a_time = threading.Lock()
 workdir = Path(tempfile.mkdtemp(prefix="midsentence_bridge_"))  # empty: Claude Code finds no project to read
+warm: dict = {"key": None, "proc": None}  # one Claude Code already started and waiting for the next question
+
+
+def spawn(claude: str, model: str, instructions: str) -> subprocess.Popen:
+    """Starts Claude Code and leaves it waiting on stdin: starting it is half of the wait, so it is done ahead of time."""
+    system = workdir / f"system_{hashlib.sha256(instructions.encode()).hexdigest()[:16]}.txt"
+    system.write_text(instructions + RULE, encoding="utf-8")
+    return subprocess.Popen(
+        [claude, "-p", "--model", model, "--effort", "low", "--system-prompt-file", str(system), "--tools", "",
+         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=workdir,
+    )
+
+
+def make_ready(claude: str, model: str, instructions: str) -> None:
+    """Keeps one started process for these instructions; a process for other instructions is dropped."""
+    with one_at_a_time:
+        key = (model, instructions)
+        proc = warm["proc"]
+        if proc and proc.poll() is None and warm["key"] == key:
+            return
+        if proc and proc.poll() is None:
+            proc.kill()
+        warm["key"], warm["proc"] = key, spawn(claude, model, instructions)
+
+
+def ask(proc: subprocess.Popen, prompt: str) -> str:
+    """One question to one process (each is used once, so nothing of an earlier conversation is carried along)."""
+    guard = threading.Timer(90, proc.kill)
+    guard.start()
+    try:
+        assert proc.stdin and proc.stdout
+        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
+        proc.stdin.flush()
+        for line in proc.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("type") == "result":
+                text = str(event.get("result") or "").strip()
+                if event.get("is_error") or not text:
+                    raise RuntimeError(text[:300] or "Claude Code gave no answer.")
+                return text
+        raise RuntimeError("Claude Code stopped without answering.")
+    except OSError as e:
+        raise RuntimeError(str(e)[:300]) from None
+    finally:
+        guard.cancel()
+        proc.kill()
 
 
 def next_line(claude: str, model: str, instructions: str, history: list[dict]) -> str:
@@ -48,22 +100,21 @@ def next_line(claude: str, model: str, instructions: str, history: list[dict]) -
         prompt = f"The conversation so far:\n\n{said}\n\nYour next line:"
     else:
         prompt = OPENING
-    system = workdir / "system.txt"
-    system.write_text(instructions + RULE, encoding="utf-8")
     with one_at_a_time:
-        done = subprocess.run(
-            [claude, "-p", "--model", model, "--effort", "low", "--system-prompt-file", str(system), "--tools", "",
-             "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "json"],
-            input=prompt, capture_output=True, text=True, encoding="utf-8", cwd=workdir, timeout=90,
-        )
+        proc, key = warm["proc"], warm["key"]
+        warm["proc"] = warm["key"] = None
+    started = bool(proc and proc.poll() is None and key == (model, instructions))
+    if proc and not started and proc.poll() is None:
+        proc.kill()
     try:
-        out = json.loads(done.stdout)
-    except ValueError:
-        raise RuntimeError((done.stderr or done.stdout or "Claude Code gave no answer.").strip()[:300]) from None
-    if out.get("is_error") or not str(out.get("result", "")).strip():
-        raise RuntimeError(str(out.get("result") or "Claude Code gave no answer.")[:300])
-    return str(out["result"]).strip()
-
+        try:
+            return ask(proc if started else spawn(claude, model, instructions), prompt)
+        except RuntimeError:
+            if not started:
+                raise
+            return ask(spawn(claude, model, instructions), prompt)  # the waiting one had gone stale: once more, fresh
+    finally:
+        threading.Thread(target=make_ready, args=(claude, model, instructions), daemon=True).start()
 
 def make_handler(claude: str, model: str):
     class Handler(BaseHTTPRequestHandler):
@@ -97,7 +148,7 @@ def make_handler(claude: str, model: str):
             # A page from any other site could otherwise spend the owner's Claude allowance: no listed Origin, no reply.
             if not self.origin():
                 return self.answer(403, {"detail": "This page may not use the bridge."})
-            if self.path != "/reply":
+            if self.path not in ("/reply", "/warm"):
                 return self.answer(404)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -115,10 +166,11 @@ def make_handler(claude: str, model: str):
                         raise ValueError
             except (ValueError, KeyError, TypeError):
                 return self.answer(422, {"detail": "That request is not in the expected shape."})
+            if self.path == "/warm":  # the page says an interview is about to start: have Claude Code waiting
+                threading.Thread(target=make_ready, args=(claude, model, instructions), daemon=True).start()
+                return self.answer(200, {"ok": True})
             try:
                 self.answer(200, {"reply": next_line(claude, model, instructions, history)})
-            except subprocess.TimeoutExpired:
-                self.answer(504, {"detail": "Claude Code took too long to answer."})
             except RuntimeError as e:
                 self.answer(502, {"detail": f"Claude Code could not answer: {e}"})
 
@@ -143,6 +195,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if warm["proc"] and warm["proc"].poll() is None:
+            warm["proc"].kill()
         shutil.rmtree(workdir, ignore_errors=True)
 
 

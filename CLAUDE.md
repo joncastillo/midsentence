@@ -425,7 +425,16 @@ in everything a person sees (user, same day); code, package and folder names sta
   no API key. Only the origins in its `ALLOWED` list may ask (others get 403). The interview page finds it (`/health`), lists
   "Claude Sonnet (Claude Code)" under "On this computer" and picks it when nothing else was chosen. **Works only in a browser
   on this PC**, not on a phone and not in live mode (the Worker cannot reach it). Checked in Chromium on the local copy with a speech clip as the microphone: her opening line, the pause ending the
-  turn, transcription, her follow-up (2.3 s). Not yet with a real microphone and speakers.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+  turn, transcription, her follow-up (2.3 s). Not yet with a real microphone and speakers.- **Turn-based delay (user, 2026-12-11: "voice works but the delay is somewhat too long").** Their first real run: Whisper on the
+  site took 6.8 s for one answer, the bridge 2.3 s, pause 1.8 s. Changes: (1) Settings → "Hearing you": the browser's own
+  speech recognition writes the words while they speak (`BrowserRecognition` in `TurnInterview.tsx`; Chrome sends that audio
+  to Google), Whisper only when it returns nothing; (2) the bridge keeps one Claude Code process started in stream-json mode
+  and waiting (`/warm`, and after every reply; each process answers once): 1.2 s a reply; (3) default pause 1.5 s.
+  Browser recognition has not been heard working (headless Chromium offers it but returns nothing; the fallback was what ran).
+  "Open the conversation in its own window": captions and buttons in a Document Picture-in-Picture window (stays on top in
+  Chrome), plain pop-up elsewhere. **Pitfall: `scrollIntoView` returns a promise in current Chrome; returned from a
+  `useEffect` it crashes the page on clean-up.** The bridge must be restarted to pick up changes to it.
+  The face in this mode is still a still: a moving one needs her splat head (LAM on the GPU) and a voice that arrives as audio.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` → `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
