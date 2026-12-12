@@ -3260,3 +3260,98 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .job-grid th, .job-grid td { padding: 3px 8px; text-align: center; }
 .job-grid tbody th { text-align: left; font-weight: 500; color: var(--muted); }
 .job-grid thead th { font-weight: 600; }
+/* Header (user, 2026-12-13): one line, the logo and name, then the companions' pills, the theme switch, the name and Sign
+   out; the tabs below. When the line runs short the pills' jobs turn from words into icons, then the money and the
+   account name go, then the wordmark. Measured on the bar itself (a container), not the window. */
+.topbar { container: topbar / inline-size; }
+.app-header .account { flex: 0 1 auto; min-width: 0; }
+.companion-chip .chip-icons { display: none; align-items: center; gap: 3px; }
+.companion-chip .chip-icons svg { width: 13px; height: 13px; }
+.companion-chip .chip-icons .claude-mark svg { width: 14px; height: 14px; }
+.companion-chip .chip-jobs + .chip-icons .claude-mark { margin: 0; }
+@container topbar (max-width: 78rem) {
+  .companion-chip .chip-jobs { display: none; }
+  .companion-chip .chip-icons { display: inline-flex; }
+}
+@container topbar (max-width: 60rem) {
+  .companion-chip .chip-clock .chip-money { display: none; }
+  .account-name { display: none; }
+}
+@container topbar (max-width: 44rem) {
+  .companion-chip .chip-clock { display: none; }
+  .wordmark { display: none; }
+}
+/* Destroy and disconnect are round buttons inside the pill (user, 2026-12-13): a red disc with a bin, a red ring with power. */
+.companion-chip { align-items: center; padding-right: 3px; gap: 3px; }
+.companion-chip .chip-off, .companion-chip .chip-destroy { flex: none; width: 1.35rem; height: 1.35rem; padding: 0; justify-content: center; border-radius: 50%; }
+.companion-chip .chip-off { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.companion-chip .chip-off svg, .companion-chip .chip-destroy svg { width: 12px; height: 12px; }
+/* Header sizes (2026-12-13): the pills' round buttons and the small header buttons are drawn small; the site-wide 44 px
+   touch size made the line twice as tall and pushed the controls under the name. */
+.app-header .companion-chip button, .app-header .companion-add, .app-header .rental-gear { min-height: 0; min-width: 0; }
+.companion-chip .chip-main { padding: 3px 8px; }
+.companion-chip .chip-off, .companion-chip .chip-destroy { width: 1.5rem; height: 1.5rem; }
+.app-header .companion-add, .app-header .rental-gear { width: 1.75rem; height: 1.75rem; padding: 0; justify-content: center; border-radius: 50%; }
+.app-header .companion-add:has(.btn-text) { width: auto; padding: 0 0.7rem; border-radius: var(--radius-sm); }
+@media (min-width: 56.25em) {
+  .app-header .brand { flex: 0 1 auto; }
+  .app-header .account { margin-left: auto; }
+}
+/* iPhone: the logo stays (no wordmark), each pill is its dot, name and round buttons, and the gear goes when pills are
+   shown (a tap on a pill opens the same settings). */
+@media (max-width: 34em) {
+  .app-header .brand { display: flex; flex: none; margin-right: 0; }
+  .app-header .wordmark { display: none; }
+  .app-header .account { flex: 1 1 auto; justify-content: flex-end; gap: 0.15rem; }
+  .companion-chip .chip-icons, .companion-chip .chip-jobs, .companion-chip .chip-clock { display: none !important; }
+  .companion-chip .chip-main { padding: 2px 6px; gap: 4px; }
+  .companion-chip .chip-off, .companion-chip .chip-destroy { width: 1.6rem; height: 1.6rem; }
+}
+/* The pills under a small COMPANION caption; each says its kind with an icon (cloud, screen, link) in green while it
+   answers and grey when not; no separate dot (user, 2026-12-13). */
+.chip-group { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.chip-caption { font-size: 0.5625rem; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding-left: 2px; }
+.chip-row { display: inline-flex; align-items: center; gap: var(--space-1, 4px); }
+.companion-chip .chip-kind { display: inline-flex; }
+.companion-chip .chip-kind svg { width: 16px; height: 16px; }
+.companion-chip .chip-kind.on { color: var(--accent-graphic); }
+.companion-chip .chip-kind.off { color: var(--muted); }
+.companion-chip .chip-kind.working { color: var(--accent); }
+/* A pill's own details on hover (a tap on a phone); the box's settings panel does not open from the pills. */
+.companion-chip { position: relative; }
+.companion-chip .chip-pop { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 70; min-width: 15rem; padding: 10px 12px;
+  background: var(--surface-strong); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2);
+  white-space: normal; text-align: left; font-size: var(--fs-xs, 0.8rem); }
+.companion-chip .chip-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; }
+.companion-chip .chip-pop dt { color: var(--muted); }
+.companion-chip .chip-pop dd { margin: 0; }
+@media (hover: hover) { .companion-chip:hover .chip-pop { display: grid; } }
+.companion-chip.peek .chip-pop { display: grid; }
+.companion-box:has(.companion-chip:hover) .companion-pop, .companion-box:has(.companion-chip.peek) .companion-pop { display: none !important; }
+@media (max-width: 34em) { .companion-chip .chip-pop { position: fixed; top: 4.2rem; left: 0.5rem; right: 0.5rem; min-width: 0; } }
+/* The tab selector sits in the middle of its line on a wide screen (user, 2026-12-13). */
+@media (min-width: 56.25em) { .app-header .tabs { margin-inline: auto; } }
+/* Fixes after the renders (2026-12-13): the plus shows everywhere, the Claude mark shows in a pill on any screen, the kind
+   icon's colour reaches the stroke, and on an iPhone the bin moves into the pill's details so the line fits. */
+.companion-add .add-plus { font-weight: 700; font-size: 1.1rem; line-height: 1; }
+.companion-chip .claude-mark { display: inline-flex; color: var(--claude); }
+.companion-chip .chip-kind.on svg { stroke: var(--good); }
+.companion-chip .chip-kind.off svg { stroke: var(--muted); }
+.companion-chip .chip-kind.working svg { stroke: var(--accent); }
+.chip-pop-destroy { display: none; }
+@media (max-width: 34em) {
+  .companion-chip .chip-destroy { display: none; }
+  .chip-pop-destroy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; min-height: 2.75rem;
+    border: 0; border-radius: var(--radius-sm); background: var(--danger); color: var(--danger-soft); font: inherit; font-weight: 600; }
+  .chip-pop-destroy .icon { width: 16px; height: 16px; }
+  .app-header .account { gap: 0.1rem; padding-inline: 0.25rem; }
+  .app-header .account .theme-switch, .app-header .account .signout { min-width: 2rem; width: 2rem; }
+  .chip-caption { font-size: 0.5rem; }
+}
+.companion-chip .chip-off svg { stroke: var(--danger); }
+.companion-chip .chip-destroy svg { stroke: var(--danger-soft); }
+@container topbar (max-width: 64rem) {
+  .app-header .companion-connect .btn-text { display: none; }
+  .app-header .companion-connect .btn-icon { display: inline-flex; }
+  .app-header .companion-connect { padding: 0 0.6rem; }
+}

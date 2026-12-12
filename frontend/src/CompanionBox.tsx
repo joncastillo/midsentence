@@ -40,18 +40,19 @@ export function CompanionBox() {
   }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
   const [adding, setAdding] = useState(false) // the Add a companion panel
+  const [peek, setPeek] = useState<string | null>(null) // the pill whose details a tap opened (a phone has no hover)
   const boxRef = useRef<HTMLDivElement>(null)
   // A tap anywhere outside the box closes it (user, 2026-12-12: on an iPhone the panel could not be closed).
   useEffect(() => {
-    if (!open && !adding) return
+    if (!open && !adding && !peek) return
     const away = (e: Event) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) (close(), setAdding(false))
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) (close(), setAdding(false), setPeek(null))
     }
     for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(type, away, { passive: true })
     return () => {
       for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.removeEventListener(type, away)
     }
-  }, [open, adding])
+  }, [open, adding, peek])
   const close = () => {
     setOpen(false)
     ;(document.activeElement as HTMLElement | null)?.blur?.()
@@ -175,6 +176,11 @@ export function CompanionBox() {
       await settle()
     }
   }
+  const destroy = (name: string, id: number) => {
+    if (!window.confirm(`Destroy ${name}? It stops billing and cannot be brought back.`)) return
+    if (link.where === 'vast') sleepFace()
+    void api.sophonStop(id).then(() => settle(), () => {})
+  }
   const removeCompanion = async (c: TeamMember) => {
     if (c.kind === 'rented') {
       if (link.where === 'vast') sleepFace()
@@ -190,41 +196,93 @@ export function CompanionBox() {
   const tone = on ? 'live' : pairing && !busy ? 'pairing' : (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
-    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''} ${adding ? 'adding' : ''}`} tabIndex={0} ref={boxRef}>
+    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''} ${adding ? 'adding' : ''} ${chips ? 'has-chips' : ''}`} tabIndex={0} ref={boxRef}>
       {chips && team && (
-        // One pill a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move. Each has
+        // Headed COMPANION (user, 2026-12-13); one pill a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move. Each has
         // its own red disconnect; the rented one also its time, cost and Destroy (user, 2026-12-12).
-        team.companions.map((c) => {
+        <span className="chip-group">
+          <span className="chip-caption" aria-hidden="true">Companion</span>
+          <span className="chip-row">
+        {team.companions.map((c) => {
           const m = c.kind === 'rented' ? pool.machines.find((p) => `rental:${p.id}` === c.id) : undefined
           const r = m?.rental
           return (
-            <span key={c.id} className={`companion-chip ${c.kind}`}>
-              <button type="button" className="chip-main" title={`${c.name}${c.online ? '' : ' (not answering)'}: ${jobsOf(team, c) || 'nothing just now'}. Open Companion settings`} onClick={() => (setOpen(true), setAdding(false))}>
-                <span className={`rental-dot ${!c.online ? 'idle' : c.kind === 'rented' && duplexLoading ? 'working' : 'live'}`} aria-hidden="true" />
-                <b>{shortName(c)}</b>
+            <span key={c.id} className={`companion-chip ${c.kind} ${peek === c.id ? 'peek' : ''}`}>
+              {/* Hover (a tap on a phone) shows this companion's own details only; settings stay behind the gear (user, 2026-12-13). */}
+              <button type="button" className="chip-main" aria-expanded={peek === c.id} aria-label={`${c.name}: details`} onClick={() => setPeek(peek === c.id ? null : c.id)}>
+                {/* Its kind as an icon, green while it answers, grey when not, amber while the live voice loads. */}
+                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`}>
+                  <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
+                </span>
+                {/* Its jobs in words where the header has room, as icons where it has not (user, 2026-12-13). */}
                 <span className="chip-jobs">{jobsOf(team, c) || 'idle'}</span>
-                {team.jobs.write === c.id && c.writes && (
-                  <span className="claude-mark" aria-hidden="true">
-                    <Icon name="claude" />
-                  </span>
-                )}
+                <span className="chip-icons" aria-hidden="true">
+                  {team.jobs.write === c.id && c.writes && (
+                    <span className="claude-mark">
+                      <Icon name="claude" />
+                    </span>
+                  )}
+                  {team.jobs.hear === c.id && <Icon name="mic" />}
+                  {team.jobs.face === c.id && c.face && (
+                    <>
+                      <Icon name="profile" />
+                      <Icon name="sound" />
+                    </>
+                  )}
+                </span>
                 {r && (
                   <span className="chip-clock" title={`Running ${clock(nowS - r.started_at)}, ${usd(((nowS - r.started_at) / 3600) * r.dph)} of the ${usd(r.budget_usd, 0)} cap at ${usd(r.dph)}/h`}>
-                    {clock(nowS - r.started_at)} {usd(((nowS - r.started_at) / 3600) * r.dph)}
+                    {clock(nowS - r.started_at)} <span className="chip-money">{usd(((nowS - r.started_at) / 3600) * r.dph)}</span>
                   </span>
                 )}
               </button>
+              <span className="chip-pop" role="tooltip">
+                <strong>{c.name}</strong>
+                <span className="muted">{c.online ? 'Connected' : 'Not answering'}</span>
+                <dl>
+                  {r && (
+                    <>
+                      <dt>Where</dt>
+                      <dd>{r.location || 'unknown'}</dd>
+                      <dt>Running</dt>
+                      <dd>{clock(nowS - r.started_at)}</dd>
+                      <dt>Cost</dt>
+                      <dd>
+                        {usd(((nowS - r.started_at) / 3600) * r.dph)} of the {usd(r.budget_usd, 0)} cap, {usd(r.dph)}/h
+                      </dd>
+                      <dt>When idle</dt>
+                      <dd>{r.keep ? 'kept running' : r.idle_destroy_in_s != null ? `destroyed in ${Math.ceil(r.idle_destroy_in_s / 60)} min` : 'destroyed after 15 min'}</dd>
+                    </>
+                  )}
+                  <dt>Does</dt>
+                  <dd>{jobsOf(team, c) || 'nothing just now'}</dd>
+                  {c.writes && (
+                    <>
+                      <dt>Writes with</dt>
+                      <dd>Claude {cap(link.models.includes(chosen) ? chosen : (c.model ?? 'sonnet'))} (Claude Code)</dd>
+                    </>
+                  )}
+                  {c.kind === 'rented' && link.where === 'vast' && (
+                    <>
+                      <dt>Live voice</dt>
+                      <dd>{duplexText(link.duplex)}</dd>
+                    </>
+                  )}
+                </dl>
+                {/* On a phone the pill has no room for the bin: Destroy is here instead. */}
+                {m?.can_destroy && (
+                  <button type="button" className="chip-pop-destroy" onClick={() => destroy(c.name, m.id)}>
+                    <Icon name="trash" /> Destroy it
+                  </button>
+                )}
+              </span>
               {m?.can_destroy && (
                 <button
                   type="button"
                   className="chip-destroy"
                   aria-label={`Destroy ${c.name}`}
                   title={`Destroy the rented machine: it stops billing (${usd(r?.dph)}/h) and is gone for good`}
-                  onClick={() => {
-                    if (!window.confirm(`Destroy ${c.name}? It stops billing and cannot be brought back.`)) return
-                    if (link.where === 'vast') sleepFace()
-                    void api.sophonStop(m.id).then(() => settle(), () => {})
-                  }}
+                  onClick={() => destroy(c.name, m.id)}
                 >
                   <Icon name="trash" />
                 </button>
@@ -234,7 +292,9 @@ export function CompanionBox() {
               </button>
             </span>
           )
-        })
+        })}
+          </span>
+        </span>
       )}
       {state && !chips && (
         <>
@@ -274,7 +334,7 @@ export function CompanionBox() {
           title="Add a companion: your PC, a rented GPU, or one with a pairing code"
           onClick={() => (setAdding(!adding), setOpen(false), setAddNote(null))}
         >
-          <span className="btn-icon" aria-hidden="true">+</span>
+          <span className="add-plus" aria-hidden="true">+</span>
           {!link.found && <span className="btn-text">Add companion</span>}
         </button>
       )}

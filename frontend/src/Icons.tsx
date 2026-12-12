@@ -86,6 +86,10 @@ const PATHS = {
   plug: <path d="M9 3v5m6-5v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0V8Zm5.5 9v4" />,
   power: <path d="M12 3v8m5.7-4.7a8 8 0 1 1-11.4 0" />,
   trash: <path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  // The companions' pills (user, 2026-12-13): a cloud for a rented machine, a screen for your PC, a link for a paired one.
+  cloud: <path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18Z" />,
+  pc: <path d="M4 5h16v10H4zM9 19h6M12 15v4" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   server: (
     <>
       <rect x="4" y="4" width="16" height="7" rx="1.5" />
