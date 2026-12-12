@@ -9,7 +9,7 @@ import { key, practiceApi, type CourseResponse, type Group, type RegenState, typ
 
 type Where = { section: string; group?: string; question?: string }
 
-/** Generic questions (the fixed sections) or Customized questions (the sections written from the person's profile). */
+/** Generic Questions (the fixed sections) or Bespoke Questions (the sections written from the person's profile). */
 export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kind: 'fixed' | 'generated' }) {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [where, setWhere] = useState<Where | null>(null)
@@ -317,7 +317,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
-      <h2 className="home-title">{kind === 'generated' ? 'Customized questions' : 'Generic questions'}</h2>
+      <h2 className="home-title">{kind === 'generated' ? 'Bespoke Questions' : 'Generic Questions'}</h2>
       <section className="panel home-progress" aria-label="Your progress">
         <div className="home-total">
           <b>{passed}</b>

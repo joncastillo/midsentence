@@ -24,8 +24,8 @@ const PHASE: Partial<Record<Screen, string>> = {
 
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
-  Practice: { label: 'Generic questions', short: 'Generic', icon: 'practice' },
-  Custom: { label: 'Customized questions', short: 'Custom', icon: 'practice' },
+  Practice: { label: 'Generic Questions', short: 'Generic', icon: 'practice' },
+  Custom: { label: 'Bespoke Questions', short: 'Bespoke', icon: 'practice' },
   'Mock interview': { label: 'Interview', icon: 'interview' },
   Profile: { label: 'Profile', icon: 'profile' },
   Progress: { label: 'Progress', icon: 'progress' },
@@ -182,8 +182,7 @@ export default function App() {
             {/* One caption over everything in the panel, a GPU still setting up included (user, 2026-12-13). */}
             <span className="chip-caption bar-caption" aria-hidden="true">Companions / model servers</span>
             <div className="companion-row">
-              {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
-              {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
+              {(health as { hosted?: boolean } | null)?.hosted ? <CompanionBox gpu={<HostedRentalBox canDestroy={!!user?.is_admin} />} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
             </div>
           </div>
           <div className="account">

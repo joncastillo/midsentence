@@ -62,6 +62,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 ## The product
 
 - The app opens on Customized questions (user, 2026-12-12), also after signing out and in.
+- The two question tabs are named **Generic Questions** and **Bespoke Questions** (user, 2026-12-13; screens `Practice` and
+  `Custom` in `App.tsx`); older notes below still say "Customized questions" for Bespoke Questions.
 
 - **Profile**: resume, job description (with saved versions), additional context (the person's notes or research about
   this interview: `context` in `midsentence_profiles`, typed or uploaded, with instructions for making the file with

@@ -422,7 +422,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
           </details>
           {status('context')}
           <textarea id="doc-context" rows={8} maxLength={40000} value={context} readOnly={working?.kind === 'context'} placeholder="Or type or paste here: the company, who you will meet, the stage, questions other candidates were asked, topics you want to rehearse." onChange={(e) => (setContext(e.target.value), setMessage(null))} />
-          <p className="muted small-text">Customized questions are written from this, your resume and the job description. The coach and the interviewer read it too.</p>
+          <p className="muted small-text">Bespoke Questions are written from this, the resume and the job description. The coach and the interviewer read it too.</p>
         </div>
       ) : show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
       {error && <p className="error" role="alert">{error}</p>}

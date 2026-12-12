@@ -12,7 +12,8 @@ import { companionLink, companionOff, duplexText, companionWanted, disconnectCom
  * owner's PC, or on a machine rented from the site (then the site writes her lines); never both at once. Connected once
  * here, she is used by Practice and by the mock interview alike, and stays loaded while you move between them.
  */
-export function CompanionBox() {
+/** `gpu`: the rented GPU's box while it sets up, shown just before (+) (user, 2026-12-13). */
+export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   const link = useCompanion()
   const rented = useRented()
   // A rented machine is running that this device does not use yet: Connect takes it, even with a Claude-Code-only
@@ -360,6 +361,7 @@ export function CompanionBox() {
           <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
         </button>
       )}
+      {gpu}
       {!busy && (
         <button
           className={`companion-add ${!link.found && !spare ? 'rental-rent' : ''}`}

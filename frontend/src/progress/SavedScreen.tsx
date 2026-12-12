@@ -203,7 +203,7 @@ export function SavedScreen() {
         aria-label="Saved answers and interviews"
       >
         <p className="saved-split" role="tablist" aria-label="Which questions">
-          {([["generic", "Generic"], ["custom", "Customized"]] as const).map(([id, label]) => (
+          {([["generic", "Generic"], ["custom", "Bespoke"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={part === id} className={part === id ? "active" : ""} onClick={() => setPart(id)}>
               {label}
             </button>

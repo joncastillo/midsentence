@@ -3165,7 +3165,7 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 
 /* Touch screens (user, 2026-12-12): a tap leaves the box hovered and focused, so only the gear (`.open`) shows the companion
    panel there; Close and a tap outside hide it. */
-@media (hover: none) { .companion-box:not(.open) .rental-pop { display: none !important; } }
+@media (hover: none) { .companion-box:not(.open) .companion-pop { display: none !important; } }
 .companion-heading-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .companion-close { min-height: 2.75rem; padding-inline: var(--space-2); }
 
@@ -3417,15 +3417,15 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 /* The companions panel: its caption on top, then one row of pills, a GPU still setting up included (user, 2026-12-13). */
 .app-header .companion-bar { flex-direction: column; align-items: flex-start; gap: 2px; }
 .app-header .companion-bar .companion-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.app-header .companion-row > .rental-box:not(.companion-box) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px 2px 6px; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: transparent; font-size: var(--fs-xs, 0.8em); }
-.app-header .companion-row > .rental-box .rental-bin { width: 1.5rem; height: 1.5rem; }
+.app-header .companion-box > .rental-box { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px 2px 6px; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: transparent; font-size: var(--fs-xs, 0.8em); }
+.app-header .companion-box > .rental-box .rental-bin { width: 1.5rem; height: 1.5rem; }
 .app-header .rental-box .rental-bin { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--danger); color: var(--danger-soft); cursor: pointer; }
 .app-header .rental-box .rental-bin svg { stroke: var(--danger-soft); width: 0.85rem; height: 0.85rem; }
-.app-header .companion-row > .rental-box .chip-kind { display: inline-grid; place-items: center; }
-.app-header .companion-row > .rental-box .chip-kind svg { width: 1rem; height: 1rem; }
-.app-header .companion-row > .rental-box .chip-kind.working svg { stroke: var(--accent); }
-.app-header .companion-row > .rental-box .chip-kind.off svg { stroke: var(--muted); }
-.app-header .companion-row > .rental-box .rental-timer { font-weight: 500; }
+.app-header .companion-box > .rental-box .chip-kind { display: inline-grid; place-items: center; }
+.app-header .companion-box > .rental-box .chip-kind svg { width: 1rem; height: 1rem; }
+.app-header .companion-box > .rental-box .chip-kind.working svg { stroke: var(--accent); }
+.app-header .companion-box > .rental-box .chip-kind.off svg { stroke: var(--muted); }
+.app-header .companion-box > .rental-box .rental-timer { font-weight: 500; }
 /* The header on a green glass panel of its own (user, 2026-12-13), the blur on its ::before (never backdrop-filter on a
    pane itself: it captures the fixed things inside, such as the phone's tab bar). */
 .app-header { position: relative; isolation: isolate; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-rim), 0 10px 30px -12px rgb(0 0 0 / 0.5); padding: var(--space-2) var(--space-3); }
