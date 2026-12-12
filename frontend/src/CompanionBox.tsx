@@ -201,7 +201,6 @@ export function CompanionBox() {
         // Headed COMPANION (user, 2026-12-13); one pill a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move. Each has
         // its own red disconnect; the rented one also its time, cost and Destroy (user, 2026-12-12).
         <span className="chip-group">
-          <span className="chip-caption" aria-hidden="true">Companions / model servers</span>
           <span className="chip-row">
         {team.companions.map((c) => {
           const m = c.kind === 'rented' ? pool.machines.find((p) => `rental:${p.id}` === c.id) : undefined

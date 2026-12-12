@@ -209,11 +209,14 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
       tabIndex={0}
       role="group" aria-label={`Rented GPU: ${state}, ${timer}, $${cost.toFixed(2)} so far${ending ? ', about to be destroyed' : ''}`}>
       {ending && <span className="rental-ending">off in {Math.max(1, Math.ceil(r.idleDestroyInS! / 60))} min</span>}
-      <span className={`rental-dot ${tone}`} aria-hidden="true" />
+      {/* Looks like the GPU's pill once ready (user, 2026-12-13): a cloud while it sets up, and a round red bin. */}
+      <span className={`chip-kind ${tone === 'bad' ? 'off' : 'working'}`} aria-hidden="true">
+        <Icon name="cloud" />
+      </span>
       <span className="rental-timer">{timer}</span>
       {onDestroy && (
-        <button className="rental-destroy" disabled={busy} onClick={destroy} title="Destroy the rented GPU">
-          {busy ? '...' : 'Destroy'}
+        <button className="chip-destroy rental-bin" disabled={busy} onClick={destroy} aria-label="Destroy the rented GPU" title="Destroy the rented GPU: billing stops and it is gone for good">
+          <Icon name="trash" />
         </button>
       )}
       <div className="rental-pop" role="tooltip">

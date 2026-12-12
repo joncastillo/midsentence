@@ -3397,3 +3397,32 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 }
 /* Companion settings open only from the gear (user, 2026-12-13: hovering + showed them), never on hover or focus. */
 .companion-box:not(.open) .companion-pop { display: none !important; }
+/* The theme switch and the name / Sign out sit straight on the picture, no panel (user, 2026-12-13); only the
+   companions keep theirs. */
+.app-header .account:not(.companion-bar) { background: none; box-shadow: none; }
+.app-header .account:not(.companion-bar)::before { content: none; }
+.app-header .account:not(.companion-bar) :is(.theme-switch, .account-name, .signout, a, button) { color: var(--on-art, var(--text)); text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
+:root:not([data-theme='dark']) .app-header .account:not(.companion-bar) :is(.theme-switch, .account-name, .signout, a, button) { text-shadow: 0 1px 8px rgb(255 255 255 / 0.7); }
+/* The theme switch sits right after the name (user, 2026-12-13), plain on the picture. */
+.app-header .brand { display: flex; align-items: center; gap: var(--space-2); }
+.app-header .brand .theme-switch { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--on-art, var(--text)); cursor: pointer; }
+.app-header .brand .theme-switch:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+/* Taller question cards (user, 2026-12-13: "too short", the pictures were thin strips): the row of cards fills the room
+   between the title and the progress panel, up to 30rem, and the picture takes whatever height the words leave. */
+@media (min-width: 56.25em) {
+  main .practice-home.practice-home .sections { grid-row: 3; align-self: stretch; align-content: stretch; align-items: stretch; max-height: none; min-height: 0; overflow: hidden; padding-block: var(--space-2); }
+  main .practice-home.practice-home .sections > .section-card { display: flex; flex-direction: column; max-height: 30rem; min-height: 0; }
+  main .practice-home.practice-home .sections:not(#none) > .section-card .section-art { flex: 1 1 0; height: auto; min-height: 3rem; max-height: none; aspect-ratio: auto; }
+}
+/* The companions panel: its caption on top, then one row of pills, a GPU still setting up included (user, 2026-12-13). */
+.app-header .companion-bar { flex-direction: column; align-items: flex-start; gap: 2px; }
+.app-header .companion-bar .companion-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.app-header .companion-row > .rental-box:not(.companion-box) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px 2px 6px; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: transparent; font-size: var(--fs-xs, 0.8em); }
+.app-header .companion-row > .rental-box .rental-bin { width: 1.5rem; height: 1.5rem; }
+.app-header .rental-box .rental-bin { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--danger); color: var(--danger-soft); cursor: pointer; }
+.app-header .rental-box .rental-bin svg { stroke: var(--danger-soft); width: 0.85rem; height: 0.85rem; }
+.app-header .companion-row > .rental-box .chip-kind { display: inline-grid; place-items: center; }
+.app-header .companion-row > .rental-box .chip-kind svg { width: 1rem; height: 1rem; }
+.app-header .companion-row > .rental-box .chip-kind.working svg { stroke: var(--accent); }
+.app-header .companion-row > .rental-box .chip-kind.off svg { stroke: var(--muted); }
+.app-header .companion-row > .rental-box .rental-timer { font-weight: 500; }

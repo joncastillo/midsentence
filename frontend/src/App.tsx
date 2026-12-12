@@ -147,25 +147,7 @@ export default function App() {
           <div className="brand">
             <Logo />
             <h1 className="wordmark">MidSentence</h1>
-          </div>
-          <nav className="tabs" aria-label="Screens">
-            {screens.map((s) => (
-              <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
-                <Icon name={TAB[s].icon} />
-                <span className="tab-label">
-                  <span className="tab-long">{TAB[s].label}</span>
-                  <span className="tab-short">{TAB[s].short ?? TAB[s].label}</span>
-                </span>
-              </button>
-            ))}
-          </nav>
-          {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
-          <div className="account companion-bar">
-            {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
-            {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
-          </div>
-          {/* The theme switch is a panel of its own too (user, 2026-12-13). */}
-          <div className="account theme-bar">
+            {/* Right after the name (user, 2026-12-13). */}
             <button
               className="theme-switch"
               aria-label={theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
@@ -183,6 +165,26 @@ export default function App() {
                 )}
               </svg>
             </button>
+          </div>
+          <nav className="tabs" aria-label="Screens">
+            {screens.map((s) => (
+              <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
+                <Icon name={TAB[s].icon} />
+                <span className="tab-label">
+                  <span className="tab-long">{TAB[s].label}</span>
+                  <span className="tab-short">{TAB[s].short ?? TAB[s].label}</span>
+                </span>
+              </button>
+            ))}
+          </nav>
+          {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
+          <div className="account companion-bar">
+            {/* One caption over everything in the panel, a GPU still setting up included (user, 2026-12-13). */}
+            <span className="chip-caption bar-caption" aria-hidden="true">Companions / model servers</span>
+            <div className="companion-row">
+              {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
+              {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
+            </div>
           </div>
           <div className="account">
             {!health && (
