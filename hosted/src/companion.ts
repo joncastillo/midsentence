@@ -149,7 +149,7 @@ export async function companionWriter(env: Env, who: Who, model = ''): Promise<s
 }
 
 /** The companion's /health for this device, or null (none, or no answer within five seconds). For the page's (i). */
-export async function companionHealth(env: Env, who: Who): Promise<{ model?: string | null; replies?: string; duplex?: { running?: boolean; chosen?: string | null }; voice?: { name?: string; cloned?: boolean }; face?: object | null } | null> {
+export async function companionHealth(env: Env, who: Who): Promise<{ model?: string | null; replies?: string; where?: string; duplex?: { running?: boolean; chosen?: string | null; stage?: string | null }; voice?: { name?: string; cloned?: boolean }; face?: object | null } | null> {
   const reg = await target(env, who).catch(() => null)
   if (!reg) return null
   try {

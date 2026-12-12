@@ -508,18 +508,24 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const wanted = new URL(request.url).searchParams.get('model') ?? ''
     const health = wanted === 'off' ? null : await companionHealth(env, asking(user))
     const writes = health?.replies === 'claude' && health.model ? `Claude Code (${/^(sonnet|opus|fable|haiku)$/.test(wanted) ? wanted : health.model})` : ''
+    // Where the companion runs (user, 2026-12-12: a rented machine's hearing was labelled "on the PC").
+    const at = health?.where === 'vast' ? 'Companion (rented machine)' : 'Companion program on the PC'
+    // A duplex model chosen but not ready yet is named with its stage, so turn by turn is not mistaken for the final state.
+    const later = health?.duplex?.chosen && !health.duplex.running
+      ? `; duplex voice (Sophon ${health.duplex.chosen}) ${health.duplex.stage ? health.duplex.stage : 'not running'}`
+      : ''
     return json({
       // Each job has a first choice and a fallback: the companion when it is connected, else what the site has by itself.
       // Only what will be used as things stand now. The page replaces voice and face when the companion is connected.
       conversation: health?.duplex?.running
-        ? { model: `Duplex voice: Sophon${health.duplex.chosen ? ` ${health.duplex.chosen}` : ''}, both can talk at once`, where: 'Companion program on the PC' }
-        : { model: `Turn by turn, each line by ${writes || `the free ${short(COACH_MODEL)}`}`, where: writes ? 'Companion program on the PC' : cf },
-      coach: writes ? { model: writes, where: 'Companion program on the PC' } : { model: short(COACH_MODEL), where: cf },
-      transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: 'Companion program on the PC' } : { model: short(TRANSCRIBE_MODEL), where: cf },
+        ? { model: `Duplex voice: Sophon${health.duplex.chosen ? ` ${health.duplex.chosen}` : ''}, both can talk at once`, where: at }
+        : { model: `Turn by turn, each line by ${writes || `the free ${short(COACH_MODEL)}`}${later}`, where: writes ? at : cf },
+      coach: writes ? { model: writes, where: at } : { model: short(COACH_MODEL), where: cf },
+      transcription: (await companionWouldHear(env, asking(user))) ? { model: 'faster-whisper large-v3-turbo', where: at } : { model: short(TRANSCRIBE_MODEL), where: cf },
       interviewer: { model: 'still picture', where: 'This device' },
       // A companion without a face speaks with its own Kokoro voice (`/speak`; make text), cloned from the chosen Fish voice.
       speech: health?.voice && !health.face
-        ? { model: health.voice.cloned ? `Kokoro, a clone of ${health.voice.name}` : 'Kokoro (emma)', where: 'Companion program on the PC' }
+        ? { model: health.voice.cloned ? `Kokoro, a clone of ${health.voice.name}` : 'Kokoro (emma)', where: at }
         : { model: 'system voice', where: 'This device' },
       voice: { model: null, where: 'not available here' },
     })

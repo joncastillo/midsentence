@@ -5,7 +5,7 @@ import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
 import { CompanionBox } from './CompanionBox'
-import { GPU_BUSY, useCompanion } from './interview/companion'
+import { GPU_BUSY, GPU_BUSY_RENTED, useCompanion } from './interview/companion'
 import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
 import { InterviewerScreen } from './interviewer/InterviewerScreen'
@@ -201,7 +201,7 @@ export default function App() {
           <h2 className="page-title">{screen === "Practice" || screen === "Custom" ? TAB[screen].label : screen}</h2>
           {companion.face && companion.slow && (
             <p className="notice gpu-busy" role="alert">
-              {GPU_BUSY}
+              {companion.where === 'vast' ? GPU_BUSY_RENTED : GPU_BUSY}
             </p>
           )}
           {error && (
