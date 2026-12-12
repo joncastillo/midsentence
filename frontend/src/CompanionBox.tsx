@@ -201,7 +201,7 @@ export function CompanionBox() {
         // Headed COMPANION (user, 2026-12-13); one pill a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move. Each has
         // its own red disconnect; the rented one also its time, cost and Destroy (user, 2026-12-12).
         <span className="chip-group">
-          <span className="chip-caption" aria-hidden="true">Companion</span>
+          <span className="chip-caption" aria-hidden="true">Companions / model servers</span>
           <span className="chip-row">
         {team.companions.map((c) => {
           const m = c.kind === 'rented' ? pool.machines.find((p) => `rental:${p.id}` === c.id) : undefined
@@ -209,24 +209,33 @@ export function CompanionBox() {
           return (
             <span key={c.id} className={`companion-chip ${c.kind} ${peek === c.id ? 'peek' : ''}`}>
               {/* Hover (a tap on a phone) shows this companion's own details only; settings stay behind the gear (user, 2026-12-13). */}
-              <button type="button" className="chip-main" aria-expanded={peek === c.id} aria-label={`${c.name}: details`} onClick={() => setPeek(peek === c.id ? null : c.id)}>
+              <button type="button" className="chip-main" aria-expanded={peek === c.id} aria-label={`${c.name}: details`} onClick={() => (close(), setAdding(false), setPeek(peek === c.id ? null : c.id))}>
                 {/* Its kind as an icon, green while it answers, grey when not, amber while the live voice loads. */}
-                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`}>
+                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'Your PC' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
                   <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
                 </span>
                 {/* Its jobs in words where the header has room, as icons where it has not (user, 2026-12-13). */}
                 <span className="chip-jobs">{jobsOf(team, c) || 'idle'}</span>
-                <span className="chip-icons" aria-hidden="true">
+                {/* Each small icon says what it is on hover (user, 2026-12-13). */}
+                <span className="chip-icons">
                   {team.jobs.write === c.id && c.writes && (
-                    <span className="claude-mark">
+                    <span className="claude-mark" title="Claude Code writes the interviewer's lines and scores answers here">
                       <Icon name="claude" />
                     </span>
                   )}
-                  {team.jobs.hear === c.id && <Icon name="mic" />}
+                  {team.jobs.hear === c.id && (
+                    <span title="Hears your answers here (Whisper)">
+                      <Icon name="mic" />
+                    </span>
+                  )}
                   {team.jobs.face === c.id && c.face && (
                     <>
-                      <Icon name="profile" />
-                      <Icon name="sound" />
+                      <span title="The interviewer's moving face comes from here">
+                        <Icon name="profile" />
+                      </span>
+                      <span title={c.kind === 'rented' ? "The interviewer's voice and the live voice come from here" : "The interviewer's voice comes from here"}>
+                        <Icon name="sound" />
+                      </span>
                     </>
                   )}
                 </span>
@@ -394,7 +403,7 @@ export function CompanionBox() {
           {addNote && <p role="status">{addNote}</p>}
         </div>
       )}
-      <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => (open ? close() : setOpen(true))}>
+      <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => (setPeek(null), setAdding(false), open ? close() : setOpen(true))}>
         <Icon name="settings" />
       </button>
       <div className="rental-pop companion-pop" role="tooltip">

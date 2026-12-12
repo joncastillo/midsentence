@@ -3355,3 +3355,16 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .app-header .companion-connect .btn-icon { display: inline-flex; }
   .app-header .companion-connect { padding: 0 0.6rem; }
 }
+/* Two glass panels on the first line (user, 2026-12-13): the companions, then the theme, the name and Sign out. The
+   companion panel takes the account panel's rules (same classes) and the second one sits close beside it. */
+.app-header .companion-bar + .account { margin-left: var(--space-2); }
+.app-header .companion-bar:empty { display: none; }
+@media (max-width: 34em) {
+  .app-header .companion-bar { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+  .app-header .companion-bar + .account { flex: none; margin-left: 0.25rem; }
+}
+@media (max-width: 34em) {
+  .companion-box.has-chips .companion-connect { display: none; }
+  .app-header .companion-bar .companion-box { min-width: 0; flex-wrap: nowrap; }
+  .chip-caption { letter-spacing: 0.06em; }
+}

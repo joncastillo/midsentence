@@ -159,9 +159,12 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div className="account">
+          {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
+          <div className="account companion-bar">
             {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
             {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
+          </div>
+          <div className="account">
             {!health && (
               <span className="status-pill" role="status">
                 Offline
