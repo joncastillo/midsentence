@@ -10,7 +10,7 @@ import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
 import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
-import { describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental } from './rentals'
+import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -1123,7 +1123,7 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
 
 /** The machine shown in this device's header: the one it is using, else one this member rented. */
 async function shownRental(env: Env, user: User) {
-  const all = await listRentals(env)
+  const all = (await listRentals(env)).filter((r) => canUse(r, user.id))
   return all.find((r) => !!user.holder && r.holder === user.holder) ?? all.find((r) => r.owner === user.id) ?? null
 }
 
@@ -1133,7 +1133,8 @@ async function rentalStatus(env: Env, user: User) {
   const settings = await loadSettings(env)
   const who = { holder: user.holder ?? '', userId: user.id, isAdmin: user.is_admin }
   const shown = await shownRental(env, user)
-  const machines = (await listRentals(env)).map((r) => describe(r, who, settings.lifecycle.idle_minutes))
+  // Members see machines on the site's key and their own; the administrator sees all (user, 2026-12-12).
+  const machines = (await listRentals(env)).filter((r) => visibleTo(r, { userId: user.id, isAdmin: user.is_admin })).map((r) => describe(r, who, settings.lifecycle.idle_minutes))
   const mine = shown ? machines.find((m) => m.id === shown.id) : undefined
   return {
     ...(mine ?? publicStatus(null)),
@@ -1247,7 +1248,7 @@ export default {
         const b = (await request.json().catch(() => null)) as { id?: unknown; evict?: unknown } | null
         const holder = user.holder ?? ''
         if (!holder) return fail(401, 'Sign in again first.')
-        const all = await listRentals(env)
+        const all = (await listRentals(env)).filter((r) => canUse(r, user.id)) // never another member's private machine
         const ready = (r: (typeof all)[number]) => describe(r, { holder, userId: user.id, isAdmin: user.is_admin }).running
         const pick =
           all.find((r) => r.id === Number(b?.id)) ??

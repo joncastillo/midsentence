@@ -50,7 +50,7 @@ async function target(env: Env, who: Who): Promise<Target | null> {
   const held = await rentalHeldBy(env, who.holder)
   if (held && companionThere(held)) return atRental(held)
   if (who.operator) {
-    const newest = (await listRentals(env)).filter(companionThere).at(-1)
+    const newest = (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) // never a member's private machine
     if (newest) return atRental(newest)
   }
   const mine = await heldPairing(env, who.holder)

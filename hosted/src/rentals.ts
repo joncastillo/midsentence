@@ -72,16 +72,33 @@ export function asRuntime(r: Rental): Runtime {
   }
 }
 
-/** What a page is told about one machine: its status, and where it stands for the person asking. */
+/**
+ * Who may use a machine (user, 2026-12-12): one rented on the site's key, anyone; one rented with a member's own Vast key,
+ * only that member (they pay for it). The administrator also sees private ones, to destroy them, but does not use them.
+ */
+export const canUse = (r: Rental, userId: number) => !r.own_key || r.owner === userId
+export const visibleTo = (r: Rental, who: { userId: number; isAdmin: boolean }) => who.isAdmin || canUse(r, who.userId)
+
+/**
+ * What a page is told about one machine: its status, and where it stands for the person asking. Its price, cost so far
+ * and budget go only to the member who rented it and to the administrator (user, 2026-12-12).
+ */
 export function describe(r: Rental, who: { holder: string; userId: number; isAdmin: boolean }, idleMinutes = IDLE_MINUTES) {
+  const status = publicStatus(asRuntime(r), idleMinutes)
+  const theirs = who.isAdmin || r.owner === who.userId
+  const rental = status.rental && !theirs
+    ? { ...status.rental, dph: null, cost_usd: null, budget_usd: null, download_usd_gb: null, upload_usd_gb: null, keep: false }
+    : status.rental
   return {
-    ...publicStatus(asRuntime(r), idleMinutes),
+    ...status,
+    rental,
     id: r.id,
     mine: r.owner === who.userId, // they rented it
     held_by_me: !!who.holder && r.holder === who.holder,
     in_use: inUse(r) && r.holder !== who.holder, // someone else is using it
     can_destroy: who.isAdmin || r.owner === who.userId,
     site_key: !r.own_key,
+    private: !!r.own_key, // rented with that member's own key: nobody else may use it
     size: (JSON.parse(r.details || '{}') as { duplex?: string }).duplex ?? null, // the duplex model chosen when it was rented
   }
 }
@@ -130,7 +147,7 @@ export const releaseRentals = (env: Env, holder: string) =>
  */
 export async function takeRental(env: Env, id: number, holder: string, userId: number, evict: boolean): Promise<'ok' | 'in_use' | 'gone'> {
   const r = await rentalById(env, id)
-  if (!r) return 'gone'
+  if (!r || !canUse(r, userId)) return 'gone' // a member's private machine is not offered to anyone else
   if (r.holder !== holder && inUse(r) && !evict) return 'in_use'
   await releaseRentals(env, holder)
   const t = now()

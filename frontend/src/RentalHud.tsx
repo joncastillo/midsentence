@@ -298,6 +298,7 @@ type Failure = { reason: string; at: number; gpu: string; location: string }
 export type PoolMachine = {
   id: number; running: boolean; activity: string; rental: HostedRental | null; size: string | null
   mine: boolean; held_by_me: boolean; in_use: boolean; can_destroy: boolean; site_key: boolean
+  private?: boolean // rented with that member's own Vast key: only they see and use it (the administrator sees it too)
 }
 type HostedStatus = SophonStatus & {
   activity?: string; percent?: number | null; detail?: string | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null
@@ -628,11 +629,11 @@ function MachineList({ onUsed }: { onUsed: () => void }) {
       <ul>
         {sorted.map((m) => (
           <li key={m.id}>
-            <span className="rent-pool-name">{machineName(m)}</span>
+            <span className="rent-pool-name">{machineName(m)}{m.private ? (m.mine ? ' (private: your own key)' : " (private: a member's own key)") : ''}</span>
             <span className={`rent-pool-state ${m.in_use ? 'busy' : m.running ? 'free' : ''}`}>
               {m.held_by_me ? 'Yours on this device' : m.in_use ? 'In use' : m.running ? 'Free' : m.activity}
             </span>
-            {!m.held_by_me && (
+            {!m.held_by_me && (!m.private || m.mine) && (
               <button disabled={busy !== null || !m.running} title={m.running ? undefined : 'Still setting up.'} onClick={() => void use(m)}>
                 {busy === m.id ? 'Connecting...' : 'Use this one'}
               </button>
