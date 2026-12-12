@@ -366,7 +366,10 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
       d.mbps = Math.round(((p.bytes - Number(d.dl_b0)) * 8) / seconds / 1e6)
       if (Number(d.mbps) < Number(d.min_mbps ?? 0) && face < MODEL_BYTES * 0.97) {
         await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t).run()
-        await destroyRental(env, r, `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`)
+        // The reason goes to the page like any other failure (user, 2026-12-12: the machine just vanished).
+        const why = `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`
+        await kv(env, 'rental_failure', JSON.stringify({ reason: why, at: t, gpu: String(d.gpu ?? ''), location: String(d.location ?? '') }))
+        await destroyRental(env, r, why)
         return fail(410, 'Too slow; destroyed.')
       }
     }
