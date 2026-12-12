@@ -118,7 +118,7 @@ export function CompanionBox() {
     const read = (base: string) => fetch(`${base}/voice`, { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? (r.json() as Promise<{ chosen?: { title?: string } | null }>) : Promise.reject(new Error('no'))))
     read(HERE)
       .catch(() => read('/api/companion'))
-      .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (emma)'), () => setVoice('Kokoro (emma)'))
+      .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (Emma)'), () => setVoice('Kokoro (Emma)'))
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   // The companions this device uses and which does each job (user, 2026-12-12: "+ add a companion", "keep adding even more
@@ -470,8 +470,11 @@ export function CompanionBox() {
               </table>
             )}
             {on && (
-              <p className="muted">
-                Voice: {voice ?? 'Kokoro (emma)'}. Live voice: {duplexText(link.duplex)}.
+              // Two lines (user, 2026-12-13): the live voice first, then the voice used when it is not.
+              <p className="muted voice-lines">
+                Live voice: {duplexText(link.duplex)}
+                <br />
+                Fallback voice: {voice ?? 'Kokoro (Emma)'}
               </p>
             )}
             {team.companions
