@@ -99,7 +99,7 @@ class Question(BaseModel):
 NO_REPLIES = "This companion only gives the interviewer a voice and a face: the lines are written by the site's models."
 
 
-def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented: bool = False, told: dict | None = None) -> None:
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, rented: bool = False, told: dict | None = None) -> None:
     """Keeps the site told that this companion is here, and the tunnel up while the site accepts it.
 
     On the owner's PC the two keys are files in data/keys and the site is told with the operator key. On a machine the
@@ -161,7 +161,9 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, rented
                         if proc is None or proc.poll() is not None:
                             # The token goes in the environment, not on the command line, and the log goes to a file
                             # (a pipe nobody reads stalls cloudflared on Windows).
-                            proc = tied.spawn([exe, "tunnel", "--no-autoupdate", "--logfile", str(logfile), "run"],
+                            # The tunnel's own routes are not relied on: it is pointed at the second door here, so a token whose tunnel
+                            # has no ingress set in Cloudflare (every request answered 503 at the edge) still reaches this companion.
+                            proc = tied.spawn([exe, "tunnel", "--no-autoupdate", "--logfile", str(logfile), "run", "--url", f"http://127.0.0.1:{tunnel_port}"],
                                                     env={**os.environ, "TUNNEL_TOKEN": tunnel_token},
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
                             pidfile.write_text(str(proc.pid))
@@ -337,7 +339,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 if pairing:
                     threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
                 else:
-                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, rented, told), daemon=True).start()
+                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, tunnel_port, rented, told), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
