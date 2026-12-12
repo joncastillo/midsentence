@@ -53,7 +53,8 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
     return () => clearInterval(t)
   }, [])
   const own = pairing?.rental_code ?? local
-  const on = !!(own || pairing?.holding)
+  // Holding a rented machine is not pairing (user, 2026-12-12: the box read "Pairing on" while the face reconnected).
+  const on = !!(own || pairing?.holding === 'pc')
   useEffect(() => onState(on), [on, onState])
 
   const send = async (path: string, body: unknown, done: string) => {
