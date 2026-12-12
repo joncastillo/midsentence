@@ -23,7 +23,7 @@ const SITE = 'https://midsentence.joncastillo.dev'
 const IMAGE = 'vastai/base-image:cuda-13.2.1-auto'
 const LABEL = 'midsentence'
 export const MODEL_BYTES = 8.6e9 // what the machine downloads: her face model (SoulX-FlashHead Lite and wav2vec)
-const SETUP_MINUTES = 60 // a machine that is not ready by then is destroyed
+const SETUP_MINUTES = 40 // a machine not ready by then is destroyed and its host blocked (user, 2026-12-12; was 60)
 const START_MINUTES = 12 // Vast must have started the machine, and our set-up reported once, by then (the image is 7.4 GB)
 const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
@@ -430,7 +430,7 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
   }
   if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
   if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, r, `billing $${inst.dph_total}/h, above the cap`))
-  if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await destroyRental(env, r, `not ready after ${SETUP_MINUTES} minutes`))
+  if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await rentalFailed(env, r, `not ready after ${SETUP_MINUTES} minutes (stuck at ${d.stage || 'starting'})`))
   if (String(d.stage).startsWith('failed') && now() - r.heartbeat_at > 60) return void (await rentalFailed(env, r, `set-up ${d.stage}`))
   if (now() - r.heartbeat_at > 15 * 60 && now() - r.started_at > 20 * 60) await destroyRental(env, r, 'the machine stopped reporting')
 }

@@ -363,7 +363,8 @@ the header's Destroy asks first. "Keep it running" in the rental box's details (
 check, a failed start and a machine that stopped reporting still destroy it. Letting go counts the idle time from then.
 A machine Vast cannot start (an error from Vast, or no report from our set-up after 12 minutes, `START_MINUTES`; seen
 2026-12-12: a host that never began loading the image) is destroyed by `enforceRental`, its host blocklisted, and the reason
-shown for 30 minutes (`rental_failure`, `last_failure` in `/api/sophon/status`; "Last rental failed" in the header). Until the
+shown for 30 minutes (`rental_failure`, `last_failure` in `/api/sophon/status`; "Last rental failed" in the header). A machine not ready 40 minutes after renting (`SETUP_MINUTES`, was 60; user, 2026-12-12: a Beijing
+host sat at "installing") goes the same way. Hosts in mainland China are never rented (`BLOCKED_COUNTRIES` in `offers.ts`). Until the
 first report the status asks Vast at most once a minute (`checkStarting`) and says "loading the system image".
 The rent dialog's simple view (user, 2026-12-12): Interviewer duplex model (None, Normal, Max, Ultra; card names hidden),
 "Automatically find best GPU server", then Rent it; the limits and offer list sit under Advanced settings (`ms.rentadv`).
