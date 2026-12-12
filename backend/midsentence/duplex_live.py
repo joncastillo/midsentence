@@ -185,19 +185,21 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                     return
         await ws.send_text(json.dumps({"type": "started", "voice_rate": 24000, "face": face}))
 
-        async def ask(text: str, instructions: str | None = None) -> None:
+        async def ask(text: str) -> None:
             # Sophon-Realtime v2 answers response.create only with something to answer ("nothing to answer: send audio +
             # input_audio_buffer.commit, or conversation.item.create with input_text, before response.create", seen
             # 2026-12-12 on a rented card): a bare response.create left her silent.
             await model.send(json.dumps({"type": "conversation.item.create", "item": {
                 "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}))
-            await model.send(json.dumps({"type": "response.create", **({"response": {"instructions": instructions}} if instructions else {})}))
+            # No per-reply instructions: the small model (4B-Flash) refuses them ("The selected native duplex runtime does
+            # not support generation overrides for instructions, voice, ...", user 2026-12-12); the words travel in the item.
+            await model.send(json.dumps({"type": "response.create"}))
 
         async def speak_words(text: str) -> None:
             text = text.strip()[:1500]
             if text:
                 say = f"Say exactly the following words, word for word, and nothing else: {text}"
-                await ask(say, say)
+                await ask(say)
 
         if isinstance(first.get("first"), str):
             await speak_words(first["first"])
