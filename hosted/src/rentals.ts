@@ -95,7 +95,7 @@ export function describe(r: Rental, who: { holder: string; userId: number; isAdm
     id: r.id,
     mine: r.owner === who.userId, // they rented it
     held_by_me: !!who.holder && r.holder === who.holder,
-    in_use: inUse(r) && r.holder !== who.holder, // someone else is using it
+    in_use: inUse(r) && r.holder !== who.holder && r.holder_user !== who.userId, // another member is using it
     can_destroy: who.isAdmin || r.owner === who.userId,
     site_key: !r.own_key,
     private: !!r.own_key, // rented with that member's own key: nobody else may use it
@@ -148,7 +148,8 @@ export const releaseRentals = (env: Env, holder: string) =>
 export async function takeRental(env: Env, id: number, holder: string, userId: number, evict: boolean): Promise<'ok' | 'in_use' | 'gone'> {
   const r = await rentalById(env, id)
   if (!r || !canUse(r, userId)) return 'gone' // a member's private machine is not offered to anyone else
-  if (r.holder !== holder && inUse(r) && !evict) return 'in_use'
+  // Only another member is ever evicted (user, 2026-12-12): the same member's other devices simply carry on with it.
+  if (r.holder !== holder && r.holder_user !== userId && inUse(r) && !evict) return 'in_use'
   await releaseRentals(env, holder)
   const t = now()
   await env.DB.prepare('UPDATE midsentence_rentals SET holder = ?, holder_user = ?, held_at = ?, last_used_at = ? WHERE id = ?').bind(holder, userId, t, t, id).run()

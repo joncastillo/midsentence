@@ -6,7 +6,7 @@
 //     hold no model key: her lines are written here, by the site's own models. One device at a time uses each.
 import type { Env } from './index'
 import { isOperator } from './live'
-import { heldPairing } from './pair'
+import { heldPairings } from './pair'
 import { companionThere, listRentals, rentalHeldBy, touchRental, type Rental } from './rentals'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
@@ -46,44 +46,83 @@ const atRental = (r: Rental): Target => ({ rented: true, rentalId: r.id, model: 
  *  2. a member's own companion, for the device that entered its code (reached at its own tunnel);
  *  3. the owner's PC, for the administrator. The operator's own tests use the newest rented machine, else the PC.
  */
-async function target(env: Env, who: Who, job: Job = 'face'): Promise<Target | null> {
-  if (job === 'write') return ownCompanion(env, who)
-  if (job === 'hear') {
-    // Hearing goes where the device chose (user, 2026-12-12): its own companion (the PC) unless it picked the rented one.
-    const [own, face] = await Promise.all([ownCompanion(env, who), target(env, who, 'face')])
-    return (await hearWhere(env, who.holder)) === 'rented' ? (face?.rented ? face : own ?? face) : own ?? face
-  }
+/**
+ * Every companion this device may use (user, 2026-12-12: "keep adding even more than two companions"): the rented machine
+ * it holds, the companions it paired with by code, and the owner's PC for the administrator. The operator's own tests use
+ * the newest rented machine (never a member's private one).
+ */
+async function heldAll(env: Env, who: Who): Promise<Held[]> {
+  const out: Held[] = []
   const held = await rentalHeldBy(env, who.holder)
-  if (held && companionThere(held)) return atRental(held)
-  if (who.operator) {
-    const newest = (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) // never a member's private machine
-    if (newest) return atRental(newest)
+  const rental = held && companionThere(held) ? held : who.operator ? (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) : null
+  if (rental) {
+    const d = JSON.parse(rental.details || '{}') as { gpu?: string }
+    out.push({ ...atRental(rental), id: `rental:${rental.id}`, kind: 'rented', name: d.gpu ? `Rented ${d.gpu}` : 'Rented GPU' })
   }
-  return ownCompanion(env, who)
+  ;(await heldPairings(env, who.holder)).forEach((p, i, all) =>
+    out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: all.length > 1 ? `Paired companion ${i + 1}` : 'Paired companion' }),
+  )
+  const reg = await registered(env)
+  if (reg && (who.isAdmin || who.operator)) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'Your PC' })
+  return out
 }
 
 /**
- * Jobs are split between machines (user, 2026-12-12): the face, its voice and the live voice stay together on the rented
- * machine when the device holds one (the live voice feeds the face there); the lines are always written by the device's
- * own companion (Claude Code never goes to a rented machine); hearing goes where the device chose.
+ * Jobs are split between companions (user, 2026-12-12). Each job goes to the companion the device chose for it, when that
+ * one is still there and may do it; else, as before: the face, its voice and the live voice to the rented machine first
+ * (the live voice feeds the face there), the lines to the first companion that is not rented (Claude Code never goes to a
+ * rented machine), hearing to the device's own companion first.
  */
 type Job = 'face' | 'write' | 'hear'
+const JOBS: Job[] = ['write', 'hear', 'face']
+type Kind = 'pc' | 'paired' | 'rented'
+type Held = Target & { id: string; kind: Kind; name: string }
 
-/** The device's own companion: one it paired with, else the owner's PC for the administrator. Never a rented machine. */
-async function ownCompanion(env: Env, who: Who): Promise<Target | null> {
-  const mine = await heldPairing(env, who.holder)
-  if (mine) return { rented: false, model: mine.model, fetch: (path, init) => fetch(mine.url + path, auth(mine.token, init)) }
-  const reg = await registered(env)
-  if (reg && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
-  return null
+async function target(env: Env, who: Who, job: Job = 'face', all?: Held[]): Promise<Held | null> {
+  all ??= await heldAll(env, who)
+  const want = (await chosenJobs(env, who.holder))[job]
+  const chosen = all.find((c) => c.id === want)
+  if (chosen && !(job === 'write' && chosen.rented)) return chosen
+  if (job === 'write') return all.find((c) => !c.rented) ?? null
+  if (job === 'hear') return all.find((c) => !c.rented) ?? all[0] ?? null
+  return all[0] ?? null
 }
 
-const hearKey = (holder: string) => `hear:${holder}`
-/** Where this device wants its answers heard: 'pc' (its own companion, the default) or 'rented'. */
-async function hearWhere(env: Env, holder: string): Promise<'pc' | 'rented'> {
-  if (!holder) return 'pc'
-  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(hearKey(holder)).first<{ value: string }>()
-  return row?.value === 'rented' ? 'rented' : 'pc'
+const jobsKey = (holder: string) => `jobs:${holder}`
+async function chosenJobs(env: Env, holder: string): Promise<Partial<Record<Job, string>>> {
+  if (!holder) return {}
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(jobsKey(holder)).first<{ value: string }>()
+  return row ? (JSON.parse(row.value) as Partial<Record<Job, string>>) : {}
+}
+
+/**
+ * GET /api/companion/jobs: the companions this device uses, what each can do (asked now) and which does each job.
+ * POST {job, id}: give a job to one of them.
+ */
+async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response> {
+  const all = await heldAll(env, who)
+  if (request.method === 'POST') {
+    const b = (await request.json().catch(() => null)) as { job?: unknown; id?: unknown } | null
+    const job = JOBS.find((j) => j === b?.job)
+    const to = all.find((c) => c.id === b?.id)
+    if (!job || !to) return json({ detail: 'Unknown job or companion.' }, 422)
+    if (job === 'write' && to.rented) return json({ detail: 'A rented machine does not write the lines.' }, 409)
+    if (!who.holder) return json({ detail: 'Sign in on this device first.' }, 403)
+    const jobs = { ...(await chosenJobs(env, who.holder)), [job]: to.id }
+    await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(jobsKey(who.holder), JSON.stringify(jobs)).run()
+  } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
+  const companions = await Promise.all(
+    all.map(async (c) => {
+      const h = await c
+        .fetch('/health', { signal: AbortSignal.timeout(4000) })
+        .then((r) => (r.ok ? (r.json() as Promise<{ face?: unknown; replies?: string; model?: string | null }>) : null))
+        .catch(() => null)
+      return { id: c.id, kind: c.kind, name: c.name, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null }
+    }),
+  )
+  const doing: Record<string, string | null> = {}
+  for (const j of JOBS) doing[j] = (await target(env, who, j, all))?.id ?? null
+  return json({ companions, jobs: doing })
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
@@ -106,18 +145,7 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
-  if (sub === 'hear') {
-    // GET: where this device's answers are heard; POST {hear: 'pc' | 'rented'}: change it.
-    if (request.method === 'POST') {
-      const b = (await request.json().catch(() => null)) as { hear?: unknown } | null
-      if (b?.hear !== 'pc' && b?.hear !== 'rented') return json({ detail: "hear must be 'pc' or 'rented'" }, 422)
-      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(hearKey(who.holder), b.hear).run()
-    } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
-    const [there, own, face] = await Promise.all([target(env, who, 'hear'), ownCompanion(env, who), target(env, who, 'face')])
-    // own: the device's own companion (the PC) is online; rented: it uses a rented machine. The switch needs both.
-    const paired = !!(await heldPairing(env, who.holder))
-    return json({ hear: await hearWhere(env, who.holder), at: there ? (there.rented ? 'rented' : 'pc') : null, own: !!own, own_kind: own ? (paired ? 'paired' : 'pc') : null, rented: !!face?.rented })
-  }
+  if (sub === 'jobs') return jobsRoute(request, env, who)
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
   const reads = READS.has(sub) || DESCRIBED.test(sub)

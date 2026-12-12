@@ -220,6 +220,14 @@ shows a Your PC | Rented GPU switch for Hearing only when both are connected. Ne
 The header then shows one chip a machine (PC or Paired, and GPU) naming its jobs; a tap opens Companion settings. A
 companion paired by code may run beside a rented machine: claiming a code no longer lets go of the rental (`release(...,
 pairOnly)` in `pair.ts`, `paired` in `GET /api/pair`), and the Pairing panel lets go of each on its own.
+Then (user, 2026-12-12, same evening) any number of companions: "+ Add companion" in the header opens a panel with your PC
+(started by its link when not running), the rented GPUs (`takeRentedMachine`) and a pairing code (up to 4 paired ones held,
+`MAX_HELD`). The site keeps a choice per job (`jobs:<holder>`: `write`, `hear`, `face`; `GET/POST /api/companion/jobs`, which
+asks each companion's `/health` for what it can do); In use now shows a switch per job among those that can do it (lines:
+Claude Code and never a rented machine; face: one with a face) and Remove for each. The header shows a chip per companion
+once there are two. **Connections belong to the member, not the device** (`holderFor(user id)` in `pair.ts`, was the
+session cookie's hash): every device signed in to the account uses the same companions, a rented machine the account holds
+loads its face on any of them, and only another member is asked about eviction. Never run with real companions in a page.
 Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
 administrator and `attempt` falls back to Llama when it fails (response field `coached_by`). When Llama does a job the companion
 could have done, the answer carries `fallback_reason` (`whyNot` in `index.ts`: Disconnect pressed, no companion for the device, or the

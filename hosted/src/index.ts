@@ -8,7 +8,7 @@ import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
-import { holderOf, pairAnnounce, pairRoute } from './pair'
+import { holderFor, pairAnnounce, pairRoute } from './pair'
 import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
@@ -80,7 +80,7 @@ async function sessionUser(request: Request, env: Env): Promise<User | null> {
   )
     .bind(await sha256(token), now())
     .first<{ id: number; username: string; is_admin: number }>()
-  return row ? { id: row.id, name: row.username, is_admin: !!row.is_admin, holder: await holderOf(request) } : null
+  return row ? { id: row.id, name: row.username, is_admin: !!row.is_admin, holder: await holderFor(row.id) } : null
 }
 
 async function startSession(env: Env, user: User): Promise<Response> {

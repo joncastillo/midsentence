@@ -9,7 +9,7 @@
 // (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model instead: remote/sophon_v2.sh, face.sh and gate.py are
 // kept in the repository for that, unused here.)
 import type { Env } from './index'
-import { holderOf } from './pair'
+import { holderFor } from './pair'
 import { IDLE_MINUTES, sealRentalKey } from './live'
 import { clearRental, destroyRental, listRentals, registerCompanion, rentalById, rentalByReportKey, siteKeyRentals, vastKeyOf, type Rental } from './rentals'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
@@ -318,7 +318,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   await env.DB.prepare(
     'INSERT OR REPLACE INTO midsentence_rentals (id, owner, own_key, report_key, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, holder, holder_user, held_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
   )
-    .bind(made.data.new_contract, userId, own ? await sealRentalKey(env, env.VAST_API_KEY!) : null, reportKey, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, await holderOf(request), userId, t)
+    .bind(made.data.new_contract, userId, own ? await sealRentalKey(env, env.VAST_API_KEY!) : null, reportKey, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, await holderFor(userId), userId, t)
     .run()
   console.log('rented', made.data.new_contract, offer.gpu_name, offer.geolocation, hourlyRate(offer))
   return json(IDLE_STATUS)

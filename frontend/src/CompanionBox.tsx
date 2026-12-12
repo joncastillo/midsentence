@@ -4,7 +4,7 @@ import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
 import { api } from './api'
-import { rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
+import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
@@ -39,18 +39,19 @@ export function CompanionBox() {
     localStorage.setItem('midsentence_lipsync_ms', String(v))
   }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
+  const [adding, setAdding] = useState(false) // the Add a companion panel
   const boxRef = useRef<HTMLDivElement>(null)
   // A tap anywhere outside the box closes it (user, 2026-12-12: on an iPhone the panel could not be closed).
   useEffect(() => {
-    if (!open) return
+    if (!open && !adding) return
     const away = (e: Event) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) close()
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) (close(), setAdding(false))
     }
     for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(type, away, { passive: true })
     return () => {
       for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.removeEventListener(type, away)
     }
-  }, [open])
+  }, [open, adding])
   const close = () => {
     setOpen(false)
     ;(document.activeElement as HTMLElement | null)?.blur?.()
@@ -58,8 +59,10 @@ export function CompanionBox() {
   useEffect(() => {
     // A quiet look: on a phone, or with nothing running, silence is the normal answer. A browser that was connected
     // before the reload connects again by itself.
+    // A rented machine the account holds is loaded on any of its devices (user, 2026-12-12: close the browser here, open the
+    // phone, and the servers are still connected).
     void findCompanion(1500).then((found) => {
-      if (found && companionWanted() && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
+      if (found && (companionWanted() || companionLink().where === 'vast') && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
     })
   }, [])
 
@@ -117,45 +120,86 @@ export function CompanionBox() {
       .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (emma)'), () => setVoice('Kokoro (emma)'))
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
-  // Which machine does which job (user, 2026-12-12): asked of the site while she is on, and changed from here.
-  const [split, setSplit] = useState<{ hear: 'pc' | 'rented'; at: 'pc' | 'rented' | null; own: boolean; own_kind?: 'pc' | 'paired' | null; rented: boolean } | null>(null)
+  // The companions this device uses and which does each job (user, 2026-12-12: "+ add a companion", "keep adding even more
+  // than two"), asked of the site every half minute and after each change.
+  const [team, setTeam] = useState<Team | null>(null)
+  const askTeam = () =>
+    fetch('/api/companion/jobs')
+      .then((r) => (r.ok ? (r.json() as Promise<Team>) : null))
+      .then(setTeam, () => {})
   useEffect(() => {
-    if (!on) return setSplit(null)
-    const ask = () => fetch('/api/companion/hear').then((r) => (r.ok ? r.json() : null)).then(setSplit, () => setSplit(null))
-    void ask()
-    const t = setInterval(ask, 30000) // the PC's companion may start or stop meanwhile
+    void askTeam()
+    const t = setInterval(() => document.visibilityState === 'visible' && void askTeam(), 30000)
     return () => clearInterval(t)
-  }, [on, link.where])
-  // Both machines at work for this device: the header shows one chip for each, naming its jobs (user, 2026-12-12).
-  const both = !!(on && split?.own && split.rented)
-  const chooseHear = (hear: 'pc' | 'rented') =>
-    void fetch('/api/companion/hear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hear }) })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setSplit(d), () => {})
-  const here = link.where === 'vast' ? 'rented GPU' : 'your PC'
+  }, [on, link.where, link.found])
+  const many = (team?.companions.length ?? 0) >= 2
+  const [addNote, setAddNote] = useState<string | null>(null)
+  const [addCode, setAddCode] = useState('')
+  const pool = useRentalPool()
+  // After a companion is added or a job moved: find the companion again and load the face where it now is.
+  const settle = async () => {
+    reconnectCompanion()
+    const found = await findCompanion(8000)
+    if (found && companionLink().hasFace && !companionLink().face) await wakeFace().catch(() => {})
+    await askTeam()
+  }
+  const addWith = async (what: () => Promise<boolean | string>) => {
+    setAddNote('Adding...')
+    try {
+      const r = await what()
+      if (r === false) return setAddNote(null)
+      if (typeof r === 'string') return setAddNote(r)
+      setAdding(false)
+      setAddNote(null)
+      await settle()
+    } catch (e) {
+      setAddNote((e as Error).message)
+    }
+  }
+  const claimCode = () =>
+    addWith(async () => {
+      const r = await fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: addCode }) })
+      const d = (await r.json().catch(() => ({}))) as { detail?: string }
+      return r.ok ? (setAddCode(''), true) : (d.detail ?? 'The site refused that code.')
+    })
+  const giveJob = async (job: JobName, id: string) => {
+    const r = await fetch('/api/companion/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job, id }) })
+    if (r.ok) setTeam((await r.json()) as Team)
+    if (job === 'face' && r.ok) {
+      sleepFace() // the face moves: unload it here, load it where it now is
+      await settle()
+    }
+  }
+  const removeCompanion = async (c: TeamMember) => {
+    if (c.kind === 'rented') {
+      if (link.where === 'vast') sleepFace()
+      await api.releaseRental().catch(() => {})
+    } else if (c.kind === 'paired') {
+      await fetch('/api/pair/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ only: 'pair', id: c.id.slice(5) }) })
+    }
+    await settle()
+  }
   const busy = looking || link.waking
   const tone = on ? 'live' : pairing && !busy ? 'pairing' : (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
-    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0} ref={boxRef}>
-      {both && split && (
-        <>
-          <button type="button" className="companion-chip" title={`${split.own_kind === 'paired' ? 'The paired companion' : 'Your PC'}: Claude Code writes the lines. Open Companion settings`} onClick={() => setOpen(true)}>
-            <span className="rental-dot live" aria-hidden="true" />
-            <b>{split.own_kind === 'paired' ? 'Paired' : 'PC'}</b>
-            <span className="chip-jobs">Claude Code{split.at === 'pc' ? ', hearing' : ''}</span>
-            <span className="claude-mark" aria-hidden="true">
-              <Icon name="claude" />
-            </span>
+    <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''} ${adding ? 'adding' : ''}`} tabIndex={0} ref={boxRef}>
+      {many && team && (
+        // One chip a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move.
+        team.companions.map((c) => (
+          <button key={c.id} type="button" className="companion-chip" title={`${c.name}${c.online ? '' : ' (not answering)'}: ${jobsOf(team, c) || 'nothing just now'}. Open Companion settings`} onClick={() => setOpen(true)}>
+            <span className={`rental-dot ${!c.online ? 'idle' : c.kind === 'rented' && duplexLoading ? 'working' : 'live'}`} aria-hidden="true" />
+            <b>{shortName(c)}</b>
+            <span className="chip-jobs">{jobsOf(team, c) || 'idle'}</span>
+            {team.jobs.write === c.id && c.writes && (
+              <span className="claude-mark" aria-hidden="true">
+                <Icon name="claude" />
+              </span>
+            )}
           </button>
-          <button type="button" className="companion-chip" title="Rented GPU: the face, its voice and the live voice. Open Companion settings" onClick={() => setOpen(true)}>
-            <span className={`rental-dot ${duplexLoading ? 'working' : 'live'}`} aria-hidden="true" />
-            <b>GPU</b>
-            <span className="chip-jobs">face, voice, live voice{split.at === 'rented' ? ', hearing' : ''}</span>
-          </button>
-        </>
+        ))
       )}
-      {state && !both && (
+      {state && !many && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
           {/* A phone has no room for the words: it shows this short form after the dot instead. */}
@@ -179,11 +223,75 @@ export function CompanionBox() {
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
-      {!on && !busy && (link.hasFace || !link.found || spare) && (
+      {!on && !busy && link.hasFace && (
         <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
           <span className="btn-text">Connect companion</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
         </button>
+      )}
+      {!busy && (
+        <button
+          className={`companion-add ${!link.found && !spare ? 'rental-rent' : ''}`}
+          aria-label="Add a companion"
+          aria-expanded={adding}
+          title="Add a companion: your PC, a rented GPU, or one with a pairing code"
+          onClick={() => (setAdding(!adding), setOpen(false), setAddNote(null))}
+        >
+          <span className="btn-icon" aria-hidden="true">+</span>
+          {!link.found && <span className="btn-text">Add companion</span>}
+        </button>
+      )}
+      {adding && (
+        <div className="add-pop" role="dialog" aria-label="Add a companion">
+          <div className="companion-heading-row">
+            <strong className="companion-heading">Add a companion</strong>
+            <button type="button" className="link companion-close" onClick={() => setAdding(false)}>
+              Close
+            </button>
+          </div>
+          <strong>Your PC</strong>
+          {team?.companions.some((c) => c.kind === 'pc' && c.online) || (link.found && link.where === 'pc') ? (
+            <p className="muted">Connected: it is in the list above.</p>
+          ) : (
+            <>
+              <p className="muted">Not answering. Start <code>make companion</code> or <code>make text</code> there; it shows up here by itself.</p>
+              <button type="button" onClick={() => void addWith(async () => (launchCompanion(), await new Promise((r) => setTimeout(r, 6000)), true))}>
+                Start it on this computer
+              </button>
+            </>
+          )}
+          <strong>Rented GPUs</strong>
+          {pool.machines.filter((m) => m.running).length ? (
+            <ul className="add-list">
+              {pool.machines
+                .filter((m) => m.running)
+                .map((m) => (
+                  <li key={m.id}>
+                    <button type="button" disabled={m.held_by_me} onClick={() => void addWith(() => takeRentedMachine(m.id))}>
+                      {machineName(m)}
+                    </button>
+                    <span className="muted">{m.held_by_me ? 'yours here' : m.in_use ? 'in use (asks first)' : 'free'}</span>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="muted">None running. Rent one with the Rent button in the header.</p>
+          )}
+          <strong>With a pairing code</strong>
+          <form
+            className="pair-enter"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void claimCode()
+            }}
+          >
+            <input value={addCode} onChange={(e) => setAddCode(e.target.value.toUpperCase())} placeholder="Code from the companion" aria-label="Pairing code" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} />
+            <button type="submit" disabled={addCode.replace(/[^A-Za-z0-9]/g, '').length !== 8}>
+              Add
+            </button>
+          </form>
+          {addNote && <p role="status">{addNote}</p>}
+        </div>
       )}
       <button className="rental-gear" aria-label="Companion settings" aria-expanded={open} title="Companion settings" onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="settings" />
@@ -215,34 +323,59 @@ export function CompanionBox() {
           </label>
         )}
         <PairBox onState={setPairing} />
-        {on && (
+        {team && team.companions.length > 0 && (
           <>
             <strong>In use now</strong>
+            {/* Each job on one companion; a two-way (or more) switch where more than one can do it (user, 2026-12-12). */}
             <dl className="companion-models">
-              <dt>Lines</dt>
-              <dd>{split?.own || (link.where !== 'vast' && link.model) ? (link.model ? `${(link.models.includes(chosen) ? chosen : link.model) === 'codex' ? 'Codex' : `Claude ${cap(link.models.includes(chosen) ? chosen : link.model)}`} (Claude Code), your PC` : 'Claude Code, your PC') : "The site's models"}</dd>
-              <dt>Voice</dt>
-              <dd>{voice ?? 'Kokoro (emma)'}, {here}</dd>
-              <dt>Face</dt>
-              <dd>FlashHead, {here}</dd>
-              <dt>Live voice</dt>
-              <dd>{duplexText(link.duplex)}</dd>
-              <dt>Hearing</dt>
-              <dd>
-                {split?.own && split.rented ? (
-                  // The one job with a choice when both machines are on (user, 2026-12-12); face, voice and live voice stay together.
-                  <span className="rental-seg" role="group" aria-label="Where your answers are heard">
-                    {(['pc', 'rented'] as const).map((w) => (
-                      <button key={w} aria-pressed={split.hear === w} className={split.hear === w ? 'is-on' : ''} onClick={() => chooseHear(w)}>
-                        {w === 'pc' ? 'Your PC' : 'Rented GPU'}
-                      </button>
-                    ))}
-                  </span>
-                ) : (
-                  `faster-whisper, ${split?.at === 'pc' ? 'your PC' : split?.at === 'rented' ? 'rented GPU' : here}`
-                )}
-              </dd>
+              {JOB_ROWS.map(([job, label]) => {
+                const able = team.companions.filter((c) => can(c, job))
+                const at = team.companions.find((c) => c.id === team.jobs[job])
+                return (
+                  <div key={job} className="job-row">
+                    <dt>{label}</dt>
+                    <dd>
+                      {able.length > 1 ? (
+                        <span className="rental-seg" role="group" aria-label={`Which companion does: ${label}`}>
+                          {able.map((c) => (
+                            <button key={c.id} aria-pressed={team.jobs[job] === c.id} className={team.jobs[job] === c.id ? 'is-on' : ''} onClick={() => void giveJob(job, c.id)}>
+                              {shortName(c)}
+                            </button>
+                          ))}
+                        </span>
+                      ) : (
+                        at?.name ?? (job === 'write' ? "The site's models" : job === 'face' ? 'Still picture' : "The site's Whisper")
+                      )}
+                    </dd>
+                  </div>
+                )
+              })}
+              <dt>Model</dt>
+              <dd>{team.companions.find((c) => c.id === team.jobs.write)?.writes ? `Claude ${cap(link.models.includes(chosen) ? chosen : (team.companions.find((c) => c.id === team.jobs.write)?.model ?? 'sonnet'))} (Claude Code)` : `the free Llama`}</dd>
+              {on && (
+                <>
+                  <dt>Voice</dt>
+                  <dd>{voice ?? 'Kokoro (emma)'}</dd>
+                  <dt>Live voice</dt>
+                  <dd>{duplexText(link.duplex)}</dd>
+                </>
+              )}
             </dl>
+            <ul className="add-list">
+              {team.companions.map((c) => (
+                <li key={c.id}>
+                  <span>
+                    {c.name}
+                    {c.online ? '' : ' (not answering)'}
+                  </span>
+                  {c.kind !== 'pc' && (
+                    <button type="button" className="link" onClick={() => void removeCompanion(c)}>
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
           </>
         )}
         <strong>The companion</strong>
@@ -328,3 +461,19 @@ export function CompanionBox() {
     </div>
   )
 }
+
+type JobName = 'write' | 'hear' | 'face'
+type TeamMember = { id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; face: boolean | null; writes: boolean | null; model: string | null }
+type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null> }
+const JOB_ROWS: [JobName, string][] = [
+  ['write', 'Lines and scoring'],
+  ['hear', 'Hearing'],
+  ['face', 'Face, voice, live voice'],
+]
+/** Whether this companion can take the job: lines need Claude Code (never a rented machine), the face needs a face. */
+const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : true)
+const shortName = (c: TeamMember) => (c.kind === 'rented' ? 'GPU' : c.kind === 'pc' ? 'PC' : c.name.replace('Paired companion', 'Paired'))
+const jobsOf = (t: Team, c: TeamMember) =>
+  [t.jobs.write === c.id && c.writes ? 'Claude Code' : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '']
+    .filter(Boolean)
+    .join(', ')

@@ -33,28 +33,32 @@ export function newCode(): string {
   return [...r].map((x) => LETTERS[x % LETTERS.length]).join('')
 }
 
-/** The signed-in device: the hash of its session cookie ('' when there is none). */
-export async function holderOf(request: Request): Promise<string> {
-  const token = /(?:^|;\s*)midsentence_session=([^;]+)/.exec(request.headers.get('Cookie') ?? '')?.[1]
-  return token ? sha('pair holder:' + token) : ''
-}
+/**
+ * Who holds companions: the member, not the device (user, 2026-12-12: "if i close my browser here, and i open my phone,
+ * those servers must remain connected"). Every device signed in to the account uses the same ones.
+ */
+export const holderFor = (userId: number) => sha('pair holder user:' + userId)
 
 async function rows(env: Env): Promise<{ key: string; pair: Paired }[]> {
   const got = await env.DB.prepare("SELECT key, value FROM midsentence_settings WHERE key LIKE 'pair:%'").all<{ key: string; value: string }>()
   return (got.results ?? []).map((r) => ({ key: r.key, pair: JSON.parse(r.value) as Paired }))
 }
 
-/** The member's companion this device holds, if it is still telling us it is there. */
-export async function heldPairing(env: Env, holder: string): Promise<Paired | null> {
-  if (!holder) return null
-  const mine = (await rows(env)).find((r) => r.pair.holder === holder && now() - r.pair.at < FRESH_S)
-  return mine && ADDRESS.test(mine.pair.url) ? mine.pair : null
+/** The members' companions this device holds and that are still telling us they are there; `id` names each to the page. */
+export async function heldPairings(env: Env, holder: string): Promise<(Paired & { id: string })[]> {
+  if (!holder) return []
+  return (await rows(env))
+    .filter((r) => r.pair.holder === holder && now() - r.pair.at < FRESH_S && ADDRESS.test(r.pair.url))
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((r) => ({ ...r.pair, id: r.key.slice(5, 17) }))
 }
+export const heldPairing = async (env: Env, holder: string): Promise<Paired | null> => (await heldPairings(env, holder))[0] ?? null
+const MAX_HELD = 4 // paired companions one device may use at once
 
-/** This device lets go of its paired companion, and of its rented machine too unless `pairOnly`. */
-async function release(env: Env, holder: string, pairOnly = false): Promise<void> {
+/** This device lets go of its paired companions (only the one named by `id`, when given), and of its rented machine too unless `pairOnly`. */
+async function release(env: Env, holder: string, pairOnly = false, id = ''): Promise<void> {
   if (!holder) return
-  for (const r of await rows(env)) if (r.pair.holder === holder) await put(env, r.key, { ...r.pair, holder: '', user: 0 })
+  for (const r of await rows(env)) if (r.pair.holder === holder && (!id || r.key.slice(5, 17) === id)) await put(env, r.key, { ...r.pair, holder: '', user: 0 })
   if (!pairOnly) await releaseRentals(env, holder)
 }
 
@@ -83,7 +87,7 @@ export async function pairAnnounce(request: Request, env: Env): Promise<Response
 
 /** /api/pair for a signed-in device: what it holds, entering a code, letting go. */
 export async function pairRoute(sub: string, request: Request, env: Env, user: { id: number; is_admin: boolean }): Promise<Response> {
-  const holder = await holderOf(request)
+  const holder = await holderFor(user.id)
   if (sub === '' && request.method === 'GET') {
     const mine = await heldPairing(env, holder)
     // rental_code and rental_in_use stay for pages loaded before rented machines lost their codes (2026-12-12).
@@ -92,8 +96,8 @@ export async function pairRoute(sub: string, request: Request, env: Env, user: {
     return json({ holding: (await rentalHeldBy(env, holder)) ? 'vast' : mine ? 'pc' : null, paired: !!mine, rental_code: null, rental_in_use: false })
   }
   if (sub === '/release' && request.method === 'POST') {
-    const b = (await request.json().catch(() => null)) as { only?: unknown } | null
-    await release(env, holder, b?.only === 'pair')
+    const b = (await request.json().catch(() => null)) as { only?: unknown; id?: unknown } | null
+    await release(env, holder, b?.only === 'pair', typeof b?.id === 'string' ? b.id.slice(0, 12) : '')
     return json({ ok: true })
   }
   if (sub === '/claim' && request.method === 'POST') {
@@ -107,7 +111,10 @@ export async function pairRoute(sub: string, request: Request, env: Env, user: {
       await put(env, tries, used + 1)
       return json({ detail: 'No companion is showing that code. Check it, and that the companion is still running.' }, 404)
     }
-    await release(env, holder, true) // a rented machine this device holds stays: it keeps the face
+    // Companions are added, not swapped (user, 2026-12-12: "we can also keep adding even more"): a rented machine and the
+    // other paired companions this device holds stay. The oldest paired one goes past MAX_HELD.
+    const held = (await rows(env)).filter((r) => r.pair.holder === holder && r.key !== key).sort((a, b) => a.pair.at - b.pair.at)
+    for (const r of held.slice(0, Math.max(0, held.length - (MAX_HELD - 1)))) await put(env, r.key, { ...r.pair, holder: '', user: 0 })
     await put(env, key, { ...found, holder, user: user.id })
     return json({ ok: true, holding: 'pc' })
   }
