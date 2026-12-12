@@ -722,9 +722,6 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 cloning["busy"] = None
         threading.Thread(target=run, daemon=True).start()
 
-    if text_only:
-        clone_soon()
-
     def sample_file(voice_id: str) -> Path:
         return voices_dir / f"{''.join(c for c in voice_id if c.isalnum())[:64]}.sample"
 
@@ -759,6 +756,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         return (v["id"], kept.read_bytes()) if kept is not None and kept.exists() else None
 
     live.reference = reference
+
+    if text_only:
+        clone_soon()   # after sample_file, which it uses
 
     @app.post("/speak")
     async def speak(body: Speak) -> Response:
