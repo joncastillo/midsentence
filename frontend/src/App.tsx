@@ -166,17 +166,6 @@ export default function App() {
               </svg>
             </button>
           </div>
-          <nav className="tabs" aria-label="Screens">
-            {screens.map((s) => (
-              <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
-                <Icon name={TAB[s].icon} />
-                <span className="tab-label">
-                  <span className="tab-long">{TAB[s].label}</span>
-                  <span className="tab-short">{TAB[s].short ?? TAB[s].label}</span>
-                </span>
-              </button>
-            ))}
-          </nav>
           {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
           <div className="account companion-bar">
             {/* One caption over everything in the panel, a GPU still setting up included (user, 2026-12-13). */}
@@ -229,6 +218,20 @@ export default function App() {
 
         {admin && health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}
       </div>
+      {/* The main tabs are a footer of their own, apart from the header (user, 2026-12-13); a bar at the foot on phones as before. */}
+      <footer className="app-footer">
+        <nav className="tabs" aria-label="Screens">
+          {screens.map((s) => (
+            <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
+              <Icon name={TAB[s].icon} />
+              <span className="tab-label">
+                <span className="tab-long">{TAB[s].label}</span>
+                <span className="tab-short">{TAB[s].short ?? TAB[s].label}</span>
+              </span>
+            </button>
+          ))}
+        </nav>
+      </footer>
     </>
   )
 }

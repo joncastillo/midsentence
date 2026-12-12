@@ -3432,3 +3432,17 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .app-header::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
 .app-header .companion-bar { background: transparent; box-shadow: none; }
 .app-header .companion-bar::before { content: none; }
+/* The main tabs in a footer under the page (user, 2026-12-13). On a phone the bar stays fixed at the foot as before. */
+.app-footer { flex: none; display: flex; justify-content: center; }
+@media (min-width: 56.25em) {
+  .app-footer { padding: var(--space-2) var(--space-3) clamp(0.75rem, 1.6vw, 1.25rem); }
+  .app-footer .tabs { margin: 0; }
+  .shell { padding-bottom: var(--space-1); }
+}
+/* The companions panel in the middle of the header (user, 2026-12-13): three columns, the name left, Sign out right. */
+@media (min-width: 56.25em) {
+  .app-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: none; align-items: center; column-gap: var(--space-3); }
+  .app-header > .brand { grid-column: 1; grid-row: 1; justify-self: start; }
+  .app-header > .companion-bar { grid-column: 2; grid-row: 1; justify-self: center; margin: 0; }
+  .app-header > .account:not(.companion-bar) { grid-column: 3; grid-row: 1; justify-self: end; margin: 0; }
+}
