@@ -285,6 +285,18 @@ const STAY = 'midsentence_companion_on'
 export const companionWanted = () => localStorage.getItem(STAY) === '1'
 
 let waking: Promise<CompanionFace | null> | null = null
+let retries = 0
+function reconnectSoon() {
+  if (retries >= 5) return
+  retries += 1
+  setTimeout(() => {
+    if (link.face || waking || companionOff() || !companionWanted()) return
+    void findCompanion(4000)
+      .then((found) => (found ? wakeFace() : Promise.reject(new Error('not there yet'))))
+      .then(() => (retries = 0))
+      .catch(() => reconnectSoon())
+  }, 3000 * retries)
+}
 /** Loads her face (once: a second caller waits for the same one). Throws with a message when it cannot. */
 export function wakeFace(): Promise<CompanionFace | null> {
   if (link.face) return Promise.resolve(link.face)
@@ -295,6 +307,9 @@ export function wakeFace(): Promise<CompanionFace | null> {
     (why) => {
       if (why) localStorage.removeItem(STAY) // taken over: a reload must not take it back without asking
       set({ face: null, slow: false, ...(why ? { note: why } : {}) })
+      // Lost without being taken over (the companion restarted, or the tunnel dropped): connect again by itself while this
+      // device still wants her (user, 2026-12-12: no face and no voice after a restart until Connect was pressed).
+      if (!why) reconnectSoon()
     },
     (slow) => set({ slow, slowHere: slow && deviceBusy() }),
   )

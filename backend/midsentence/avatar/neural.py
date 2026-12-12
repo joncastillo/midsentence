@@ -211,6 +211,10 @@ class NeuralAvatar:
                 queue.get_nowait()
             queue.put_nowait(message)
 
+    def watched(self) -> bool:
+        """A page is receiving her face right now (one listener or more)."""
+        return bool(self._listeners)
+
     def subscribe(self) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue(maxsize=8)
         self._listeners.add(queue)

@@ -42,7 +42,7 @@ export type DuplexSession = {
 }
 
 /** Opens the conversation; rejects when the microphone is blocked or the model is not there. Call from a tap. */
-export async function openDuplex(instructions: string, ev: DuplexEvents): Promise<DuplexSession> {
+export async function openDuplex(instructions: string, ev: DuplexEvents, opts: { listenOnly?: boolean } = {}): Promise<DuplexSession> {
   recording()
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
   const mic = new AudioContext({ sampleRate: 16000 })
@@ -93,7 +93,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents): Promis
       close(why)
       reject(new Error(why))
     }
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'start', instructions }))
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'start', instructions, listen_only: !!opts.listenOnly }))
     ws.onerror = () => fail('The live voice could not connect.')
     ws.onclose = () => fail('The live voice closed.')
     ws.onmessage = (e) => {

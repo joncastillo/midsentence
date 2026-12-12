@@ -419,7 +419,13 @@ with a greeting and a first question through her face.** The small model (4B-Fla
 model answers speech input only") and stays silent with only `initial_user_text` seeded, so `duplex_live.talk` speaks
 words meant for it with Kokoro into its input (the page's microphone held back meanwhile) and says `say`/`first` words
 with Kokoro straight into her face; mid/large keep the text route and switch the same way if refused. The page joins the
-companion's caption pieces into one line a reply (`liveTalk.ts`). Practice's Live voice on the small model never tried since. Not done: the face's own Fish voice as the clone.
+companion's caption pieces into one line a reply (`liveTalk.ts`). Practice's Live voice (2026-12-13, scripted test on the machine and one start in Chrome): the page opens it
+`listen_only` (`create_response: false` and `auto_response: false`; either alone still let the small model reply at every
+pause, which ended answers early), so the model only reports when you talk and the page's 2.5 s silence ends the answer. Set
+lines are said by Kokoro sentence by sentence (first sound about 0.4 s for a coach note, 1.1 s for a long question);
+Kokoro is held to 8 threads (`MS_TTS_THREADS`): with all 64 cores of a busy rented box it was 5 times slower. The
+camera is judged every 3 s (`CAMERA_WINDOW_S`), fidgeting stops you too, and the face reconnects by itself after a companion
+restart. Not yet heard with a real person answering. `deploy_site.cmd` (repo root, not committed) builds and deploys from Windows. Not done: the face's own Fish voice as the clone.
 See `docs/REFERENCE.md` before touching any of it.
 
 ## Look (direction B, then glass and depth on top, both 2026-12-11)

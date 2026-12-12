@@ -11,8 +11,9 @@ else back to the page as PCM16 binary. What the page is told, as JSON:
     {"type": "you", "state": "started" | "stopped"}        the candidate's speech, as the model hears it
     {"type": "interrupted"}                                the candidate talked over her: what she had not said is dropped
     {"type": "error", "message": ...}
-From the page: {"type": "start", "instructions": str, "first": str?, "begin": bool?} (first: words she says at once;
-begin: she opens as her instructions say), {"type": "say",
+From the page: {"type": "start", "instructions": str, "first": str?, "begin": bool?, "listen_only": bool?} (first: words
+she says at once; begin: she opens as her instructions say; listen_only: the model never replies by itself, it only reports
+when the candidate starts and stops talking, and she says only what the page sends: Practice), {"type": "say",
 "text"} (she says these words next), {"type": "cancel"} (she stops talking), {"type": "stop"}. Nothing of the conversation is logged.
 """
 
@@ -223,16 +224,20 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
     instructions = str(first.get("instructions") or "")[:12000]
     session = {
         "modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16",
-        "voice": voice, "instructions": instructions, "turn_detection": {"type": "server_vad"},
-        "extra_body": {"auto_response": True, "language": "en", "history": []},
+        "voice": voice, "instructions": instructions,
+        # listen_only: no reply of its own (user, 2026-12-12: the small model jumped in at every pause in an answer, and
+        # the page took that as the answer finished). create_response is what the server honours; auto_response is not.
+        "turn_detection": {"type": "server_vad", **({"create_response": False} if first.get("listen_only") else {})},
+        "extra_body": {"auto_response": not first.get("listen_only"), "language": "en", "history": []},   # both off for listen_only (create_response alone still let it reply)
     }
-    face = bool(face_on())
+    face = bool(face_on())   # at the start, for the page; each sound below asks again (a page may connect or drop the face
+    # mid-conversation: user, 2026-12-12, her voice went to a face nobody was watching after a restart)
     # The small model (Sophon 4B-Flash, model-native) takes a turn only from speech: a text item with response.create is
     # refused ("This duplex model answers speech input only", user 2026-12-12: the interview never opened), and a session
     # seeded with initial_user_text stays silent until it hears someone (tried on a rented RTX 5090). So for it, words
     # meant for her are spoken to it with Kokoro, as if from the microphone, and words she must say exactly are said by
     # Kokoro straight into her face. The larger models keep the text route; if one refuses it the same way, it switches.
-    mode = {"speech_only": runner.size == "small", "pending": None, "injecting": False}
+    mode = {"speech_only": runner.size == "small", "pending": None, "injecting": False, "replying": False}
     async with websockets.connect(f"ws://127.0.0.1:{port()}/v1/realtime", max_size=16 * 1024 * 1024, open_timeout=30) as model:
         await model.send(json.dumps({"type": "session.update", "session": session}))
         async with asyncio.timeout(30):
@@ -284,13 +289,16 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
             parts = [p for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()] or [text]
             await ws.send_text(json.dumps({"type": "reply", "state": "started"}))
             await ws.send_text(json.dumps({"type": "caption", "role": "interviewer", "text": text}))
+            asked = time.perf_counter()
             made = asyncio.create_task(asyncio.to_thread(synthesise, parts[0]))
             try:
                 for i in range(len(parts)):
                     pcm, rate = await made
+                    if i == 0:   # timings only, never the words
+                        log.info("duplex: a set line of %d sentences, first sound after %d ms", len(parts), (time.perf_counter() - asked) * 1000)
                     if i + 1 < len(parts):
                         made = asyncio.create_task(asyncio.to_thread(synthesise, parts[i + 1]))
-                    if face:
+                    if face_on():
                         await to_face(pcm, rate)
                     else:
                         voice = (_resample(np.frombuffer(pcm, dtype="<i2").astype(np.float32), rate, 24000)).astype("<i2").tobytes()
@@ -354,8 +362,11 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                         if speaking["task"] and not speaking["task"].done():
                             speaking["task"].cancel()
                         pace["start"] = None
-                        await model.send(json.dumps({"type": "response.cancel"}))
-                        if face:
+                        # Only while the model itself is replying: otherwise it answers "response.cancel requires an
+                        # active response", which used to end the page's live voice (user, 2026-12-12).
+                        if mode["replying"]:
+                            await model.send(json.dumps({"type": "response.cancel"}))
+                        if face_on():
                             await neural.interrupt()
                     elif m.get("type") == "stop":
                         return
@@ -368,15 +379,17 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                 kind = data.get("type")
                 if kind == "response.output_audio.delta":
                     pcm, rate = base64.b64decode(data.get("delta") or ""), int(data.get("sample_rate_hz") or 24000)
-                    if face and pcm:
+                    if face_on() and pcm:
                         await to_face(pcm, rate)
                     elif pcm:
                         await ws.send_bytes(pcm)
                 elif kind in ("response.output_audio_transcript.delta", "response.output_text.delta", "response.text.delta"):
                     await ws.send_text(json.dumps({"type": "caption", "role": "interviewer", "text": data.get("delta", "")}))
                 elif kind == "response.created":
+                    mode["replying"] = True
                     await ws.send_text(json.dumps({"type": "reply", "state": "started"}))
                 elif kind == "response.done":
+                    mode["replying"] = False
                     status = (data.get("response") or {}).get("status")
                     pace["start"] = None
                     await ws.send_text(json.dumps({"type": "reply", "state": "cancelled" if status == "cancelled" else "done"}))
@@ -386,11 +399,14 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                     await ws.send_text(json.dumps({"type": "you", "state": "stopped"}))
                 if kind == "audio.cancelled" or (kind == "overlap.decision" and data.get("action") == "barge_in"):
                     pace["start"] = None
-                    if face:
+                    if face_on():
                         await neural.interrupt()
                     await ws.send_text(json.dumps({"type": "interrupted"}))
                 elif kind == "error":
                     message = _event_text(data)
+                    if "requires an active response" in message:   # a cancel that crossed the end of her reply
+                        mode["replying"] = False
+                        continue
                     if SPEECH_ONLY in message and not mode["speech_only"]:
                         mode["speech_only"] = True
                         if mode["pending"]:
@@ -408,7 +424,7 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
         finally:
             for t in tasks:
                 t.cancel()
-            if face:
+            if face_on():
                 await neural.interrupt()
             try:
                 await model.send(json.dumps({"type": "session.close"}))

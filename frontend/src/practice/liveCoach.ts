@@ -103,6 +103,39 @@ export function addBody(t: Tally, touchShare: number, slouchShare: number, fidge
   if (fidgetShare > 0.35) t.fidget += 1 // hands moving fast for over a third of the stretch
 }
 
+/**
+ * The second time a habit comes up in a question (user, 2026-12-13): a short cue said over the answer, which goes on,
+ * instead of the full explanation and starting again.
+ */
+export const NUDGE: Record<Kind, string> = {
+  eyes: 'Eyes on the camera.',
+  hands: 'Hands down.',
+  fidget: 'Still hands.',
+  posture: 'Sit tall.',
+  fillers: 'Pause, no fillers.',
+  pace: 'Slow down.',
+  hedging: 'Say it plainly.',
+  harsh: 'Keep it neutral.',
+  ownership: 'Say I, not we.',
+  proof: 'Give a number.',
+  warmth: 'Smile.',
+}
+
+/** After a cue, that habit counts from nothing again, so it is not repeated every few seconds. */
+export function clearKind(t: Tally, kind: Kind): void {
+  if (kind === 'eyes') t.away = 0
+  else if (kind === 'hands') t.touch = 0
+  else if (kind === 'fidget') t.fidget = 0
+  else if (kind === 'posture') t.slouch = 0
+  else if (kind === 'fillers') (t.fillers = 0), (t.heard = {})
+  else if (kind === 'pace') t.fast = 0
+  else if (kind === 'hedging') (t.hedges = 0), (t.hedged = {})
+  else if (kind === 'harsh') (t.harsh = 0), (t.harshHeard = '')
+  else if (kind === 'ownership') t.we = 0
+  else if (kind === 'proof') t.words = 0
+  else if (kind === 'warmth') t.smileWindows = 0
+}
+
 /** What she says when a habit has piled up, or null while all is well. One thing at a time, the kind way round. */
 export type Kind = 'harsh' | 'hedging' | 'ownership' | 'proof' | 'fillers' | 'pace' | 'eyes' | 'warmth' | 'hands' | 'fidget' | 'posture'
 

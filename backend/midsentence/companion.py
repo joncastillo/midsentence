@@ -301,6 +301,14 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
                 pass
 
 
+def _quietly(job, *args) -> None:
+    """A warm-up that may fail without harm (the real call reports it)."""
+    try:
+        job(*args)
+    except Exception:  # noqa: BLE001
+        log.debug("warm-up failed", exc_info=True)
+
+
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     try:
         while data := await reader.read(65536):
@@ -361,6 +369,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         app.state.neural = NeuralAvatar(lambda: cfg)
         app.state.neural.start()
         if rented:
+            # Her voice for set lines is loaded now, not on the first question (1.8 s the first time, 0.4 s after).
+            threading.Thread(target=lambda: _quietly(kokoro, "Hello."), daemon=True).start()
             # The chosen voice's sample, when the owner's PC sent one (user, 2026-12-13): the live voice copies it and
             # Kokoro gets a clone of it. Without one she speaks as Emma.
             threading.Thread(target=fetch_voice_sample, daemon=True).start()
@@ -900,7 +910,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         await take_over("duplex", ws)
         app.state.pages += 1
         try:
-            await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"],
+            await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"] and app.state.neural.watched(),
                                    lambda text: kokoro(text, spoken_voice()[0]))
         except (WebSocketDisconnect, OSError, TimeoutError) as e:
             try:

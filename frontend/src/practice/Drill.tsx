@@ -16,7 +16,7 @@ import { speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
-import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
 /** With the live voice, a reply of hers this soon after your answer began is not taken as the end of it. */
 const EARLY_REPLY_MS = 6000
@@ -372,6 +372,8 @@ export function Drill({
   const resultNow = useRef(result)
   resultNow.current = result
   const interruptions = useRef(0)
+  const explained = useRef(new Set<Kind>()) // habits she has already stopped you for on this question
+  const nudging = useRef(false) // she is saying a short cue over your answer: her reply events are hers, not an answer's end
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
   const bodyNow = useRef<{ touching: boolean; slouching: boolean; fidgeting: boolean } | null>(null) // null: posture and hands are not being read
   const smileNow = useRef<number | null>(null) // null: the camera is off or sees no face
@@ -399,7 +401,7 @@ export function Drill({
           duplex.current = null
           if (problem) setError(`${problem} The usual voice takes over.`)
         },
-      })
+      }, { listenOnly: true }) // she says only what this page sends; your silence ends the answer
     } catch (e) {
       duplex.current = null
       setError(`${(e as Error).message} The usual voice takes over.`)
@@ -539,6 +541,7 @@ export function Drill({
     setStopped(null)
     setTyped('')
     interruptions.current = 0
+    explained.current = new Set()
     if (begunNow.current) ask() // the next question of a run that has started
     return () => {
       turn.current++
@@ -607,7 +610,9 @@ export function Drill({
     let silent = 0 // seconds of silence since the last speech
     let draft: { stop: AbortController; words: Promise<TimedWord[] | null> } | null = null // transcription of everything said so far
     // Live coach: a second recorder cut into short stretches, each listened back to while you carry on.
-    const live = coachingNow.current && interruptions.current < MAX_INTERRUPTIONS ? newTally() : null
+    // Coaching goes on after the full stops run out: repeats get a short cue, new habits wait for the end of the turn.
+    const live = coachingNow.current ? newTally() : null
+    const cuedAt: Partial<Record<Kind, number>> = {}
     setTally(live)
     let stretch: MediaRecorder | null = null
     let stretchSpoke = 0
@@ -624,12 +629,24 @@ export function Drill({
     held.current = []
     // With the live voice she stops you; without it (not enough graphics memory for it) the note waits for the end of your turn.
     const coachSays = (v: NonNullable<ReturnType<typeof verdict>>) => {
-      if (duplex.current) return interrupt(v)
+      if (duplex.current && explained.current.has(v.kind)) return cue(v.kind)
+      if (duplex.current && interruptions.current < MAX_INTERRUPTIONS) return interrupt(v)
+      if (live) clearKind(live, v.kind) // kept for the end of the turn; meanwhile the next habit can be heard
       if (!held.current.some((h) => h.kind === v.kind)) held.current.push(v)
+    }
+    // A habit she already explained on this question: a few words over your answer, which carries on (user, 2026-12-13).
+    const cue = (kind: Kind) => {
+      if (live) clearKind(live, kind)
+      const now = performance.now()
+      if (mine !== turn.current || !recorder.current || now - (cuedAt[kind] ?? -Infinity) < 6000) return
+      cuedAt[kind] = now
+      nudging.current = true
+      void duplex.current?.say(NUDGE[kind]).finally(() => (nudging.current = false))
     }
     const interrupt = (v: NonNullable<ReturnType<typeof verdict>>) => {
       if (mine !== turn.current || !recorder.current) return
       interruptions.current += 1
+      explained.current.add(v.kind)
       recorder.current.cancel()
       face.endAnswer()
       setPhase('ready')
@@ -744,7 +761,16 @@ export function Drill({
       else if (spoke < MIN_SPEECH_S && seconds >= GIVE_UP_AFTER_S) {
         recorder.current?.cancel()
         setPhase('ready')
-        setError("I didn't hear anything. Press Answer when you're ready.")
+        const open = duplex.current
+        if (open) {
+          // The live voice still hears you (user, 2026-12-13: after a pause the page asked for a button press): your
+          // first word starts the answer by itself.
+          const waiting = turn.current
+          duplexHooks.current.onYou = (state) => {
+            if (state === 'started' && waiting === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, open.stream.clone())
+          }
+          setError('Still listening: start speaking whenever you are ready.')
+        } else setError("I didn't hear anything. Press Answer when you're ready.")
       }
     }, 100)
     const release = () => {
@@ -787,7 +813,7 @@ export function Drill({
   }
 
   duplexHooks.current.onReply = (state) => {
-    if (state !== 'started' || !recorder.current) return
+    if (state !== 'started' || !recorder.current || nudging.current) return
     // The small live model takes turns by itself: it may start a reply a moment after the question, before you have
     // said anything (user, 2026-12-12: the answer ended after 0.3 s, "No audio was recorded", turn by turn after).
     // A reply that early is stopped and the answer goes on; a later one means she judged your answer finished.
