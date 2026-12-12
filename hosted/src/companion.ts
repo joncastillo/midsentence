@@ -71,13 +71,15 @@ export async function machineCompanion(request: Request, env: Env, maxDuplex: st
 export async function companionRegister(request: Request, env: Env): Promise<Response> {
   if (!isOperator(request, env)) return json({ detail: 'Not allowed' }, 403)
   if (request.method === 'DELETE') {
-    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(KEY).run()
+    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ? AND value NOT LIKE ?').bind(KEY, '%"rented":true%').run() // never the rental's
     return json({ ok: true })
   }
   if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
   const rental = await loadRuntime(env)
   if (rental && rental.instance_id > 0) {
-    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(KEY).run()
+    // Only the PC's own registration goes: the rented machine registers under the same key, and deleting it here (the
+    // PC companion asks every minute) left the rental reachable for a few seconds a minute.
+    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ? AND value NOT LIKE ?').bind(KEY, '%"rented":true%').run()
     return json({ detail: 'A rented machine is using the tunnel.' }, 409)
   }
   const b = (await request.json().catch(() => null)) as { token?: unknown; model?: unknown } | null
