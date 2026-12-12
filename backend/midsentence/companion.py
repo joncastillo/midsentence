@@ -235,10 +235,46 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
             print(f"Phone access: {text}", flush=True)
             last = text
 
+    # On a rented machine the tunnel outlives the companion (user, 2026-12-13): a restart reuses it rather than asking
+    # Cloudflare for a new one, which it refuses after a few in a short time (429), leaving the machine unreachable for
+    # five minutes or more. Its process id is kept beside the log; the next run adopts it while it still serves our port.
+    pidfile = logfile.with_suffix(".pid")
+    adopted = 0
+
+    def alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+            return f"127.0.0.1:{tunnel_port}" in Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace")
+        except (OSError, ValueError):
+            return False
+
+    if rented_key and os.name == "posix":
+        try:
+            pid = int(pidfile.read_text().strip())
+            if alive(pid):
+                adopted = pid
+                log.info("tunnel: reusing the one the last run started (pid %s)", pid)
+        except (OSError, ValueError):
+            pass
+
     def drop() -> None:
-        nonlocal proc, out
-        tied.stop(proc)
+        nonlocal proc, out, adopted
+        if adopted:
+            try:
+                os.kill(adopted, 15)
+            except OSError:
+                pass
+            adopted = 0
+        if proc is not None and rented_key and os.name == "posix":
+            try:
+                proc.terminate()
+                proc.wait(10)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+        else:
+            tied.stop(proc)
         proc = None
+        pidfile.unlink(missing_ok=True)
         if out:
             out.close()
             out = None
@@ -247,16 +283,23 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
         """Starts the tunnel if it is not up and reads its address from what it prints (to a file: a pipe nobody reads
         stalls cloudflared on Windows)."""
         nonlocal proc, out
-        if proc is None or proc.poll() is not None:
+        if adopted and not alive(adopted):
+            drop()
+        if not adopted and (proc is None or proc.poll() is not None):
             drop()
             out = logfile.open("w", encoding="utf-8", errors="replace")
-            proc = tied.spawn([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"],
-                              stdout=out, stderr=out, stdin=subprocess.DEVNULL)
+            command = [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"]
+            if rented_key and os.name == "posix":
+                # Its own session, not tied to this process, so it lives on through a restart.
+                proc = subprocess.Popen(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True)
+                pidfile.write_text(str(proc.pid))
+            else:
+                proc = tied.spawn(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL)
         for _ in range(40):
             found = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logfile.read_text(encoding="utf-8", errors="replace"))
             if found:
                 return found.group(0)
-            if stop.wait(1) or proc.poll() is not None:
+            if stop.wait(1) or (adopted and not alive(adopted)) or (proc is not None and proc.poll() is not None):
                 break
         return ""
 
@@ -293,7 +336,10 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
                 if stop.wait(60):
                     break
         finally:
-            drop()
+            if not (rented_key and os.name == "posix"):   # a rented machine's tunnel stays for the next run
+                drop()
+            elif out:
+                out.close()
             try:
                 if not rented_key:
                     http.request("DELETE", "/api/pair", json={"code": code, "token": token})

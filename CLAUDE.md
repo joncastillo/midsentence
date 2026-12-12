@@ -545,6 +545,9 @@ Say so when relevant; do not describe these as working.
 - A deploy takes a few seconds to reach every edge.
 - `pkill -f X` over SSH kills the SSH command itself when its text contains X: use a bracket pattern or a script file.
 - Two FlashHead workers cannot run at once (port 18791; the second crashes).
+- Cloudflare refuses new throwaway tunnels (429, "Tunnelstore request failed") after a few restarts in minutes, leaving a
+  rented machine unreachable for 10 minutes or more. On a rented machine the tunnel now outlives the companion (own session,
+  pid in `data/logs/companion_pair.pid`) and the next run adopts it (user, 2026-12-13); not yet seen across a real restart.
 - Programs the companion starts (the face worker, ComfyUI, cloudflared) go through `tied.spawn`/`tied.stop`
   (`backend/midsentence/tied.py`; user, 2026-12-12: a face worker held 6 GB for hours after its companion died). On Windows
   each is in a job object that Windows ends with the companion, however it ends; `terminate()` alone is not enough, since a
