@@ -308,6 +308,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     # Full-duplex voice (duplex_live.py): only on a rented machine, the size chosen once the site has said its ceiling.
     live = duplex_live.DuplexRunner(REPO_ROOT / "remote" / "duplex.sh", "none", card_gb)
+    if rented:
+        live.adopt()   # remote/companion.sh started it at the beginning, beside the face's set-up
 
     def kokoro(text: str, voice: Any = None) -> tuple[bytes, int]:
         """Kokoro on this machine; `voice` a cloned pack (clonevoice.py) or None for the built-in voice."""
@@ -377,7 +379,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 while True:
                     # The duplex model's size: the largest the card holds beside her face, up to the site's ceiling
                     # (sent back on the first registration; after a minute without it, the companion's own choice).
-                    if live.proc is None and ("max_duplex" in told or time.monotonic() - began > 60):
+                    if not live.started and ("max_duplex" in told or time.monotonic() - began > 60):
                         size = duplex_choice.choose(duplex, card_gb, told.get("max_duplex"))["chosen"]
                         if size != "none" and shutil.which("bash"):
                             live.size = size

@@ -290,7 +290,9 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const label = `${LABEL}-${random(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
   const made = await vast<{ success?: boolean; new_contract?: number }>(env, 'PUT', `/asks/${offer.id}/`, {
     image: IMAGE, disk: settings.vast.disk_gb, label, runtype: 'ssh_direct', onstart: ONSTART, cancel_unavail: true, ...(bid ? { price: bid } : {}),
-    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey }, // no tunnel key of ours: the machine opens a throwaway tunnel of its own
+    // No tunnel key of ours: the machine opens a throwaway tunnel of its own. MS_DUPLEX: the duplex ceiling chosen now, so
+    // the machine starts that model's install and download at once, beside the face's (user, 2026-12-12).
+    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, MS_DUPLEX: settings.companion.max_duplex },
   })
   if (!made.ok || !made.data?.success || !made.data.new_contract) return fail(502, `Vast did not create the machine: ${made.text}`)
   const t = now()
@@ -336,7 +338,9 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })
   }
   if (path !== 'report' || request.method !== 'POST') return fail(404, 'Not found')
-  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face?: string }
+  // bytes: everything downloaded so far (her face and, at the same time, the duplex model): the line's speed.
+  // face_bytes: her face's alone, for the percentage (machines set up before 2026-12-12 send bytes only).
+  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string }
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
@@ -345,13 +349,14 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   d.percent = null
   if (typeof p.face === 'string' && p.face) d.face = p.face.slice(0, 60)
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {
-    d.percent = Math.min(100, (p.bytes / MODEL_BYTES) * 100)
+    const face = typeof p.face_bytes === 'number' ? p.face_bytes : p.bytes
+    d.percent = Math.min(100, (face / MODEL_BYTES) * 100)
     // The download is the speed test: sustained rate since the download began, judged after a warm-up.
     if (d.dl_t0 === undefined) Object.assign(d, { dl_t0: t, dl_b0: p.bytes })
     const seconds = t - Number(d.dl_t0)
     if (seconds >= WARMUP_S) {
       d.mbps = Math.round(((p.bytes - Number(d.dl_b0)) * 8) / seconds / 1e6)
-      if (Number(d.mbps) < Number(d.min_mbps ?? 0) && p.bytes < MODEL_BYTES * 0.97) {
+      if (Number(d.mbps) < Number(d.min_mbps ?? 0) && face < MODEL_BYTES * 0.97) {
         await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t).run()
         await destroyRental(env, r, `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`)
         return fail(410, 'Too slow; destroyed.')

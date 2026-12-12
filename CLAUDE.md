@@ -378,6 +378,10 @@ built (`backend/midsentence/duplex.py`): `--duplex auto|none|small|mid|large`, a
 her face, capped by the site's `companion.max_duplex` (sent back on each registration; edited with the rent limits);
 `/health` reports it under `duplex` with `running: false`. **Built 2026-12-12, never run on a real card:** on a rented machine the companion runs `remote/duplex.sh <size> <card GB>`
 (`duplex_live.py`: installs and downloads at once, loads the model once her face holds its memory, 127.0.0.1:8100;
+since 2026-12-12 (user: the set-up took too long) `remote/companion.sh` starts it at the very beginning, beside the face's
+install and download, with the size from `MS_DUPLEX` (the rental's ceiling) and `python duplex.py`, and the companion
+adopts that run (`DuplexRunner.adopt`, `$DIR/duplex/pid`); the app's `uv sync` also runs beside the face's install; the
+speed test now counts both downloads (`bytes`), the percentage the face's alone (`face_bytes`); never run on a machine;
 small = Sophon 4B-Flash with its 24 GB memory shares scaled to the card, mid/large = the v2 29B recipe) and puts a
 10 s Kokoro `bf_emma` clip in the model's voices folder (`emmainterviewer`, `clone_` for v2) before the first talk.
 `WS /duplex/talk` relays the page (PCM16 16 kHz up; her voice into the face when it is loaded, else PCM16 down; captions,

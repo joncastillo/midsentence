@@ -18,7 +18,18 @@ command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared
 # The companion itself: the public repository, at the revision the site names when it has one.
 [ -d "$APP" ] || try git clone -q https://github.com/joncastillo/midsentence.git "$APP" || fail "clone of the app"
 cd "$APP" && { [ -z "${MS_REVISION:-}" ] || git checkout -q "$MS_REVISION" || fail "revision $MS_REVISION"; }
-try uv sync --project backend --no-dev || fail "the app's packages"
+# Three things at once (user, 2026-12-12: the set-up took too long): the app's packages, the face's packages and weights
+# below, and the duplex model's install and download (remote/duplex.sh; it loads only once her face holds its memory).
+# The companion adopts that run (duplex_live.DuplexRunner.adopt) instead of starting another.
+try uv sync --project backend --no-dev > "$DIR/app_sync.log" 2>&1 &
+SYNC=$!
+read -r SIZE CARD < <(uv run --no-project --python 3.12 python "$APP/backend/midsentence/duplex.py" auto "${MS_DUPLEX:-}" 2> /dev/null)
+if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
+  mkdir -p "$DIR/duplex"; rm -f "$DIR/duplex/go"
+  setsid nohup bash "$APP/remote/duplex.sh" "$SIZE" "$CARD" > "$DIR/duplex/duplex.log" 2>&1 < /dev/null &
+  echo "$! $SIZE" > "$DIR/duplex/pid"
+  echo "== duplex: $SIZE on a $CARD GB card, setting up beside the face"
+fi
 # Her face: SoulX-FlashHead at the revision tested on the PC, in its own Python 3.10 environment (as remote/face.sh).
 [ -d "$FH" ] || try git clone -q https://github.com/Soul-AILab/SoulX-FlashHead.git "$FH" || fail "clone of the face model"
 cd "$FH" && git checkout -q 8ca0f753181ec972eb6eff8455638f0878a74317 || fail "checkout"
@@ -36,6 +47,7 @@ A=$!
 try "$V/bin/hf" download facebook/wav2vec2-base-960h --local-dir models/wav2vec2-base-960h --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
 B=$!
 wait $A || fail "weights"; wait $B || fail "wav2vec"
+wait $SYNC || fail "the app's packages (app_sync.log)"
 # Where the app finds her face model and her portrait. The owner's own face (Interviewer tab), when the site has one, wins.
 mkdir -p "$APP/data/avatar" "$APP/config"
 printf 'avatar:\n  worker_python: %s\n  worker_dir: %s\n' "$PY" "$FH" > "$APP/config/local.yaml"

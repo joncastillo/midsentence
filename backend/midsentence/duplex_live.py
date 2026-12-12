@@ -57,10 +57,28 @@ class DuplexRunner:
     def __init__(self, script: Path, size: str, card_gb: float | None):
         self.script, self.size, self.card_gb = script, size, card_gb
         self.proc: subprocess.Popen | None = None
+        self.adopted: int | None = None   # a run remote/companion.sh started early (its process group)
         self.voice: str | None = None
 
+    @property
+    def started(self) -> bool:
+        return self.proc is not None or self.adopted is not None
+
+    def adopt(self) -> bool:
+        """Takes over the run remote/companion.sh started before the companion (user, 2026-12-12: the duplex model's
+        install and download now overlap the face's). Its folder holds "<pid> <size>"."""
+        try:
+            pid, size = (folder() / "pid").read_text().split()[:2]
+            int(pid)
+        except (OSError, ValueError):
+            return False
+        # Adopted even if it has already stopped: its stage file says how it ended (a failure is not started again).
+        self.adopted, self.size = int(pid), size
+        log.info("duplex: setting up %s (started with the machine)", size)
+        return True
+
     def start(self) -> None:
-        if self.size == "none" or self.proc is not None:
+        if self.size == "none" or self.started:
             return
         folder().mkdir(parents=True, exist_ok=True)
         (folder() / "go").unlink(missing_ok=True)
@@ -71,7 +89,7 @@ class DuplexRunner:
 
     def face_ready(self) -> None:
         """Her face has loaded and holds its memory: the model may load now."""
-        if self.proc is not None and not (folder() / "go").exists():
+        if self.started and not (folder() / "go").exists():
             (folder() / "go").write_text("go")
 
     def stage(self) -> str:
@@ -80,7 +98,7 @@ class DuplexRunner:
         try:
             return (folder() / "stage").read_text().strip()[:80] or "starting"
         except OSError:
-            return "starting" if self.proc else "off"
+            return "starting" if self.started else "off"
 
     def running(self) -> bool:
         return self.stage() == "ready" and port_open(port())
@@ -111,6 +129,11 @@ class DuplexRunner:
         return name
 
     def close(self) -> None:
+        if self.adopted is not None and hasattr(os, "killpg"):
+            try:
+                os.killpg(self.adopted, 15)   # started with setsid: its own process group
+            except OSError:
+                pass
         if self.proc is not None and self.proc.poll() is None:
             killpg = getattr(os, "killpg", None)   # Linux (a rented machine); elsewhere only the process itself
             try:

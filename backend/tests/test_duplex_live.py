@@ -112,3 +112,26 @@ def test_companion_socket_and_health(tmp_path, monkeypatch):
             ws.send_text(json.dumps({"type": "stop"}))
     asyncio.run_coroutine_threadsafe(model.stop(), loop).result(10)
     loop.call_soon_threadsafe(loop.stop)
+
+
+def test_runner_adopts_the_early_run(tmp_path, monkeypatch):
+    """remote/companion.sh starts duplex.sh with the machine; the companion takes it over instead of starting another."""
+    monkeypatch.setenv("MS_DUPLEX_DIR", str(tmp_path))
+    runner = duplex_live.DuplexRunner(tmp_path / "none.sh", "none", 48)
+    assert not runner.adopt() and not runner.started and runner.stage() == "off"
+    (tmp_path / "pid").write_text("999999 mid\n")
+    (tmp_path / "stage").write_text("downloading")
+    runner = duplex_live.DuplexRunner(tmp_path / "none.sh", "none", 48)
+    assert runner.adopt() and runner.started and runner.size == "mid"
+    runner.start()   # does nothing: one run only
+    assert runner.proc is None and runner.stage() == "downloading"
+    runner.face_ready()
+    assert (tmp_path / "go").read_text() == "go"
+
+
+def test_duplex_choice_from_the_command_line():
+    import subprocess
+    import sys
+    from midsentence import duplex
+    out = subprocess.run([sys.executable, duplex.__file__, "auto", "small"], capture_output=True, text=True, check=True).stdout.split()
+    assert out[0] in ("none", "small") and out[1].isdigit()

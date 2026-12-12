@@ -1,4 +1,4 @@
-"""Which full-duplex voice model a companion may run: the choice only. Starting one from the companion is not built yet.
+"""Which full-duplex voice model a companion may run: the choice only (duplex_live.py starts it).
 
 The owner's rule (2026-12-11): the size is an argument on the companion's command line, by default the largest the graphics
 card can hold, and never above the ceiling set on the site (`companion.max_duplex` in the site's settings, which the
@@ -50,3 +50,12 @@ def choose(wanted: str, total_gb: float | None, cap: str | None = None, with_fac
         chosen, why = cap, f"capped by the site's setting ({cap})"
     return {"wanted": wanted, "chosen": chosen, "why": why, "cap": cap, "fits": largest,
             "model": SIZES[chosen]["model"] if chosen in SIZES else None}
+
+
+if __name__ == "__main__":
+    # remote/companion.sh, before any of the app's packages are installed (standard library only):
+    #   python duplex.py <wanted> <site ceiling>   ->   "<size> <card GB>"
+    import sys
+    gb = gpu_total_gb()
+    pick = choose(sys.argv[1] if len(sys.argv) > 1 else "auto", gb, sys.argv[2] if len(sys.argv) > 2 else None)
+    print(pick["chosen"], round(gb or 0))
