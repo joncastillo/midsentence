@@ -1,3 +1,4 @@
+import { Icon } from "../Icons";
 import { Panes } from "../Panes";
 import { SavedChat } from "./SavedChat";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -282,6 +283,7 @@ export function SavedScreen() {
 
       <div className="saved-detail" aria-live="polite">
         <button className="link saved-back" onClick={() => setReading(false)}>
+          <Icon name="back" />
           Back to all saved
         </button>
         {!answer && !interview && (

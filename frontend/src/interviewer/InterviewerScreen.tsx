@@ -213,7 +213,7 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
           </ul>
           {found && !found.voices.length && <p className="muted">No voice matches. Loosen a filter.</p>}
           {found && (page > 1 || found.more) && (
-            <p className="actions">
+            <p className="actions pager">
               <button disabled={page === 1} onClick={() => setPage(page - 1)}>
                 Previous
               </button>

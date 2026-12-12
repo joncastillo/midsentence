@@ -149,6 +149,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   its computer, and Claude Code with Read, Glob and Grep only writes What it is, Goals, Architecture, Technical stack,
   What stands out; secrets are told off and patterns redacted. Fills the description box (now up to 12,000 characters);
   the person saves. Claude Code's read-only flags were tried on a folder; the job itself never run.
+- **Back and forward links** (user, 2026-12-12): always at the foot; back links bottom left (a question's section and
+  group, All sections, Back to the question, Back to all saved), forward links bottom right (Options, Next question, the
+  voice list's Next). Rules at the end of `App.css`. Phones still have no back link on a section or a question (swipe).
 - **Question screen**: the question's words shrink until the panel fits (`questionText` in `Drill.tsx`, measured once per
   window size: re-measuring on every layout blanked the words on a real iPhone), down to 15 px; if still too long the
   interviewer's picture steps aside on that question (`.tight`); on a phone

@@ -1279,7 +1279,7 @@ export function Drill({
               </button>
             )}
             {hasNext && (
-              <button className={result.passed ? 'primary big' : ''} onClick={onNext}>
+              <button className={`next-question ${result.passed ? 'primary big' : ''}`} onClick={onNext}>
                 Next question
                 <Icon name="next" />
               </button>
