@@ -379,7 +379,7 @@ conversation held 2026-12-11) is kept in `remote/` but the site no longer starts
 mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Only the **choice** is
 built (`backend/midsentence/duplex.py`): `--duplex auto|none|small|mid|large`, auto = the largest the card holds beside
 her face, capped by the site's `companion.max_duplex` (sent back on each registration; edited with the rent limits);
-`/health` reports it under `duplex` with `running: false`. **Built 2026-12-12, never run on a real card:** on a rented machine the companion runs `remote/duplex.sh <size> <card GB>`
+`/health` reports it under `duplex` with `running: false`. **Built 2026-12-12; small loaded once on a rented RTX 5090 (3.7 min after the face, 29.6 of 32 GB in use with the face; the first try failed: the talker's share was 0.44 GiB KV short, now each stage gets +0.5 GB), never talked to:** on a rented machine the companion runs `remote/duplex.sh <size> <card GB>`
 (`duplex_live.py`: installs and downloads at once, loads the model once her face holds its memory, 127.0.0.1:8100;
 since 2026-12-12 (user: the set-up took too long) `remote/companion.sh` starts it at the very beginning, beside the face's
 install and download, with the size from `MS_DUPLEX` (the rental's ceiling) and `python duplex.py`, and the companion
