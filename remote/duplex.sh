@@ -14,6 +14,7 @@ fail() { say "failed: $1"; exit 1; }
 try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts
 export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300 HF_XET_HIGH_PERFORMANCE=1
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh || fail "uv"
+hfget() { uvx --from "huggingface_hub[cli]" hf download "$@"; }   # the download tool, needs no install of ours
 # Pins the CUDA compiler to the headers torch ships (the install pulls a newer compiler and the voice model's start-up
 # build then stops with "CUDA compiler and CUDA toolkit headers are incompatible"; seen on the PC and on 2026-12-11).
 pin_nvcc() {
@@ -34,6 +35,9 @@ small)
   M="$ROOT/4B-Flash"; S="$ROOT/sophon-realtime"
   [ -d "$S" ] || try git clone -q https://github.com/adventists-ai/sophon-realtime.git "$S" || fail "clone of the voice model's code"
   cd "$S/flash" || fail "no flash folder"
+  # The download starts before the install, beside it (user, 2026-12-12: maximize bandwidth).
+  try hfget adventists-ai/Sophon-Realtime-4B-Flash --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 &
+  DL=$!
   [ -x .venv/bin/python ] || SIZE=4B bash install.sh > "$DIR/install.log" 2>&1 || fail "install (install.log)"
   pin_nvcc "$S/flash/.venv/bin/python" >> "$DIR/install.log" 2>&1 || fail "cuda compiler pin"
   export CUDA_HOME="$S/flash/.venv/lib/python3.12/site-packages/nvidia/cu13"; export PATH="$CUDA_HOME/bin:$PATH"
@@ -41,9 +45,7 @@ small)
   mkdir -p "$CUDA_HOME/lib64"
   [ -e "$CUDA_HOME/lib64/libcudart.so" ] || ln -sf "$(ls "$CUDA_HOME"/lib/libcudart.so* 2> /dev/null | head -n 1)" "$CUDA_HOME/lib64/libcudart.so"
   say "downloading"
-  command -v hf > /dev/null || try uv pip install --python .venv/bin/python "huggingface_hub[cli]" > /dev/null || fail "hf"
-  HF=$( [ -x .venv/bin/hf ] && echo .venv/bin/hf || echo hf )
-  try "$HF" download adventists-ai/Sophon-Realtime-4B-Flash --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 || fail "download"
+  wait $DL || fail "download (download.log)"
   # Its memory shares are measured for a 24 GB card (about 21 GB in all); on a larger card the same gigabytes, so the
   # rest stays free for her face and for hearing.
   F=$(awk -v c="$CARD" 'BEGIN { f = 24 / c; if (f > 1) f = 1; printf "%.3f", f }')
@@ -59,12 +61,14 @@ mid|large)
   # Sophon-Realtime v2 29B (4-bit on a 48 GB card, full on a 96 GB card): the recipe of remote/sophon_v2.sh.
   [ "$SIZE" = mid ] && REPO=adventists-ai/Sophon-Realtime-v2-29B-4bit || REPO=adventists-ai/Sophon-Realtime-v2-29B
   M="$ROOT/$(basename "$REPO")"; V=/root/venv-duplex
+  try hfget "$REPO" --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 &   # beside the install, not after it
+  DL=$!
   [ -d "$V" ] || uv venv --python 3.12 "$V" > /dev/null || fail "venv"
   try uv pip install --python "$V/bin/python" vllm==0.30.0 --torch-backend=auto > "$DIR/install.log" 2>&1 || fail "vllm"
   try uv pip install --python "$V/bin/python" vllm-omni==0.30.0 duplexjev-vllm==0.6.0 "huggingface_hub[cli]" >> "$DIR/install.log" 2>&1 || fail "vllm-omni"
   pin_nvcc "$V/bin/python" >> "$DIR/install.log" 2>&1 || fail "cuda compiler pin"
   say "downloading"
-  try "$V/bin/hf" download "$REPO" --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 || fail "download"
+  wait $DL || fail "download (download.log)"
   echo "$M" > "$DIR/model_dir"; echo clone_ > "$DIR/voice_style"
   wait_for_face
   say "loading"

@@ -343,7 +343,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })
   }
   if (path !== 'report' || request.method !== 'POST') return fail(404, 'Not found')
-  // bytes: everything downloaded so far (her face and, at the same time, the duplex model): the line's speed.
+  // bytes: everything the machine has received (its network counter; all downloads and installs run at once from the
+  // start since 2026-12-12): the line's speed.
   // face_bytes: her face's alone, for the percentage (machines set up before 2026-12-12 send bytes only).
   const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string }
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
