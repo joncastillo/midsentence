@@ -57,6 +57,23 @@ No real person's voice is cloned without their agreement.
 | Sample head `Jane.zip` from the gsplat-talkinghead repo | repo is MIT; origin of the face not stated | **Bench only, kept outside the repo (`D:\ai_models\splat_trial`), never deployed** |
 | LAM (`aigc3d/LAM`) for building her own head | code Apache-2.0; **weights licence not read yet**; FLAME is non-commercial | Not installed yet |
 
+### Her own splat head, built on this PC (2026-12-12; all kept outside the repo in `D:\ai_models\splat_poc`)
+
+| What | Licence | Notes |
+| --- | --- | --- |
+| Reference picture `reference.png` | Made for this project (Krea 2 drawing, then FLUX.2 Klein 9B edits, in the owner's ComfyUI) | An invented person, not a real one. |
+| FLUX.2 Klein 9B (`flux-2-klein-9b-fp8`) | **Not read yet**; thought to be non-commercial (the 4B is said to be Apache-2.0) | Used for two edits of the reference (front view, age). Check before any use beyond this personal app. |
+| MiniMax H3 reference-to-video (`minimax_h3_ref2va`, turbo 4-step LoRA) | **Research and personal use only** (as noted when it was installed; model card not re-read) | Renders the training clips of her. Fine for this non-commercial app only. |
+| `raincrash/likeness-capture`, `raincrash/likeness-splat`, `metalsplat` | MIT | Video to dataset, the trainer, the `.lsplat` format and viewer. Ported to CUDA on local `cuda` branches (not pushed). metalsplat helpers copied with their MIT notice. |
+| ICT-FaceKit (bundled in likeness-capture) | MIT | Face model the splat is bound to. |
+| gsplat 1.5.3 (nerfstudio) | Apache-2.0 | CUDA rasteriser for the trainer, built from source. |
+| SAM 2.1 hiera-large / small | Apache-2.0 | Person mask (model cards). |
+| ViTMatte base / small (composition-1k) | Apache-2.0 on the model cards (likeness-capture's registry says MIT) | Hair-edge matte. |
+| Depth Anything V2 **Small** | Apache-2.0 | Depth priors. Base and Large are CC-BY-NC-4.0 and are not used. |
+| MediaPipe face landmarker | Apache-2.0 | Face tracking in the capture step. |
+| CUDA 12.6 toolkit pieces (nvcc, cudart, cccl) | NVIDIA CUDA EULA | Unpacked to `D:\ai_models\splat_poc\cuda-12.6` to build gsplat; not redistributed. |
+| PyTorch 2.14.1, transformers 5.24 | BSD-3-Clause / Apache-2.0 | |
+
 ## Typefaces and site libraries (2026-12-11)
 
 | What | Licence | Notes |
