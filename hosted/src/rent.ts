@@ -347,6 +347,11 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     const own = await kv(env, 'face_jpg')
     return own ? new Response(Uint8Array.from(atob(own), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' } }) : fail(404, 'No such file')
   }
+  if (path === 'file/voice-sample') {
+    // The chosen voice's sample, when the PC sent one: {id, title, audio: base64}. The machine copies the voice from it.
+    const kept = await kv(env, 'voice_sample')
+    return kept ? new Response(kept, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) : fail(404, 'No such file')
+  }
   if (path.startsWith('file/')) {
     const f = FILES[path.slice(5)]
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })

@@ -7,7 +7,7 @@ import { extractText, getDocumentProxy } from 'unpdf'
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
-import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
+import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, companionVoiceSample, type Who } from './companion'
 import { holderFor, pairAnnounce, pairRoute } from './pair'
 import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
@@ -1203,6 +1203,7 @@ export default {
       if (path === '/api/runtime') return await runtimeRoute(request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
       if (path === '/api/companion') return await companionRegister(request, env)
+      if (path === '/api/companion/voice-sample') return await companionVoiceSample(request, env)
       // A member's own companion saying it is there, with its pairing code (it has no account).
       if (path === '/api/pair' && (request.method === 'PUT' || request.method === 'DELETE')) return await pairAnnounce(request, env)
       if (isOperator(request, env)) {

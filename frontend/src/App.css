@@ -3395,3 +3395,5 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
   .practice-home.practice-home .sections > .section-card { flex: 0 1 calc((100% - 3 * var(--space-3)) / 4); min-width: 12rem; }
   .practice-home.practice-home .sections > :not(.section-card) { flex: 1 0 100%; }
 }
+/* Companion settings open only from the gear (user, 2026-12-13: hovering + showed them), never on hover or focus. */
+.companion-box:not(.open) .companion-pop { display: none !important; }

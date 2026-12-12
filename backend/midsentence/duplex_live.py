@@ -60,6 +60,9 @@ class DuplexRunner:
         self.proc: subprocess.Popen | None = None
         self.adopted: int | None = None   # a run remote/companion.sh started early (its process group)
         self.voice: str | None = None
+        # The chosen voice's reference (user, 2026-12-13): a callable giving (voice id, its sample's audio) or None, so
+        # the model speaks as that voice instead of the Kokoro Emma clip.
+        self.reference: Any = None
 
     @property
     def started(self) -> bool:
@@ -110,12 +113,27 @@ class DuplexRunner:
     def ensure_voice(self, synthesise) -> str:
         """Puts her voice clip in the model's voices folder once (the model silently uses its own default voice for an
         unknown name, which the owner does not want) and returns the name to ask for."""
-        if self.voice:
-            return self.voice
+        ref = None
+        if self.reference is not None:
+            try:
+                ref = self.reference()
+            except Exception:  # noqa: BLE001 - no sample: Emma's clip as before
+                log.warning("duplex: the chosen voice's sample could not be read", exc_info=True)
+        base = f"fish{''.join(c for c in ref[0] if c.isalnum())[:16]}" if ref else VOICE
         model_dir = Path((folder() / "model_dir").read_text().strip())
         style = (folder() / "voice_style").read_text().strip()
-        name = f"clone_{VOICE}" if style == "clone_" else VOICE
+        name = f"clone_{base}" if style == "clone_" else base
+        if self.voice == name:
+            return name
         clip = model_dir / "voices" / f"{name}.wav"
+        if not clip.exists() and ref:
+            clip.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                _write_clip(clip, ref[1])
+            except Exception:  # noqa: BLE001 - an unreadable or too short sample: Emma's clip instead
+                log.warning("duplex: no clip could be made from the chosen voice's sample", exc_info=True)
+                name = f"clone_{VOICE}" if style == "clone_" else VOICE
+                clip = model_dir / "voices" / f"{name}.wav"
         if not clip.exists():
             clip.parent.mkdir(parents=True, exist_ok=True)
             pcm, rate = synthesise("Hello, and thanks for joining me today. Before we begin, tell me a little about "
@@ -141,6 +159,26 @@ class DuplexRunner:
                 killpg(self.proc.pid, 15) if killpg else self.proc.terminate()
             except OSError:
                 self.proc.terminate()
+
+
+def _write_clip(clip: Path, audio: bytes) -> None:
+    """The model's reference clip from a voice sample (any container PyAV reads): from the first sound, 3 to 10 s, 24 kHz PCM16."""
+    import wave
+
+    from .practice import clonevoice
+
+    rate = 24000
+    x = clonevoice.decode(audio, rate)
+    loud = np.flatnonzero(np.abs(x) > 0.02)
+    if len(loud) == 0 or len(x) - loud[0] < rate * 3:
+        raise ValueError("the sample has under 3 s of sound")
+    x = x[max(0, loud[0] - rate // 10):][: rate * 10]
+    x = x / max(1e-6, float(np.max(np.abs(x)))) * 0.9
+    with wave.open(str(clip), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
 
 
 SPEECH_ONLY = "speech input only"   # what the small model (4B-Flash) answers to a turn made of text

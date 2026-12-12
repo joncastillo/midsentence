@@ -155,7 +155,28 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
   // The ceiling on the full-duplex voice model, so the companion never runs a larger one than the site allows.
   const saved = JSON.parse((await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'settings'").first<{ value: string }>())?.value ?? '{}') as { companion?: { max_duplex?: string } }
-  return json({ ok: true, max_duplex: saved.companion?.max_duplex ?? 'small' })
+  // voice_sample: which chosen voice's sample the site keeps, so the PC sends it only when it changes.
+  const sample = await env.DB.prepare("SELECT json_extract(value, '$.id') AS id FROM midsentence_settings WHERE key = 'voice_sample'").first<{ id: string | null }>()
+  return json({ ok: true, max_duplex: saved.companion?.max_duplex ?? 'small', voice_sample: sample?.id ?? '' })
+}
+
+/** The chosen voice's sample (user, 2026-12-13, permission given to clone it): the PC companion sends it here (PUT
+ *  {id, title, audio: base64}, DELETE when the built-in voice is back) and a rented machine fetches it
+ *  (/api/machine/file/voice-sample) for its live voice's reference clip and its Kokoro clone. Operator only. */
+export async function companionVoiceSample(request: Request, env: Env): Promise<Response> {
+  if (!isOperator(request, env)) return json({ detail: 'Not allowed' }, 403)
+  if (request.method === 'DELETE') {
+    await env.DB.prepare("DELETE FROM midsentence_settings WHERE key = 'voice_sample'").run()
+    return json({ ok: true })
+  }
+  if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
+  const b = (await request.json().catch(() => null)) as { id?: unknown; title?: unknown; audio?: unknown } | null
+  const id = typeof b?.id === 'string' ? b.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : ''
+  const audio = typeof b?.audio === 'string' ? b.audio : ''
+  if (!id || !audio || audio.length > 1_400_000 || !/^[A-Za-z0-9+/=]+$/.test(audio)) return json({ detail: 'id and audio (base64, at most about 1 MB) are required' }, 422)
+  const value = JSON.stringify({ id, title: String(b?.title ?? '').slice(0, 80), audio })
+  await env.DB.prepare("INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES ('voice_sample', ?)").bind(value).run()
+  return json({ ok: true })
 }
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */

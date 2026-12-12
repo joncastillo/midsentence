@@ -99,7 +99,29 @@ class Question(BaseModel):
 NO_REPLIES = "This companion only gives the interviewer a voice and a face: the lines are written by the site's models."
 
 
-def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, told: dict | None = None) -> None:
+def send_voice_sample(http: httpx.Client, kept: str, voice_file: Path | None, tried: set[str]) -> None:
+    """The owner's PC gives the site the chosen voice's sample (user, 2026-12-13; permission given to clone it), so a
+    rented machine's live voice and Kokoro copy that voice. Once per voice a run; nothing else of the voice is sent."""
+    if voice_file is None:
+        return
+    v = fishvoice.chosen(voice_file)
+    if not v:
+        if kept:
+            http.delete("/api/companion/voice-sample")
+        return
+    if v["id"] == kept or v["id"] in tried:
+        return
+    tried.add(v["id"])
+    try:
+        audio = httpx.get(clonevoice.sample_url(v["id"]), timeout=60, follow_redirects=True).raise_for_status().content
+        r = http.put("/api/companion/voice-sample", json={"id": v["id"], "title": v.get("title", ""), "audio": base64.b64encode(audio).decode()})
+        log.info("voice: the chosen voice's sample went to the site (%d kB, answer %d)", len(audio) // 1024, r.status_code)
+    except Exception as e:  # noqa: BLE001 - no Fish key or no network: rented machines keep Emma
+        log.warning("voice: the chosen voice's sample could not be sent (%s)", type(e).__name__)
+
+
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, told: dict | None = None,
+                voice_file: Path | None = None) -> None:
     """The owner's PC: keeps the site told that this companion is here, and the project's own tunnel up while the site
     accepts it. The two keys are files in data/keys and the site is told with the operator key. (Rented machines used this
     tunnel too until 2026-12-12; each now has a throwaway one of its own: pair_loop.)
@@ -126,6 +148,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel
         pidfile.unlink(missing_ok=True)
     proc: subprocess.Popen | None = None
     last = ""
+    tried: set[str] = set()
 
     def note(text: str) -> None:
         nonlocal last
@@ -148,11 +171,13 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel
                         drop()
                         note("off: the site refused this companion.")
                     elif r.is_success:
+                        try:
+                            said = r.json()
+                        except ValueError:
+                            said = {}
                         if told is not None:   # what the site allows this companion (the ceiling on the duplex model)
-                            try:
-                                told.update(r.json())
-                            except ValueError:
-                                pass
+                            told.update(said)
+                        send_voice_sample(http, str(said.get("voice_sample") or ""), voice_file, tried)
                         if proc is None or proc.poll() is not None:
                             # The token goes in the environment, not on the command line, and the log goes to a file
                             # (a pipe nobody reads stalls cloudflared on Windows).
@@ -335,6 +360,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     async def lifespan(app: FastAPI):
         app.state.neural = NeuralAvatar(lambda: cfg)
         app.state.neural.start()
+        if rented:
+            # The chosen voice's sample, when the owner's PC sent one (user, 2026-12-13): the live voice copies it and
+            # Kokoro gets a clone of it. Without one she speaks as Emma.
+            threading.Thread(target=fetch_voice_sample, daemon=True).start()
         stop, door = threading.Event(), None
         if tunnel_port is not None:
             async def through(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -353,7 +382,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 elif pairing:
                     threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
                 else:
-                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, tunnel_port, told), daemon=True).start()
+                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, tunnel_port, told, voice_file), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
@@ -682,7 +711,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         def run() -> None:
             cloning["busy"] = v["id"]
             try:
-                clonevoice.make(voices_dir, v["id"])
+                kept = sample_file(v["id"])
+                clonevoice.make(voices_dir, v["id"], kept.read_bytes() if kept.exists() else None)
             except Exception as e:  # noqa: BLE001 - no Fish key, no network, a sample too short: Emma speaks instead
                 cloning["failed"][v["id"]] = f"failed: {str(e)[:120]}"
                 log.warning("voice: the clone of %s could not be made (%s)", v["title"], type(e).__name__)
@@ -692,6 +722,34 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     if text_only:
         clone_soon()
+
+    def sample_file(voice_id: str) -> Path:
+        return voices_dir / f"{''.join(c for c in voice_id if c.isalnum())[:64]}.sample"
+
+    def fetch_voice_sample() -> None:
+        """A rented machine: the chosen voice's sample from the site (it has no Fish key), then Kokoro's clone of it."""
+        try:
+            r = httpx.get(f"{site}/api/machine/file/voice-sample", timeout=60,
+                          headers={"Authorization": f"Bearer {os.environ.get('MS_REPORT_KEY', '')}", "User-Agent": "midsentence-companion"})
+            if r.status_code == 404:
+                fishvoice.choose(voice_file, "", "")
+                return
+            got = r.raise_for_status().json()
+            voices_dir.mkdir(parents=True, exist_ok=True)
+            sample_file(got["id"]).write_bytes(base64.b64decode(got["audio"]))
+            fishvoice.choose(voice_file, got["id"], got.get("title") or "Chosen voice")
+            log.info("voice: the chosen voice's sample is here; Kokoro's clone of it is being made")
+            clone_soon()
+        except Exception as e:  # noqa: BLE001 - she speaks as Emma
+            log.warning("voice: no sample of the chosen voice (%s)", type(e).__name__)
+
+    def reference() -> tuple[str, bytes] | None:
+        """For the live voice: (voice id, its sample) of the chosen voice, when its sample is here."""
+        v = fishvoice.chosen(voice_file)
+        kept = sample_file(v["id"]) if v else None
+        return (v["id"], kept.read_bytes()) if kept is not None and kept.exists() else None
+
+    live.reference = reference
 
     @app.post("/speak")
     async def speak(body: Speak) -> Response:
@@ -805,7 +863,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         await take_over("duplex", ws)
         app.state.pages += 1
         try:
-            await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"], kokoro)
+            await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"],
+                                   lambda text: kokoro(text, spoken_voice()[0]))
         except (WebSocketDisconnect, OSError, TimeoutError) as e:
             try:
                 await ws.send_text(json.dumps({"type": "error", "message": f"The live voice stopped ({type(e).__name__})."}))
@@ -843,13 +902,13 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             for part in [s for s in SENTENCE.split(text.strip()[:1500]) if s.strip()]:
                 made = time.perf_counter()
                 picked, pcm = fishvoice.chosen(voice_file), b""
-                if picked:
+                if picked and not rented:   # a rented machine has no Fish key: its Kokoro clone speaks
                     try:
                         pcm, rate = await asyncio.to_thread(fishvoice.speak, part, picked["id"])
                     except fishvoice.VoiceError as e:
                         log.warning("voice: the chosen voice did not answer (%s); the built-in one speaks", e)
                 if not pcm:
-                    pcm, rate = await asyncio.to_thread(tts.synthesise, part, cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
+                    pcm, rate = await asyncio.to_thread(kokoro, part, spoken_voice()[0])
                 log.info("voice: %.1f s of speech in %.0f ms", len(pcm) / 2 / rate, (time.perf_counter() - made) * 1000)
                 step = rate * 40 // 1000 * 2
                 for i in range(0, len(pcm), step):   # in real time: the worker's timeline is the clock
