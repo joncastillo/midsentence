@@ -13,6 +13,31 @@ import { companionLink, companionOff, duplexText, companionWanted, disconnectCom
  * here, she is used by Practice and by the mock interview alike, and stays loaded while you move between them.
  */
 /** `gpu`: the rented GPU's box while it sets up, shown just before (+) (user, 2026-12-13). */
+/** The one line that installs and starts a companion on a computer (user, 2026-12-13), for that computer's system. */
+function InstallLine() {
+  const windows = /Windows/i.test(navigator.userAgent)
+  const [os, setOs] = useState<'win' | 'unix'>(windows ? 'win' : 'unix')
+  const [copied, setCopied] = useState(false)
+  const base = location.origin
+  const line = os === 'win' ? `powershell -ExecutionPolicy Bypass -c "irm ${base}/install/companion.ps1 | iex"` : `curl -fsSL ${base}/install/companion.sh | sh`
+  return (
+    <div className="install-line">
+      <div className="install-os" role="tablist" aria-label="System">
+        <button type="button" role="tab" aria-selected={os === 'win'} className={os === 'win' ? 'on' : ''} onClick={() => setOs('win')}>Windows</button>
+        <button type="button" role="tab" aria-selected={os === 'unix'} className={os === 'unix' ? 'on' : ''} onClick={() => setOs('unix')}>Mac or Linux</button>
+      </div>
+      <code className="install-command">{line}</code>
+      <button type="button" onClick={() => void navigator.clipboard.writeText(line).then(() => (setCopied(true), setTimeout(() => setCopied(false), 2000)))}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+      <p className="muted">
+        Paste into {os === 'win' ? 'PowerShell' : 'a terminal'} on that computer. It downloads what it needs into a MidSentence folder and starts with a pairing code; this site
+        open on that computer connects by itself. Claude Code writes there when it is installed; hearing and the voice run on the processor; the face needs a rented GPU.
+      </p>
+    </div>
+  )
+}
+
 export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   const link = useCompanion()
   const rented = useRented()
@@ -412,8 +437,14 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                 ))}
             </ul>
           ) : (
-            <p className="muted">None running. Rent one with the Rent button in the header.</p>
+            <p className="muted">None running.</p>
           )}
+          {/* Renting starts here (user, 2026-12-13: "Rent GPU should be inside (+)"); the dialog is RentalHud's. */}
+          <button type="button" className="add-rent" disabled={!!link.face} title={link.face ? 'Disconnect the face first: it comes from one place at a time.' : 'Rent a GPU server for the face and the live voice'} onClick={() => (setAdding(false), window.dispatchEvent(new Event('ms:rent')))}>
+            <Icon name="server" /> Rent a GPU
+          </button>
+          <strong>Another computer</strong>
+          <InstallLine />
           <strong>With a pairing code</strong>
           <form
             className="pair-enter"

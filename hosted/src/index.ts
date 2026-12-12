@@ -1,5 +1,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { extractText, getDocumentProxy } from 'unpdf'
+import installPs1 from '../../scripts/install/companion.ps1'
+import installSh from '../../scripts/install/companion.sh'
 // MidSentence, hosted: sign-in, the course, each person's resume, job description and progress, on Cloudflare.
 // The practice drill runs here too: Cloudflare Workers AI transcribes and scores each answer (coach.ts), within a daily
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
@@ -1194,6 +1196,9 @@ export default {
       return companionFace(request, env, member ? asking(member) : { holder: '', isAdmin: true, operator: true })
     }
     if (path.startsWith('/ws/')) return fail(503, NEEDS_SESSION)
+    // The companion installers a member pastes into a terminal (user, 2026-12-13): plain text, no login.
+    const installer = path === '/install/companion.ps1' ? installPs1 : path === '/install/companion.sh' ? installSh : null
+    if (installer !== null) return new Response(installer, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
     if (!path.startsWith('/api/')) {
       const page = await env.ASSETS.fetch(request)
       const out = new Response(page.body, page)

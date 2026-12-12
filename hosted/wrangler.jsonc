@@ -26,7 +26,7 @@
   ],
   // Set-up files for a rented machine, bundled so the machine can fetch them with its per-rental key.
   "rules": [
-    { "type": "Text", "globs": ["**/*.sh", "**/*.py"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.sh", "**/*.py", "**/*.ps1"], "fallthrough": true },
     { "type": "Data", "globs": ["**/*.wav", "**/*.png"], "fallthrough": true }
   ],
   "triggers": { "crons": ["*/5 * * * *"] },

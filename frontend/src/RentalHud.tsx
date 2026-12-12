@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { findCompanion, useCompanion } from './interview/companion'
+import { findCompanion } from './interview/companion'
 import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type OffersResponse, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
@@ -399,10 +399,13 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   const shownId = pool.find((m) => m.held_by_me)?.id ?? pool.find((m) => m.mine)?.id
   // Once the member's machine is ready, its timer, cost and Destroy are in its own pill in the header (CompanionBox; user,
   // 2026-12-12); this box shows it only while it sets up.
-  if (x && mine && ready) return null
-  // No machine of this device's or this member's: the Rent button, whose dialog also lists the machines others rented.
-  if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
+  // The Rent dialog is always there for the (+) panel, also beside a machine already rented; its dialog lists the others.
+  const rent = status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={x ? null : status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
+  if (x && mine && ready) return rent
+  if (!x) return rent
   return (
+    <>
+    {rent}
     <RentalBox
       r={{
         startedAt: x.started_at, dph: x.dph, costUsd: null, budgetUsd: x.budget_usd, gpu: x.gpu ?? '', location: x.location ?? '',
@@ -413,6 +416,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
       onKeep={mayDestroy ? (keep) => api.sophonKeep(keep, shownId).then((s) => setStatus(s as HostedStatus)) : null}
       onUse={!mine && shownId ? { inUse: !!pool.find((m) => m.id === shownId)?.in_use, go: () => takeRentedMachine(shownId).then((ok) => ok && findCompanion(8000)) } : null}
     />
+    </>
   )
 }
 
@@ -679,9 +683,6 @@ function MachineList({ onUsed }: { onUsed: () => void }) {
 function RentButton({ status, onStatus, gate = false, limits = true, failure = null }: { status: RentalStatus; onStatus: (s: RentalStatus) => void; gate?: boolean; limits?: boolean; failure?: Failure | null }) {
   const [open, setOpen] = useState(false)
   const [unlocked, setUnlocked] = useState(() => !gate || hasRentPass())
-  const link = useCompanion()
-  const companion = !!link.face || link.waking // her face is coming from the companion: one source at a time
-  const why = companion ? 'Disconnect the companion first: the face comes from one place at a time.' : undefined
   const [limitsVersion, setLimitsVersion] = useState(0)
   const [size, setSize] = useState(() => localStorage.getItem('ms.rentsize') || 'small')
   const pickSize = (s: string) => (setSize(s), localStorage.setItem('ms.rentsize', s))
@@ -691,22 +692,21 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
     onStatus(s)
     if (s.rental || s.phase !== 'failed') setOpen(false)
   }
+  // The (+) panel's Rent a GPU opens this dialog (user, 2026-12-13); the header has no Rent button of its own any more.
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener('ms:rent', show)
+    return () => window.removeEventListener('ms:rent', show)
+  }, [])
   return (
       <>
-        <div className="rental-box empty">
-          {failure && (
+        {failure && (
+          <div className="rental-box empty">
             <button className="rental-failed" title={`The last rented machine was destroyed: ${failure.reason}. Billing stopped.`} onClick={() => setOpen(true)}>
               Last rental failed
             </button>
-          )}
-          <button className="rental-rent" disabled={companion} title={why ?? 'Rent GPU server now'} aria-label="Rent GPU server now" onClick={() => setOpen(true)}>
-            <span className="btn-text">Rent GPU server now</span>
-            <span className="btn-icon" aria-hidden="true"><Icon name="server" /></span>
-          </button>
-          <button className="rental-gear" aria-label="GPU prices and limits" title="GPU prices and limits" onClick={() => setOpen(true)}>
-            <Icon name="settings" />
-          </button>
-        </div>
+          </div>
+        )}
         {open && (
           <div className="modal rent-modal" role="dialog" aria-modal="true" aria-labelledby="rent-title" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
             <div className="panel">

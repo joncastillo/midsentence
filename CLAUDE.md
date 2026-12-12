@@ -326,6 +326,12 @@ The companion unloads her itself after ten minutes with no page on `/face` (`FAC
 page on the computer that runs a pairing-mode companion claims its code by itself, once per code (`midsentence_pair_auto`).
 None of this was run against a real companion.
 
+**(+) panel** (user, 2026-12-13): Rent a GPU opens RentalHud's dialog (event `ms:rent`; the header has no Rent button of
+its own), and Another computer shows one line that installs and starts a text companion with a pairing code
+(`scripts/install/companion.ps1` and `companion.sh`, served by the Worker at `/install/companion.ps1|sh`; everything under
+`~/MidSentence`, the app from the public repository's main branch; `MS_COMPANION_ARGS` adds options). The `.sh` ran from
+scratch in WSL (uv, cloudflared, app, packages, companion started); the `.ps1` never ran.
+
 ### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)
 
 Which companion a signed-in **device** uses (the session cookie's hash, not the account). `target()` in
