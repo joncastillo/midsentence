@@ -1084,7 +1084,8 @@ export function Drill({
                   localStorage.setItem('ms.livevoice', e.target.checked ? 'on' : 'off')
                 }}
               />
-              <span>Live voice{duplexReady ? `: ${duplexText(link.duplex)}` : ': off (needs a rented GPU)'}</span>
+              {/* While a rented machine's duplex model is still loading, say so (user, 2026-12-12: it read "needs a rented GPU"). */}
+              <span>Live voice{duplexReady || (link.duplex?.chosen && link.duplex.chosen !== 'none') ? `: ${duplexText(link.duplex)}` : ': off (needs a rented GPU)'}</span>
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : 'Watches your eye contact, posture and hands. The video stays on this device.'}>
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />

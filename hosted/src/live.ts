@@ -101,7 +101,7 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
     kind: (d as { kind?: string }).kind === 'companion' ? 'companion' : 'duplex',
     activity,
     percent: ready ? null : (d.percent ?? null),
-    detail: ready ? null : (d.detail ?? null), // what the machine is doing right now, e.g. "downloading her face's model, 3.1 of 8.5 GB; installing the app's packages"
+    detail: d.detail ?? null, // after ready: the duplex voice model's stage while it loads; what the machine is doing right now, e.g. "downloading her face's model, 3.1 of 8.5 GB; installing the app's packages"
     starting: alive && !ready,
     starting_for_s: alive && !ready ? now() - r.started_at : null,
     error: alive ? null : 'The rented machine has stopped answering.',

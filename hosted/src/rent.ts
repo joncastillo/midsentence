@@ -371,7 +371,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   d.percent = null
   if (typeof p.face === 'string' && p.face) d.face = p.face.slice(0, 60)
   // What is running right now, listed by the machine (user, 2026-12-12: "Installing" alone said too little).
-  d.detail = stage === 'ready' || typeof p.detail !== 'string' ? null : p.detail.slice(0, 400) || null
+  // Kept after ready too (user, 2026-12-12): the duplex voice model loads after her face, and the page must say so.
+  d.detail = typeof p.detail !== 'string' ? null : p.detail.slice(0, 400) || null
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {
     const face = typeof p.face_bytes === 'number' ? p.face_bytes : p.bytes
     d.percent = Math.min(100, (face / MODEL_BYTES) * 100)
