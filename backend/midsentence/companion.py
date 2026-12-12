@@ -364,6 +364,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             # The chosen voice's sample, when the owner's PC sent one (user, 2026-12-13): the live voice copies it and
             # Kokoro gets a clone of it. Without one she speaks as Emma.
             threading.Thread(target=fetch_voice_sample, daemon=True).start()
+            # The face chosen in the Interviewer tab, followed (user, 2026-12-13: the Indian interviewer was chosen and
+            # the machine kept the face it started with): checked every minute, the face reloaded when it changes.
+            threading.Thread(target=follow_face, daemon=True).start()
         stop, door = threading.Event(), None
         if tunnel_port is not None:
             async def through(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -748,6 +751,31 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except Exception as e:  # noqa: BLE001 - she speaks as before
                 log.warning("voice: no sample of the chosen voice (%s)", type(e).__name__)
             time.sleep(300)
+
+    def follow_face() -> None:
+        """A rented machine: keeps data/avatar/custom.jpg the face the site keeps, and reloads the face when it changes."""
+        mine = original.parent / "custom.jpg"
+        while True:
+            time.sleep(60)
+            try:
+                r = httpx.get(f"{site}/api/machine/file/face.jpg", timeout=60,
+                              headers={"Authorization": f"Bearer {os.environ.get('MS_REPORT_KEY', '')}", "User-Agent": "midsentence-companion"})
+                if r.status_code == 404:
+                    if not mine.exists():
+                        continue
+                    mine.unlink()   # the built-in face again
+                elif r.raise_for_status() and mine.exists() and mine.read_bytes() == r.content:
+                    continue
+                else:
+                    mine.write_bytes(r.content)
+                log.info("face: the chosen face changed; reloading it")
+                n = app.state.neural
+                was = n.worker_running
+                n.stop_worker()
+                if was:
+                    n.start_worker()
+            except Exception as e:  # noqa: BLE001 - keeps the face it has
+                log.warning("face: the chosen face could not be fetched (%s)", type(e).__name__)
 
     def reference() -> tuple[str, bytes] | None:
         """For the live voice: (voice id, its sample) of the chosen voice, when its sample is here."""
