@@ -141,6 +141,7 @@ type Rented = {
   downloadMbps?: number | null // measured while the model downloads
   activity: string // 'downloading models', 'loading the model', 'idle', 'in conversation'...
   percent: number | null
+  detail?: string | null // what the machine is doing right now, job by job (user, 2026-12-12)
   idleDestroyInS: number | null
   keep?: boolean // Keep pressed: the idle rule is off, the budget cap still destroys
 }
@@ -207,6 +208,13 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
           <div className="rental-bar" aria-hidden="true">
             <i style={{ width: `${Math.max(2, Math.min(100, r.percent))}%` }} />
           </div>
+        )}
+        {r.detail && (
+          <ul className="rental-jobs" aria-label="Running now">
+            {r.detail.split('; ').map((j) => (
+              <li key={j}>{j}</li>
+            ))}
+          </ul>
         )}
         <dl>
           <dt>GPU</dt>
@@ -292,7 +300,7 @@ export type PoolMachine = {
   mine: boolean; held_by_me: boolean; in_use: boolean; can_destroy: boolean; site_key: boolean
 }
 type HostedStatus = SophonStatus & {
-  activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null
+  activity?: string; percent?: number | null; detail?: string | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null
   machines?: PoolMachine[]; site_machines?: number; max_site_machines?: number
 }
 
@@ -371,7 +379,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
       r={{
         startedAt: x.started_at, dph: x.dph, costUsd: null, budgetUsd: x.budget_usd, gpu: x.gpu ?? '', location: x.location ?? '',
         pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null, downloadMbps: x.download_mbps ?? null,
-        activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s, keep: !!x.keep,
+        activity: status.activity ?? 'idle', percent: status.percent ?? null, detail: status.detail ?? null, idleDestroyInS: x.idle_destroy_in_s, keep: !!x.keep,
       }}
       onDestroy={mayDestroy ? () => api.sophonStop(shownId).then((s) => setStatus(s as HostedStatus)) : null}
       onKeep={mayDestroy ? (keep) => api.sophonKeep(keep, shownId).then((s) => setStatus(s as HostedStatus)) : null}

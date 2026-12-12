@@ -91,7 +91,7 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   if (!r) return { running: false, kind: null, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const never = r.heartbeat_at <= r.started_at // our set-up has not reported yet: Vast is still starting the machine
   const alive = never || now() - r.heartbeat_at < 180
-  const d = JSON.parse(r.details || '{}') as { vast_status?: string; stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string; keep?: boolean }
+  const d = JSON.parse(r.details || '{}') as { vast_status?: string; stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string; keep?: boolean; detail?: string | null }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
   const activity = !alive ? 'not answering' : never ? (d.vast_status === 'loading' ? 'loading the system image' : 'starting the machine') : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
@@ -101,6 +101,7 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
     kind: (d as { kind?: string }).kind === 'companion' ? 'companion' : 'duplex',
     activity,
     percent: ready ? null : (d.percent ?? null),
+    detail: ready ? null : (d.detail ?? null), // what the machine is doing right now, e.g. "downloading her face's model, 3.1 of 8.5 GB; installing the app's packages"
     starting: alive && !ready,
     starting_for_s: alive && !ready ? now() - r.started_at : null,
     error: alive ? null : 'The rented machine has stopped answering.',

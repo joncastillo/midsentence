@@ -381,7 +381,12 @@ her face, capped by the site's `companion.max_duplex` (sent back on each registr
 since 2026-12-12 (user: the set-up took too long) `remote/companion.sh` starts it at the very beginning, beside the face's
 install and download, with the size from `MS_DUPLEX` (the rental's ceiling) and `python duplex.py`, and the companion
 adopts that run (`DuplexRunner.adopt`, `$DIR/duplex/pid`); the app's `uv sync` also runs beside the face's install; the
-speed test now counts both downloads (`bytes`), the percentage the face's alone (`face_bytes`); never run on a machine;
+speed test then counted both downloads; since 2026-12-12 (user: "maximize bandwidth") every download starts in the first
+minute, before any install: the face's weights and wav2vec (`uvx ... hf download`), Kokoro's two files (`pget`: 8 ranged
+curl streams each; tried in WSL, identical to a plain download) and the duplex model (before its own install); `bytes` is
+the machine's network counter (`/proc/net/dev`), the percentage the face's files alone (`face_bytes`). The page lists
+what runs at that moment (user: "Installing" was not transparent enough; `$DIR/tasks` files, `detail` in the report and
+the status, `.rental-jobs`), e.g. "downloading her face's model, 3.1 of 8.5 GB". Never run on a machine;
 small = Sophon 4B-Flash with its 24 GB memory shares scaled to the card, mid/large = the v2 29B recipe) and puts a
 10 s Kokoro `bf_emma` clip in the model's voices folder (`emmainterviewer`, `clone_` for v2) before the first talk.
 `WS /duplex/talk` relays the page (PCM16 16 kHz up; her voice into the face when it is loaded, else PCM16 down; captions,

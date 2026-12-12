@@ -346,7 +346,7 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   // bytes: everything the machine has received (its network counter; all downloads and installs run at once from the
   // start since 2026-12-12): the line's speed.
   // face_bytes: her face's alone, for the percentage (machines set up before 2026-12-12 send bytes only).
-  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string }
+  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string; detail?: string }
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
@@ -354,6 +354,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   d.stage = stage
   d.percent = null
   if (typeof p.face === 'string' && p.face) d.face = p.face.slice(0, 60)
+  // What is running right now, listed by the machine (user, 2026-12-12: "Installing" alone said too little).
+  d.detail = stage === 'ready' || typeof p.detail !== 'string' ? null : p.detail.slice(0, 400) || null
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {
     const face = typeof p.face_bytes === 'number' ? p.face_bytes : p.bytes
     d.percent = Math.min(100, (face / MODEL_BYTES) * 100)

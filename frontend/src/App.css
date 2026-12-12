@@ -3212,3 +3212,12 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .rent-pool-state { color: var(--muted); white-space: nowrap; }
 .rent-pool-state.free { color: var(--good); }
 .rent-pool-state.busy { color: var(--warn); }
+
+/* What a rented machine is doing right now, one line a job (user, 2026-12-12: "Installing" alone said too little). */
+.rental-pop .rental-jobs {
+  margin: 6px 0 8px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}

@@ -9,28 +9,36 @@ set -u
 DIR=/root/midsentence; APP=/root/app; FH=/root/SoulX-FlashHead; V=/root/fh-venv
 say() { echo "$1" > "$DIR/stage"; echo "== $1 ($(date -u +%H:%M:%S))"; }
 fail() { say "failed: $1"; exit 1; }
+# What is running right now, one file a job in $DIR/tasks (user, 2026-12-12: "Installing" alone is not transparent enough);
+# hosted_agent.sh sends them with each report and the page lists them under the stage.
+mkdir -p "$DIR/tasks"; rm -f "$DIR/tasks"/*
+task() { echo "$2" > "$DIR/tasks/$1"; }
+untask() { rm -f "$DIR/tasks/$1"; }
+job() { local name=$1 text=$2; shift 2; task "$name" "$text"; "$@"; local r=$?; untask "$name"; return $r; }   # job name text command...
 [ -n "${MS_REPORT_KEY:-}" ] || fail "no report key"
-say "installing"
+say "installing the download tools"
 export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300
 try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts (seen 2026-12-11)
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh || fail "uv"
 command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared; } || fail "cloudflared"
 # The companion itself: the public repository, at the revision the site names when it has one.
+say "fetching the app's code"
 [ -d "$APP" ] || try git clone -q https://github.com/joncastillo/midsentence.git "$APP" || fail "clone of the app"
 cd "$APP" && { [ -z "${MS_REVISION:-}" ] || git checkout -q "$MS_REVISION" || fail "revision $MS_REVISION"; }
 # Everything at once from the first minute (user, 2026-12-12: "i want to maximize bandwidth"): every download starts here,
 # many streams each, while the packages install beside them: her face's weights, wav2vec, her voice (Kokoro), the duplex
 # model (remote/duplex.sh, which also downloads before it installs), the app's packages and the face's packages. Nothing
 # downloaded waits for an install. The companion adopts the duplex run (duplex_live.DuplexRunner.adopt).
+say "fetching the face model's code"
 [ -d "$FH" ] || try git clone -q https://github.com/Soul-AILab/SoulX-FlashHead.git "$FH" || fail "clone of the face model"
 (cd "$FH" && git checkout -q 8ca0f753181ec972eb6eff8455638f0878a74317) || fail "checkout"
 say "downloading models"
 export HF_XET_HIGH_PERFORMANCE=1
 hfget() { uvx --from "huggingface_hub[cli]" hf download "$@"; }   # the download tool, needs no install of ours
 # About 8.5 GB. The site measures this download (with the packages beside it): a machine that is too slow is destroyed.
-try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16 > "$DIR/face_download.log" 2>&1 &
+job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16 > "$DIR/face_download.log" 2>&1 &
 A=$!
-try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
+job wav2vec "downloading the speech features model" try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
 B=$!
 # Her voice: Kokoro's two files from its GitHub release (about 340 MB), each in 8 ranged streams; tts.py skips files present.
 pget() {   # url out streams: a file in parallel byte ranges, one plain stream when the server gives no size
@@ -49,9 +57,9 @@ pget() {   # url out streams: a file in parallel byte ranges, one plain stream w
 }
 KOKORO="$APP/data/models/kokoro"; mkdir -p "$KOKORO"
 K="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
-{ try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; } > "$DIR/voice_download.log" 2>&1 &
+{ task voice "downloading her voice (Kokoro)"; try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; r=$?; untask voice; exit $r; } > "$DIR/voice_download.log" 2>&1 &
 VOICE=$!
-try uv sync --project backend --no-dev > "$DIR/app_sync.log" 2>&1 &
+job app "installing the app's packages" try uv sync --project backend --no-dev > "$DIR/app_sync.log" 2>&1 &
 SYNC=$!
 read -r SIZE CARD < <(uv run --no-project --python 3.12 python "$APP/backend/midsentence/duplex.py" auto "${MS_DUPLEX:-}" 2> /dev/null)
 if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
@@ -62,12 +70,12 @@ if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
 fi
 # Her face: SoulX-FlashHead at the revision tested on the PC (cloned above), in its own Python 3.10 environment (as remote/face.sh).
 cd "$FH" || fail "no face model folder"
-[ -d "$V" ] || uv venv --python 3.10 "$V" || fail "venv"
+[ -d "$V" ] || job face_env "making the face's Python environment" uv venv --python 3.10 "$V" || fail "venv"
 PY="$V/bin/python"
-try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
+job torch "installing PyTorch for the face (about 3 GB)" try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
 # mediapipe 0.10.9 is no longer published, the nccl pin contradicts torch 2.7.1, and the newest xfuser needs a newer torch.
 grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed -e "s/^mediapipe==.*/mediapipe>=0.10.9/" -e "s/^xfuser.*/xfuser==0.4.3/" > /tmp/fh-req.txt
-try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
+job face_pkgs "installing the face's packages" try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
 wait $A || fail "weights"; wait $B || fail "wav2vec"
 wait $VOICE || fail "her voice's files (voice_download.log)"
 wait $SYNC || fail "the app's packages (app_sync.log)"
@@ -78,6 +86,7 @@ cp "$DIR/interviewer.png" "$APP/data/avatar/interviewer.png" || fail "no portrai
 [ -s "$DIR/face.jpg" ] && cp "$DIR/face.jpg" "$APP/data/avatar/custom.jpg"
 cd "$APP"
 # Her voice: the Kokoro files are already here (downloaded above); one sentence now loads it once.
+say "loading her voice"
 try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice (voice.log)"
 say "loading the face"
 # From here the companion writes the stage itself: "ready" once her face is loaded and connected.
