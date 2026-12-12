@@ -366,42 +366,45 @@ export function CompanionBox() {
         <PairBox onState={setPairing} />
         {team && team.companions.length > 0 && (
           <>
-            <strong>In use now</strong>
-            {/* Each job on one companion; a two-way (or more) switch where more than one can do it (user, 2026-12-12). */}
-            <dl className="companion-models">
-              {JOB_ROWS.map(([job, label]) => {
-                const able = team.companions.filter((c) => can(c, job))
-                const at = team.companions.find((c) => c.id === team.jobs[job])
-                return (
-                  <div key={job} className="job-row">
-                    <dt>{label}</dt>
-                    <dd>
-                      {able.length > 1 ? (
-                        <span className="rental-seg" role="group" aria-label={`Which companion does: ${label}`}>
-                          {able.map((c) => (
-                            <button key={c.id} aria-pressed={team.jobs[job] === c.id} className={team.jobs[job] === c.id ? 'is-on' : ''} onClick={() => void giveJob(job, c.id)}>
-                              {shortName(c)}
-                            </button>
-                          ))}
-                        </span>
-                      ) : (
-                        at?.name ?? (job === 'write' ? "The site's models" : job === 'face' ? 'Still picture' : "The site's Whisper")
-                      )}
-                    </dd>
-                  </div>
-                )
-              })}
-              <dt>Model</dt>
-              <dd>{team.companions.find((c) => c.id === team.jobs.write)?.writes ? `Claude ${cap(link.models.includes(chosen) ? chosen : (team.companions.find((c) => c.id === team.jobs.write)?.model ?? 'sonnet'))} (Claude Code)` : `the free Llama`}</dd>
-              {on && (
-                <>
-                  <dt>Voice</dt>
-                  <dd>{voice ?? 'Kokoro (emma)'}</dd>
-                  <dt>Live voice</dt>
-                  <dd>{duplexText(link.duplex)}</dd>
-                </>
-              )}
-            </dl>
+            <strong>Who does what</strong>
+            {/* User, 2026-12-13: the list of switches was confusing. Now one sentence, then a grid: a row a job, a column a
+                companion, one dot a row (a tap moves the job); a dash where that companion cannot do it. */}
+            <p className="who-does">{sentence(team)}</p>
+            {team.companions.length > 1 && (
+              <table className="job-grid">
+                <thead>
+                  <tr>
+                    <th />
+                    {team.companions.map((c) => (
+                      <th key={c.id} title={c.name}>
+                        {shortName(c)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {JOB_ROWS.map(([job, label]) => (
+                    <tr key={job}>
+                      <th scope="row">{label}</th>
+                      {team.companions.map((c) => (
+                        <td key={c.id}>
+                          {can(c, job) ? (
+                            <input type="radio" name={`job-${job}`} checked={team.jobs[job] === c.id} onChange={() => void giveJob(job, c.id)} aria-label={`${label}: ${c.name}`} />
+                          ) : (
+                            <span className="muted" title={whyNot(c, job)}>-</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {on && (
+              <p className="muted">
+                Voice: {voice ?? 'Kokoro (emma)'}. Live voice: {duplexText(link.duplex)}.
+              </p>
+            )}
             {team.companions
               .map((c) => pool.machines.find((p) => `rental:${p.id}` === c.id))
               .filter((m) => m?.can_destroy && m.rental)
@@ -501,10 +504,27 @@ type JobName = 'write' | 'hear' | 'face'
 type TeamMember = { id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; face: boolean | null; writes: boolean | null; model: string | null }
 type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null>; pc_off?: boolean }
 const JOB_ROWS: [JobName, string][] = [
-  ['write', 'Lines and scoring'],
-  ['hear', 'Hearing'],
-  ['face', 'Face, voice, live voice'],
+  ['write', 'Writes the lines'],
+  ['hear', 'Hears you'],
+  ['face', 'Face and voice'],
 ]
+/** Why a companion cannot take a job, for the dash's hover text. */
+const whyNot = (c: TeamMember, job: JobName) =>
+  !c.online ? 'Not answering' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on your own computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
+const NAMES: Record<TeamMember['kind'], string> = { pc: 'Your PC', paired: 'The paired companion', rented: 'The rented GPU' }
+/** One plain sentence: who does each job, e.g. "Your PC writes the lines and hears you. The rented GPU gives the face and voice." */
+function sentence(t: Team): string {
+  const by = (job: JobName) => t.companions.find((c) => c.id === t.jobs[job])
+  const parts = t.companions
+    .map((c) => {
+      const does = [by('write') === c && c.writes ? 'writes the lines' : '', by('hear') === c ? 'hears you' : '', by('face') === c && c.face ? 'gives the face and voice' : ''].filter(Boolean)
+      const name = c.kind === 'paired' ? c.name : NAMES[c.kind]
+      return does.length ? `${name} ${does.length > 1 ? `${does.slice(0, -1).join(', ')} and ${does.at(-1)}` : does[0]}.` : `${name} is connected but idle.`
+    })
+  if (!by('write')?.writes) parts.push("The site's free model writes the lines.")
+  if (!by('face')?.face) parts.push('The face is a still picture.')
+  return parts.join(' ')
+}
 /** Whether this companion can take the job: lines need Claude Code (never a rented machine), the face needs a face. */
 const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : true)
 const shortName = (c: TeamMember) => (c.kind === 'rented' ? 'GPU' : c.kind === 'pc' ? 'PC' : c.name.replace('Paired companion', 'Paired'))

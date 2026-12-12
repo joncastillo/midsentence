@@ -3254,3 +3254,9 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .add-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .add-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .companion-models .job-row { display: contents; }
+/* Who does what (user, 2026-12-13): a row a job, a column a companion, one dot a row. */
+.who-does { margin: 0; }
+.job-grid { border-collapse: collapse; font-size: var(--fs-xs, 0.85em); }
+.job-grid th, .job-grid td { padding: 3px 8px; text-align: center; }
+.job-grid tbody th { text-align: left; font-weight: 500; color: var(--muted); }
+.job-grid thead th { font-weight: 600; }
