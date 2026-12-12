@@ -115,7 +115,8 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
     } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
     const [there, own, face] = await Promise.all([target(env, who, 'hear'), ownCompanion(env, who), target(env, who, 'face')])
     // own: the device's own companion (the PC) is online; rented: it uses a rented machine. The switch needs both.
-    return json({ hear: await hearWhere(env, who.holder), at: there ? (there.rented ? 'rented' : 'pc') : null, own: !!own, rented: !!face?.rented })
+    const paired = !!(await heldPairing(env, who.holder))
+    return json({ hear: await hearWhere(env, who.holder), at: there ? (there.rented ? 'rented' : 'pc') : null, own: !!own, own_kind: own ? (paired ? 'paired' : 'pc') : null, rented: !!face?.rented })
   }
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'

@@ -114,11 +114,16 @@ export function CompanionBox() {
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   // Which machine does which job (user, 2026-12-12): asked of the site while she is on, and changed from here.
-  const [split, setSplit] = useState<{ hear: 'pc' | 'rented'; at: 'pc' | 'rented' | null; own: boolean; rented: boolean } | null>(null)
+  const [split, setSplit] = useState<{ hear: 'pc' | 'rented'; at: 'pc' | 'rented' | null; own: boolean; own_kind?: 'pc' | 'paired' | null; rented: boolean } | null>(null)
   useEffect(() => {
     if (!on) return setSplit(null)
-    fetch('/api/companion/hear').then((r) => (r.ok ? r.json() : null)).then(setSplit, () => setSplit(null))
+    const ask = () => fetch('/api/companion/hear').then((r) => (r.ok ? r.json() : null)).then(setSplit, () => setSplit(null))
+    void ask()
+    const t = setInterval(ask, 30000) // the PC's companion may start or stop meanwhile
+    return () => clearInterval(t)
   }, [on, link.where])
+  // Both machines at work for this device: the header shows one chip for each, naming its jobs (user, 2026-12-12).
+  const both = !!(on && split?.own && split.rented)
   const chooseHear = (hear: 'pc' | 'rented') =>
     void fetch('/api/companion/hear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hear }) })
       .then((r) => (r.ok ? r.json() : null))
@@ -129,7 +134,24 @@ export function CompanionBox() {
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0} ref={boxRef}>
-      {state && (
+      {both && split && (
+        <>
+          <button type="button" className="companion-chip" title={`${split.own_kind === 'paired' ? 'The paired companion' : 'Your PC'}: Claude Code writes the lines. Open Companion settings`} onClick={() => setOpen(true)}>
+            <span className="rental-dot live" aria-hidden="true" />
+            <b>{split.own_kind === 'paired' ? 'Paired' : 'PC'}</b>
+            <span className="chip-jobs">Claude Code{split.at === 'pc' ? ', hearing' : ''}</span>
+            <span className="claude-mark" aria-hidden="true">
+              <Icon name="claude" />
+            </span>
+          </button>
+          <button type="button" className="companion-chip" title="Rented GPU: the face, its voice and the live voice. Open Companion settings" onClick={() => setOpen(true)}>
+            <span className={`rental-dot ${duplexLoading ? 'working' : 'live'}`} aria-hidden="true" />
+            <b>GPU</b>
+            <span className="chip-jobs">face, voice, live voice{split.at === 'rented' ? ', hearing' : ''}</span>
+          </button>
+        </>
+      )}
+      {state && !both && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
           {/* A phone has no room for the words: it shows this short form after the dot instead. */}
@@ -243,8 +265,9 @@ export function CompanionBox() {
             built yet, so the interviewer stays a still picture with the device's voice.
           </li>
           <li>
-            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for the face and voice; the site writes the lines, and the PC's companion is not
-            used meanwhile.
+            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for the face, its voice and the live voice; the lines are still written by
+            Claude Code on your PC (or a companion paired by code), and hearing goes where In use now says. With no companion of your own, the
+            site's models write.
           </li>
         </ul>
         <form

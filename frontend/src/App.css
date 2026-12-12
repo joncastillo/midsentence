@@ -3232,3 +3232,9 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .rental-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm, 4px); overflow: hidden; }
 .rental-seg button { font: inherit; font-size: 0.85em; padding: 2px 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .rental-seg button.is-on { background: var(--accent); color: var(--on-accent, #fff); }
+/* One chip a machine in the header while a rented machine and the device's own companion both work (user, 2026-12-12). */
+.companion-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font: inherit; font-size: var(--fs-xs, 0.8em);
+  color: inherit; background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+.companion-chip .chip-jobs { color: var(--muted); }
+.companion-chip .claude-mark { margin-left: 0; }
+@media (max-width: 720px) { .companion-chip .chip-jobs { display: none; } .companion-chip { padding: 2px 5px; } }

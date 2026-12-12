@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { findCompanion, HERE } from './interview/companion'
 
-type Pairing = { holding: 'vast' | 'pc' | null; rental_code: string | null; rental_in_use: boolean }
+type Pairing = { holding: 'vast' | 'pc' | null; paired?: boolean; rental_code: string | null; rental_in_use: boolean }
 
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`
 
@@ -54,7 +54,7 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
   }, [])
   const own = pairing?.rental_code ?? local
   // Holding a rented machine is not pairing (user, 2026-12-12: the box read "Pairing on" while the face reconnected).
-  const on = !!(own || pairing?.holding === 'pc')
+  const on = !!(own || pairing?.paired || pairing?.holding === 'pc')
   useEffect(() => onState(on), [on, onState])
 
   const send = async (path: string, body: unknown, done: string) => {
@@ -84,10 +84,19 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
           <b className="pair-code">{spaced(own)}</b>
         </p>
       )}
-      {pairing?.holding && (
+      {/* A paired companion and a rented machine may both be in use (user, 2026-12-12): each is let go on its own. */}
+      {pairing?.holding === 'vast' && (
         <p>
-          This device is using {pairing.holding === 'vast' ? 'the rented machine' : 'a paired companion'}.{' '}
-          <button className="link" disabled={busy} onClick={() => void send('/api/pair/release', {}, 'Let go on this device.')}>
+          This device is using the rented machine for the face.{' '}
+          <button className="link" disabled={busy} onClick={() => void send('/api/rentals/release', {}, 'Let go of the rented machine on this device.')}>
+            Stop using it here
+          </button>
+        </p>
+      )}
+      {(pairing?.paired ?? pairing?.holding === 'pc') && (
+        <p>
+          This device is using a paired companion{pairing?.holding === 'vast' ? ' for the lines and hearing' : ''}.{' '}
+          <button className="link" disabled={busy} onClick={() => void send('/api/pair/release', { only: 'pair' }, 'Let go of the paired companion on this device.')}>
             Stop using it here
           </button>
         </p>
@@ -97,7 +106,7 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
         className="pair-enter"
         onSubmit={(e) => {
           e.preventDefault()
-          void send('/api/pair/claim', { code }, 'Paired. Press Connect to load the face.')
+          void send('/api/pair/claim', { code }, pairing?.holding === 'vast' ? 'Paired. Its Claude Code writes the lines; the face stays on the rented machine.' : 'Paired. Press Connect to load the face.')
         }}
       >
         <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Code from another device" aria-label="Pairing code from the other device" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} />

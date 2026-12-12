@@ -217,6 +217,9 @@ device's own companion (the PC for the administrator), never a rented one; heari
 in `midsentence_settings`, `GET/POST /api/companion/hear`, default the PC, falling back to the other when the chosen one is
 off). `target(env, who, job)` in `hosted/src/companion.ts`. The companion box's In use now names the machine for each job and
 shows a Your PC | Rented GPU switch for Hearing only when both are connected. Never run against a real rental with the PC on.
+The header then shows one chip a machine (PC or Paired, and GPU) naming its jobs; a tap opens Companion settings. A
+companion paired by code may run beside a rented machine: claiming a code no longer lets go of the rental (`release(...,
+pairOnly)` in `pair.ts`, `paired` in `GET /api/pair`), and the Pairing panel lets go of each on its own.
 Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
 administrator and `attempt` falls back to Llama when it fails (response field `coached_by`). When Llama does a job the companion
 could have done, the answer carries `fallback_reason` (`whyNot` in `index.ts`: Disconnect pressed, no companion for the device, or the

@@ -51,10 +51,11 @@ export async function heldPairing(env: Env, holder: string): Promise<Paired | nu
   return mine && ADDRESS.test(mine.pair.url) ? mine.pair : null
 }
 
-async function release(env: Env, holder: string): Promise<void> {
+/** This device lets go of its paired companion, and of its rented machine too unless `pairOnly`. */
+async function release(env: Env, holder: string, pairOnly = false): Promise<void> {
   if (!holder) return
   for (const r of await rows(env)) if (r.pair.holder === holder) await put(env, r.key, { ...r.pair, holder: '', user: 0 })
-  await releaseRentals(env, holder)
+  if (!pairOnly) await releaseRentals(env, holder)
 }
 
 /** PUT and DELETE /api/pair: a member's companion telling us it is there (no account: the code is what it has). */
@@ -86,10 +87,13 @@ export async function pairRoute(sub: string, request: Request, env: Env, user: {
   if (sub === '' && request.method === 'GET') {
     const mine = await heldPairing(env, holder)
     // rental_code and rental_in_use stay for pages loaded before rented machines lost their codes (2026-12-12).
-    return json({ holding: (await rentalHeldBy(env, holder)) ? 'vast' : mine ? 'pc' : null, rental_code: null, rental_in_use: false })
+    // paired: a companion entered by code, which may run beside a rented machine (user, 2026-12-12: its Claude Code writes
+    // the lines while the rented machine gives the face).
+    return json({ holding: (await rentalHeldBy(env, holder)) ? 'vast' : mine ? 'pc' : null, paired: !!mine, rental_code: null, rental_in_use: false })
   }
   if (sub === '/release' && request.method === 'POST') {
-    await release(env, holder)
+    const b = (await request.json().catch(() => null)) as { only?: unknown } | null
+    await release(env, holder, b?.only === 'pair')
     return json({ ok: true })
   }
   if (sub === '/claim' && request.method === 'POST') {
@@ -103,7 +107,7 @@ export async function pairRoute(sub: string, request: Request, env: Env, user: {
       await put(env, tries, used + 1)
       return json({ detail: 'No companion is showing that code. Check it, and that the companion is still running.' }, 404)
     }
-    await release(env, holder)
+    await release(env, holder, true) // a rented machine this device holds stays: it keeps the face
     await put(env, key, { ...found, holder, user: user.id })
     return json({ ok: true, holding: 'pc' })
   }
