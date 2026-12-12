@@ -3,6 +3,7 @@ import { findCompanion, useCompanion } from './interview/companion'
 import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type OffersResponse, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
+import { rentOrNext, type RentTry } from './vast/rentNext'
 
 const PHASE_LABEL: Record<string, string> = {
   creating: 'Creating instance',
@@ -472,14 +473,42 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
       })
       .catch((e: Error) => (setNote(e.message), setState('idle')))
   }
+  // A machine taken meanwhile is replaced by the next best one, until Cancel (user, 2026-12-12).
+  const job = useRef<RentTry | null>(null)
+  const [trying, setTrying] = useState<string | null>(null)
+  useEffect(() => () => void (job.current && (job.current.cancelled = true)), [])
   const rent = (offer: Offer | null = found) => {
     if (!offer) return
+    const mine: RentTry = { cancelled: false }
+    job.current = mine
     setState('renting')
     setNote(null)
-    api
-      .rent(offer.key, false, true, size)
-      .then(onStatus)
-      .catch((e: Error) => (setNote(e.message), setState('idle')))
+    setTrying(null)
+    rentOrNext(offer, size, true, mine, (o, n) => {
+      setFound(o)
+      setTrying(n > 1 ? `That machine was taken. Trying the next best: ${usd(o.rate, 2)} an hour, in ${o.geolocation || 'an unnamed place'} (try ${n}).` : null)
+    })
+      .then((s) => {
+        if (job.current !== mine) return
+        job.current = null
+        setTrying(null)
+        if (s) onStatus(s)
+        else setState('idle')
+      })
+      .catch((e: Error) => {
+        if (job.current !== mine) return
+        job.current = null
+        setTrying(null)
+        setNote(e.message)
+        setState('idle')
+      })
+  }
+  const cancel = () => {
+    if (job.current) job.current.cancelled = true
+    job.current = null
+    setTrying(null)
+    setState('idle')
+    setNote('Stopped. Nothing more will be rented.')
   }
   return (
     <div className="rent-quick">
@@ -511,6 +540,14 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
           </span>
           <button className="primary" disabled={busy || state !== 'idle'} onClick={() => rent()}>
             {state === 'renting' ? 'Renting...' : 'Rent it'}
+          </button>
+        </div>
+      )}
+      {state === 'renting' && (
+        <div className="rent-quick-found" role="status">
+          <span>{trying ?? 'Renting...'}</span>
+          <button onClick={cancel} title="Stops looking for another machine. A machine already being created stays; destroy it from the header.">
+            Cancel
           </button>
         </div>
       )}

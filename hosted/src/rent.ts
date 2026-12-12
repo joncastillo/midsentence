@@ -265,14 +265,15 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   if (body?.speedtest_only) return fail(409, 'On the site the model download is the speed test. Use Rent.')
   const known = JSON.parse((await kv(env, 'last_offers')) ?? '{}') as Record<string, [number, unknown]>
   const picked = body?.offer_key ? known[body.offer_key] : undefined
-  if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed. Refresh the offers.')
+  if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed.')
   const settings = await loadSettings(env, body.size)
   // Several machines may run at once (user, 2026-12-12); on the site's key no more than the ceiling.
   if (!own && (await siteKeyRentals(env)) >= settings.vast.max_site_machines)
     return fail(409, `${settings.vast.max_site_machines} machines are already running on the site's Vast key. Connect to one of them, or wait until one is destroyed.`)
   const type = body.offer_key.split(':')[0]
   const offer = await fresh(env, settings.vast, type, picked[0], picked[1])
-  if (!offer) return fail(409, 'That machine is no longer on offer. Refresh and pick another.')
+  // "no longer on offer": the page then finds the next best machine and rents it by itself (user, 2026-12-12).
+  if (!offer) return fail(409, 'That machine is no longer on offer.')
 
   // The gate: every limit, on the price Vast lists right now, immediately before spending.
   const rejections = evaluate(offer, settings.vast, await blocklist(env))
@@ -294,7 +295,11 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
     // the machine starts that model's install and download at once, beside the face's (user, 2026-12-12).
     env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, MS_DUPLEX: settings.companion.max_duplex },
   })
-  if (!made.ok || !made.data?.success || !made.data.new_contract) return fail(502, `Vast did not create the machine: ${made.text}`)
+  if (!made.ok || !made.data?.success || !made.data.new_contract) {
+    // Taken by someone else between the check and the rent: worded so the page tries the next machine.
+    if (/no_such_ask|no longer available|not available|unavailable/i.test(made.text)) return fail(409, 'That machine is no longer on offer.')
+    return fail(502, `Vast did not create the machine: ${made.text}`)
+  }
   const t = now()
   const details = JSON.stringify({
     gpu: offer.gpu_name, location: offer.geolocation, pricing: isBid ? 'interruptible' : 'on demand', download_usd_gb: offer.inet_down_cost ?? null, upload_usd_gb: offer.inet_up_cost ?? null,

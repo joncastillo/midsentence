@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, usd, type Blocked, type HistoryRow, type Offer, type OffersResponse, type RentalStatus } from '../api'
+import { rentOrNext, type RentTry } from './rentNext'
 import { HistoryChart, OfferChart } from './charts'
 
 type SortKey = 'est_session_cost' | 'rate' | 'inet_down' | 'reliability' | 'gpu_name' | 'country' | 'inet_down_cost' | 'inet_up_cost' | 'storage_cost'
@@ -80,14 +81,46 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
   const busy = !!status && !['idle', 'done', 'failed', 'preempted'].includes(status.phase)
   const limits = data?.limits as { max_dph_total: number; max_bid_dph: number; min_host_inet_down_mbps: number; planned_hours: number } | undefined
 
+  // A machine taken meanwhile is replaced by the next best one until Cancel (user, 2026-12-12); not for the PC's speed test.
+  const job = useRef<RentTry | null>(null)
+  const [trying, setTrying] = useState<string | null>(null)
+  useEffect(() => () => void (job.current && (job.current.cancelled = true)), [])
   async function rent(offer: Offer, speedtestOnly: boolean, confirmed: boolean) {
     setError(null)
-    try {
-      onStatus(await api.rent(offer.key, speedtestOnly, confirmed, size))
-      setConfirm(null)
-    } catch (e) {
-      setError((e as Error).message)
+    if (speedtestOnly) {
+      try {
+        onStatus(await api.rent(offer.key, speedtestOnly, confirmed, size))
+        setConfirm(null)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+      return
     }
+    const mine: RentTry = { cancelled: false }
+    job.current = mine
+    setTrying('Renting...')
+    try {
+      const s = await rentOrNext(offer, size, confirmed, mine, (o, n) => {
+        setSelected(o.key)
+        if (n > 1) setTrying(`That machine was taken. Trying the next best: ${usd(o.rate, 2)} an hour, in ${o.geolocation || 'an unnamed place'} (try ${n}).`)
+      })
+      if (job.current !== mine) return
+      setConfirm(null)
+      if (s) onStatus(s)
+    } catch (e) {
+      if (job.current === mine) setError((e as Error).message)
+    } finally {
+      if (job.current === mine) {
+        job.current = null
+        setTrying(null)
+      }
+    }
+  }
+  const cancel = () => {
+    if (job.current) job.current.cancelled = true
+    job.current = null
+    setTrying(null)
+    setError('Stopped. Nothing more will be rented.')
   }
 
   function ask(offer: Offer, speedtestOnly: boolean) {
@@ -115,6 +148,14 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
         </span>
         {data?.dry_run && <span className="badge">Dry run: recorded offers, nothing is rented</span>}
       </div>
+      {trying && (
+        <div className="rent-quick-found" role="status">
+          <span>{trying}</span>
+          <button onClick={cancel} title="Stops looking for another machine. A machine already being created stays; destroy it from the header.">
+            Cancel
+          </button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
 
       <section className="panel rent-row">
@@ -132,10 +173,10 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
               </div>
             </div>
             <div className="actions">
-              <button disabled={busy || !chosen.eligible} onClick={() => ask(chosen, true)}>
+              <button disabled={busy || !!trying || !chosen.eligible} onClick={() => ask(chosen, true)}>
                 Speed test only
               </button>
-              <button className="primary" disabled={busy || !chosen.eligible} onClick={() => ask(chosen, false)}>
+              <button className="primary" disabled={busy || !!trying || !chosen.eligible} onClick={() => ask(chosen, false)}>
                 {chosen.key === top?.key ? 'Rent the best match' : 'Rent this machine'}
               </button>
             </div>
@@ -296,7 +337,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
             </p>
             <div className="actions">
               <button onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="primary" onClick={() => void rent(confirm.offer, confirm.speedtestOnly, true)}>
+              <button className="primary" disabled={!!trying} onClick={() => void rent(confirm.offer, confirm.speedtestOnly, true)}>
                 Rent and start billing
               </button>
             </div>
