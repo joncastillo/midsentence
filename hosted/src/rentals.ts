@@ -129,6 +129,12 @@ export function describe(r: Rental, who: { holder: string; userId: number; isAdm
 }
 
 /** Destroys one machine, after checking with Vast that it carries our label. */
+/** Why the last machine ended, kept whatever the reason (user, 2026-12-13: one vanished and nothing said why). */
+async function ended(env: Env, r: Rental, reason: string): Promise<void> {
+  const value = JSON.stringify({ id: r.id, reason, at: now(), cost_usd: Number(costSoFar(r).toFixed(3)) })
+  await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind('rental_ended', value).run()
+}
+
 export async function destroyRental(env: Env, r: Rental, reason: string): Promise<{ ok: boolean; detail: string }> {
   const vastKey = await vastKeyOf(env, r)
   if (!vastKey) return { ok: false, detail: 'No Vast key is stored for this machine, so it cannot be destroyed from here.' }
@@ -136,6 +142,7 @@ export async function destroyRental(env: Env, r: Rental, reason: string): Promis
   const shown = await fetch(`${VAST}/instances/${r.id}/`, { headers: auth })
   const inst = shown.ok ? ((await shown.json()) as { instances?: { label?: string } | null }).instances : null
   if (shown.ok && !inst) {
+    await ended(env, r, `already gone when asked to destroy it (${reason})`)
     await clearRental(env, r.id) // already gone
     return { ok: true, detail: 'The machine was already gone.' }
   }
@@ -143,6 +150,7 @@ export async function destroyRental(env: Env, r: Rental, reason: string): Promis
   const gone = await fetch(`${VAST}/instances/${r.id}/`, { method: 'DELETE', headers: auth })
   if (!gone.ok) return { ok: false, detail: `Vast refused the destroy (${gone.status}).` }
   console.log('rental destroyed', r.id, reason, 'cost about', costSoFar(r).toFixed(3))
+  await ended(env, r, reason)
   await clearRental(env, r.id)
   return { ok: true, detail: `Destroyed (${reason}).` }
 }
