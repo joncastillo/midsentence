@@ -187,7 +187,10 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
   const reads = READS.has(sub) || DESCRIBED.test(sub)
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const writing = sub === 'reply' || sub === 'ask' || sub === 'describe' || DESCRIBED.test(sub)
-  const reg = await target(env, who, writing ? 'write' : 'face')
+  // Choosing the voice (the Fish library) needs the Fish key, which only the PC (or a paired companion) has: never the
+  // rented machine, even while it gives the face (user, 2026-12-13: the Voice tab answered with the rented machine's 409).
+  const voicing = sub === 'voice' || sub.startsWith('voice/')
+  const reg = await target(env, who, writing || voicing ? 'write' : 'face')
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives the interviewer a voice and a face: the lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env, reg) // loading her face is use: the idle rule counts from here

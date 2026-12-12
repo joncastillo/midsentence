@@ -455,10 +455,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         origin = request.headers.get("origin")
         if not may_use(request.headers):
             return JSONResponse({"detail": "This page may not use the companion."}, status_code=403)
-        # Only what needs the graphics card or a voice is refused: the faces already drawn can still be looked at, chosen and deleted.
+        # Only what needs the graphics card is refused: the faces already drawn can still be looked at, chosen and deleted.
         # Hearing stays (user, 2026-12-12: without it a spoken answer needs the site's daily allowance): on the processor.
-        if text_only and request.url.path.startswith(("/face/start", "/face/create", "/voice")):
-            return JSONResponse({"detail": "This companion has no face and its voice is not chosen here (started with --text)."}, status_code=409)
+        # The voice is chosen here too (user, 2026-12-13): Fish's library needs only this computer's Fish key, and the
+        # chosen voice reaches rented machines through the site (send_voice_sample).
+        if text_only and request.url.path.startswith(("/face/start", "/face/create")):
+            return JSONResponse({"detail": "This companion has no face (started with --text)."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
         if origin and origin in bridge.ALLOWED:
             response.headers.update({
@@ -727,21 +729,28 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         return voices_dir / f"{''.join(c for c in voice_id if c.isalnum())[:64]}.sample"
 
     def fetch_voice_sample() -> None:
-        """A rented machine: the chosen voice's sample from the site (it has no Fish key), then Kokoro's clone of it."""
-        try:
-            r = httpx.get(f"{site}/api/machine/file/voice-sample", timeout=60,
-                          headers={"Authorization": f"Bearer {os.environ.get('MS_REPORT_KEY', '')}", "User-Agent": "midsentence-companion"})
-            if r.status_code == 404:
-                fishvoice.choose(voice_file, "", "")
-                return
-            got = r.raise_for_status().json()
-            voices_dir.mkdir(parents=True, exist_ok=True)
-            sample_file(got["id"]).write_bytes(base64.b64decode(got["audio"]))
-            fishvoice.choose(voice_file, got["id"], got.get("title") or "Chosen voice")
-            log.info("voice: the chosen voice's sample is here; Kokoro's clone of it is being made")
-            clone_soon()
-        except Exception as e:  # noqa: BLE001 - she speaks as Emma
-            log.warning("voice: no sample of the chosen voice (%s)", type(e).__name__)
+        """A rented machine: the chosen voice's sample from the site (it has no Fish key), then Kokoro's clone of it.
+        Asked again every 5 minutes, so a voice chosen later on the PC arrives without a restart."""
+        while True:
+            try:
+                r = httpx.get(f"{site}/api/machine/file/voice-sample", timeout=60,
+                              headers={"Authorization": f"Bearer {os.environ.get('MS_REPORT_KEY', '')}", "User-Agent": "midsentence-companion"})
+                now = fishvoice.chosen(voice_file)
+                if r.status_code == 404:
+                    if now:
+                        fishvoice.choose(voice_file, "", "")
+                        log.info("voice: no voice chosen on the PC any more; Emma speaks")
+                else:
+                    got = r.raise_for_status().json()
+                    if not now or now["id"] != got["id"] or not sample_file(got["id"]).exists():
+                        voices_dir.mkdir(parents=True, exist_ok=True)
+                        sample_file(got["id"]).write_bytes(base64.b64decode(got["audio"]))
+                        fishvoice.choose(voice_file, got["id"], got.get("title") or "Chosen voice")
+                        log.info("voice: the chosen voice's sample is here; Kokoro's clone of it is being made")
+                        clone_soon()
+            except Exception as e:  # noqa: BLE001 - she speaks as before
+                log.warning("voice: no sample of the chosen voice (%s)", type(e).__name__)
+            time.sleep(300)
 
     def reference() -> tuple[str, bytes] | None:
         """For the live voice: (voice id, its sample) of the chosen voice, when its sample is here."""

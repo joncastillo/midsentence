@@ -24,6 +24,9 @@ const IMAGE = 'vastai/base-image:cuda-13.2.1-auto'
 const LABEL = 'midsentence'
 export const MODEL_BYTES = 8.6e9 // what the machine downloads: her face model (SoulX-FlashHead Lite and wav2vec)
 const SETUP_MINUTES = 40 // a machine not ready by then is destroyed and its host blocked (user, 2026-12-12; was 60)
+// A machine that was ready once and is loading again (its companion restarted) gets this long from that moment, and its
+// host is not blocked (user, 2026-12-13: a restart counted from the rental's start and destroyed a working machine at once).
+const RELOAD_MINUTES = 15
 const START_MINUTES = 12 // Vast must have started the machine, and our set-up reported once, by then (the image is 7.4 GB)
 const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
@@ -372,6 +375,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     return fail(410, 'Set-up failed; destroyed.')
   }
   if (stage === 'ready' && d.ready_at === undefined) d.ready_at = t // set-up reports count as use; a conversation is anything after this
+  if (stage === 'ready') delete d.reloading_at
+  else if (d.stage === 'ready') d.reloading_at = t // was ready, loading again: a restart, timed from now
   d.stage = stage
   d.percent = null
   if (typeof p.face === 'string' && p.face) d.face = p.face.slice(0, 60)
@@ -443,7 +448,7 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
   const vastKey = await vastKeyOf(env, r)
   if (!vastKey) return
   env = { ...env, VAST_API_KEY: vastKey }
-  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number }
+  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number; ready_at?: number; reloading_at?: number }
   const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number; status_msg?: string | null } | null }>(env, 'GET', `/instances/${r.id}/`)
   const inst = shown.ok ? shown.data?.instances : undefined
   if (shown.ok && !inst) return void (await clearRental(env, r.id)) // gone (outbid, or destroyed elsewhere)
@@ -462,7 +467,9 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
   }
   if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
   if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, r, `billing $${inst.dph_total}/h, above the cap`))
-  if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await rentalFailed(env, r, `not ready after ${SETUP_MINUTES} minutes (stuck at ${d.stage || 'starting'})`))
+  if (d.stage !== 'ready' && d.ready_at !== undefined) {
+    if (now() - (d.reloading_at ?? now()) > RELOAD_MINUTES * 60) return void (await destroyRental(env, r, `not ready again ${RELOAD_MINUTES} minutes after a restart (stuck at ${d.stage || 'starting'})`))
+  } else if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await rentalFailed(env, r, `not ready after ${SETUP_MINUTES} minutes (stuck at ${d.stage || 'starting'})`))
   // A failed set-up is destroyed on its report; this catches one whose report was lost. Its reporter keeps running, so
   // waiting for it to go quiet (as before 2026-12-12) waited for the set-up time to run out.
   if (String(d.stage).startsWith('failed')) return void (await setupFailed(env, r, `set-up ${d.stage}`))
