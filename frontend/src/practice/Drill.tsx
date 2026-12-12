@@ -170,6 +170,8 @@ export function Drill({
   const [follow, setFollow] = useState<{ answer: string; turns: FollowTurn[]; asking: string; by: string; why: string } | null>(null)
   const followNow = useRef(follow)
   followNow.current = follow
+  // Optional (user, 2026-12-12): a checkbox in Options, on unless switched off on this device.
+  const [followUps, setFollowUps] = useState(() => localStorage.getItem('ms.followups') !== 'off')
   const [error, setError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [level, setLevel] = useState(0)
@@ -336,7 +338,7 @@ export function Drill({
     setResult(r)
     setHistory((h) => [...h, r.average])
     onScored()
-    if (!browserVoice) {
+    if (!browserVoice || !followUps) {
       setPhase('feedback')
       if (r.spoken) void say(noted(r.spoken))
       return
@@ -1060,6 +1062,19 @@ export function Drill({
               <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
               <span>Listen automatically</span>
             </label>
+            {browserVoice && (
+              <label className="handsfree" title="After each answer the interviewer asks two follow-up questions about it, scored too, before the feedback">
+                <input
+                  type="checkbox"
+                  checked={followUps}
+                  onChange={(e) => {
+                    setFollowUps(e.target.checked)
+                    localStorage.setItem('ms.followups', e.target.checked ? 'on' : 'off')
+                  }}
+                />
+                <span>Follow-up questions</span>
+              </label>
+            )}
             <label
               className={`handsfree ${writing ? 'is-off' : ''}`}
               title={
