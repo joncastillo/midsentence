@@ -22,6 +22,7 @@ const LIMIT_LABEL: Record<string, string> = {
   min_gpu_ram_gb: 'too little VRAM',
   num_gpus: 'GPU count',
   blocklist: 'failed speed test before',
+  blocked_country: 'in China (no Hugging Face)',
 }
 
 /**

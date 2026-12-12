@@ -42,6 +42,9 @@ def reliability(offer: dict[str, Any]) -> float:
     return float(offer.get("reliability2") or offer.get("reliability") or 0.0)
 
 
+BLOCKED_COUNTRIES = frozenset({"CN"})
+
+
 def country(offer: dict[str, Any]) -> str:
     code = offer.get("geolocode")
     geo = str(offer.get("geolocation") or "")
@@ -86,6 +89,9 @@ def evaluate(offer: dict[str, Any], cfg: VastCfg, blocklist: set[int] | frozense
     if cfg.preferred_regions:
         regions = [r.upper() for r in cfg.preferred_regions]
         need(country(offer) in regions, "preferred_regions", country(offer), regions)
+    # Mainland China hosts cannot reach Hugging Face and reach GitHub only now and then (user, 2026-12-12: a Beijing
+    # RTX 5090 sat on "installing" for 25 minutes, its git clone of the app timing out). Never rented, whatever the limits.
+    need(country(offer) not in BLOCKED_COUNTRIES, "blocked_country", country(offer), "not " + ", ".join(sorted(BLOCKED_COUNTRIES)))
     if cfg.verified_only:
         need(offer.get("verification") == "verified", "verified_only", offer.get("verification"), "verified")
     if offer.get("machine_id") in blocklist:

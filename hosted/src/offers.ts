@@ -35,6 +35,8 @@ export const hourlyRate = (o: Offer) => (typeof o.dph_total === 'number' && o.dp
 export const offerKey = (o: Offer) => `${offerType(o)}:${o.id}`
 export const reliability = (o: Offer) => num(o.reliability2) || num(o.reliability) || 0
 
+export const BLOCKED_COUNTRIES = ['CN']
+
 export function country(o: Offer): string {
   const code = o.geolocode
   const geo = String(o.geolocation ?? '')
@@ -70,6 +72,8 @@ export function evaluate(o: Offer, cfg: Limits, blocklist: Set<number> = new Set
     const regions = cfg.preferred_regions.map((r) => r.toUpperCase())
     need(regions.includes(country(o)), 'preferred_regions', country(o), regions)
   }
+  // Mainland China hosts cannot reach Hugging Face and reach GitHub only now and then (user, 2026-12-12). Never rented.
+  need(!BLOCKED_COUNTRIES.includes(country(o)), 'blocked_country', country(o), 'not ' + [...BLOCKED_COUNTRIES].sort().join(', '))
   if (cfg.verified_only) need(o.verification === 'verified', 'verified_only', o.verification ?? null, 'verified')
   if (blocklist.has(o.machine_id)) out.push({ limit: 'blocklist', actual: o.machine_id, allowed: 'failed an earlier speed test' })
   return out
