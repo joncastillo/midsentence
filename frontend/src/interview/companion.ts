@@ -69,7 +69,30 @@ export type CompanionFace = {
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
 export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and the still picture."
 /** The same on a rented machine (user, 2026-12-12: the PC's wording showed there): nothing of the person's to stop. */
-export const GPU_BUSY_RENTED = "GPU busy: the rented machine cannot keep up with the interviewer's face just now, usually while its duplex voice model is still loading beside it. It should pass once that is ready; press Disconnect to carry on with this device's voice and the still picture meanwhile."
+export function gpuBusyRented(duplexLoading: boolean): string {
+  return duplexLoading
+    ? "GPU busy: the rented machine cannot keep up with the interviewer's face while its duplex voice model loads beside it. It should pass once that is ready; press Disconnect to carry on with this device's voice and the still picture meanwhile."
+    : "The interviewer's face is arriving late from the rented machine (its graphics card or the connection is behind). Press Disconnect to carry on with this device's voice and the still picture."
+}
+/** When this device itself is the slow part (user, 2026-12-12: the camera's checks on an iPhone made the face late and the page
+ * blamed the rented machine). */
+export const DEVICE_BUSY = "This device is too busy to keep up with the interviewer's face: the camera's eye, posture and hand checks run on it. Turn the camera off in Options, or use a faster device."
+
+// How late this page runs (user, 2026-12-12): a timer due every 250 ms that fires much later means the page itself is busy,
+// so slices arriving late are this device's doing, not the machine's. The average lateness of the last 3 s.
+let lateness: number[] = []
+if (typeof window !== 'undefined') {
+  let due = performance.now() + 250
+  setInterval(() => {
+    const t = performance.now()
+    lateness = [...lateness.slice(-11), Math.max(0, t - due)]
+    due = t + 250
+  }, 250)
+}
+/** True when this page's own timers run more than 150 ms late on average. */
+export function deviceBusy(): boolean {
+  return lateness.length >= 8 && lateness.reduce((a, b) => a + b, 0) / lateness.length > 150
+}
 
 export async function openCompanionFace(wanted: () => boolean = () => true, onLost: (why?: string) => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
@@ -183,11 +206,12 @@ export type Link = {
   face: CompanionFace | null // loaded and connected
   waking: boolean
   slow: boolean // her face is connected but far behind: the graphics card is busy with something else
+  slowHere: boolean // ...and this device's own page was running late when that was judged
   note: string | null // why the last try failed, in words for the person
   duplex: Duplex | null // the full-duplex voice model on the companion (a rented machine only): which, and whether it is running
   voice: CompanionVoice | null // its own voice without the face (older companions have none)
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, note: null, duplex: null, voice: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, slowHere: false, note: null, duplex: null, voice: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -268,7 +292,7 @@ export function wakeFace(): Promise<CompanionFace | null> {
       if (why) localStorage.removeItem(STAY) // taken over: a reload must not take it back without asking
       set({ face: null, slow: false, ...(why ? { note: why } : {}) })
     },
-    (slow) => set({ slow }),
+    (slow) => set({ slow, slowHere: slow && deviceBusy() }),
   )
     .then((face) => {
       set({ face, waking: false })
