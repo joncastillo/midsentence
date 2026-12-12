@@ -3221,3 +3221,9 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   line-height: 1.45;
   color: var(--muted);
 }
+
+/* The GPU box on touch screens (user, 2026-12-12: the panel could not be closed on an iPhone): a tap leaves the box hovered
+   and focused, so only a tap (`.open`) shows the panel there; Close and a tap outside hide it. Close shows on touch only. */
+@media (hover: none) { .rental-box:not(.open) .rental-pop { display: none !important; } }
+.rental-pop .rental-close { display: none; float: right; min-height: 2.75rem; padding-inline: var(--space-2); }
+@media (hover: none) { .rental-pop .rental-close { display: inline-flex; align-items: center; } }

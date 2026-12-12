@@ -162,6 +162,23 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false) // a tap shows the details: a phone has no hover, and focus on a tap is unreliable there
+  const boxRef = useRef<HTMLDivElement>(null)
+  // A tap anywhere outside the box closes it (user, 2026-12-12: on an iPhone the GPU panel could not be closed; the same
+  // fix as the companion box). Focus is dropped too, since a focused box would keep the panel up.
+  const close = () => {
+    setOpen(false)
+    if (boxRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+  }
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) close()
+    }
+    for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(type, away, { passive: true })
+    return () => {
+      for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.removeEventListener(type, away)
+    }
+  }, [open])
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(t)
@@ -185,9 +202,10 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
   const state = r.activity + (r.percent !== null ? ` ${Math.round(r.percent)}%` : '')
   return (
     <div
+      ref={boxRef}
       className={'rental-box' + (ending ? ' ending' : '') + (open ? ' open' : '')}
-      onClick={(e) => (e.target as HTMLElement).closest('button') || setOpen((o) => !o)}
-      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+      onClick={(e) => (e.target as HTMLElement).closest('button') || (open ? close() : setOpen(true))}
+      onKeyDown={(e) => e.key === 'Escape' && close()}
       tabIndex={0}
       role="group" aria-label={`Rented GPU: ${state}, ${timer}, $${cost.toFixed(2)} so far${ending ? ', about to be destroyed' : ''}`}>
       {ending && <span className="rental-ending">off in {Math.max(1, Math.ceil(r.idleDestroyInS! / 60))} min</span>}
@@ -199,6 +217,9 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
         </button>
       )}
       <div className="rental-pop" role="tooltip">
+        <button type="button" className="link rental-close" onClick={(e) => (e.stopPropagation(), close())}>
+          Close
+        </button>
         <div className="rental-state">
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
           <strong>{state}</strong>
