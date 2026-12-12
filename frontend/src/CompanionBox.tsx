@@ -4,7 +4,7 @@ import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
 import { api } from './api'
-import { rentalPool, takeRentedMachine, useRented } from './RentalHud'
+import { rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
@@ -15,6 +15,9 @@ import { companionLink, duplexText, companionWanted, disconnectCompanion, reconn
 export function CompanionBox() {
   const link = useCompanion()
   const rented = useRented()
+  // A rented machine is running that this device does not use yet: Connect takes it, even with a Claude-Code-only
+  // companion found (user, 2026-12-12: "how do i connect if the companion is code mode?").
+  const spare = useRentalPool().machines.some((m) => m.running && !m.held_by_me)
   const [looking, setLooking] = useState(false)
   const [address, setAddress] = useState(HERE)
   const [badAddress, setBadAddress] = useState(false)
@@ -73,9 +76,10 @@ export function CompanionBox() {
     setLooking(true)
     try {
       let found = link.found || (await findCompanion(2500))
-      // No companion of its own, and machines are rented on the site: use one nobody is using, or ask before evicting
-      // (user, 2026-12-12: anyone may use any rented machine, one person at a time).
-      if (!found && rented === 'none' && rentalPool().machines.some((m) => m.running)) {
+      // No face of its own (none, or Claude Code only), and machines are rented on the site: use one nobody is using, or
+      // ask before evicting (user, 2026-12-12: anyone may use any rented machine, one person at a time). The Claude Code
+      // companion goes on writing the lines beside it.
+      if ((!found || !companionLink().hasFace) && rented === 'none' && rentalPool().machines.some((m) => m.running)) {
         if (await takeRentedMachine().catch(() => false)) found = await findCompanion(8000)
         else return
       }
@@ -175,7 +179,7 @@ export function CompanionBox() {
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
-      {!on && !busy && (link.hasFace || !link.found) && (
+      {!on && !busy && (link.hasFace || !link.found || spare) && (
         <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
           <span className="btn-text">Connect companion</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
