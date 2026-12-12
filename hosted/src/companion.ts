@@ -63,7 +63,7 @@ async function heldAll(env: Env, who: Who): Promise<Held[]> {
     out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: all.length > 1 ? `Paired companion ${i + 1}` : 'Paired companion' }),
   )
   const reg = await registered(env)
-  if (reg && (who.isAdmin || who.operator) && !(await pcLetGo(env, who.holder))) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'Your PC' })
+  if (reg && (who.isAdmin || who.operator) && !(await pcLetGo(env, who.holder))) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'This PC' })
   return out
 }
 

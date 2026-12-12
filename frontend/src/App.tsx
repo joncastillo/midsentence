@@ -164,12 +164,8 @@ export default function App() {
             {(health as { hosted?: boolean } | null)?.hosted && <CompanionBox />}
             {(health as { hosted?: boolean } | null)?.hosted ? <HostedRentalBox canDestroy={!!user?.is_admin} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
           </div>
-          <div className="account">
-            {!health && (
-              <span className="status-pill" role="status">
-                Offline
-              </span>
-            )}
+          {/* The theme switch is a panel of its own too (user, 2026-12-13). */}
+          <div className="account theme-bar">
             <button
               className="theme-switch"
               aria-label={theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
@@ -187,6 +183,13 @@ export default function App() {
                 )}
               </svg>
             </button>
+          </div>
+          <div className="account">
+            {!health && (
+              <span className="status-pill" role="status">
+                Offline
+              </span>
+            )}
             <span className="account-name">{user.name}</span>
             <button className="link signout" aria-label="Sign out" title="Sign out" onClick={() => void authApi.logout().then(() => (setUser(null), setScreen('Custom')))}>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

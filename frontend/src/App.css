@@ -3368,3 +3368,30 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .app-header .companion-bar .companion-box { min-width: 0; flex-wrap: nowrap; }
   .chip-caption { letter-spacing: 0.06em; }
 }
+/* Three panels on the first line (user, 2026-12-13): companions, the theme switch, then the name and Sign out. */
+.app-header .theme-bar + .account { margin-left: var(--space-2); }
+.app-header .theme-bar { padding-inline: 0.3rem; }
+@media (max-width: 34em) { .app-header .theme-bar + .account { flex: none; margin-left: 0.25rem; } .app-header .theme-bar { flex: none; } }
+/* The three panels share one height. */
+.app-header > .account { align-self: stretch; display: flex; align-items: center; }
+@media (max-width: 34em) {
+  .app-header { gap: 0.3rem; }
+  .app-header .theme-bar, .app-header .theme-bar + .account { padding-inline: 0.15rem; }
+  .app-header .account .theme-switch, .app-header .account .signout { min-width: 1.9rem; width: 1.9rem; }
+  .app-header .companion-add, .app-header .rental-gear { width: 1.5rem; height: 1.5rem; }
+  .companion-chip .chip-off { width: 1.45rem; height: 1.45rem; }
+  .companion-chip .chip-main { padding: 2px 4px; }
+  .chip-row { gap: 2px; }
+}
+/* Every tab's page title in the same script as the name and the question tabs' titles (user, 2026-12-13). */
+main > .page-title { font-family: var(--font-brand); font-weight: 500; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.1; letter-spacing: 0; color: #fff; text-shadow: 0 2px 24px rgb(0 0 0 / 0.6); }
+:root:not([data-theme='dark']) main > .page-title { color: var(--text); text-shadow: 0 1px 16px rgb(255 255 255 / 0.8); }
+/* Centred (user, 2026-12-13): every page title, every row of tabs inside a page (Profile's parts; Interviewer's face,
+   faces, voice; feedback's parts) and the question tabs' section cards, whose row no longer leaves an empty fourth column. */
+main > .page-title, main .practice-home .home-title { text-align: center; justify-self: center; }
+.panes:not(.side) > .pane-tabs { align-self: center; justify-content: center; }
+@media (min-width: 56.25em) {
+  .practice-home.practice-home .sections { display: flex; flex-wrap: wrap; justify-content: center; align-content: start; }
+  .practice-home.practice-home .sections > .section-card { flex: 0 1 calc((100% - 3 * var(--space-3)) / 4); min-width: 12rem; }
+  .practice-home.practice-home .sections > :not(.section-card) { flex: 1 0 100%; }
+}

@@ -211,7 +211,7 @@ export function CompanionBox() {
               {/* Hover (a tap on a phone) shows this companion's own details only; settings stay behind the gear (user, 2026-12-13). */}
               <button type="button" className="chip-main" aria-expanded={peek === c.id} aria-label={`${c.name}: details`} onClick={() => (close(), setAdding(false), setPeek(peek === c.id ? null : c.id))}>
                 {/* Its kind as an icon, green while it answers, grey when not, amber while the live voice loads. */}
-                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'Your PC' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
+                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'This PC' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
                   <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
                 </span>
                 {/* Its jobs in words where the header has room, as icons where it has not (user, 2026-12-13). */}
@@ -224,7 +224,7 @@ export function CompanionBox() {
                     </span>
                   )}
                   {team.jobs.hear === c.id && (
-                    <span title="Hears your answers here (Whisper)">
+                    <span title="Transcription (Whisper) runs here">
                       <Icon name="mic" />
                     </span>
                   )}
@@ -324,7 +324,7 @@ export function CompanionBox() {
         </button>
       )}
       {!on && !busy && link.found && !link.hasFace && !chips && (
-        <button className="companion-off" onClick={disconnectCompanion} aria-label="Disconnect" title="Disconnect: stop using Claude Code on the companion from this device; the site's free model writes and scores until you connect again">
+        <button className="companion-off" onClick={disconnectCompanion} aria-label="Disconnect" title="Disconnect: stop using Claude Code on the companion from this device; the site's free model writes and scores until Connect is pressed again">
           <span className="btn-text">Disconnect</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
@@ -340,7 +340,7 @@ export function CompanionBox() {
           className={`companion-add ${!link.found && !spare ? 'rental-rent' : ''}`}
           aria-label="Add a companion"
           aria-expanded={adding}
-          title="Add a companion: your PC, a rented GPU, or one with a pairing code"
+          title="Add a companion: this PC, a rented GPU, or one with a pairing code"
           onClick={() => (setAdding(!adding), setOpen(false), setAddNote(null))}
         >
           <span className="add-plus" aria-hidden="true">+</span>
@@ -355,10 +355,10 @@ export function CompanionBox() {
               Close
             </button>
           </div>
-          <strong>Your PC</strong>
+          <strong>This PC</strong>
           {team?.pc_off ? (
             <button type="button" onClick={() => void addWith(async () => (await fetch('/api/companion/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc: true }) })).ok)}>
-              Use your PC again
+              Use this PC again
             </button>
           ) : team?.companions.some((c) => c.kind === 'pc' && c.online) || (link.found && link.where === 'pc') ? (
             <p className="muted">Connected: it is in the header.</p>
@@ -429,7 +429,7 @@ export function CompanionBox() {
                 </option>
               ))}
             </select>
-            <span className="muted">Writes the interviewer's lines in the interview and scores your practice answers, through Claude Code on the PC.</span>
+            <span className="muted">Writes the interviewer's lines in the interview and scores practice answers, through Claude Code on the PC.</span>
           </label>
         )}
         <PairBox onState={setPairing} />
@@ -486,7 +486,7 @@ export function CompanionBox() {
           </>
         )}
         <strong>The companion</strong>
-        <p>A program on your own computer: Claude Code there writes the interviewer's lines and scores answers, and a graphics card gives the interviewer a moving face and a voice of their own.</p>
+        <p>A program on a home computer: Claude Code there writes the interviewer's lines and scores answers, and a graphics card gives the interviewer a moving face and a voice of their own.</p>
         <ul className="companion-how">
           <li>
             <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code>.
@@ -510,8 +510,8 @@ export function CompanionBox() {
           </li>
           <li>
             <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for the face, its voice and the live voice; the lines are still written by
-            Claude Code on your PC (or a companion paired by code), and hearing goes where In use now says. With no companion of your own, the
-            site's models write.
+            Claude Code on the PC (or a companion paired by code), and transcription goes where Who does what says. With no other companion,
+            the site's models write.
           </li>
         </ul>
         <form
@@ -574,19 +574,19 @@ type TeamMember = { id: string; kind: 'pc' | 'paired' | 'rented'; name: string; 
 type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null>; pc_off?: boolean }
 const JOB_ROWS: [JobName, string][] = [
   ['write', 'Writes the lines'],
-  ['hear', 'Hears you'],
+  ['hear', 'Transcription'],
   ['face', 'Face and voice'],
 ]
 /** Why a companion cannot take a job, for the dash's hover text. */
 const whyNot = (c: TeamMember, job: JobName) =>
-  !c.online ? 'Not answering' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on your own computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
-const NAMES: Record<TeamMember['kind'], string> = { pc: 'Your PC', paired: 'The paired companion', rented: 'The rented GPU' }
-/** One plain sentence: who does each job, e.g. "Your PC writes the lines and hears you. The rented GPU gives the face and voice." */
+  !c.online ? 'Not answering' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on a home computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
+const NAMES: Record<TeamMember['kind'], string> = { pc: 'The PC', paired: 'The paired companion', rented: 'The rented GPU' }
+/** One plain sentence: who does each job, e.g. "The PC writes the lines and transcribes. The rented GPU gives the face and voice." */
 function sentence(t: Team): string {
   const by = (job: JobName) => t.companions.find((c) => c.id === t.jobs[job])
   const parts = t.companions
     .map((c) => {
-      const does = [by('write') === c && c.writes ? 'writes the lines' : '', by('hear') === c ? 'hears you' : '', by('face') === c && c.face ? 'gives the face and voice' : ''].filter(Boolean)
+      const does = [by('write') === c && c.writes ? 'writes the lines' : '', by('hear') === c ? 'transcribes' : '', by('face') === c && c.face ? 'gives the face and voice' : ''].filter(Boolean)
       const name = c.kind === 'paired' ? c.name : NAMES[c.kind]
       return does.length ? `${name} ${does.length > 1 ? `${does.slice(0, -1).join(', ')} and ${does.at(-1)}` : does[0]}.` : `${name} is connected but idle.`
     })
