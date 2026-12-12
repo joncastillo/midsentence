@@ -17,7 +17,13 @@
   "d1_databases": [{ "binding": "DB", "database_name": "utility-forge", "database_id": "923e5c46-c622-4b42-be75-d7b5b66bb7c5" }],
   // Private path to the rented GPU: the Worker reaches the gate (127.0.0.1:8001 on that machine) through the named
   // tunnel "midsentence-gpu". There is no public address for it at all.
-  "vpc_services": [{ "binding": "GPU", "service_id": "01a2603e-be1c-7e73-91ea-7bc892ec558a", "remote": true }],
+  // Rented machines' own tunnels (midsentence-rent-1..3; user, 2026-12-13), reached the same private way: 127.0.0.1:8001 there.
+  "vpc_services": [
+    { "binding": "GPU", "service_id": "01a2603e-be1c-7e73-91ea-7bc892ec558a", "remote": true },
+    { "binding": "RENT1", "service_id": "01a26aee-959a-7670-9ac6-d64d485f21e0", "remote": true },
+    { "binding": "RENT2", "service_id": "01a26aee-9cb1-7693-b1e1-f03bec8347fc", "remote": true },
+    { "binding": "RENT3", "service_id": "01a26aee-a370-7180-b36d-b2a84e4bd0a4", "remote": true }
+  ],
   // Set-up files for a rented machine, bundled so the machine can fetch them with its per-rental key.
   "rules": [
     { "type": "Text", "globs": ["**/*.sh", "**/*.py"], "fallthrough": true },

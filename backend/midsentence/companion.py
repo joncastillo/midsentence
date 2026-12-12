@@ -240,6 +240,7 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
     # five minutes or more. Its process id is kept beside the log; the next run adopts it while it still serves our port.
     pidfile = logfile.with_suffix(".pid")
     adopted = 0
+    named = ""   # "vpc:<n>" while the tunnel is one of the owner's (the site's /api/machine/tunnel), else a throwaway one
 
     def alive(pid: int) -> bool:
         try:
@@ -250,15 +251,17 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
 
     if rented_key and os.name == "posix":
         try:
-            pid = int(pidfile.read_text().strip())
+            pid_text, _, kind = pidfile.read_text().strip().partition(" ")
+            pid = int(pid_text)
             if alive(pid):
-                adopted = pid
+                adopted, named = pid, kind if kind.startswith("vpc:") else ""
                 log.info("tunnel: reusing the one the last run started (pid %s)", pid)
         except (OSError, ValueError):
             pass
 
     def drop() -> None:
-        nonlocal proc, out, adopted
+        nonlocal proc, out, adopted, named
+        named = ""
         if adopted:
             try:
                 os.kill(adopted, 15)
@@ -282,22 +285,39 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
     def address() -> str:
         """Starts the tunnel if it is not up and reads its address from what it prints (to a file: a pipe nobody reads
         stalls cloudflared on Windows)."""
-        nonlocal proc, out
+        nonlocal proc, out, named
         if adopted and not alive(adopted):
             drop()
         if not adopted and (proc is None or proc.poll() is not None):
             drop()
             out = logfile.open("w", encoding="utf-8", errors="replace")
             command = [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"]
+            env = None
+            if rented_key:
+                # One of the owner's own tunnels when the site has one free (user, 2026-12-13: the throwaway ones were
+                # refused for long stretches). The site reaches it privately; the token goes in the environment only.
+                try:
+                    r = httpx.get(f"{site}/api/machine/tunnel", timeout=15,
+                                  headers={"Authorization": f"Bearer {rented_key}", "User-Agent": "midsentence-companion"})
+                    given = r.json() if r.status_code == 200 else {}
+                except (httpx.HTTPError, ValueError):
+                    given = {}
+                if given.get("token") and given.get("slot"):
+                    named = f"vpc:{int(given['slot'])}"
+                    command = [exe, "tunnel", "--no-autoupdate", "run", "--url", f"http://127.0.0.1:{tunnel_port}"]
+                    env = {**os.environ, "TUNNEL_TOKEN": str(given["token"])}
             if rented_key and os.name == "posix":
                 # Its own session, not tied to this process, so it lives on through a restart.
-                proc = subprocess.Popen(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True)
-                pidfile.write_text(str(proc.pid))
+                proc = subprocess.Popen(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True, env=env)
+                pidfile.write_text(f"{proc.pid} {named or 'quick'}")
             else:
-                proc = tied.spawn(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL)
+                proc = tied.spawn(command, stdout=out, stderr=out, stdin=subprocess.DEVNULL, env=env)
         for _ in range(40):
-            found = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logfile.read_text(encoding="utf-8", errors="replace"))
-            if found:
+            said = logfile.read_text(encoding="utf-8", errors="replace")
+            if named:
+                if "Registered tunnel connection" in said:
+                    return named
+            elif found := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", said):
                 return found.group(0)
             if stop.wait(1) or (adopted and not alive(adopted)) or (proc is not None and proc.poll() is not None):
                 break

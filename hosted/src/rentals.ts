@@ -53,7 +53,32 @@ export async function rentalByReportKey(env: Env, key: string | undefined): Prom
 export const rentalHeldBy = async (env: Env, holder: string) =>
   holder ? await env.DB.prepare('SELECT * FROM midsentence_rentals WHERE holder = ? ORDER BY held_at DESC LIMIT 1').bind(holder).first<Rental>() : null
 
-export const companionThere = (r: Rental) => !!r.cf_url && ADDRESS.test(r.cf_url) && now() - r.cf_at < FRESH_S
+export const SLOT = /^vpc:([1-3])$/ // a machine on one of the owner's own tunnels (slotOf)
+export const companionThere = (r: Rental) => !!r.cf_url && (ADDRESS.test(r.cf_url) || SLOT.test(r.cf_url)) && now() - r.cf_at < FRESH_S
+
+const SLOTS = [1, 2, 3] as const
+const slotFetcher = (env: Env, n: number) => (n === 1 ? env.RENT1 : n === 2 ? env.RENT2 : n === 3 ? env.RENT3 : undefined)
+const slotToken = (env: Env, n: number) => (n === 1 ? env.RENT_TUNNEL_1 : n === 2 ? env.RENT_TUNNEL_2 : n === 3 ? env.RENT_TUNNEL_3 : undefined)
+/** The private path to a machine registered on slot tunnel n, if this site has it. */
+export const slotPath = (env: Env, url: string) => {
+  const m = SLOT.exec(url)
+  return m ? slotFetcher(env, Number(m[1])) : undefined
+}
+
+/** The owner's tunnel this machine runs (user, 2026-12-13), given out once and kept in its details; null when all are taken
+ * (the machine then uses a throwaway tunnel as before). Another machine's slot is never handed out twice. */
+export async function slotOf(env: Env, r: Rental): Promise<{ slot: number; token: string } | null> {
+  const d = JSON.parse(r.details || '{}') as { slot?: number }
+  const ready = (n: number) => !!slotFetcher(env, n) && !!slotToken(env, n)
+  let slot = d.slot && ready(d.slot) ? d.slot : 0
+  if (!slot) {
+    const taken = new Set((await listRentals(env)).filter((o) => o.id !== r.id).map((o) => (JSON.parse(o.details || '{}') as { slot?: number }).slot))
+    slot = SLOTS.find((n) => ready(n) && !taken.has(n)) ?? 0
+    if (!slot) return null
+    await env.DB.prepare("UPDATE midsentence_rentals SET details = json_set(details, '$.slot', ?) WHERE id = ?").bind(slot, r.id).run()
+  }
+  return { slot, token: slotToken(env, slot)! }
+}
 /** Someone is using it: held by a device that used it in the last ten minutes. */
 export const inUse = (r: Rental) => !!r.holder && now() - Math.max(r.last_used_at, r.held_at) < IN_USE_S
 export const kept = (r: Rental) => !!(JSON.parse(r.details || '{}') as { keep?: boolean }).keep
@@ -159,7 +184,11 @@ export async function takeRental(env: Env, id: number, holder: string, userId: n
 /** The machine's companion tells us its tunnel's address and this run's token (the caller checked the rental's key). */
 export async function registerCompanion(env: Env, r: Rental, url: unknown, token: unknown): Promise<string | null> {
   if (typeof token !== 'string' || token.length < 24 || token.length > 200) return 'a token of at least 24 characters is required'
-  if (typeof url !== 'string' || !ADDRESS.test(url)) return 'the address must be a trycloudflare.com tunnel'
+  if (typeof url !== 'string') return 'an address is required'
+  const slot = SLOT.exec(url)
+  if (slot) {
+    if ((JSON.parse(r.details || '{}') as { slot?: number }).slot !== Number(slot[1])) return 'that tunnel was not given to this machine'
+  } else if (!ADDRESS.test(url)) return 'the address must be a trycloudflare.com tunnel'
   await env.DB.prepare('UPDATE midsentence_rentals SET cf_url = ?, cf_token = ?, cf_at = ? WHERE id = ?').bind(url, token, now(), r.id).run()
   return null
 }

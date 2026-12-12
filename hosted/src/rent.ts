@@ -11,7 +11,7 @@
 import type { Env } from './index'
 import { holderFor } from './pair'
 import { IDLE_MINUTES, sealRentalKey } from './live'
-import { clearRental, destroyRental, listRentals, registerCompanion, rentalById, rentalByReportKey, siteKeyRentals, vastKeyOf, type Rental } from './rentals'
+import { clearRental, destroyRental, listRentals, registerCompanion, rentalById, rentalByReportKey, siteKeyRentals, slotOf, vastKeyOf, type Rental } from './rentals'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
 import agentSh from '../../remote/hosted_agent.sh'
 import setupSh from '../../remote/companion.sh'
@@ -344,6 +344,11 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     if (wrong) return fail(422, wrong)
     const chosen = (JSON.parse(r.details || '{}') as { duplex?: string }).duplex
     return json({ ok: true, max_duplex: chosen ?? (await loadSettings(env)).companion.max_duplex })
+  }
+  if (path === 'tunnel') {
+    // One of the owner's own tunnels for this machine's companion (user, 2026-12-13); 404 when every one is in use.
+    const s = await slotOf(env, r)
+    return s ? new Response(JSON.stringify(s), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) : fail(404, 'No tunnel is free')
   }
   if (path === 'file/face.jpg') {
     // The face the owner chose in the Interviewer tab, when there is one: the machine then animates it, not the built-in portrait.

@@ -23,6 +23,14 @@ export interface Env {
   AI: Ai
   ASSETS: Fetcher
   GPU: Fetcher // the rented machine's gate, through the private tunnel
+  // Rented machines' own tunnels on the owner's account (user, 2026-12-13: the free throwaway ones were refused for long
+  // stretches): slot n is tunnel midsentence-rent-n, reached privately as RENTn, its run token the secret RENT_TUNNEL_n.
+  RENT1?: Fetcher
+  RENT2?: Fetcher
+  RENT3?: Fetcher
+  RENT_TUNNEL_1?: string
+  RENT_TUNNEL_2?: string
+  RENT_TUNNEL_3?: string
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
   ANTHROPIC_API_KEY?: string // secret; Claude as the interviewer's language model (billed to the owner)

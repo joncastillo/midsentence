@@ -548,6 +548,11 @@ Say so when relevant; do not describe these as working.
 - Cloudflare refuses new throwaway tunnels (429, "Tunnelstore request failed") after a few restarts in minutes, leaving a
   rented machine unreachable for 10 minutes or more. On a rented machine the tunnel now outlives the companion (own session,
   pid in `data/logs/companion_pair.pid`) and the next run adopts it (user, 2026-12-13); not yet seen across a real restart.
+- Rented machines now run one of the owner's own tunnels (user, 2026-12-13): `midsentence-rent-1..3` on the account, reached
+  privately by the Worker as `RENT1..3` (VPC services to 127.0.0.1:8001 there), run tokens in the Worker secrets
+  `RENT_TUNNEL_1..3` and git-ignored `data/keys/rent_tunnel_<n>_token.txt`. A machine asks `GET /api/machine/tunnel` (its
+  rental key) for a free slot, kept in its details as `slot`, and registers `vpc:<n>`; with all three taken it falls back
+  to a throwaway tunnel. This replaces "no tunnel key of ours on a rented machine" for these three tunnels only.
 - Programs the companion starts (the face worker, ComfyUI, cloudflared) go through `tied.spawn`/`tied.stop`
   (`backend/midsentence/tied.py`; user, 2026-12-12: a face worker held 6 GB for hours after its companion died). On Windows
   each is in a job object that Windows ends with the companion, however it ends; `terminate()` alone is not enough, since a

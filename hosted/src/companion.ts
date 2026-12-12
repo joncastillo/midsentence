@@ -7,7 +7,7 @@
 import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
-import { companionThere, listRentals, rentalHeldBy, touchRental, type Rental } from './rentals'
+import { companionThere, listRentals, rentalHeldBy, slotPath, touchRental, type Rental } from './rentals'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
@@ -38,7 +38,11 @@ export type Who = { holder: string; isAdmin: boolean; operator?: boolean }
 type Target = { rented: boolean; rentalId?: number; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
 
 const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
-const atRental = (r: Rental): Target => ({ rented: true, rentalId: r.id, model: '', fetch: (path, init) => fetch(r.cf_url + path, auth(r.cf_token, init)) })
+const atRental = (env: Env, r: Rental): Target => {
+  // On one of the owner's tunnels the machine is reached privately, as the PC is; else through its throwaway address.
+  const via = slotPath(env, r.cf_url)
+  return { rented: true, rentalId: r.id, model: '', fetch: (path, init) => (via ? via.fetch(PC + path, auth(r.cf_token, init)) : fetch(r.cf_url + path, auth(r.cf_token, init))) }
+}
 
 /**
  * The companion this device may use, first match:
@@ -57,7 +61,7 @@ async function heldAll(env: Env, who: Who): Promise<Held[]> {
   const rental = held && companionThere(held) ? held : who.operator ? (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) : null
   if (rental) {
     const d = JSON.parse(rental.details || '{}') as { gpu?: string }
-    out.push({ ...atRental(rental), id: `rental:${rental.id}`, kind: 'rented', name: d.gpu ? `Rented ${d.gpu}` : 'Rented GPU' })
+    out.push({ ...atRental(env, rental), id: `rental:${rental.id}`, kind: 'rented', name: d.gpu ? `Rented ${d.gpu}` : 'Rented GPU' })
   }
   ;(await heldPairings(env, who.holder)).forEach((p, i, all) =>
     out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: all.length > 1 ? `Paired companion ${i + 1}` : 'Paired companion' }),
