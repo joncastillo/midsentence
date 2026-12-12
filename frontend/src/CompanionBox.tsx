@@ -5,7 +5,7 @@ import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
 import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
-import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
  * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
@@ -134,6 +134,24 @@ export function CompanionBox() {
     return () => clearInterval(t)
   }, [on, link.where, link.found])
   const chips = (team?.companions.length ?? 0) >= 1
+  // A rented machine with a face that came online after the page looked (user, 2026-12-13: Practice read "Live voice: off
+  // (needs a rented GPU)" with one ready, since the PC had answered first): look again, so the page talks to it, and load
+  // its face. Every 20 s until the page is on it.
+  const rentedOnline = !!team?.companions.some((c) => c.kind === 'rented' && c.online && c.face)
+  useEffect(() => {
+    if (!rentedOnline || link.where === 'vast' || companionOff()) return
+    let stop = false
+    const look = () =>
+      void findCompanion(4000).then((found) => {
+        if (!stop && found && companionLink().where === 'vast' && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
+      })
+    look()
+    const t = setInterval(look, 20000)
+    return () => {
+      stop = true
+      clearInterval(t)
+    }
+  }, [rentedOnline, link.where])
   const [nowS, setNowS] = useState(() => Date.now() / 1000)
   useEffect(() => {
     const t = setInterval(() => setNowS(Date.now() / 1000), 15000) // the rented pill's clock and cost
@@ -248,6 +266,20 @@ export function CompanionBox() {
                 <strong>{c.name}</strong>
                 <span className="muted">{c.online ? 'Connected' : 'Not answering'}</span>
                 <dl>
+                  {c.kind === 'rented' && (
+                    <>
+                      <dt>Status</dt>
+                      <dd>{m?.activity ?? (c.online ? 'ready' : 'not answering')}</dd>
+                      <dt>Live voice</dt>
+                      <dd>{duplexText(c.duplex ?? (link.where === 'vast' ? link.duplex : null))}</dd>
+                    </>
+                  )}
+                  {c.voice?.name && (
+                    <>
+                      <dt>Voice</dt>
+                      <dd>{c.voice.name + (c.voice.cloned ? ' (cloned)' : '')}</dd>
+                    </>
+                  )}
                   {r && (
                     <>
                       <dt>Where</dt>
@@ -268,12 +300,6 @@ export function CompanionBox() {
                     <>
                       <dt>Writes with</dt>
                       <dd>Claude {cap(link.models.includes(chosen) ? chosen : (c.model ?? 'sonnet'))} (Claude Code)</dd>
-                    </>
-                  )}
-                  {c.kind === 'rented' && link.where === 'vast' && (
-                    <>
-                      <dt>Live voice</dt>
-                      <dd>{duplexText(link.duplex)}</dd>
                     </>
                   )}
                 </dl>
@@ -572,7 +598,11 @@ export function CompanionBox() {
 }
 
 type JobName = 'write' | 'hear' | 'face'
-type TeamMember = { id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; face: boolean | null; writes: boolean | null; model: string | null }
+type TeamMember = {
+  id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
+  duplex?: { chosen?: string; running?: boolean; stage?: string } | null // its own live voice (the site asks each one)
+  voice?: { name?: string; cloned?: boolean } | null
+}
 type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null>; pc_off?: boolean }
 const JOB_ROWS: [JobName, string][] = [
   ['write', 'Writes the lines'],

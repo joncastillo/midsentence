@@ -128,9 +128,11 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     all.map(async (c) => {
       const h = await c
         .fetch('/health', { signal: AbortSignal.timeout(4000) })
-        .then((r) => (r.ok ? (r.json() as Promise<{ face?: unknown; replies?: string; model?: string | null }>) : null))
+        .then((r) => (r.ok ? (r.json() as Promise<{ face?: unknown; replies?: string; model?: string | null; duplex?: unknown; voice?: unknown }>) : null))
         .catch(() => null)
-      return { id: c.id, kind: c.kind, name: c.name, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null }
+      // duplex and voice: each companion's own live voice and voice, so a pill shows its machine's state whichever
+      // companion the page itself talks to (user, 2026-12-13: hovering the GPU should state the GPU's status).
+      return { id: c.id, kind: c.kind, name: c.name, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null }
     }),
   )
   const doing: Record<string, string | null> = {}
