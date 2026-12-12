@@ -263,7 +263,7 @@ type HostedRental = {
   gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
 type Failure = { reason: string; at: number; gpu: string; location: string }
-type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; last_failure?: Failure | null }
+type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null }
 
 // What is rented, for the companion's switch: her voice and face come from one place at a time. While a machine is rented
 // the companion is that machine (once it is ready), never the PC as well.
@@ -299,7 +299,9 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   }, [])
   const x = status?.rental
   const ready = !!x && !!status?.running && status.kind === 'companion'
-  useEffect(() => setRented(!x ? 'none' : ready ? 'ready' : 'setting-up'), [x, ready])
+  // Only the device that holds the rented machine treats it as its companion; everyone else keeps their own.
+  const mine = status?.holds_rental ?? true
+  useEffect(() => setRented(!x || !mine ? 'none' : ready ? 'ready' : 'setting-up'), [x, ready, mine])
   const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
   if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (
@@ -310,7 +312,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
         activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s, keep: !!x.keep,
       }}
       onDestroy={mayDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
-      onKeep={mayDestroy ? (keep) => api.sophonKeep(keep).then((s) => setStatus((old) => ({ ...(s as HostedStatus), last_failure: old?.last_failure ?? null }))) : null}
+      onKeep={mayDestroy ? (keep) => api.sophonKeep(keep).then((s) => setStatus((old) => ({ ...(s as HostedStatus), holds_rental: old?.holds_rental, last_failure: old?.last_failure ?? null }))) : null}
     />
   )
 }

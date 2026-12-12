@@ -321,6 +321,10 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
   and its hover panel shows the code and the box to enter one (`PairBox` inside `CompanionBox`); the terminal prints it too, on the computer running the companion
   (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
   the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
+- Who runs in parallel (user, 2026-12-12): any number of paired companions (each its own throwaway tunnel) alongside one
+  rented machine; a rental no longer takes a paired member's companion away (`target()`), and only the device holding the
+  rental treats it as rented in the page (`holds_rental` in `/api/sophon/status`). The owner's PC and a rented machine still
+  exclude each other: both use the `midsentence-gpu` tunnel and the `companion` registration. One rental at a time site-wide.
 - A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting
   device holds it. Any member could use a rented machine before; now only the holder. Idle limit is 15 minutes
   (`IDLE_MINUTES`), the budget cap still destroys it, and so does the button.

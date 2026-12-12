@@ -51,10 +51,11 @@ type Target = { rented: boolean; model: string; fetch: (path: string, init?: Req
 async function target(env: Env, who: Who): Promise<Target | null> {
   const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
   const reg = await registered(env)
-  if (reg?.rented) return who.operator || (await holdsRental(env, who.holder)) ? { rented: true, model: '', fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) } : null
+  if (reg?.rented && (who.operator || (await holdsRental(env, who.holder)))) return { rented: true, model: '', fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
+  // A member's own paired companion has its own tunnel: a rental elsewhere does not take it away (it used to return null here).
   const mine = await heldPairing(env, who.holder)
   if (mine) return { rented: false, model: mine.model, fetch: (path, init) => fetch(mine.url + path, auth(mine.token, init)) }
-  if (reg && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
+  if (reg && !reg.rented && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
   return null
 }
 

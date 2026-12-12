@@ -8,7 +8,7 @@ import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
-import { holderOf, pairAnnounce, pairRoute } from './pair'
+import { holderOf, holdsRental, pairAnnounce, pairRoute } from './pair'
 import { destroyRental, enforceLimits, isOperator, keepRental, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
@@ -1193,7 +1193,13 @@ export default {
       }
       if (path === '/api/sophon/status') {
         await checkStarting(env)
-        return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: user.is_admin || (await rentalOwner(env)) === user.id, last_failure: await lastRentalFailure(env) })
+        return json({
+          ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes),
+          can_destroy: user.is_admin || (await rentalOwner(env)) === user.id,
+          // Whether this device uses the rented machine: others keep their own companion while someone else rents.
+          holds_rental: await holdsRental(env, user.holder ?? ''),
+          last_failure: await lastRentalFailure(env),
+        })
       }
       if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
       if (path === '/api/sophon/stop' && request.method === 'POST') {
