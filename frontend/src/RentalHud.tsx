@@ -394,6 +394,9 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
   const pool = status?.machines ?? []
   const shownId = pool.find((m) => m.held_by_me)?.id ?? pool.find((m) => m.mine)?.id
+  // Once the member's machine is ready, its timer, cost and Destroy are in its own pill in the header (CompanionBox; user,
+  // 2026-12-12); this box shows it only while it sets up.
+  if (x && mine && ready) return null
   // No machine of this device's or this member's: the Rent button, whose dialog also lists the machines others rented.
   if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (

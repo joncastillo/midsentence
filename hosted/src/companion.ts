@@ -63,9 +63,13 @@ async function heldAll(env: Env, who: Who): Promise<Held[]> {
     out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: all.length > 1 ? `Paired companion ${i + 1}` : 'Paired companion' }),
   )
   const reg = await registered(env)
-  if (reg && (who.isAdmin || who.operator)) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'Your PC' })
+  if (reg && (who.isAdmin || who.operator) && !(await pcLetGo(env, who.holder))) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'Your PC' })
   return out
 }
+
+/** The member pressed the PC's own disconnect (user, 2026-12-12: each companion has its own): it is not used until added again. */
+const pcOffKey = (holder: string) => `pcoff:${holder}`
+const pcLetGo = async (env: Env, holder: string) => !!holder && !!(await env.DB.prepare('SELECT 1 FROM midsentence_settings WHERE key = ?').bind(pcOffKey(holder)).first())
 
 /**
  * Jobs are split between companions (user, 2026-12-12). Each job goes to the companion the device chose for it, when that
@@ -100,6 +104,15 @@ async function chosenJobs(env: Env, holder: string): Promise<Partial<Record<Job,
  * POST {job, id}: give a job to one of them.
  */
 async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response> {
+  if (request.method === 'POST') {
+    const p = (await request.clone().json().catch(() => null)) as { pc?: unknown } | null
+    if (typeof p?.pc === 'boolean' && who.holder) {
+      // {pc: false}: let go of the PC on this account; {pc: true}: use it again.
+      if (p.pc) await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(pcOffKey(who.holder)).run()
+      else await env.DB.prepare("INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, '1')").bind(pcOffKey(who.holder)).run()
+      request = new Request(request.url, { method: 'GET' })
+    }
+  }
   const all = await heldAll(env, who)
   if (request.method === 'POST') {
     const b = (await request.json().catch(() => null)) as { job?: unknown; id?: unknown } | null
@@ -122,7 +135,9 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
   )
   const doing: Record<string, string | null> = {}
   for (const j of JOBS) doing[j] = (await target(env, who, j, all))?.id ?? null
-  return json({ companions, jobs: doing })
+  const reg = await registered(env)
+  // pc_off: the owner's PC is running but this member let go of it (the Add panel offers it back).
+  return json({ companions, jobs: doing, pc_off: !!reg && (who.isAdmin || !!who.operator) && (await pcLetGo(env, who.holder)) })
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
