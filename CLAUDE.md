@@ -397,7 +397,12 @@ small = Sophon 4B-Flash with its 24 GB memory shares scaled to the card, mid/lar
 duplex)" (`duplexSession.ts`; questions are said with `response.create`, speaking starts the answer, her "Thank you"
 ends it; the live coach then stops you mid-answer, otherwise it keeps its notes for the end of the turn). Interview:
 Live uses it (`/api/interview/duplex-prompt`). The page shows Small/Medium/Full duplex or why it is off. Tested only
-against the stand-in model (`backend/tests/test_duplex_live.py`). Not done: the face's own Fish voice as the clone.
+against the stand-in model (`backend/tests/test_duplex_live.py`). **Seen working 2026-12-12 on a rented RTX 5090 (small): the Interview's Live mode opened
+with a greeting and a first question through her face.** The small model (4B-Flash) refuses a turn made of text ("This duplex
+model answers speech input only") and stays silent with only `initial_user_text` seeded, so `duplex_live.talk` speaks
+words meant for it with Kokoro into its input (the page's microphone held back meanwhile) and says `say`/`first` words
+with Kokoro straight into her face; mid/large keep the text route and switch the same way if refused. The page joins the
+companion's caption pieces into one line a reply (`liveTalk.ts`). Practice's Live voice on the small model never tried since. Not done: the face's own Fish voice as the clone.
 See `docs/REFERENCE.md` before touching any of it.
 
 ## Look (direction B, then glass and depth on top, both 2026-12-11)

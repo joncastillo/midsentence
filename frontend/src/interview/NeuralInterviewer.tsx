@@ -10,6 +10,7 @@ type Frame = { at: number; image: ImageBitmap }
 export type PlayerStats = { slices: number; bufferedMs: number; lateMs: number; genMs: number | null }
 
 const LEAD_S = 0.12 // slack between a slice arriving and its first frame, absorbs render-time jitter
+const MAX_BEHIND_S = 0.5 // how far past the lead the queue may run before silent slices are dropped
 
 /**
  * The neural interviewer. Each message from the backend is one slice: its audio and its frames. They are scheduled
@@ -63,6 +64,10 @@ export function NeuralInterviewer({
       for (const s of sources) s.stop(now + 0.02)
       sources.clear()
       gain.gain.setValueAtTime(1, now + 0.03)
+      // The pictures queued for that voice go too, and the clock starts over (user, 2026-12-12: after a cut her mouth
+      // kept moving for seconds with no sound, the frames of a voice already stopped).
+      for (let i = frames.length - 1; i >= 0; i--) if (frames[i].at > now) frames.splice(i, 1)[0].image.close()
+      nextAt = 0
     }
 
     const onSlice = async (data: ArrayBuffer) => {
@@ -83,6 +88,15 @@ export function NeuralInterviewer({
       if (closed) return images.forEach((i) => i.close())
 
       const now = audio.currentTime
+      // Behind (the card was busy, then the slices come in a burst): a silent slice is dropped, so the queue catches up
+      // instead of everything she says playing later and later (user, 2026-12-12: 6 to 9 s behind and growing on a
+      // rented card with the live voice beside her face). Speech is never dropped.
+      if (!header.speech && nextAt - now > LEAD_S + MAX_BEHIND_S) {
+        images.forEach((i) => i.close())
+        slices += 1
+        genMs = header.gen_ms
+        return
+      }
       if (nextAt < now + 0.02) {
         if (nextAt > 0) lateMs = (now - nextAt) * 1000 // the previous slice ran out before this one arrived
         nextAt = now + LEAD_S

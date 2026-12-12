@@ -342,8 +342,10 @@ export function TurnInterview() {
       endLive.current = await startLive(model, {
         onState: setPhase,
         onLevel: setLevel,
-        onCaption: (role, text, interrupted) => {
-          said.push({ role, text: interrupted ? `${text} -` : text })
+        onCaption: (role, text, interrupted, update) => {
+          const turn = { role, text: interrupted ? `${text} -` : text }
+          if (update && said.at(-1)?.role === role) said[said.length - 1] = turn
+          else said.push(turn)
           setTurns([...said])
         },
         onEnd: (problem) => {

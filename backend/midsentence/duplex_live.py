@@ -23,6 +23,7 @@ import base64
 import json
 import logging
 import os
+import re
 import socket
 import subprocess
 import time
@@ -142,6 +143,21 @@ class DuplexRunner:
                 self.proc.terminate()
 
 
+SPEECH_ONLY = "speech input only"   # what the small model (4B-Flash) answers to a turn made of text
+
+
+def _resample(x: np.ndarray, rate: int, to: int) -> np.ndarray:
+    if rate == to or len(x) == 0:
+        return x.astype(np.float32)
+    n = max(1, int(len(x) * to / rate))
+    return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
+
+
+def _to_model_audio(pcm16: bytes, rate: int) -> np.ndarray:
+    """Kokoro's PCM16 as the model's input: float32 mono at 16 kHz."""
+    return _resample(np.frombuffer(pcm16, dtype="<i2").astype(np.float32) / 32768.0, rate, 16000)
+
+
 def _event_text(data: dict[str, Any]) -> str:
     error = data.get("error")
     if isinstance(error, dict):
@@ -173,6 +189,12 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
         "extra_body": {"auto_response": True, "language": "en", "history": []},
     }
     face = bool(face_on())
+    # The small model (Sophon 4B-Flash, model-native) takes a turn only from speech: a text item with response.create is
+    # refused ("This duplex model answers speech input only", user 2026-12-12: the interview never opened), and a session
+    # seeded with initial_user_text stays silent until it hears someone (tried on a rented RTX 5090). So for it, words
+    # meant for her are spoken to it with Kokoro, as if from the microphone, and words she must say exactly are said by
+    # Kokoro straight into her face. The larger models keep the text route; if one refuses it the same way, it switches.
+    mode = {"speech_only": runner.size == "small", "pending": None, "injecting": False}
     async with websockets.connect(f"ws://127.0.0.1:{port()}/v1/realtime", max_size=16 * 1024 * 1024, open_timeout=30) as model:
         await model.send(json.dumps({"type": "session.update", "session": session}))
         async with asyncio.timeout(30):
@@ -185,7 +207,23 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                     return
         await ws.send_text(json.dumps({"type": "started", "voice_rate": 24000, "face": face}))
 
+        async def ask_by_speech(text: str) -> None:
+            pcm, rate = await asyncio.to_thread(synthesise, text)
+            audio = np.concatenate([np.zeros(4800, np.float32), _to_model_audio(pcm, rate), np.zeros(9600, np.float32)])
+            mode["injecting"] = True   # the page's microphone is held back meanwhile: one stream into the model
+            try:
+                for i in range(0, len(audio), 1600):   # 100 ms pieces, in real time, as a microphone would send them
+                    await model.send(json.dumps({"type": "input_audio_buffer.append", "format": "pcm_f32le", "sample_rate_hz": 16000,
+                                                 "audio": base64.b64encode(audio[i:i + 1600].tobytes()).decode("ascii")}))
+                    await asyncio.sleep(0.1)
+            finally:
+                mode["injecting"] = False
+
         async def ask(text: str) -> None:
+            if mode["speech_only"]:
+                await ask_by_speech(text)
+                return
+            mode["pending"] = text   # asked again by speech if this model refuses text
             # Sophon-Realtime v2 answers response.create only with something to answer ("nothing to answer: send audio +
             # input_audio_buffer.commit, or conversation.item.create with input_text, before response.create", seen
             # 2026-12-12 on a rented card): a bare response.create left her silent.
@@ -197,14 +235,52 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
 
         async def speak_words(text: str) -> None:
             text = text.strip()[:1500]
-            if text:
-                say = f"Say exactly the following words, word for word, and nothing else: {text}"
-                await ask(say)
+            if not text:
+                return
+            if not mode["speech_only"]:
+                await ask(f"Say exactly the following words, word for word, and nothing else: {text}")
+                return
+            # The small model cannot be told what to say: Kokoro says the words, as one of her replies. Sentence by
+            # sentence, the next made while this one plays, so she starts within a second or so (user, 2026-12-12: the
+            # live coach's note came about 5 s late when the whole of it was made first).
+            parts = [p for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()] or [text]
+            await ws.send_text(json.dumps({"type": "reply", "state": "started"}))
+            await ws.send_text(json.dumps({"type": "caption", "role": "interviewer", "text": text}))
+            made = asyncio.create_task(asyncio.to_thread(synthesise, parts[0]))
+            try:
+                for i in range(len(parts)):
+                    pcm, rate = await made
+                    if i + 1 < len(parts):
+                        made = asyncio.create_task(asyncio.to_thread(synthesise, parts[i + 1]))
+                    if face:
+                        await to_face(pcm, rate)
+                    else:
+                        voice = (_resample(np.frombuffer(pcm, dtype="<i2").astype(np.float32), rate, 24000)).astype("<i2").tobytes()
+                        for j in range(0, len(voice), 9600):
+                            await ws.send_bytes(voice[j:j + 9600])
+            except asyncio.CancelledError:
+                made.cancel()
+                pace["start"] = None
+                await ws.send_text(json.dumps({"type": "reply", "state": "cancelled"}))
+                raise
+            pace["start"] = None
+            await ws.send_text(json.dumps({"type": "reply", "state": "done"}))
 
-        if isinstance(first.get("first"), str):
-            await speak_words(first["first"])
-        elif first.get("begin"):   # she opens the conversation as her instructions say
-            await ask("Please begin.")
+        speaking: dict[str, asyncio.Task | None] = {"task": None}
+
+        def say_soon(text: str) -> None:
+            # Spoken beside the page's socket, not inside it: the microphone and "cancel" keep arriving while she talks.
+            old = speaking["task"]
+            if old and not old.done():
+                old.cancel()
+            speaking["task"] = asyncio.create_task(speak_words(text))
+            tasks.append(speaking["task"])
+
+        async def opening() -> None:
+            if isinstance(first.get("first"), str):
+                await speak_words(first["first"])
+            elif first.get("begin"):   # she opens the conversation as her instructions say
+                await ask("Hello, I'm ready for the interview. Please begin." if mode["speech_only"] else "Please begin.")
 
         # Her voice into the face in real time (the face worker's timeline is the clock), as /face does with Kokoro.
         pace = {"start": None, "sent": 0, "rate": 24000}
@@ -227,14 +303,18 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                 if msg.get("type") == "websocket.disconnect":
                     return
                 if msg.get("bytes"):
+                    if mode["injecting"]:
+                        continue
                     pcm = np.frombuffer(msg["bytes"], dtype=np.int16).astype(np.float32) / 32768.0
                     await model.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm.tobytes()).decode("ascii"),
                                                  "format": "pcm_f32le", "sample_rate_hz": 16000}))
                 elif msg.get("text"):
                     m = json.loads(msg["text"])
                     if m.get("type") == "say" and isinstance(m.get("text"), str):
-                        await speak_words(m["text"])
+                        say_soon(m["text"])
                     elif m.get("type") == "cancel":   # the page stops her (it is closing, or the coach takes over)
+                        if speaking["task"] and not speaking["task"].done():
+                            speaking["task"].cancel()
                         pace["start"] = None
                         await model.send(json.dumps({"type": "response.cancel"}))
                         if face:
@@ -272,11 +352,19 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                         await neural.interrupt()
                     await ws.send_text(json.dumps({"type": "interrupted"}))
                 elif kind == "error":
-                    await ws.send_text(json.dumps({"type": "error", "message": _event_text(data)}))
+                    message = _event_text(data)
+                    if SPEECH_ONLY in message and not mode["speech_only"]:
+                        mode["speech_only"] = True
+                        if mode["pending"]:
+                            tasks.append(asyncio.create_task(ask_by_speech(mode["pending"])))
+                        continue
+                    await ws.send_text(json.dumps({"type": "error", "message": message}))
 
-        tasks = [asyncio.create_task(from_page()), asyncio.create_task(from_model())]
+        tasks: list[asyncio.Task] = []
+        talking = [asyncio.create_task(from_page()), asyncio.create_task(from_model())]
+        tasks += [*talking, asyncio.create_task(opening())]
         try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(talking, return_when=asyncio.FIRST_COMPLETED)
         except WebSocketDisconnect:
             pass
         finally:

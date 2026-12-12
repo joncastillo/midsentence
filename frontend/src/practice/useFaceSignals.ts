@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { FaceLandmarker, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
-import { baseline, bodySample, isSlouching, summariseBody, type BodySample, type Point } from './bodyMetrics'
+import { baseline, BUSY_SPEED, bodySample, isSlouching, summariseBody, type BodySample, type Point } from './bodyMetrics'
 import { absentSample, sampleFromFace, summarise } from './faceMetrics.ts'
 import type { FaceSample, FaceSummary } from './faceMetrics.ts'
 
@@ -21,8 +21,13 @@ export type { FaceSample, FaceSummary } from './faceMetrics.ts'
 export type FaceSignalsStatus = 'off' | 'starting' | 'on' | 'blocked' | 'unsupported'
 
 const ASSETS = `${import.meta.env.BASE_URL}mediapipe`
-/** Analyse at most one frame per this many ms (about 13 a second). */
+/** At most one model runs per camera frame, and not more often than this (user, 2026-12-12: face, pose and hands in one
+ * frame four times a second blocked the page, and the interviewer's face fell behind on a desktop PC). */
 const MIN_FRAME_INTERVAL_MS = 75
+/** The face (eyes, smile) about 8 times a second; pose and hands take turns in between, each about 2.5 a second. */
+const FACE_INTERVAL_MS = 125
+/** A model may use at most this share of the page's time: slower computers check less often by themselves. */
+const MAX_SHARE = 0.2
 /** Timer period where requestVideoFrameCallback is missing (about 12 a second). */
 const FALLBACK_TIMER_MS = 83
 /** `live` is refreshed at most this often, so the caller re-renders about 5 times a second, not 30. */
@@ -75,10 +80,10 @@ async function createBody(): Promise<{ pose: PoseLandmarker; hands: HandLandmark
     return null
   }
 }
-const BODY_INTERVAL_MS = 250
+const BODY_INTERVAL_MS = 200 // one of pose or hands each time, so each runs every 400 ms
 
 /** What the body is doing right now, for the live coach. */
-export type BodyNow = { touching: boolean; slouching: boolean }
+export type BodyNow = { touching: boolean; slouching: boolean; fidgeting: boolean }
 
 function cameraErrorStatus(err: unknown): 'blocked' | 'unsupported' {
   const name = err instanceof DOMException ? err.name : ''
@@ -187,6 +192,11 @@ export function useFaceSignals(): {
     let stopped = false
     let busy = false
     let lastAnalysed = -Infinity
+    let lastFace = -Infinity
+    let cost = 0 // how long one model takes on this computer, averaged (ms)
+    let bodyTurn: 'pose' | 'hands' = 'pose'
+    let lastPose: Parameters<typeof bodySample>[1] = undefined
+    let lastHands: Parameters<typeof bodySample>[2] = []
     let lastLive = -Infinity
     let lastStamp = 0
     let armedOn: HTMLVideoElement | null = null
@@ -196,15 +206,36 @@ export function useFaceSignals(): {
     const analyse = (video: HTMLVideoElement) => {
       const now = performance.now()
       // Skip when the previous detect is still running, when it is too soon, or when there is no picture yet.
-      if (busy || now - lastAnalysed < MIN_FRAME_INTERVAL_MS) return
+      // Spaced so the models use at most MAX_SHARE of the page's time on this computer.
+      const stretch = Math.max(1, cost / MAX_SHARE / MIN_FRAME_INTERVAL_MS)
+      if (busy || now - lastAnalysed < MIN_FRAME_INTERVAL_MS * stretch) return
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0) return
+      const bodyDue = !!bodyModels && now - lastBody >= BODY_INTERVAL_MS * stretch
+      const faceDue = now - lastFace >= FACE_INTERVAL_MS * stretch
+      if (!bodyDue && !faceDue) return
       busy = true
       lastAnalysed = now
       try {
         const stamp = Math.max(now, lastStamp + 1) // MediaPipe requires strictly increasing timestamps
         lastStamp = stamp
-        const result = landmarker.detectForVideo(video, stamp)
         const t = (now - t0) / 1000
+        // One model this frame: the body when it is due and the face was just read, else the face.
+        if (bodyModels && bodyDue && (!faceDue || now - lastFace < FACE_INTERVAL_MS * stretch * 1.5)) {
+          lastBody = now
+          if (bodyTurn === 'pose') lastPose = bodyModels.pose.detectForVideo(video, stamp).landmarks?.[0]
+          else {
+            lastHands = bodyModels.hands.detectForVideo(video, stamp).landmarks ?? []
+            const made = bodySample(t, lastPose, lastHands, bodyBefore)
+            bodyBefore = { t, wrists: made.wrists }
+            const kept = bodyRef.current
+            kept?.push(made.sample)
+            setBody({ touching: made.sample.handOnFace, slouching: kept ? isSlouching(made.sample, baseline(kept)) : false, fidgeting: made.sample.handSpeed > BUSY_SPEED })
+          }
+          bodyTurn = bodyTurn === 'pose' ? 'hands' : 'pose'
+          return
+        }
+        lastFace = now
+        const result = landmarker.detectForVideo(video, stamp)
         const shapes = result.faceBlendshapes?.[0]?.categories
         const sample = shapes
           ? sampleFromFace(t, shapes, result.facialTransformationMatrixes?.[0]?.data)
@@ -214,20 +245,12 @@ export function useFaceSignals(): {
           lastLive = now
           setLive(sample)
         }
-        if (bodyModels && now - lastBody >= BODY_INTERVAL_MS) {
-          lastBody = now
-          const pose = bodyModels.pose.detectForVideo(video, stamp).landmarks?.[0]
-          const hands = bodyModels.hands.detectForVideo(video, stamp).landmarks ?? []
-          const made = bodySample(t, pose, hands, bodyBefore)
-          bodyBefore = { t, wrists: made.wrists }
-          const kept = bodyRef.current
-          kept?.push(made.sample)
-          setBody({ touching: made.sample.handOnFace, slouching: kept ? isSlouching(made.sample, baseline(kept)) : false })
-        }
       } catch {
         // One bad frame (for example the video element resizing mid-read) is not worth stopping for.
       } finally {
         busy = false
+        const took = performance.now() - now
+        cost = cost ? cost * 0.8 + took * 0.2 : took
       }
     }
 

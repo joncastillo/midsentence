@@ -11,6 +11,7 @@ export type Tally = {
   windows: number
   touch: number
   slouch: number
+  fidget: number
   bodyWindows: number
   // Likeable and convincing (user, 2026-12-12): hedges, harsh words about other people, "we" with no "I", proof, a smile.
   hedges: number
@@ -25,11 +26,14 @@ export type Tally = {
   smiled: boolean
 }
 export const newTally = (): Tally => ({
-  fillers: 0, heard: {}, fast: 0, away: 0, windows: 0, touch: 0, slouch: 0, bodyWindows: 0,
+  fillers: 0, heard: {}, fast: 0, away: 0, windows: 0, touch: 0, slouch: 0, fidget: 0, bodyWindows: 0,
   hedges: 0, hedged: {}, harsh: 0, harshHeard: '', we: 0, me: 0, words: 0, proof: 0, smileWindows: 0, smiled: false,
 })
 
 export const WINDOW_S = 8 // how often a stretch is listened back to
+// The camera is judged more often than the words (user, 2026-12-12: eyes, fidgeting and posture should be corrected at
+// once, not after 16 s): two 3 s stretches of a habit, about 6 s, are enough for her to step in.
+export const CAMERA_WINDOW_S = 3
 export const MAX_INTERRUPTIONS = 2 // per question: after that she lets you finish, and the scores say the rest
 const FILLERS_TO_STOP = 4
 const FAST_WPM = 195
@@ -42,7 +46,7 @@ const HEDGES_TO_STOP = 3
 const HARSH_TO_STOP = 2
 const WORDS_FOR_OWNERSHIP = 60 // about 25 s of a story before "we" with no "I" counts
 const WORDS_FOR_PROOF = 110 // about 45 s with no number or result
-const NO_SMILE_WINDOWS = 4 // about 30 s of camera with no smile at all
+const NO_SMILE_WINDOWS = 10 // about 30 s of camera (3 s stretches) with no smile at all
 // Two-word hedges are matched on the word and the one before it; single words on their own.
 const HEDGE_PAIRS: Record<string, string> = { 'i think': 'I think', 'i guess': 'I guess', 'i suppose': 'I suppose', 'kind of': 'kind of', 'sort of': 'sort of', 'not sure': 'not sure', 'i feel': 'I feel', 'a bit': 'a bit' }
 const HEDGE_WORDS = new Set(['maybe', 'probably', 'hopefully', 'perhaps', 'somewhat', 'sorry'])
@@ -92,14 +96,15 @@ export function addSmile(t: Tally, share: number): void {
 }
 
 /** Adds one stretch of posture and hands: the share of it with a hand at the face, and the share spent sunk. */
-export function addBody(t: Tally, touchShare: number, slouchShare: number): void {
+export function addBody(t: Tally, touchShare: number, slouchShare: number, fidgetShare = 0): void {
   t.bodyWindows += 1
   if (touchShare > 0.3) t.touch += 1
   if (slouchShare > 0.6) t.slouch += 1
+  if (fidgetShare > 0.35) t.fidget += 1 // hands moving fast for over a third of the stretch
 }
 
 /** What she says when a habit has piled up, or null while all is well. One thing at a time, the kind way round. */
-export type Kind = 'harsh' | 'hedging' | 'ownership' | 'proof' | 'fillers' | 'pace' | 'eyes' | 'warmth' | 'hands' | 'posture'
+export type Kind = 'harsh' | 'hedging' | 'ownership' | 'proof' | 'fillers' | 'pace' | 'eyes' | 'warmth' | 'hands' | 'fidget' | 'posture'
 
 /**
  * What she says when a habit has piled up, or null while all is well: what went wrong, then what to do instead. One thing
@@ -146,6 +151,7 @@ export function verdict(t: Tally): { kind: Kind; say: string; shown: string } | 
       shown: 'No smile yet: show a little warmth.',
     }
   if (t.touch >= 2) return { kind: 'hands', say: 'Your answer was on track. Your hand kept going to your face, though. Rest your hands on the desk, and use them only to make a point.', shown: 'Hand at your face: rest your hands on the desk.' }
+  if (t.fidget >= 2) return { kind: 'fidget', say: 'Good answer so far. Your hands are moving a lot, though, and it pulls attention from what you say. Keep them still on the desk, and use one gesture only to make a point.', shown: 'Fidgeting: keep your hands still, gesture only to make a point.' }
   if (t.slouch >= 2) return { kind: 'posture', say: 'Good content so far. You have sunk down in your seat, though. Sit tall again, shoulders loose.', shown: 'Sinking in your seat: sit tall again.' }
   return null
 }

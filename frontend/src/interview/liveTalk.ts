@@ -20,7 +20,8 @@ class LiveMic extends AudioWorkletProcessor {
 registerProcessor('live-mic', LiveMic)`
 
 export type LiveEvents = {
-  onCaption: (role: 'candidate' | 'interviewer', text: string, interrupted: boolean) => void
+  /** `update`: the same line again, longer (the duplex model sends her words as they come, one piece at a time). */
+  onCaption: (role: 'candidate' | 'interviewer', text: string, interrupted: boolean, update?: boolean) => void
   onLevel: (peak: number) => void
   onState: (state: 'connecting' | 'live') => void
   /** Her voice, for a face that wants to move with it. Without one, it is played here. */
@@ -50,6 +51,7 @@ export async function startLive(model: string, ev: LiveEvents, via?: { url: stri
   let live = false
   let over = false
   let voiceRate = 24000
+  let line: string | null = null // her current reply, built from the duplex model's pieces; null between replies
   const playing = new Set<AudioBufferSourceNode>()
   let next = 0
 
@@ -97,13 +99,27 @@ export async function startLive(model: string, ev: LiveEvents, via?: { url: stri
       src.start(at)
       return
     }
-    const m = JSON.parse(e.data) as { type: string; role?: 'candidate' | 'interviewer'; text?: string; interrupted?: boolean; message?: string; voice_rate?: number }
+    const m = JSON.parse(e.data) as { type: string; role?: 'candidate' | 'interviewer'; text?: string; interrupted?: boolean; message?: string; voice_rate?: number; state?: string }
     if (m.type === 'started') {
       live = true
       voiceRate = m.voice_rate ?? 24000
       ev.onState('live')
+    } else if (m.type === 'reply' && via) {
+      if (m.state === 'started') line = null
+      else if (m.state === 'cancelled' && line) ev.onCaption('interviewer', line, true, true)
+      if (m.state !== 'started') line = null
+    } else if (m.type === 'caption' && m.role && m.text && via && m.role === 'interviewer') {
+      // The companion's captions are pieces of one reply: one line that grows, not a line a word.
+      const fresh = line === null
+      line = (line ?? '') + m.text
+      if (line.trim()) ev.onCaption('interviewer', line.trimStart(), false, !fresh)
+      else line = fresh ? null : line
     } else if (m.type === 'caption' && m.role && m.text) ev.onCaption(m.role, m.text, !!m.interrupted)
-    else if (m.type === 'interrupted') hush()
+    else if (m.type === 'interrupted') {
+      hush()
+      if (via && line) ev.onCaption('interviewer', line.trimStart(), true, true)
+      line = null
+    }
     else if (m.type === 'error') end(m.message ?? 'The live conversation stopped.')
   }
   ws.onclose = () => end(live ? undefined : 'The live conversation could not start.')

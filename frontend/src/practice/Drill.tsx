@@ -16,7 +16,10 @@ import { speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 
-import { addBody, addLook, addSmile, addWords, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, MAX_INTERRUPTIONS, newTally, verdict, WINDOW_S, type Tally } from './liveCoach'
+
+/** With the live voice, a reply of hers this soon after your answer began is not taken as the end of it. */
+const EARLY_REPLY_MS = 6000
 
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
@@ -370,7 +373,7 @@ export function Drill({
   resultNow.current = result
   const interruptions = useRef(0)
   const lookNow = useRef<boolean | null>(null) // null: the camera is off
-  const bodyNow = useRef<{ touching: boolean; slouching: boolean } | null>(null) // null: posture and hands are not being read
+  const bodyNow = useRef<{ touching: boolean; slouching: boolean; fidgeting: boolean } | null>(null) // null: posture and hands are not being read
   const smileNow = useRef<number | null>(null) // null: the camera is off or sees no face
 
   // Her animated face and own voice, when the companion is connected from the header (the hosted address only).
@@ -384,6 +387,7 @@ export function Drill({
   const [liveVoice, setLiveVoice] = useState(() => localStorage.getItem('ms.livevoice') !== 'off')
   const duplexWanted = liveVoice && duplexReady
   const duplex = useRef<DuplexSession | null>(null)
+  const answerFrom = useRef(0) // when the current answer began recording
   const duplexHooks = useRef<{ onYou: (s: 'started' | 'stopped') => void; onReply: (s: 'started' | 'done' | 'cancelled') => void }>({ onYou: () => {}, onReply: () => {} })
   const openLive = async () => {
     if (duplex.current || !duplexWanted) return
@@ -402,9 +406,11 @@ export function Drill({
     }
   }
   useEffect(() => () => duplex.current?.close(), [])
+  // Closed when Live voice is switched off, not when one look at the companion's health misses its duplex model
+  // (user, 2026-12-12: the session closed by itself mid-question and every answer after it recorded nothing).
   useEffect(() => {
-    if (!duplexWanted) duplex.current?.close()
-  }, [duplexWanted])
+    if (!liveVoice) duplex.current?.close()
+  }, [liveVoice])
   // Without it the live coach does not stop you (not enough graphics memory for the live voice): what it would have
   // said is kept and said when your turn ends (user, 2026-12-12).
   const held = useRef<NonNullable<ReturnType<typeof verdict>>[]>([])
@@ -415,8 +421,7 @@ export function Drill({
   const start = () => {
     setBegun(true)
     begunNow.current = true
-    if (duplexWanted) void openLive().then(ask) // Start is the tap the microphone and the sound need
-    else ask()
+    ask() // Start is the tap the microphone and the sound need; ask() opens the live voice first when it is wanted
   }
   const hush = () => {
     stopSpeaking()
@@ -513,7 +518,16 @@ export function Drill({
       if (mine === turn.current && listening && !recorder.current) void startAnswer(true)
     })
   }
-  const ask = () => askAndListen(question.text)
+  // A live voice that ended (the machine dropped it, or it refused) is opened again for the next question, so one
+  // failure does not leave the rest of the run turn by turn (user, 2026-12-12).
+  const ask = () => {
+    if (duplexWanted && !duplex.current) {
+      const mine = turn.current
+      void openLive().then(() => {
+        if (mine === turn.current) askAndListen(question.text)
+      })
+    } else askAndListen(question.text)
+  }
 
   // A new question starts clean, and the interviewer asks it aloud.
   useEffect(() => {
@@ -558,6 +572,22 @@ export function Drill({
       playback()
       return
     }
+    if (open && !stream.getAudioTracks().some((t) => t.readyState === 'live')) {
+      // A microphone from a live voice session that has since closed: its tracks are stopped and nothing records from
+      // them (MediaRecorder throws NotSupportedError), so this answer opens the microphone itself.
+      stream.getTracks().forEach((t) => t.stop())
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+      } catch {
+        setError('The microphone is blocked. Allow it for this page in the browser, then press Answer again.')
+        return
+      }
+      if (mine !== turn.current) {
+        stream.getTracks().forEach((t) => t.stop())
+        playback()
+        return
+      }
+    }
     const media = new MediaRecorder(stream)
     const chunks: Blob[] = []
     media.ondataavailable = (e) => e.data.size && chunks.push(e.data)
@@ -587,6 +617,8 @@ export function Drill({
     let smileSamples = 0
     let touched = 0
     let sunk = 0
+    let fidgeted = 0
+    let sinceLook = 0
     let bodySamples = 0
     let sinceCut = 0
     held.current = []
@@ -612,12 +644,6 @@ export function Drill({
       const spokeFor = stretchSpoke
       stretch = null
       stretchSpoke = 0
-      if (live && lookSamples >= 20) addLook(live, looked / lookSamples)
-      looked = lookSamples = 0
-      if (live && smileSamples >= 20) addSmile(live, smiling / smileSamples)
-      smiling = smileSamples = 0
-      if (live && bodySamples >= 20) addBody(live, touched / bodySamples, sunk / bodySamples)
-      touched = sunk = bodySamples = 0
       if (done && done.state !== 'inactive') {
         const parts: Blob[] = []
         done.ondataavailable = (e) => e.data.size && parts.push(e.data)
@@ -674,6 +700,20 @@ export function Drill({
           bodySamples += 1
           if (bodyNow.current.touching) touched += 1
           if (bodyNow.current.slouching) sunk += 1
+          if (bodyNow.current.fidgeting) fidgeted += 1
+        }
+        // The camera every 3 s (eyes, smile, hands, fidgeting, posture): she can step in about 6 s into a habit.
+        if ((sinceLook += 0.1) >= CAMERA_WINDOW_S) {
+          sinceLook = 0
+          if (lookSamples >= 20) addLook(live, looked / lookSamples)
+          looked = lookSamples = 0
+          if (smileSamples >= 20) addSmile(live, smiling / smileSamples)
+          smiling = smileSamples = 0
+          if (bodySamples >= 20) addBody(live, touched / bodySamples, sunk / bodySamples, fidgeted / bodySamples)
+          touched = sunk = fidgeted = bodySamples = 0
+          const v = verdict(live)
+          if (v) coachSays(v)
+          else setTally({ ...live })
         }
         if ((sinceCut += 0.1) >= WINDOW_S) {
           sinceCut = 0
@@ -740,13 +780,19 @@ export function Drill({
       stretch.start()
     }
     face.beginAnswer()
+    answerFrom.current = performance.now()
     setElapsed(0)
     setQuiet(0)
     setPhase('recording')
   }
 
   duplexHooks.current.onReply = (state) => {
-    if (state === 'started' && recorder.current) void finishAnswer() // she judged your answer finished and is replying
+    if (state !== 'started' || !recorder.current) return
+    // The small live model takes turns by itself: it may start a reply a moment after the question, before you have
+    // said anything (user, 2026-12-12: the answer ended after 0.3 s, "No audio was recorded", turn by turn after).
+    // A reply that early is stopped and the answer goes on; a later one means she judged your answer finished.
+    if (performance.now() - answerFrom.current < EARLY_REPLY_MS) return duplex.current?.cancel()
+    void finishAnswer()
   }
   const finishAnswer = async () => {
     const active = recorder.current

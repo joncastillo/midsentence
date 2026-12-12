@@ -69,10 +69,14 @@ export type CompanionFace = {
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
 export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and the still picture."
 /** The same on a rented machine (user, 2026-12-12: the PC's wording showed there): nothing of the person's to stop. */
-export function gpuBusyRented(duplexLoading: boolean): string {
-  return duplexLoading
-    ? "GPU busy: the rented machine cannot keep up with the interviewer's face while its duplex voice model loads beside it. It should pass once that is ready; press Disconnect to carry on with this device's voice and the still picture meanwhile."
-    : "The interviewer's face is arriving late from the rented machine (its graphics card or the connection is behind). Press Disconnect to carry on with this device's voice and the still picture."
+export function gpuBusyRented(duplexLoading: boolean, duplexRunning = false): string {
+  if (duplexLoading)
+    return "GPU busy: the rented machine cannot keep up with the interviewer's face while its duplex voice model loads beside it. It should pass once that is ready; press Disconnect to carry on with this device's voice and the still picture meanwhile."
+  // Seen 2026-12-12 on an RTX 5090 with the small model: even listening to silence it takes the card to 90-99 % every
+  // few seconds, and the face's slices fall behind while a live conversation is open.
+  if (duplexRunning)
+    return "The interviewer's face is arriving late: on the rented machine the live voice model and the face share one graphics card, and the live voice is taking most of it. Turn off Live voice in Options for a smooth face, or press Disconnect to carry on with this device's voice and the still picture."
+  return "The interviewer's face is arriving late from the rented machine (its graphics card or the connection is behind). Press Disconnect to carry on with this device's voice and the still picture."
 }
 /** When this device itself is the slow part (user, 2026-12-12: the camera's checks on an iPhone made the face late and the page
  * blamed the rented machine). */

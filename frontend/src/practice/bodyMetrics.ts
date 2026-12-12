@@ -33,7 +33,7 @@ export type BodySummary = {
 }
 
 const SLOUCH_DROP = 0.82 // neck below this share of your own baseline counts as sunk
-const BUSY_SPEED = 1.4 // shoulder widths per second
+export const BUSY_SPEED = 1.4 // shoulder widths per second
 const FACE_REACH = 0.75 // a hand closer to the nose than this many shoulder widths is at the face
 
 /** One sample from MediaPipe's pose landmarks (0 nose, 11 and 12 shoulders) and each hand's landmarks (0 wrist, 8 index tip, 12 middle tip). */
