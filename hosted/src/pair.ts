@@ -3,22 +3,21 @@
 //  - A member's own companion (backend/midsentence/companion.py in pairing mode) opens a throwaway tunnel of its own, makes
 //    a code and tells us here (PUT /api/pair, every minute: the code, the tunnel's address, a token made for that run).
 //    Whoever enters the code on the site (POST /api/pair/claim) holds that companion: only their device is relayed to it.
-//  - A machine rented from the site gets a code when it is rented. The renting device holds it from the start, and the
-//    machine is used by the holder alone. Entering the code on another device moves the use there.
+//  - Machines rented from the site need no code (user, 2026-12-12): rentals.ts lets any member connect to one nobody is
+//    using, or take one over after being asked. Letting go here lets go of those too.
 //
 // "Device" is the signed-in session (the hash of its cookie), not the account: the same person on a second phone enters
-// the code to take over. We keep a member's code only as a hash; a rental's own code is kept so its page can show it.
-// Everything lives in midsentence_settings: `pair:<hash>` per companion, `rental_pair` for the rented machine.
+// the code to take over. We keep a member's code only as a hash.
+// Everything lives in midsentence_settings: `pair:<hash>` per companion.
 import type { Env } from './index'
+import { ADDRESS, releaseRentals, rentalHeldBy } from './rentals'
 
 export type Paired = { url: string; token: string; model: string; at: number; holder: string; user: number }
-type RentalPair = { code: string; holder: string; user: number }
 
 const FRESH_S = 150
 const MAX_ROWS = 100 // companions told to us at once; more are refused
 const TRIES_A_DAY = 10
 const LETTERS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789' // no 0/O, 1/I/L, U
-const ADDRESS = /^https:\/\/[a-z0-9-]{1,80}\.trycloudflare\.com$/ // nothing else is ever fetched for a member's companion
 
 const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -40,19 +39,6 @@ export async function holderOf(request: Request): Promise<string> {
   return token ? sha('pair holder:' + token) : ''
 }
 
-const rentalPair = async (env: Env) => JSON.parse((await get(env, 'rental_pair')) ?? 'null') as RentalPair | null
-
-/** A machine was rented: it gets a code, and the device that rented it holds it. (clearRuntime removes it.) */
-export async function startRentalPair(env: Env, request: Request, userId: number): Promise<void> {
-  await put(env, 'rental_pair', { code: newCode(), holder: await holderOf(request), user: userId } satisfies RentalPair)
-}
-
-/** Whether this device is the one using the rented machine. */
-export async function holdsRental(env: Env, holder: string): Promise<boolean> {
-  const p = await rentalPair(env)
-  return !!p && !!holder && p.holder === holder
-}
-
 async function rows(env: Env): Promise<{ key: string; pair: Paired }[]> {
   const got = await env.DB.prepare("SELECT key, value FROM midsentence_settings WHERE key LIKE 'pair:%'").all<{ key: string; value: string }>()
   return (got.results ?? []).map((r) => ({ key: r.key, pair: JSON.parse(r.value) as Paired }))
@@ -68,8 +54,7 @@ export async function heldPairing(env: Env, holder: string): Promise<Paired | nu
 async function release(env: Env, holder: string): Promise<void> {
   if (!holder) return
   for (const r of await rows(env)) if (r.pair.holder === holder) await put(env, r.key, { ...r.pair, holder: '', user: 0 })
-  const rental = await rentalPair(env)
-  if (rental && rental.holder === holder) await put(env, 'rental_pair', { ...rental, holder: '', user: 0 })
+  await releaseRentals(env, holder)
 }
 
 /** PUT and DELETE /api/pair: a member's companion telling us it is there (no account: the code is what it has). */
@@ -96,17 +81,12 @@ export async function pairAnnounce(request: Request, env: Env): Promise<Response
 }
 
 /** /api/pair for a signed-in device: what it holds, entering a code, letting go. */
-export async function pairRoute(sub: string, request: Request, env: Env, user: { id: number; is_admin: boolean }, rentalOwner: number): Promise<Response> {
+export async function pairRoute(sub: string, request: Request, env: Env, user: { id: number; is_admin: boolean }): Promise<Response> {
   const holder = await holderOf(request)
-  const rental = await rentalPair(env)
   if (sub === '' && request.method === 'GET') {
     const mine = await heldPairing(env, holder)
-    return json({
-      holding: rental && rental.holder === holder ? 'vast' : mine ? 'pc' : null,
-      // The rented machine's code, for the device using it and for whoever may destroy it (the renter, the administrator).
-      rental_code: rental && (rental.holder === holder || user.is_admin || rentalOwner === user.id) ? rental.code : null,
-      rental_in_use: !!rental?.holder,
-    })
+    // rental_code and rental_in_use stay for pages loaded before rented machines lost their codes (2026-12-12).
+    return json({ holding: (await rentalHeldBy(env, holder)) ? 'vast' : mine ? 'pc' : null, rental_code: null, rental_in_use: false })
   }
   if (sub === '/release' && request.method === 'POST') {
     await release(env, holder)
@@ -117,11 +97,6 @@ export async function pairRoute(sub: string, request: Request, env: Env, user: {
     const tries = `pairtries:${user.id}:${new Date().toISOString().slice(0, 10)}`
     const used = Number((await get(env, tries)) ?? 0)
     if (used >= TRIES_A_DAY) return json({ detail: 'Too many wrong codes today. Try again tomorrow.' }, 429)
-    if (rental && code === rental.code) {
-      await release(env, holder)
-      await put(env, 'rental_pair', { ...rental, holder, user: user.id })
-      return json({ ok: true, holding: 'vast' })
-    }
     const key = 'pair:' + (await sha(code))
     const found = code.length === 8 ? (JSON.parse((await get(env, key)) ?? 'null') as Paired | null) : null
     if (!found || now() - found.at >= FRESH_S) {

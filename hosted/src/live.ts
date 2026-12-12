@@ -221,13 +221,3 @@ export async function enforceLimits(env: Env, idleMinutes?: number): Promise<voi
   if (costSoFar(r) >= r.budget_usd) await destroyRental(env, 'budget cap')
   else if (!keep && now() - r.last_used_at >= idle * 60) await destroyRental(env, `idle ${idle} minutes`)
 }
-
-/** Keep the rented machine through idle time, or let the idle rule have it again (counting from now). */
-export async function keepRental(env: Env, keep: boolean): Promise<void> {
-  const r = await loadRuntime(env)
-  if (!r) return
-  const d = { ...JSON.parse(r.details || '{}'), keep }
-  // Letting go counts the idle time from now (not from before it was kept); keeping it is not use.
-  if (keep) await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify(d)).run()
-  else await env.DB.prepare('UPDATE midsentence_runtime SET details = ?, last_used_at = ? WHERE id = 1').bind(JSON.stringify(d), now()).run()
-}

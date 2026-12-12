@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { useCompanion } from './interview/companion'
+import { findCompanion, useCompanion } from './interview/companion'
 import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type OffersResponse, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
@@ -151,7 +151,11 @@ const BUSY = new Set(['idle', 'in conversation', 'ready'])
  * The box beside the signed-in name whenever a GPU is rented, so a running bill is never out of sight.
  * Always visible: state dot, timer, Destroy. Hover, focus or tap shows the rest.
  */
-function RentalBox({ r, onDestroy, onKeep }: { r: Rented; onDestroy: (() => Promise<unknown>) | null; onKeep?: ((keep: boolean) => Promise<unknown>) | null }) {
+function RentalBox({ r, onDestroy, onKeep, onUse }: {
+  r: Rented; onDestroy: (() => Promise<unknown>) | null; onKeep?: ((keep: boolean) => Promise<unknown>) | null
+  /** Set when this member rented it but this device is not using it: take it back (asks first if someone else is on it). */
+  onUse?: { inUse: boolean; go: () => Promise<unknown> } | null
+}) {
   const [, setTick] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -235,6 +239,24 @@ function RentalBox({ r, onDestroy, onKeep }: { r: Rented; onDestroy: (() => Prom
             <p className="muted">{r.activity === 'in conversation' ? 'Stays on while you talk.' : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
           )
         )}
+        {onUse && (
+          <>
+            <p className="muted">{onUse.inUse ? 'Someone else is using it now.' : 'Nobody is using it now.'}</p>
+            <button
+              className="rental-keep"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true)
+                setError(null)
+                onUse.go()
+                  .catch((e: Error) => setError(e.message))
+                  .finally(() => setBusy(false))
+              }}
+            >
+              Use it on this device
+            </button>
+          </>
+        )}
         {onKeep && (
           <button
             className={`rental-keep ${r.keep ? 'is-on' : ''}`}
@@ -263,7 +285,41 @@ type HostedRental = {
   gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
 type Failure = { reason: string; at: number; gpu: string; location: string }
-type HostedStatus = SophonStatus & { activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null }
+/** One machine rented from the site (several may run at once; user, 2026-12-12). */
+export type PoolMachine = {
+  id: number; running: boolean; activity: string; rental: HostedRental | null; size: string | null
+  mine: boolean; held_by_me: boolean; in_use: boolean; can_destroy: boolean; site_key: boolean
+}
+type HostedStatus = SophonStatus & {
+  activity?: string; percent?: number | null; rental: HostedRental | null; can_destroy?: boolean; holds_rental?: boolean; last_failure?: Failure | null
+  machines?: PoolMachine[]; site_machines?: number; max_site_machines?: number
+}
+
+// Every rented machine, for choosing one to use (the Rent dialog, and Connect when this device has no companion of its own).
+let poolNow: { machines: PoolMachine[]; site: number; max: number } = { machines: [], site: 0, max: 3 }
+const poolSeen = new Set<() => void>()
+const setPool = (p: typeof poolNow) => ((poolNow = p), poolSeen.forEach((f) => f()))
+export const useRentalPool = () => useSyncExternalStore((f) => (poolSeen.add(f), () => void poolSeen.delete(f)), () => poolNow)
+export const rentalPool = () => poolNow
+let pollRentals = () => {}
+
+const SIZES: Record<string, string> = { none: 'no duplex', small: 'small duplex', mid: 'medium duplex', large: 'full duplex' }
+export const machineName = (m: PoolMachine) => [m.rental?.gpu || 'GPU server', m.rental?.location, m.size ? SIZES[m.size] ?? m.size : ''].filter(Boolean).join(', ')
+
+/**
+ * Moves this device onto a rented machine: the one named, else a free one. When someone else is using it, asks first
+ * (user, 2026-12-12: "someone is already using this companion, shall we evict them?"). True when this device now holds it.
+ */
+export async function takeRentedMachine(id?: number): Promise<boolean> {
+  let got = await api.useRental(id)
+  if ('in_use' in got) {
+    if (!window.confirm('Someone is already using this companion. Evict them and use it here?')) return false
+    got = await api.useRental(got.id, true)
+    if ('in_use' in got) return false
+  }
+  pollRentals()
+  return true
+}
 
 // What is rented, for the companion's switch: her voice and face come from one place at a time. While a machine is rented
 // the companion is that machine (once it is ready), never the PC as well.
@@ -290,6 +346,7 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   useEffect(() => {
     let alive = true
     poll.current = () => void (api.sophonStatus() as Promise<HostedStatus>).then((s) => alive && setStatus(s)).catch(() => {})
+    pollRentals = () => poll.current()
     poll.current()
     const t = setInterval(() => poll.current(), 10000)
     return () => {
@@ -302,7 +359,11 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
   // Only the device that holds the rented machine treats it as its companion; everyone else keeps their own.
   const mine = status?.holds_rental ?? true
   useEffect(() => setRented(!x || !mine ? 'none' : ready ? 'ready' : 'setting-up'), [x, ready, mine])
+  useEffect(() => setPool({ machines: status?.machines ?? [], site: status?.site_machines ?? 0, max: status?.max_site_machines ?? 3 }), [status])
   const mayDestroy = status?.can_destroy ?? canDestroy // the administrator, or whoever rented it
+  const pool = status?.machines ?? []
+  const shownId = pool.find((m) => m.held_by_me)?.id ?? pool.find((m) => m.mine)?.id
+  // No machine of this device's or this member's: the Rent button, whose dialog also lists the machines others rented.
   if (!x) return status ? <RentButton gate limits={canDestroy} status={NOTHING_RENTED} failure={status.last_failure ?? null} onStatus={() => setTimeout(poll.current, 1500)} /> : null
   return (
     <RentalBox
@@ -311,8 +372,9 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
         pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null, downloadMbps: x.download_mbps ?? null,
         activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s, keep: !!x.keep,
       }}
-      onDestroy={mayDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
-      onKeep={mayDestroy ? (keep) => api.sophonKeep(keep).then((s) => setStatus((old) => ({ ...(s as HostedStatus), holds_rental: old?.holds_rental, last_failure: old?.last_failure ?? null }))) : null}
+      onDestroy={mayDestroy ? () => api.sophonStop(shownId).then((s) => setStatus(s as HostedStatus)) : null}
+      onKeep={mayDestroy ? (keep) => api.sophonKeep(keep, shownId).then((s) => setStatus(s as HostedStatus)) : null}
+      onUse={!mine && shownId ? { inUse: !!pool.find((m) => m.id === shownId)?.in_use, go: () => takeRentedMachine(shownId).then((ok) => ok && findCompanion(8000)) } : null}
     />
   )
 }
@@ -494,6 +556,53 @@ function RentGate({ onOpen }: { onOpen: () => void }) {
   )
 }
 
+/** The machines already rented (by anyone): use one instead of renting. Free ones first; one in use asks before evicting. */
+function MachineList({ onUsed }: { onUsed: () => void }) {
+  const pool = useRentalPool()
+  const [busy, setBusy] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (!pool.machines.length) return null
+  const use = async (m: PoolMachine) => {
+    setBusy(m.id)
+    setError(null)
+    try {
+      if (await takeRentedMachine(m.id)) {
+        onUsed()
+        await findCompanion(8000) // the header's companion box now finds it; Connect loads the face
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+  const sorted = [...pool.machines].sort((a, b) => Number(a.in_use) - Number(b.in_use) || Number(b.running) - Number(a.running))
+  return (
+    <section className="rent-pool">
+      <h3>Rented machines</h3>
+      <ul>
+        {sorted.map((m) => (
+          <li key={m.id}>
+            <span className="rent-pool-name">{machineName(m)}</span>
+            <span className={`rent-pool-state ${m.in_use ? 'busy' : m.running ? 'free' : ''}`}>
+              {m.held_by_me ? 'Yours on this device' : m.in_use ? 'In use' : m.running ? 'Free' : m.activity}
+            </span>
+            {!m.held_by_me && (
+              <button disabled={busy !== null || !m.running} title={m.running ? undefined : 'Still setting up.'} onClick={() => void use(m)}>
+                {busy === m.id ? 'Connecting...' : 'Use this one'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        {pool.site} of {pool.max} machines on the site's key are running. Anyone may use one nobody else is using.
+      </p>
+      {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
 function RentButton({ status, onStatus, gate = false, limits = true, failure = null }: { status: RentalStatus; onStatus: (s: RentalStatus) => void; gate?: boolean; limits?: boolean; failure?: Failure | null }) {
   const [open, setOpen] = useState(false)
   const [unlocked, setUnlocked] = useState(() => !gate || hasRentPass())
@@ -540,6 +649,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
                   stopped, and that machine will not be offered again. Renting again picks another.
                 </p>
               )}
+              <MachineList onUsed={() => setOpen(false)} />
               {!unlocked ? (
                 <RentGate onOpen={() => setUnlocked(true)} />
               ) : (

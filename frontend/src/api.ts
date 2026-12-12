@@ -189,8 +189,17 @@ export const api = {
   avatarStart: () => post<unknown>('/api/avatar/start'),
   sophonStatus: () => json<SophonStatus>('/api/sophon/status'),
   sophonStart: () => post<SophonStatus>('/api/sophon/start'),
-  sophonStop: () => post<SophonStatus>('/api/sophon/stop'),
-  sophonKeep: (keep: boolean) => post<SophonStatus>('/api/sophon/keep', { keep }),
+  sophonStop: (id?: number) => post<SophonStatus>('/api/sophon/stop', { id }),
+  sophonKeep: (keep: boolean, id?: number) => post<SophonStatus>('/api/sophon/keep', { keep, id }),
+  /** Connect this device to a rented machine (hosted rentals.ts): a free one, or `in_use` when someone else is using it (ask, then evict). */
+  useRental: async (id?: number, evict = false): Promise<{ ok: true; id: number } | { in_use: true; id: number; detail: string }> => {
+    const r = await fetch('/api/rentals/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, evict }) })
+    const d = (await r.json().catch(() => ({}))) as { ok?: boolean; in_use?: boolean; id?: number; detail?: string }
+    if (r.ok) return { ok: true, id: Number(d.id) }
+    if (r.status === 409 && d.in_use) return { in_use: true, id: Number(d.id), detail: d.detail ?? '' }
+    throw new Error(d.detail ?? `The site answered ${r.status}`)
+  },
+  releaseRental: () => post<{ ok: boolean }>('/api/rentals/release'),
   avatarStop: () => post<unknown>('/api/avatar/stop'),
   avatarTestSpeech: () => post<unknown>('/api/avatar/test-speech'),
   avatarInterrupt: () => post<unknown>('/api/avatar/interrupt'),

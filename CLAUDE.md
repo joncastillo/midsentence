@@ -254,7 +254,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
   lock it). The page keeps it in memory only. A member's own key is stored sealed (AES-GCM, `rental_key` in
   `midsentence_settings`) only while their machine exists, so the cron can destroy it; the site key must never stand in
   for it (`rentalVastKey`). Limits stay the administrator's. The renter or the administrator can destroy.
-- Rent is disabled while the companion's face is connected and Connect while a machine is rented.
+- Rent is disabled while the companion's face is connected; Connect is disabled only while this device's own machine is still setting up.
 - Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11, and its
   code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
   `midsentence_session`.
@@ -321,13 +321,8 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
   and its hover panel shows the code and the box to enter one (`PairBox` inside `CompanionBox`); the terminal prints it too, on the computer running the companion
   (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
   the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
-- Who runs in parallel (user, 2026-12-12): any number of paired companions (each its own throwaway tunnel) alongside one
-  rented machine; a rental no longer takes a paired member's companion away (`target()`), and only the device holding the
-  rental treats it as rented in the page (`holds_rental` in `/api/sophon/status`). The owner's PC and a rented machine still
-  exclude each other: both use the `midsentence-gpu` tunnel and the `companion` registration. One rental at a time site-wide.
-- A rental gets its code when rented (`rental_pair` in `midsentence_settings`, removed by `clearRuntime`); the renting
-  device holds it. Any member could use a rented machine before; now only the holder. Idle limit is 15 minutes
-  (`IDLE_MINUTES`), the budget cap still destroys it, and so does the button.
+- Who runs in parallel (user, 2026-12-12): the owner's PC, any number of paired companions and up to 3 rented machines, all
+  at once. Rented machines have no pairing code any more; see "Rental pool" under Rented GPU.
 - Cloudflare refuses new throwaway tunnels after a few in a short time (seen: five starts in ten minutes were refused);
   the companion then waits five minutes. Tried: a real throwaway tunnel from a test companion to a local copy of the site
   (claim, relay of `/health`, `/voice`, `/reply`, take-over by a second session, 403 without the token).
@@ -341,13 +336,27 @@ rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
 
 ### Rented GPU (paused)
 
+**Rental pool** (user, 2026-12-12: "let people with site's key freely borrow... anyone should be able to connect to any
+available companion in the vast without conflicts"; `hosted/src/rentals.ts`, table `midsentence_rentals`, one row a
+machine keyed by the Vast instance): several machines at once, at most `vast.max_site_machines` (3, editable with the
+limits) on the site's key; a member's own key has no such ceiling. Each machine's companion opens a throwaway tunnel of
+its own (`pair_loop` with the rental's key, `PUT /api/machine/companion` with `url` and `token`); no tunnel key of ours goes
+to a rented machine, so the PC and rentals no longer exclude each other. One device uses a machine at a time (`holder`);
+the renting device holds it first. `POST /api/rentals/use` (`id`, `evict`) moves a device onto a free one or answers 409
+`in_use`; the page then asks "Someone is already using this companion. Evict them and use it here?" (Connect with no
+companion of its own, the Rent dialog's "Rented machines" list, the renter's "Use it on this device"). Someone counts as
+using it for 10 minutes after their last use (`IN_USE_S`). On a rented machine a new page's face or duplex socket closes
+the previous page's (code 4409; the page says it was taken). Disconnect on a rented machine lets it go
+(`/api/rentals/release`). Destroy and Keep take the machine's `id` and stay with the renter or the administrator; each
+machine has its own budget cap and idle rule (`enforceRentals`). `/api/sophon/status` keeps its old top-level fields for the
+machine this device holds (else one this member rented) and adds `machines`. `midsentence_runtime` is now only for a
+machine the PC app rented. Tried on a local copy with two made-up machines (handing out, the 409, evicting, the
+dialog's question); never on a real machine.
 Since 2026-12-11 a machine rented from the site runs **the same companion** as the PC (`remote/companion.sh`: clone of the
 public repository, `python -m midsentence.companion --replies none --rented`): her Kokoro voice and FlashHead face only.
 It holds no model key and no operator key: her lines are written by the site's models (`talk.ts`) and sent as text. It
-registers with that rental's key (`PUT /api/machine/companion`), any member may use it (`companionIsRented`), and the
-owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a time** (user, 2026-12-11): while a machine
-is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
-in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
+registers with that rental's key (`PUT /api/machine/companion`), and the owner's custom face reaches it as
+`/api/machine/file/face.jpg`. Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
 speed test. A cron destroys the machine at the budget cap or after 15 idle minutes (user, 2026-12-12; a connected face counts as use);
 the header's Destroy asks first. "Keep it running" in the rental box's details (user, 2026-12-12; renter or administrator,
 `POST /api/sophon/keep`, `keep` in the runtime's details) switches off only the idle rule; the budget cap, the price

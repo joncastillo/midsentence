@@ -3202,3 +3202,13 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 /* Keep the rented machine through idle time (user, 2026-12-12): a full-width button in its details. */
 .rental-pop .rental-keep { width: 100%; margin-top: var(--space-2); min-height: 2.25rem; font-size: var(--fs-sm); justify-content: center; }
 .rental-pop .rental-keep.is-on { border-color: var(--warn); color: var(--warn); }
+
+/* Rented machines in the Rent dialog (user, 2026-12-12: several at once; use one instead of renting). */
+.rent-pool { margin: var(--space-2) 0 var(--space-3); }
+.rent-pool h3 { margin: 0 0 var(--space-2); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.rent-pool ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.rent-pool li { display: flex; align-items: center; gap: var(--space-2); padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); background: var(--surface); }
+.rent-pool-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rent-pool-state { color: var(--muted); white-space: nowrap; }
+.rent-pool-state.free { color: var(--good); }
+.rent-pool-state.busy { color: var(--warn); }

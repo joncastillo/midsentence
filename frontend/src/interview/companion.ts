@@ -69,7 +69,7 @@ export type CompanionFace = {
 /** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
 export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and her still picture."
 
-export async function openCompanionFace(wanted: () => boolean = () => true, onLost: () => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
+export async function openCompanionFace(wanted: () => boolean = () => true, onLost: (why?: string) => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
   let face = await post<State>('/face/start')
   const began = Date.now()
@@ -133,11 +133,12 @@ export async function openCompanionFace(wanted: () => boolean = () => true, onLo
       }
     }
   })
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     clearInterval(watch)
-      clearInterval(inUse)
+    clearInterval(inUse)
     done?.()
-    onLost()
+    // 4409: a rented machine moved to someone else (they connected and chose to take it over).
+    onLost(e.code === 4409 ? 'Someone else connected to this companion, so it was taken from this device. Connect again to take it back.' : undefined)
   }
   return {
     feed,
@@ -259,7 +260,14 @@ export function wakeFace(): Promise<CompanionFace | null> {
   if (link.face) return Promise.resolve(link.face)
   if (waking) return waking
   set({ waking: true, note: null })
-  waking = openCompanionFace(undefined, () => set({ face: null, slow: false }), (slow) => set({ slow }))
+  waking = openCompanionFace(
+    undefined,
+    (why) => {
+      if (why) localStorage.removeItem(STAY) // taken over: a reload must not take it back without asking
+      set({ face: null, slow: false, ...(why ? { note: why } : {}) })
+    },
+    (slow) => set({ slow }),
+  )
     .then((face) => {
       set({ face, waking: false })
       if (face) localStorage.setItem(STAY, '1')

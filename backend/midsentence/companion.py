@@ -8,7 +8,7 @@ together. It listens on 127.0.0.1 only, there are no accounts, and only the page
 
 Phone access: it also starts the project's private tunnel (cloudflared, token in data/keys) and tells the site a random
 token made for this run, so the site's administrator can use the same companion from a page open on another device.
-The site refuses that while a machine is rented (the tunnel has one far end), and the tunnel is then let go.
+A rented machine runs the same program with a throwaway tunnel of its own (--rented), so the two never collide.
 `--no-tunnel` keeps everything on this computer.
 """
 
@@ -99,27 +99,22 @@ class Question(BaseModel):
 NO_REPLIES = "This companion only gives the interviewer a voice and a face: the lines are written by the site's models."
 
 
-def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, rented: bool = False, told: dict | None = None) -> None:
-    """Keeps the site told that this companion is here, and the tunnel up while the site accepts it.
-
-    On the owner's PC the two keys are files in data/keys and the site is told with the operator key. On a machine the
-    site rented (`rented`), the tunnel token and that rental's own key arrive in the environment from the site's start-up
-    script, and the site is told at /api/machine/companion: such a machine never holds the operator key or any model key.
+def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, told: dict | None = None) -> None:
+    """The owner's PC: keeps the site told that this companion is here, and the project's own tunnel up while the site
+    accepts it. The two keys are files in data/keys and the site is told with the operator key. (Rented machines used this
+    tunnel too until 2026-12-12; each now has a throwaway one of its own: pair_loop.)
     """
     keys = REPO_ROOT / "data" / "keys"
     exe = shutil.which("cloudflared")
-    if rented:
-        tunnel_token, operator = os.environ.get("TUNNEL_TOKEN", ""), os.environ.get("MS_REPORT_KEY", "")
-    else:
-        try:
-            tunnel_token = (keys / "gpu_tunnel_token.txt").read_text().strip()
-            operator = (keys / "hosted_runtime_key.txt").read_text().strip()
-        except OSError:
-            tunnel_token = operator = ""
+    try:
+        tunnel_token = (keys / "gpu_tunnel_token.txt").read_text().strip()
+        operator = (keys / "hosted_runtime_key.txt").read_text().strip()
+    except OSError:
+        tunnel_token = operator = ""
     if not (exe and tunnel_token and operator):
-        print("Phone access: off (needs cloudflared and the two keys)." if rented else "Phone access: off (needs cloudflared and the two key files in data/keys).", flush=True)
+        print("Phone access: off (needs cloudflared and the two key files in data/keys).", flush=True)
         return
-    register = "/api/machine/companion" if rented else "/api/companion"
+    register = "/api/companion"
     logfile = REPO_ROOT / "data" / "logs" / "companion_tunnel.log"
     logfile.parent.mkdir(parents=True, exist_ok=True)
     pidfile = logfile.with_suffix(".pid")
@@ -151,7 +146,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel
                     r = http.put(register, json={"token": token, "model": model})
                     if r.status_code == 409:
                         drop()
-                        note("off while a rented machine is using the tunnel.")
+                        note("off: the site refused this companion.")
                     elif r.is_success:
                         if told is not None:   # what the site allows this companion (the ceiling on the duplex model)
                             try:
@@ -178,8 +173,7 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel
         finally:
             drop()
             try:
-                if not rented:
-                    http.delete("/api/companion")
+                http.delete("/api/companion")
             except httpx.HTTPError:
                 pass
 
@@ -192,10 +186,14 @@ def new_pair_code() -> str:
     return "".join(secrets.choice(PAIR_LETTERS) for _ in range(8))
 
 
-def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, code: str) -> None:
+def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, code: str,
+              rented_key: str = "", told: dict | None = None) -> None:
     """A member's own companion, used from their phone (user, 2026-12-11): a throwaway Cloudflare tunnel of its own
     (`cloudflared tunnel --url`, no account) and a pairing code. The site is told the code, the tunnel's address and this
-    run's token every minute (PUT /api/pair); whoever enters the code on the site is relayed here, nobody else."""
+    run's token every minute (PUT /api/pair); whoever enters the code on the site is relayed here, nobody else.
+
+    On a machine the site rented (`rented_key`, that rental's own key; user, 2026-12-12) there is no code: the site is told
+    the address and token at /api/machine/companion, and lets any member connect to it, one at a time."""
     exe = shutil.which("cloudflared")
     if not exe:
         print("Phone access: off (install cloudflared to use this companion from a phone).", flush=True)
@@ -251,11 +249,20 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
                     continue
                 else:
                     try:
-                        r = http.put("/api/pair", json={"code": code, "url": url, "token": token, "model": model})
-                        if r.is_success:
-                            note(f"on. Pairing code: {code[:4]} {code[4:]}  (enter it under the key button on your phone; the key button on this computer shows it too)")
+                        if rented_key:
+                            r = http.put("/api/machine/companion", json={"url": url, "token": token}, headers={"Authorization": f"Bearer {rented_key}"})
+                            if r.is_success and told is not None:   # what the site allows this machine (the duplex size)
+                                try:
+                                    told.update(r.json())
+                                except ValueError:
+                                    pass
+                            note("on. Members of the site can connect to this machine." if r.is_success else f"off, the site answered {r.status_code}.")
                         else:
-                            note(f"off, the site answered {r.status_code}.")
+                            r = http.put("/api/pair", json={"code": code, "url": url, "token": token, "model": model})
+                            if r.is_success:
+                                note(f"on. Pairing code: {code[:4]} {code[4:]}  (enter it under the key button on your phone; the key button on this computer shows it too)")
+                            else:
+                                note(f"off, the site answered {r.status_code}.")
                     except httpx.HTTPError as e:
                         note(f"the site could not be reached ({type(e).__name__}); trying again every minute.")
                 if stop.wait(60):
@@ -263,7 +270,8 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
         finally:
             drop()
             try:
-                http.request("DELETE", "/api/pair", json={"code": code, "token": token})
+                if not rented_key:
+                    http.request("DELETE", "/api/pair", json={"code": code, "token": token})
             except httpx.HTTPError:
                 pass
 
@@ -336,10 +344,14 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 await asyncio.gather(_pipe(reader, w2), _pipe(r2, writer))
             try:
                 door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
-                if pairing:
+                if rented:
+                    # A throwaway tunnel of its own, told to the site with this rental's key (MS_REPORT_KEY, from the
+                    # site's start-up script). No tunnel key of the project's is on a rented machine.
+                    threading.Thread(target=pair_loop, args=(site, "", token, stop, tunnel_port, "", os.environ.get("MS_REPORT_KEY", ""), told), daemon=True).start()
+                elif pairing:
                     threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
                 else:
-                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, tunnel_port, rented, told), daemon=True).start()
+                    threading.Thread(target=tunnel_loop, args=(site, model if claude else "", token, stop, tunnel_port, told), daemon=True).start()
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
@@ -761,12 +773,34 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def duplex_state() -> dict[str, Any]:
         return {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()}
 
+    # A rented machine is used by one person at a time (user, 2026-12-12): the site moves it to whoever connects, asking
+    # first when someone else is on it, and a new page's face or voice closes the previous page's, so the person moved
+    # off it no longer hears the next one's interview. On the PC two pages of the owner's may share her.
+    holding: dict[str, WebSocket] = {}
+
+    async def take_over(kind: str, ws: WebSocket) -> None:
+        if not rented:
+            return
+        old = holding.get(kind)
+        holding[kind] = ws
+        if old is not None and old is not ws:
+            try:
+                await old.send_text(json.dumps({"type": "taken", "message": "Someone else connected to this companion."}))
+                await old.close(code=4409)
+            except (RuntimeError, WebSocketDisconnect, OSError):
+                pass
+
+    def let_go(kind: str, ws: WebSocket) -> None:
+        if holding.get(kind) is ws:
+            holding.pop(kind, None)
+
     @app.websocket("/duplex/talk")
     async def duplex_talk(ws: WebSocket) -> None:
         """A full-duplex conversation with the model (protocol in duplex_live.py)."""
         if not may_use(ws.headers) or text_only:
             return await ws.close(code=4403)
         await ws.accept()
+        await take_over("duplex", ws)
         app.state.pages += 1
         try:
             await duplex_live.talk(ws, live, app.state.neural, lambda: app.state.neural.status()["connected"], kokoro)
@@ -782,6 +816,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except (RuntimeError, WebSocketDisconnect):
                 pass
         finally:
+            let_go("duplex", ws)
             app.state.pages -= 1
             app.state.page_left = time.monotonic()
             try:
@@ -795,6 +830,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not may_use(ws.headers) or text_only:
             return await ws.close(code=4403)
         await ws.accept()
+        await take_over("face", ws)
         neural: NeuralAvatar = app.state.neural
         queue = neural.subscribe()
         speaking: asyncio.Task | None = None
@@ -848,6 +884,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             if speaking:
                 speaking.cancel()
             neural.unsubscribe(queue)
+            let_go("face", ws)
             app.state.pages -= 1
             app.state.page_left = time.monotonic()
 

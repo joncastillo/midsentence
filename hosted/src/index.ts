@@ -8,8 +8,9 @@ import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
-import { holderOf, holdsRental, pairAnnounce, pairRoute } from './pair'
-import { destroyRental, enforceLimits, isOperator, keepRental, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
+import { holderOf, pairAnnounce, pairRoute } from './pair'
+import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
+import { describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -1120,6 +1121,31 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
   }
 }
 
+/** The machine shown in this device's header: the one it is using, else one this member rented. */
+async function shownRental(env: Env, user: User) {
+  const all = await listRentals(env)
+  return all.find((r) => !!user.holder && r.holder === user.holder) ?? all.find((r) => r.owner === user.id) ?? null
+}
+
+/** What the header is told: the shown machine as before (fields at the top level), and every machine for choosing one. */
+async function rentalStatus(env: Env, user: User) {
+  await checkStarting(env)
+  const settings = await loadSettings(env)
+  const who = { holder: user.holder ?? '', userId: user.id, isAdmin: user.is_admin }
+  const shown = await shownRental(env, user)
+  const machines = (await listRentals(env)).map((r) => describe(r, who, settings.lifecycle.idle_minutes))
+  const mine = shown ? machines.find((m) => m.id === shown.id) : undefined
+  return {
+    ...(mine ?? publicStatus(null)),
+    can_destroy: mine?.can_destroy ?? false,
+    holds_rental: !!mine?.held_by_me, // only this device treats it as its companion; others keep their own
+    machines,
+    site_machines: await siteKeyRentals(env),
+    max_site_machines: settings.vast.max_site_machines,
+    last_failure: await lastRentalFailure(env),
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -1176,10 +1202,16 @@ export default {
         if (path.startsWith('/api/companion/')) return await companionRoute(path.slice(15), request, env, { holder: '', isAdmin: true, operator: true })
         // The operator's automated test (bearer RUNTIME_KEY) rents, watches and destroys through the same code as the administrator's buttons.
         if (path === '/api/config' || path.startsWith('/api/vast/')) return await vastRoute(path, request, env, { admin: true, operator: true, userId: 0 })
-        if (path === '/api/sophon/status') return json(publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes))
+        if (path === '/api/sophon/status') {
+          const machines = (await listRentals(env)).map((r) => describe(r, { holder: '', userId: 0, isAdmin: true }))
+          return json({ ...(machines.at(-1) ?? publicStatus(null)), machines })
+        }
         if (path === '/api/sophon/stop' && request.method === 'POST') {
-          const done = await destroyRental(env, 'operator test finished')
-          return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+          const id = Number(((await request.json().catch(() => null)) as { id?: unknown } | null)?.id)
+          const r = id ? await rentalById(env, id) : (await listRentals(env)).at(-1) ?? null
+          if (!r) return json(publicStatus(null))
+          const done = await destroyRental(env, r, 'operator test finished')
+          return done.ok ? json(publicStatus(null)) : fail(409, done.detail)
         }
       }
       const user = await sessionUser(request, env)
@@ -1191,28 +1223,49 @@ export default {
       if (path === '/api/config' || path.startsWith('/api/vast/')) {
         return await vastRoute(path, request, env, { admin: user.is_admin, userId: user.id })
       }
-      if (path === '/api/sophon/status') {
-        await checkStarting(env)
-        return json({
-          ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes),
-          can_destroy: user.is_admin || (await rentalOwner(env)) === user.id,
-          // Whether this device uses the rented machine: others keep their own companion while someone else rents.
-          holds_rental: await holdsRental(env, user.holder ?? ''),
-          last_failure: await lastRentalFailure(env),
-        })
+      // Rented machines (rentals.ts; user, 2026-12-12: several at once, any member may use one nobody else is using).
+      if (path === '/api/sophon/status') return json(await rentalStatus(env, user))
+      if (path === '/api/sophon/touch' && request.method === 'POST') {
+        const held = await rentalHeldBy(env, user.holder ?? '')
+        if (held) await touchRental(env, held.id)
+        return json({ ok: true })
       }
-      if (path === '/api/sophon/touch' && request.method === 'POST') return json({ ok: (await touch(env)).success })
-      if (path === '/api/sophon/stop' && request.method === 'POST') {
-        if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can destroy it.')
-        const done = await destroyRental(env, 'pressed Destroy')
-        return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+      if ((path === '/api/sophon/stop' || path === '/api/sophon/keep') && request.method === 'POST') {
+        const b = (await request.json().catch(() => null)) as { id?: unknown; keep?: unknown } | null
+        const r = Number(b?.id) ? await rentalById(env, Number(b?.id)) : await shownRental(env, user)
+        if (!r) return fail(404, 'That machine is no longer rented.')
+        if (!user.is_admin && r.owner !== user.id) return fail(403, `Only the person who rented it, or the administrator, can ${path.endsWith('stop') ? 'destroy' : 'keep'} it.`)
+        if (path.endsWith('stop')) {
+          const done = await destroyRental(env, r, 'pressed Destroy')
+          if (!done.ok) return fail(409, done.detail)
+        } else await keepRental(env, r, b?.keep === true) // Keep: the idle rule leaves it alone; the budget cap still holds
+        return json(await rentalStatus(env, user))
       }
-      // Keep (user, 2026-12-12): the idle rule leaves the machine alone until Keep is pressed again; the budget cap still holds.
-      if (path === '/api/sophon/keep' && request.method === 'POST') {
-        if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can keep it.')
-        const b = (await request.json().catch(() => null)) as { keep?: unknown } | null
-        await keepRental(env, b?.keep === true)
-        return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: true })
+      // Connect to a rented machine: the one asked for, else one this member rented, else one nobody is using. One in use
+      // by another device answers 409 `in_use` unless `evict` is sent (the page asks first: user, 2026-12-12).
+      if (path === '/api/rentals/use' && request.method === 'POST') {
+        const b = (await request.json().catch(() => null)) as { id?: unknown; evict?: unknown } | null
+        const holder = user.holder ?? ''
+        if (!holder) return fail(401, 'Sign in again first.')
+        const all = await listRentals(env)
+        const ready = (r: (typeof all)[number]) => describe(r, { holder, userId: user.id, isAdmin: user.is_admin }).running
+        const pick =
+          all.find((r) => r.id === Number(b?.id)) ??
+          all.find((r) => r.holder === holder) ??
+          all.find((r) => r.owner === user.id && !inUse(r)) ??
+          all.find((r) => !inUse(r) && ready(r)) ??
+          all.find((r) => !inUse(r)) ??
+          all.find((r) => r.owner === user.id) ??
+          all[0]
+        if (!pick) return fail(404, 'No machine is rented just now. Rent one first.')
+        const got = await takeRental(env, pick.id, holder, user.id, b?.evict === true)
+        if (got === 'gone') return fail(404, 'That machine is no longer rented.')
+        if (got === 'in_use') return json({ detail: 'Someone is already using this companion.', in_use: true, id: pick.id }, 409)
+        return json({ ok: true, id: pick.id })
+      }
+      if (path === '/api/rentals/release' && request.method === 'POST') {
+        await releaseRentals(env, user.holder ?? '')
+        return json({ ok: true })
       }
       // Her still picture, when the administrator has made a new face in the Interviewer tab (a JPEG kept in the settings table).
       if (path === '/api/interviewer/face.jpg') {
@@ -1286,7 +1339,7 @@ export default {
         // that holds their pairing code. companion.ts decides; with none, health says so and the rest answer 503.
         return await companionRoute(path.slice(15), request, env, asking(user))
       }
-      if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user, await rentalOwner(env))
+      if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
@@ -1331,7 +1384,9 @@ export default {
     }
   },
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    const idle = (await loadSettings(env)).lifecycle.idle_minutes
     await enforceRental(env)
-    await enforceLimits(env, (await loadSettings(env)).lifecycle.idle_minutes)
+    await enforceRentals(env, idle)
+    await enforceLimits(env, idle) // a machine the PC app rented and told the site about (/api/runtime)
   },
 } satisfies ExportedHandler<Env>

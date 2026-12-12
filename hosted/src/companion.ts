@@ -1,17 +1,13 @@
-// The companion (backend/midsentence/companion.py), reached through this Worker and the private tunnel. It is one program
-// in one of two places, never both at once (the tunnel has one far end):
-//   - the owner's PC: her face and voice, and replies written by the owner's Claude Code. Administrator only.
-//   - a machine rented from the site (remote/companion.sh): her face and voice only. It holds no model key: her lines are
-//     written here, by the site's own models. Any member may use it. It registers with that rental's key
-//     (/api/machine/companion, see rent.ts) and counts only while that rental exists.
-//
-// The companion starts the tunnel itself and tells us a random token made for that run (PUT /api/companion every minute,
-// authorised by RUNTIME_KEY). Only the administrator may use it: her replies are written by the owner's own Claude Code
-// account and her face is drawn by the owner's graphics card. The tunnel has one far end at a time, so the companion is
-// refused while a machine is rented, and it lets go of the tunnel when it hears that.
+// The companion (backend/midsentence/companion.py), reached through this Worker. Three kinds, all at once (user, 2026-12-12):
+//   - the owner's PC, through the private tunnel: her face and voice, and replies written by the owner's Claude Code.
+//     Administrator only. It tells us a random token made for that run (PUT /api/companion every minute, RUNTIME_KEY).
+//   - a member's own companion, through its throwaway tunnel and pairing code (pair.ts).
+//   - machines rented from the site (rentals.ts): her face and voice only, each through a throwaway tunnel of its own. They
+//     hold no model key: her lines are written here, by the site's own models. One device at a time uses each.
 import type { Env } from './index'
-import { isOperator, loadRuntime, touch } from './live'
-import { heldPairing, holdsRental } from './pair'
+import { isOperator } from './live'
+import { heldPairing } from './pair'
+import { companionThere, listRentals, rentalHeldBy, touchRental, type Rental } from './rentals'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
@@ -24,6 +20,7 @@ const RENTED_PATHS = new Set(['duplex', 'health', 'face/start', 'face/stop']) //
 const MAX_BODY = 200_000
 
 type Registration = { token: string; model: string; at: number; rented?: boolean }
+const touch = (env: Env, reg: Target) => (reg.rentalId ? touchRental(env, reg.rentalId) : Promise.resolve(null))
 
 const now = () => Math.floor(Date.now() / 1000)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -32,57 +29,46 @@ async function registered(env: Env): Promise<Registration | null> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(KEY).first<{ value: string }>()
   if (!row) return null
   const r = JSON.parse(row.value) as Registration
-  if (now() - r.at >= FRESH_S) return null
-  const rental = await loadRuntime(env)
-  // One place at a time: a rented machine's companion counts only while that machine exists, the PC's only while none does.
-  return !!r.rented === !!(rental && rental.instance_id > 0) ? r : null
+  // The owner's PC only (a rented machine registered here before 2026-12-12; such a row is ignored).
+  return now() - r.at < FRESH_S && !r.rented ? r : null
 }
 
 /** Who is asking: the signed-in device (pair.ts), whether it is the administrator's, or the operator's own test. */
 export type Who = { holder: string; isAdmin: boolean; operator?: boolean }
-type Target = { rented: boolean; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
+type Target = { rented: boolean; rentalId?: number; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
+
+const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
+const atRental = (r: Rental): Target => ({ rented: true, rentalId: r.id, model: '', fetch: (path, init) => fetch(r.cf_url + path, auth(r.cf_token, init)) })
 
 /**
  * The companion this device may use, first match:
- *  1. the rented machine, for the device that holds its pairing code and nobody else;
+ *  1. the rented machine this device is using (rentals.ts: rented here, or connected to and maybe taken over);
  *  2. a member's own companion, for the device that entered its code (reached at its own tunnel);
- *  3. the owner's PC, for the administrator, while no machine is rented.
+ *  3. the owner's PC, for the administrator. The operator's own tests use the newest rented machine, else the PC.
  */
 async function target(env: Env, who: Who): Promise<Target | null> {
-  const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
-  const reg = await registered(env)
-  if (reg?.rented && (who.operator || (await holdsRental(env, who.holder)))) return { rented: true, model: '', fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
-  // A member's own paired companion has its own tunnel: a rental elsewhere does not take it away (it used to return null here).
+  const held = await rentalHeldBy(env, who.holder)
+  if (held && companionThere(held)) return atRental(held)
+  if (who.operator) {
+    const newest = (await listRentals(env)).filter(companionThere).at(-1)
+    if (newest) return atRental(newest)
+  }
   const mine = await heldPairing(env, who.holder)
   if (mine) return { rented: false, model: mine.model, fetch: (path, init) => fetch(mine.url + path, auth(mine.token, init)) }
-  if (reg && !reg.rented && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
+  const reg = await registered(env)
+  if (reg && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
   return null
-}
-
-/** The rented machine's companion says it is there (rent.ts has checked that the caller is the current rental). */
-export async function machineCompanion(request: Request, env: Env, maxDuplex: string): Promise<Response> {
-  const b = (await request.json().catch(() => null)) as { token?: unknown } | null
-  if (!b || typeof b.token !== 'string' || b.token.length < 24 || b.token.length > 200) return json({ detail: 'a token of at least 24 characters is required' }, 422)
-  const value: Registration = { token: b.token, model: '', at: now(), rented: true }
-  await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify(value)).run()
-  return json({ ok: true, max_duplex: maxDuplex })
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
 export async function companionRegister(request: Request, env: Env): Promise<Response> {
   if (!isOperator(request, env)) return json({ detail: 'Not allowed' }, 403)
   if (request.method === 'DELETE') {
-    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ? AND value NOT LIKE ?').bind(KEY, '%"rented":true%').run() // never the rental's
+    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(KEY).run()
     return json({ ok: true })
   }
   if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
-  const rental = await loadRuntime(env)
-  if (rental && rental.instance_id > 0) {
-    // Only the PC's own registration goes: the rented machine registers under the same key, and deleting it here (the
-    // PC companion asks every minute) left the rental reachable for a few seconds a minute.
-    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ? AND value NOT LIKE ?').bind(KEY, '%"rented":true%').run()
-    return json({ detail: 'A rented machine is using the tunnel.' }, 409)
-  }
+  // Rented machines no longer use this tunnel (each has its own), so the PC is never refused for one.
   const b = (await request.json().catch(() => null)) as { token?: unknown; model?: unknown } | null
   if (!b || typeof b.token !== 'string' || b.token.length < 24 || b.token.length > 200) return json({ detail: 'a token of at least 24 characters is required' }, 422)
   const value: Registration = { token: b.token, model: String(b.model ?? '').slice(0, 40), at: now() }
@@ -101,7 +87,7 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
   const reg = await target(env, who)
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives the interviewer a voice and a face: the lines are written by the site's models." }, 409)
-  if (reg.rented && sub === 'face/start') await touch(env) // loading her face is use: the idle rule counts from here
+  if (reg.rented && sub === 'face/start') await touch(env, reg) // loading her face is use: the idle rule counts from here
   const body = reads ? undefined : await request.text()
   if (body && body.length > MAX_BODY) return json({ detail: 'Too large' }, 413)
   try {
@@ -125,7 +111,7 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
   const reg = await target(env, who)
   if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
-  if (reg.rented) await touch(env)
+  if (reg.rented) await touch(env, reg)
   return reg.fetch('/face', { headers: { Upgrade: 'websocket' } })
 }
 
@@ -134,7 +120,7 @@ export async function companionDuplex(request: Request, env: Env, who: Who): Pro
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
   const reg = await target(env, who)
   if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
-  if (reg.rented) await touch(env)
+  if (reg.rented) await touch(env, reg)
   return reg.fetch('/duplex/talk', { headers: { Upgrade: 'websocket' } })
 }
 

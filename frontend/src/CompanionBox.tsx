@@ -3,7 +3,8 @@ import { Icon } from './Icons'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
-import { useRented } from './RentalHud'
+import { api } from './api'
+import { rentalPool, takeRentedMachine, useRented } from './RentalHud'
 import { companionLink, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 /**
@@ -72,6 +73,12 @@ export function CompanionBox() {
     setLooking(true)
     try {
       let found = link.found || (await findCompanion(2500))
+      // No companion of its own, and machines are rented on the site: use one nobody is using, or ask before evicting
+      // (user, 2026-12-12: anyone may use any rented machine, one person at a time).
+      if (!found && rented === 'none' && rentalPool().machines.some((m) => m.running)) {
+        if (await takeRentedMachine().catch(() => false)) found = await findCompanion(8000)
+        else return
+      }
       if (!found && rented === 'none') {
         // Not running: ask Windows to start it (works where the midsentence:// link is registered), then keep looking.
         launchCompanion()
@@ -88,6 +95,12 @@ export function CompanionBox() {
     }
   }
   const on = !!link.face
+  // A rented machine is let go as well, so it is free for the next person (the renter keeps Destroy and Keep).
+  const letGo = () => {
+    const rentedHere = link.where === 'vast'
+    sleepFace()
+    if (rentedHere) void api.releaseRental().then(() => findCompanion(1500)).catch(() => {})
+  }
   const [chosen, setChosen] = useState(() => (localStorage.getItem('ms.talk.model') ?? '').replace(/^code:/, '')) // the Claude Code model for her lines and the scoring
   const [pairing, setPairing] = useState(false) // a pairing code is in play: this computer's companion has one, or this device holds one
   // Her voice, asked once she is on: the Fish Audio voice chosen for this face, or Kokoro. A rented machine does not say.
@@ -118,7 +131,7 @@ export function CompanionBox() {
         </>
       )}
       {on && (
-        <button className="companion-off" onClick={sleepFace} aria-label="Disconnect" title="Disconnect: unload the face and free the graphics memory">
+        <button className="companion-off" onClick={letGo} aria-label="Disconnect" title={link.where === 'vast' ? 'Disconnect: let go of the rented machine so someone else may use it' : 'Disconnect: unload the face and free the graphics memory'}>
           <span className="btn-text">Disconnect</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>

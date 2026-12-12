@@ -56,6 +56,26 @@ CREATE TABLE IF NOT EXISTS midsentence_runtime (
     details TEXT NOT NULL DEFAULT '{}',  -- JSON: gpu, location, pricing, download and upload price per GB, stage, percent
     report_key TEXT                      -- set when the site rented the machine: the machine's own key for reports and files
 );
+-- Machines rented from the site (user, 2026-12-12: several at once, a shared pool; hosted/src/rentals.ts). One row each,
+-- keyed by the Vast instance. midsentence_runtime above is only for a machine the PC app rented and told the site about.
+CREATE TABLE IF NOT EXISTS midsentence_rentals (
+    id INTEGER PRIMARY KEY,                   -- the Vast instance
+    owner INTEGER NOT NULL DEFAULT 0,         -- the member who rented it
+    own_key TEXT,                             -- their own Vast key, sealed; NULL when rented on the site's key
+    report_key TEXT NOT NULL UNIQUE,          -- the machine's own key for reports, files and registration
+    dph REAL NOT NULL,
+    budget_usd REAL NOT NULL,
+    started_at INTEGER NOT NULL,
+    heartbeat_at INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL,
+    details TEXT NOT NULL DEFAULT '{}',       -- JSON: gpu, location, stage, percent, keep, duplex, price cap...
+    cf_url TEXT NOT NULL DEFAULT '',          -- its companion's throwaway tunnel
+    cf_token TEXT NOT NULL DEFAULT '',        -- that companion's token for this run
+    cf_at INTEGER NOT NULL DEFAULT 0,
+    holder TEXT NOT NULL DEFAULT '',          -- the device using it ('' = nobody)
+    holder_user INTEGER NOT NULL DEFAULT 0,
+    held_at INTEGER NOT NULL DEFAULT 0
+);
 -- Renting from the site: limits the administrator set, the price history for the graph, machines that downloaded too slowly.
 CREATE TABLE IF NOT EXISTS midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS midsentence_price_history (

@@ -9,10 +9,10 @@
 // (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model instead: remote/sophon_v2.sh, face.sh and gate.py are
 // kept in the repository for that, unused here.)
 import type { Env } from './index'
-import { startRentalPair } from './pair'
-import { clearRuntime, destroyRental, IDLE_MINUTES, loadRuntime, rentalVastKey, sealRentalKey, type Runtime } from './live'
+import { holderOf } from './pair'
+import { IDLE_MINUTES, sealRentalKey } from './live'
+import { clearRental, destroyRental, listRentals, registerCompanion, rentalById, rentalByReportKey, siteKeyRentals, vastKeyOf, type Rental } from './rentals'
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
-import { machineCompanion } from './companion'
 import agentSh from '../../remote/hosted_agent.sh'
 import setupSh from '../../remote/companion.sh'
 import watchdogSh from '../../remote/watchdog.sh'
@@ -35,7 +35,7 @@ const random = (bytes = 32) => btoa(String.fromCharCode(...crypto.getRandomValue
 // ---- limits ---------------------------------------------------------------------------------------------------
 
 export type Duplex = 'none' | 'small' | 'mid' | 'large'
-export type Settings = { vast: Limits & { min_sustained_mbps: number }; lifecycle: { budget_cap_usd: number; idle_minutes: number }; companion: { max_duplex: Duplex } }
+export type Settings = { vast: Limits & { min_sustained_mbps: number; max_site_machines: number }; lifecycle: { budget_cap_usd: number; idle_minutes: number }; companion: { max_duplex: Duplex } }
 
 /**
  * config/default.yaml plus what the user set on 2026-12-11 (reliability 94%, bid ceiling $0.70) and 2026-12-12: only cards
@@ -65,6 +65,7 @@ const DEFAULTS: Settings = {
     planned_hours: 1,
     weights_gb: 22, // the face's 8.6 GB and Sophon 4B's 13 GB
     min_sustained_mbps: 400,
+    max_site_machines: 3, // machines on the site's Vast key at once (user, 2026-12-12); a member's own key has no such ceiling
   },
   lifecycle: { budget_cap_usd: 10, idle_minutes: IDLE_MINUTES },
   // The largest full-duplex voice model a companion may run (it picks the largest its card holds, up to this).
@@ -86,7 +87,7 @@ const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_
 const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string[]>> = {
   vast: {
     max_dph_total: [0.05, 3], max_bid_dph: [0.05, 3], max_download_cost_gb: [0, 0.2], max_upload_cost_gb: [0, 0.2], max_storage_cost_gb_month: [0, 5],
-    min_reliability: [0.5, 1], min_host_inet_down_mbps: [0, 10000], min_sustained_mbps: [50, 10000], verified_only: 'bool',
+    min_reliability: [0.5, 1], min_host_inet_down_mbps: [0, 10000], min_sustained_mbps: [50, 10000], verified_only: 'bool', max_site_machines: [1, 10],
   },
   lifecycle: { budget_cap_usd: [0.5, 50], idle_minutes: [5, 240] },
   companion: { max_duplex: ['none', 'small', 'mid', 'large'] },
@@ -259,7 +260,6 @@ async function unlock(request: Request, env: Env): Promise<Response> {
 
 async function rent(request: Request, env: Env, own: boolean, userId: number): Promise<Response> {
   if (!env.VAST_API_KEY || !env.TUNNEL_TOKEN) return fail(503, 'Renting is not set up on the site (a key is missing).')
-  if (await loadRuntime(env)) return fail(409, 'A machine is already rented. Destroy it first.')
   const body = (await request.json().catch(() => null)) as { offer_key?: string; speedtest_only?: boolean; size?: string } | null
   // The PC has a "speed test only" button; here the model download is the speed test, so that request must not rent anything.
   if (body?.speedtest_only) return fail(409, 'On the site the model download is the speed test. Use Rent.')
@@ -267,6 +267,9 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const picked = body?.offer_key ? known[body.offer_key] : undefined
   if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed. Refresh the offers.')
   const settings = await loadSettings(env, body.size)
+  // Several machines may run at once (user, 2026-12-12); on the site's key no more than the ceiling.
+  if (!own && (await siteKeyRentals(env)) >= settings.vast.max_site_machines)
+    return fail(409, `${settings.vast.max_site_machines} machines are already running on the site's Vast key. Connect to one of them, or wait until one is destroyed.`)
   const type = body.offer_key.split(':')[0]
   const offer = await fresh(env, settings.vast, type, picked[0], picked[1])
   if (!offer) return fail(409, 'That machine is no longer on offer. Refresh and pick another.')
@@ -283,12 +286,11 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const me = await vast<{ credit?: number }>(env, 'GET', '/users/current/')
   if (!me.ok || !(Number(me.data?.credit) >= hourlyRate(offer))) return fail(409, 'The Vast balance is below one hour of this machine.')
 
-  const gate = random()
   const reportKey = random()
   const label = `${LABEL}-${random(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
   const made = await vast<{ success?: boolean; new_contract?: number }>(env, 'PUT', `/asks/${offer.id}/`, {
     image: IMAGE, disk: settings.vast.disk_gb, label, runtype: 'ssh_direct', onstart: ONSTART, cancel_unavail: true, ...(bid ? { price: bid } : {}),
-    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, TUNNEL_TOKEN: env.TUNNEL_TOKEN },
+    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey }, // no tunnel key of ours: the machine opens a throwaway tunnel of its own
   })
   if (!made.ok || !made.data?.success || !made.data.new_contract) return fail(502, `Vast did not create the machine: ${made.text}`)
   const t = now()
@@ -296,15 +298,12 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
     gpu: offer.gpu_name, location: offer.geolocation, pricing: isBid ? 'interruptible' : 'on demand', download_usd_gb: offer.inet_down_cost ?? null, upload_usd_gb: offer.inet_up_cost ?? null,
     kind: 'companion', duplex: settings.companion.max_duplex, stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
   })
+  // Whose machine it is, (for a member's own key) the key that can destroy it, and the renting device using it first.
   await env.DB.prepare(
-    'INSERT OR REPLACE INTO midsentence_runtime (id, url, token, model, voice, instance_id, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, report_key) VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)',
+    'INSERT OR REPLACE INTO midsentence_rentals (id, owner, own_key, report_key, dph, budget_usd, started_at, heartbeat_at, last_used_at, details, holder, holder_user, held_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
   )
-    .bind('tunnel', gate, 'Companion: voice and face', 'emma', made.data.new_contract, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, reportKey)
+    .bind(made.data.new_contract, userId, own ? await sealRentalKey(env, env.VAST_API_KEY!) : null, reportKey, hourlyRate(offer), settings.lifecycle.budget_cap_usd, t, t, t, details, await holderOf(request), userId, t)
     .run()
-  // Whose machine it is, and (for a member's own key) the key that can destroy it: clearRuntime removes both.
-  if (userId) await kv(env, 'rental_owner', String(userId))
-  await startRentalPair(env, request, userId) // its pairing code: the renting device uses the machine, alone, until another enters the code
-  if (own) await kv(env, 'rental_key', await sealRentalKey(env, env.VAST_API_KEY!))
   console.log('rented', made.data.new_contract, offer.gpu_name, offer.geolocation, hourlyRate(offer))
   return json(IDLE_STATUS)
 }
@@ -313,20 +312,19 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
 
 const FILES: Record<string, string | ArrayBuffer> = { 'companion.sh': setupSh, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'interviewer.png': portraitPng }
 
-async function machineOf(request: Request, env: Env): Promise<Runtime | null> {
-  const key = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
-  const r = await loadRuntime(env)
-  return r && key && r.report_key && key.length === r.report_key.length && key === r.report_key ? r : null
-}
+const machineOf = (request: Request, env: Env): Promise<Rental | null> => rentalByReportKey(env, /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1])
 
 /** Set-up files and progress reports. 410 tells a machine it is no longer wanted: its watchdog then destroys it. */
 export async function machineRoute(path: string, request: Request, env: Env): Promise<Response> {
   const r = await machineOf(request, env)
-  if (!r) return fail(410, 'This machine is not the current rental.')
+  if (!r) return fail(410, 'This machine is not one of the site\'s rentals.')
   if (path === 'companion' && request.method === 'PUT') {
-    // The duplex size chosen when it was rented; rentals made before that was recorded get the site's setting.
+    // Its companion's throwaway tunnel and this run's token; back goes the duplex size chosen when it was rented.
+    const b = (await request.json().catch(() => null)) as { url?: unknown; token?: unknown } | null
+    const wrong = await registerCompanion(env, r, b?.url, b?.token)
+    if (wrong) return fail(422, wrong)
     const chosen = (JSON.parse(r.details || '{}') as { duplex?: string }).duplex
-    return machineCompanion(request, env, chosen ?? (await loadSettings(env)).companion.max_duplex)
+    return json({ ok: true, max_duplex: chosen ?? (await loadSettings(env)).companion.max_duplex })
   }
   if (path === 'file/face.jpg') {
     // The face the owner chose in the Interviewer tab, when there is one: the machine then animates it, not the built-in portrait.
@@ -355,13 +353,13 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
       d.mbps = Math.round(((p.bytes - Number(d.dl_b0)) * 8) / seconds / 1e6)
       if (Number(d.mbps) < Number(d.min_mbps ?? 0) && p.bytes < MODEL_BYTES * 0.97) {
         await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t).run()
-        await destroyRental(env, `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`)
+        await destroyRental(env, r, `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`)
         return fail(410, 'Too slow; destroyed.')
       }
     }
   }
   // Downloading and loading are not idleness: the idle rule starts counting once the model is ready.
-  await env.DB.prepare(`UPDATE midsentence_runtime SET details = ?, heartbeat_at = ?${stage === 'ready' ? '' : ', last_used_at = ' + t} WHERE id = 1`).bind(JSON.stringify(d), t).run()
+  await env.DB.prepare(`UPDATE midsentence_rentals SET details = ?, heartbeat_at = ?${stage === 'ready' ? '' : ', last_used_at = ' + t} WHERE id = ?`).bind(JSON.stringify(d), t, r.id).run()
   return json({ ok: true })
 }
 
@@ -369,11 +367,11 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
  * A rental that ended badly: the reason is kept for the page (shown for 30 minutes after), the host is kept out of later
  * searches, and the machine is destroyed.
  */
-async function rentalFailed(env: Env, r: Runtime, reason: string): Promise<void> {
+async function rentalFailed(env: Env, r: Rental, reason: string): Promise<void> {
   const d = JSON.parse(r.details || '{}') as { gpu?: string; location?: string; machine_id?: number }
   await kv(env, 'rental_failure', JSON.stringify({ reason, at: now(), gpu: d.gpu ?? '', location: d.location ?? '' }))
   if (d.machine_id) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?, 0, ?)').bind(d.machine_id, now()).run()
-  await destroyRental(env, reason)
+  await destroyRental(env, r, reason)
 }
 
 /** Why the last rental was destroyed by a fault, if that was in the last 30 minutes. */
@@ -384,28 +382,32 @@ export async function lastRentalFailure(env: Env): Promise<{ reason: string; at:
 
 /** While a new machine has not reported, the status page asks Vast at most once a minute instead of waiting for the schedule. */
 export async function checkStarting(env: Env): Promise<void> {
-  const r = await loadRuntime(env)
-  if (!r || r.heartbeat_at > r.started_at) return
-  const d = JSON.parse(r.details || '{}') as { vast_checked?: number }
-  if (now() - (d.vast_checked ?? 0) >= 60) await enforceRental(env)
+  for (const r of await listRentals(env)) {
+    if (r.heartbeat_at > r.started_at) continue
+    const d = JSON.parse(r.details || '{}') as { vast_checked?: number }
+    if (now() - (d.vast_checked ?? 0) >= 60) await enforceOne(env, r)
+  }
 }
 
-/** Rules for a machine this site rented, run on the schedule: price as billed, set-up time, a machine that went quiet or vanished. */
+/** Rules for the machines this site rented, run on the schedule: price as billed, set-up time, a machine that went quiet or vanished. */
 export async function enforceRental(env: Env): Promise<void> {
-  const r = await loadRuntime(env)
-  const vastKey = r ? await rentalVastKey(env) : null
-  if (!r || !r.report_key || !vastKey) return
+  for (const r of await listRentals(env)) await enforceOne(env, r).catch((e) => console.error('rental check failed', r.id, e instanceof Error ? e.message : e))
+}
+
+async function enforceOne(env: Env, r: Rental): Promise<void> {
+  const vastKey = await vastKeyOf(env, r)
+  if (!vastKey) return
   env = { ...env, VAST_API_KEY: vastKey }
   const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number }
-  const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number; status_msg?: string | null } | null }>(env, 'GET', `/instances/${r.instance_id}/`)
+  const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number; status_msg?: string | null } | null }>(env, 'GET', `/instances/${r.id}/`)
   const inst = shown.ok ? shown.data?.instances : undefined
-  if (shown.ok && !inst) return void (await clearRuntime(env)) // gone (outbid, or destroyed elsewhere)
+  if (shown.ok && !inst) return void (await clearRental(env, r.id)) // gone (outbid, or destroyed elsewhere)
   // Until our set-up first reports, only Vast can say what is happening: keep its words for the page, and give up on a
   // host that cannot start the machine (seen 2026-12-12: an image that never began loading).
   const never = r.heartbeat_at <= r.started_at
   if (never && inst) {
     const status = String(inst.actual_status ?? ''), msg = String(inst.status_msg ?? '').slice(0, 300)
-    await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify({ ...d, vast_status: status, vast_msg: msg, vast_checked: now() })).run()
+    await env.DB.prepare('UPDATE midsentence_rentals SET details = ? WHERE id = ?').bind(JSON.stringify({ ...d, vast_status: status, vast_msg: msg, vast_checked: now() }), r.id).run()
     if (/error|fail|unable|could not|cannot/i.test(msg)) return void (await rentalFailed(env, r, `Vast could not start the machine: ${msg}`))
     if (now() - r.started_at > START_MINUTES * 60) {
       return void (await rentalFailed(env, r, status === 'loading'
@@ -414,10 +416,10 @@ export async function enforceRental(env: Env): Promise<void> {
     }
   }
   if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
-  if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, `billing $${inst.dph_total}/h, above the cap`))
-  if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await destroyRental(env, `not ready after ${SETUP_MINUTES} minutes`))
+  if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, r, `billing $${inst.dph_total}/h, above the cap`))
+  if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await destroyRental(env, r, `not ready after ${SETUP_MINUTES} minutes`))
   if (String(d.stage).startsWith('failed') && now() - r.heartbeat_at > 60) return void (await rentalFailed(env, r, `set-up ${d.stage}`))
-  if (now() - r.heartbeat_at > 15 * 60 && now() - r.started_at > 20 * 60) await destroyRental(env, 'the machine stopped reporting')
+  if (now() - r.heartbeat_at > 15 * 60 && now() - r.started_at > 20 * 60) await destroyRental(env, r, 'the machine stopped reporting')
 }
 
 /** /api/vast/* and /api/config for the administrator: the same shapes the PC's screens already use. */
@@ -431,9 +433,12 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
     if (path === '/api/vast/status') return json(IDLE_STATUS)
     // What Vast says about the current rental (administrator): its state and last message, for when it has not reported yet.
     if (path === '/api/vast/machine' && who.admin) {
-      const r = await loadRuntime(env)
+      const id = Number(new URL(request.url).searchParams.get('id'))
+      const r = id ? await rentalById(env, id) : (await listRentals(env)).at(-1) ?? null
       if (!r) return json({ rented: false })
-      const shown = await vast<{ instances?: Record<string, unknown> | null }>(env, 'GET', `/instances/${r.instance_id}/`)
+      const key = await vastKeyOf(env, r)
+      if (!key) return fail(409, 'No Vast key is stored for this machine.')
+      const shown = await vast<{ instances?: Record<string, unknown> | null }>({ ...env, VAST_API_KEY: key }, 'GET', `/instances/${r.id}/`)
       const i = shown.data?.instances ?? {}
       const pick = ['actual_status', 'intended_status', 'cur_state', 'status_msg', 'gpu_name', 'inet_down', 'disk_space', 'start_date']
       return json({ rented: true, since_s: now() - r.started_at, last_report_s: now() - r.heartbeat_at, vast: Object.fromEntries(pick.map((k) => [k, i[k] ?? null])) })

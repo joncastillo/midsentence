@@ -2,14 +2,14 @@
 # Sets up the MidSentence companion on a rented machine: the same program the owner runs on a PC (backend/midsentence/companion.py),
 # started with --replies none. It gives her a voice (Kokoro) and a moving face (SoulX-FlashHead) and nothing else: no language
 # model and no model key is on this machine. Her lines are written by the site and arrive here as text to say.
-#   companion (127.0.0.1:8766) <- its second door (127.0.0.1:8001) <- cloudflared (named tunnel, dials out; the companion starts it)
-# Needs MS_SITE, MS_REPORT_KEY and TUNNEL_TOKEN in the environment. Progress is one line in $DIR/stage (hosted_agent.sh reports it):
+#   companion (127.0.0.1:8766) <- its second door (127.0.0.1:8001) <- cloudflared (a throwaway tunnel of its own, dials out;
+#   the companion starts it and tells the site its address with MS_REPORT_KEY). Needs MS_SITE and MS_REPORT_KEY in the environment. Progress is one line in $DIR/stage (hosted_agent.sh reports it):
 #   installing | downloading models | loading the face | ready | failed: <what>
 set -u
 DIR=/root/midsentence; APP=/root/app; FH=/root/SoulX-FlashHead; V=/root/fh-venv
 say() { echo "$1" > "$DIR/stage"; echo "== $1 ($(date -u +%H:%M:%S))"; }
 fail() { say "failed: $1"; exit 1; }
-[ -n "${TUNNEL_TOKEN:-}" ] || fail "no tunnel token"; [ -n "${MS_REPORT_KEY:-}" ] || fail "no report key"
+[ -n "${MS_REPORT_KEY:-}" ] || fail "no report key"
 say "installing"
 export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300
 try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts (seen 2026-12-11)
