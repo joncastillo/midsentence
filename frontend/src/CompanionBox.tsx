@@ -354,7 +354,7 @@ export function CompanionBox() {
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
-      {!on && !busy && link.hasFace && (
+      {!on && !busy && link.hasFace && !chips && ( // with pills the connections are shown there and a held GPU loads its face by itself (user, 2026-12-13)
         <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
           <span className="btn-text">Connect companion</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
