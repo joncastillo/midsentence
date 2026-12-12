@@ -856,7 +856,7 @@ export function Drill({
     { label: 'Fillers', state: tally ? (tally.fillers >= 3 ? 'bad' : tally.fillers ? 'warn' : 'ok') : 'off', title: tally ? `${tally.fillers} so far` : needCoach },
     { label: 'Pace', state: tally ? (tally.fast >= 2 ? 'bad' : tally.fast ? 'warn' : 'ok') : 'off', title: tally ? (tally.fast ? 'A little fast' : 'Steady') : needCoach },
     { label: 'Eyes', state: camera && face.live ? (face.live.facePresent && face.live.lookingAtCamera ? 'ok' : 'warn') : 'off', title: camera ? 'Looking at the camera' : needCamera },
-    { label: 'Posture', state: camera && face.body ? (face.body.slouching ? 'warn' : 'ok') : 'off', title: camera ? 'Sitting tall' : needCamera },
+    { label: 'Posture', state: camera && face.body?.seen ? (face.body.slouching && face.body.tilted ? 'bad' : face.body.slouching || face.body.tilted ? 'warn' : 'ok') : 'off', title: !camera ? needCamera : face.body && !face.body.seen ? 'Sit back so the camera sees your shoulders' : face.body?.slouching ? 'Sinking: sit back up' : face.body?.tilted ? 'Shoulders tilted: square them to the camera' : 'Sitting tall' },
     { label: 'Hands', state: camera && face.body ? (face.body.touching ? 'warn' : 'ok') : 'off', title: camera ? 'Hands away from your face' : needCamera },
   ]
   // Phones: a swipe to the right from the question panel goes back to the questions (user, 2026-12-12: no back link there).

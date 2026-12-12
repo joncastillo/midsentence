@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { FaceLandmarker, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
-import { baseline, BUSY_SPEED, bodySample, isSlouching, summariseBody, type BodySample, type Point } from './bodyMetrics'
+import { BUSY_SPEED, bodySample, postureNow, summariseBody, type BodySample, type Point } from './bodyMetrics'
 import { absentSample, sampleFromFace, summarise } from './faceMetrics.ts'
 import type { FaceSample, FaceSummary } from './faceMetrics.ts'
 
@@ -83,7 +83,7 @@ async function createBody(): Promise<{ pose: PoseLandmarker; hands: HandLandmark
 const BODY_INTERVAL_MS = 200 // one of pose or hands each time, so each runs every 400 ms
 
 /** What the body is doing right now, for the live coach. */
-export type BodyNow = { touching: boolean; slouching: boolean; fidgeting: boolean }
+export type BodyNow = { touching: boolean; slouching: boolean; fidgeting: boolean; seen: boolean; tilted: boolean }
 
 function cameraErrorStatus(err: unknown): 'blocked' | 'unsupported' {
   const name = err instanceof DOMException ? err.name : ''
@@ -198,6 +198,7 @@ export function useFaceSignals(): {
     let lastPose: Parameters<typeof bodySample>[1] = undefined
     let lastHands: Parameters<typeof bodySample>[2] = []
     let lastLive = -Infinity
+    const session: BodySample[] = [] // every body sample of this camera session, about the last minute: the posture baseline
     let lastStamp = 0
     let armedOn: HTMLVideoElement | null = null
     let frameCallback = 0
@@ -227,9 +228,11 @@ export function useFaceSignals(): {
             lastHands = bodyModels.hands.detectForVideo(video, stamp).landmarks ?? []
             const made = bodySample(t, lastPose, lastHands, bodyBefore)
             bodyBefore = { t, wrists: made.wrists }
-            const kept = bodyRef.current
-            kept?.push(made.sample)
-            setBody({ touching: made.sample.handOnFace, slouching: kept ? isSlouching(made.sample, baseline(kept)) : false, fidgeting: made.sample.handSpeed > BUSY_SPEED })
+            bodyRef.current?.push(made.sample) // the answer's own samples, for its summary
+            session.push(made.sample)
+            while (session.length && session[0].t < t - 60) session.shift()
+            const p = postureNow(made.sample, session)
+            setBody({ touching: made.sample.handOnFace, slouching: p.slouching, fidgeting: made.sample.handSpeed > BUSY_SPEED, seen: p.seen, tilted: p.tilted })
           }
           bodyTurn = bodyTurn === 'pose' ? 'hands' : 'pose'
           return

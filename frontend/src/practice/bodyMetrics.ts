@@ -14,6 +14,8 @@ export type BodySample = {
   neck: number
   /** shoulder width as a share of the picture: grows when you lean in */
   width: number
+  /** height of the shoulder line in the picture (0 top, 1 bottom): grows when you sink in the chair */
+  midY: number
   /** hands in the picture */
   hands: number
   /** a hand at the face or hair */
@@ -42,7 +44,7 @@ export function bodySample(t: number, pose: readonly Point[] | undefined, hands:
   const l = pose?.[11]
   const r = pose?.[12]
   const wrists = hands.map((h) => h[0]).filter(Boolean)
-  if (!nose || !l || !r) return { sample: { t, seen: false, tiltDeg: 0, neck: 0, width: 0, hands: hands.length, handOnFace: false, handSpeed: 0 }, wrists }
+  if (!nose || !l || !r) return { sample: { t, seen: false, tiltDeg: 0, neck: 0, width: 0, midY: 0, hands: hands.length, handOnFace: false, handSpeed: 0 }, wrists }
   const width = Math.hypot(l.x - r.x, l.y - r.y) || 1e-6
   const midY = (l.y + r.y) / 2
   // The picture is not mirrored: the person's left shoulder is on the right. Tilt is only ever reported as a size.
@@ -55,7 +57,7 @@ export function bodySample(t: number, pose: readonly Point[] | undefined, hands:
       const closest = Math.min(...before.wrists.map((b) => Math.hypot(w.x - b.x, w.y - b.y)), Infinity)
       if (Number.isFinite(closest)) handSpeed = Math.max(handSpeed, closest / width / (t - before.t))
     }
-  return { sample: { t, seen: true, tiltDeg, neck: (midY - nose.y) / width, width, hands: hands.length, handOnFace, handSpeed }, wrists }
+  return { sample: { t, seen: true, tiltDeg, neck: (midY - nose.y) / width, width, midY, hands: hands.length, handOnFace, handSpeed }, wrists }
 }
 
 const median = (v: number[]) => (v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0)
@@ -68,6 +70,25 @@ export function baseline(samples: readonly BodySample[]): number {
 }
 
 export const isSlouching = (s: BodySample, base: number) => s.seen && base > 0 && s.neck < base * SLOUCH_DROP
+
+const quantile = (v: number[], q: number) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * q))] : 0)
+const SINK = 0.25 // shoulders this many shoulder widths below your own usual height count as sunk in the chair
+export const TILT_LIVE_DEG = 8
+
+/**
+ * Posture right now, judged against the whole camera session rather than the answer's first seconds (user, 2026-12-13:
+ * "posture not working, it's always green"): the light was green outside answers, blind to sinking in the chair and to a
+ * tilt, and took a slouched start as upright. Upright is your tallest usual neck (the 75th percentile), your usual shoulder
+ * height the higher quarter. Nothing is judged until about three seconds of you have been seen.
+ */
+export function postureNow(s: BodySample, session: readonly BodySample[]): { seen: boolean; slouching: boolean; tilted: boolean } {
+  const seen = session.filter((x) => x.seen)
+  if (!s.seen || seen.length < 6) return { seen: s.seen, slouching: false, tilted: false }
+  const tall = quantile(seen.map((x) => x.neck), 0.75)
+  const usualY = quantile(seen.map((x) => x.midY), 0.25)
+  const sunk = s.midY - usualY > SINK * s.width
+  return { seen: true, slouching: isSlouching(s, tall) || sunk, tilted: Math.abs(s.tiltDeg) >= TILT_LIVE_DEG }
+}
 
 export function summariseBody(samples: readonly BodySample[]): BodySummary | null {
   if (samples.length < 8) return null
