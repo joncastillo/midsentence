@@ -211,6 +211,12 @@ The site chooses, first choice then fallback: **LLM** = the companion (Claude Co
 **face** = the companion, then her still picture; **voice** = the companion (Kokoro on the machine that hosts it), then
 the device's speech. Paid cloud models (OpenAI, Claude) are called by the site with its own keys and only when someone
 picks them; they are never the default and their keys never go to a rented machine.
+**Jobs split between machines** (user, 2026-12-12): while a device holds a rented machine, the face, its voice and the live
+voice stay together there (the live voice feeds the face on that machine); the lines (Claude Code) are always written by the
+device's own companion (the PC for the administrator), never a rented one; hearing goes where the device chose (`hear:<device>`
+in `midsentence_settings`, `GET/POST /api/companion/hear`, default the PC, falling back to the other when the chosen one is
+off). `target(env, who, job)` in `hosted/src/companion.ts`. The companion box's In use now names the machine for each job and
+shows a Your PC | Rented GPU switch for Hearing only when both are connected. Never run against a real rental with the PC on.
 Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
 administrator and `attempt` falls back to Llama when it fails (response field `coached_by`). When Llama does a job the companion
 could have done, the answer carries `fallback_reason` (`whyNot` in `index.ts`: Disconnect pressed, no companion for the device, or the

@@ -46,18 +46,44 @@ const atRental = (r: Rental): Target => ({ rented: true, rentalId: r.id, model: 
  *  2. a member's own companion, for the device that entered its code (reached at its own tunnel);
  *  3. the owner's PC, for the administrator. The operator's own tests use the newest rented machine, else the PC.
  */
-async function target(env: Env, who: Who): Promise<Target | null> {
+async function target(env: Env, who: Who, job: Job = 'face'): Promise<Target | null> {
+  if (job === 'write') return ownCompanion(env, who)
+  if (job === 'hear') {
+    // Hearing goes where the device chose (user, 2026-12-12): its own companion (the PC) unless it picked the rented one.
+    const [own, face] = await Promise.all([ownCompanion(env, who), target(env, who, 'face')])
+    return (await hearWhere(env, who.holder)) === 'rented' ? (face?.rented ? face : own ?? face) : own ?? face
+  }
   const held = await rentalHeldBy(env, who.holder)
   if (held && companionThere(held)) return atRental(held)
   if (who.operator) {
     const newest = (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) // never a member's private machine
     if (newest) return atRental(newest)
   }
+  return ownCompanion(env, who)
+}
+
+/**
+ * Jobs are split between machines (user, 2026-12-12): the face, its voice and the live voice stay together on the rented
+ * machine when the device holds one (the live voice feeds the face there); the lines are always written by the device's
+ * own companion (Claude Code never goes to a rented machine); hearing goes where the device chose.
+ */
+type Job = 'face' | 'write' | 'hear'
+
+/** The device's own companion: one it paired with, else the owner's PC for the administrator. Never a rented machine. */
+async function ownCompanion(env: Env, who: Who): Promise<Target | null> {
   const mine = await heldPairing(env, who.holder)
   if (mine) return { rented: false, model: mine.model, fetch: (path, init) => fetch(mine.url + path, auth(mine.token, init)) }
   const reg = await registered(env)
   if (reg && (who.isAdmin || who.operator)) return { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) }
   return null
+}
+
+const hearKey = (holder: string) => `hear:${holder}`
+/** Where this device wants its answers heard: 'pc' (its own companion, the default) or 'rented'. */
+async function hearWhere(env: Env, holder: string): Promise<'pc' | 'rented'> {
+  if (!holder) return 'pc'
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(hearKey(holder)).first<{ value: string }>()
+  return row?.value === 'rented' ? 'rented' : 'pc'
 }
 
 /** The companion says it is there (PUT, repeated as a heartbeat) or has stopped (DELETE). Operator only. */
@@ -80,11 +106,23 @@ export async function companionRegister(request: Request, env: Env): Promise<Res
 
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
+  if (sub === 'hear') {
+    // GET: where this device's answers are heard; POST {hear: 'pc' | 'rented'}: change it.
+    if (request.method === 'POST') {
+      const b = (await request.json().catch(() => null)) as { hear?: unknown } | null
+      if (b?.hear !== 'pc' && b?.hear !== 'rented') return json({ detail: "hear must be 'pc' or 'rented'" }, 422)
+      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(hearKey(who.holder), b.hear).run()
+    } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
+    const [there, own, face] = await Promise.all([target(env, who, 'hear'), ownCompanion(env, who), target(env, who, 'face')])
+    // own: the device's own companion (the PC) is online; rented: it uses a rented machine. The switch needs both.
+    return json({ hear: await hearWhere(env, who.holder), at: there ? (there.rented ? 'rented' : 'pc') : null, own: !!own, rented: !!face?.rented })
+  }
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
   const reads = READS.has(sub) || DESCRIBED.test(sub)
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
-  const reg = await target(env, who)
+  const writing = sub === 'reply' || sub === 'ask' || sub === 'describe' || DESCRIBED.test(sub)
+  const reg = await target(env, who, writing ? 'write' : 'face')
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives the interviewer a voice and a face: the lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env, reg) // loading her face is use: the idle rule counts from here
@@ -135,7 +173,7 @@ export async function companionDuplex(request: Request, env: Env, who: Who): Pro
  */
 export async function companionWriter(env: Env, who: Who, model = ''): Promise<string | null> {
   if (model === 'off') return null // the device pressed Disconnect
-  const reg = await target(env, who).catch(() => null)
+  const reg = await target(env, who, 'write').catch(() => null)
   if (!reg || reg.rented || !reg.model) return null
   try {
     const r = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) })
@@ -149,8 +187,8 @@ export async function companionWriter(env: Env, who: Who, model = ''): Promise<s
 }
 
 /** The companion's /health for this device, or null (none, or no answer within five seconds). For the page's (i). */
-export async function companionHealth(env: Env, who: Who): Promise<{ model?: string | null; replies?: string; where?: string; duplex?: { running?: boolean; chosen?: string | null; stage?: string | null }; voice?: { name?: string; cloned?: boolean }; face?: object | null } | null> {
-  const reg = await target(env, who).catch(() => null)
+export async function companionHealth(env: Env, who: Who, job: Job = 'face'): Promise<{ model?: string | null; replies?: string; where?: string; duplex?: { running?: boolean; chosen?: string | null; stage?: string | null }; voice?: { name?: string; cloned?: boolean }; face?: object | null } | null> {
+  const reg = await target(env, who, job).catch(() => null)
   if (!reg) return null
   try {
     const r = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) })
@@ -163,7 +201,7 @@ export async function companionHealth(env: Env, who: Who): Promise<{ model?: str
 /** `model`: the Claude Code model the page asked for (sonnet, opus, fable, haiku, codex); the companion's usual one when empty or unknown. */
 export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<{ run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> } | null> {
   if (model === 'off') return null // the device pressed Disconnect
-  const reg = await target(env, who)
+  const reg = await target(env, who, 'write')
   if (!reg || reg.rented || !reg.model) return null
   return {
     run: async (_model, inputs) => {
@@ -189,7 +227,7 @@ export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0)
  */
 export async function companionHear(env: Env, audio: Uint8Array, who: Who): Promise<{ text: string; words: { text: string; start: number; end: number }[] } | null> {
   try {
-    const reg = await target(env, who)
+    const reg = await target(env, who, 'hear')
     if (!reg) return null
     const r = await reg.fetch('/transcribe', {
       method: 'POST',
@@ -211,6 +249,7 @@ export async function companionHear(env: Env, audio: Uint8Array, who: Who): Prom
   }
 }
 /** Whether an answer from this person would be heard by the companion as things stand (for the page's (i)). */
-export async function companionWouldHear(env: Env, who: Who): Promise<boolean> {
-  return !!(await target(env, who).catch(() => null))
+export async function companionWouldHear(env: Env, who: Who): Promise<'pc' | 'rented' | null> {
+  const reg = await target(env, who, 'hear').catch(() => null)
+  return reg ? (reg.rented ? 'rented' : 'pc') : null
 }

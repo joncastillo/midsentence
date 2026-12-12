@@ -3227,3 +3227,8 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 @media (hover: none) { .rental-box:not(.open) .rental-pop { display: none !important; } }
 .rental-pop .rental-close { display: none; float: right; min-height: 2.75rem; padding-inline: var(--space-2); }
 @media (hover: none) { .rental-pop .rental-close { display: inline-flex; align-items: center; } }
+
+/* Which machine does which job, in the companion box's In use now (user, 2026-12-12): hearing is a two-way switch. */
+.rental-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm, 4px); overflow: hidden; }
+.rental-seg button { font: inherit; font-size: 0.85em; padding: 2px 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.rental-seg button.is-on { background: var(--accent); color: var(--on-accent, #fff); }

@@ -113,6 +113,17 @@ export function CompanionBox() {
       .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (emma)'), () => setVoice('Kokoro (emma)'))
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
+  // Which machine does which job (user, 2026-12-12): asked of the site while she is on, and changed from here.
+  const [split, setSplit] = useState<{ hear: 'pc' | 'rented'; at: 'pc' | 'rented' | null; own: boolean; rented: boolean } | null>(null)
+  useEffect(() => {
+    if (!on) return setSplit(null)
+    fetch('/api/companion/hear').then((r) => (r.ok ? r.json() : null)).then(setSplit, () => setSplit(null))
+  }, [on, link.where])
+  const chooseHear = (hear: 'pc' | 'rented') =>
+    void fetch('/api/companion/hear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hear }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setSplit(d), () => {})
+  const here = link.where === 'vast' ? 'rented GPU' : 'your PC'
   const busy = looking || link.waking
   const tone = on ? 'live' : pairing && !busy ? 'pairing' : (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
   const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
@@ -182,18 +193,29 @@ export function CompanionBox() {
           <>
             <strong>In use now</strong>
             <dl className="companion-models">
-              <dt>Runs on</dt>
-              <dd>{link.where === 'vast' ? 'Rented machine' : 'Your PC'}</dd>
               <dt>Lines</dt>
-              <dd>{link.model ? ((link.models.includes(chosen) ? chosen : link.model) === 'codex' ? 'Codex' : `Claude ${cap(link.models.includes(chosen) ? chosen : link.model)} (Claude Code)`) : "The site's models"}</dd>
+              <dd>{split?.own || (link.where !== 'vast' && link.model) ? (link.model ? `${(link.models.includes(chosen) ? chosen : link.model) === 'codex' ? 'Codex' : `Claude ${cap(link.models.includes(chosen) ? chosen : link.model)}`} (Claude Code), your PC` : 'Claude Code, your PC') : "The site's models"}</dd>
               <dt>Voice</dt>
-              <dd>{voice ?? 'Kokoro (emma)'}</dd>
+              <dd>{voice ?? 'Kokoro (emma)'}, {here}</dd>
               <dt>Face</dt>
-              <dd>FlashHead</dd>
+              <dd>FlashHead, {here}</dd>
               <dt>Live voice</dt>
               <dd>{duplexText(link.duplex)}</dd>
               <dt>Hearing</dt>
-              <dd>faster-whisper</dd>
+              <dd>
+                {split?.own && split.rented ? (
+                  // The one job with a choice when both machines are on (user, 2026-12-12); face, voice and live voice stay together.
+                  <span className="rental-seg" role="group" aria-label="Where your answers are heard">
+                    {(['pc', 'rented'] as const).map((w) => (
+                      <button key={w} aria-pressed={split.hear === w} className={split.hear === w ? 'is-on' : ''} onClick={() => chooseHear(w)}>
+                        {w === 'pc' ? 'Your PC' : 'Rented GPU'}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  `faster-whisper, ${split?.at === 'pc' ? 'your PC' : split?.at === 'rented' ? 'rented GPU' : here}`
+                )}
+              </dd>
             </dl>
           </>
         )}
