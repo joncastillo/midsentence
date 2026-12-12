@@ -77,11 +77,13 @@ const DEFAULTS: Settings = {
  * only), small on an RTX 5090 (32 GB), medium on an RTX 6000 Ada (48 GB), large on an RTX PRO 6000 Blackwell (96 GB).
  * Disk and download size follow the model (backend/midsentence/duplex.py sizes them the same way).
  */
-const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_gb: number; weights_gb: number }> = {
+const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_gb: number; weights_gb: number; min_mbps?: number }> = {
   none: { gpu_names: ['RTX 4090'], min_gpu_ram_gb: 23, disk_gb: 60, weights_gb: 9 },
   small: { gpu_names: ['RTX 5090'], min_gpu_ram_gb: 31, disk_gb: 90, weights_gb: 22 },
   mid: { gpu_names: ['RTX 6000Ada'], min_gpu_ram_gb: 47, disk_gb: 120, weights_gb: 30 },
-  large: { gpu_names: ['RTX PRO 6000 WS', 'RTX PRO 6000 S', 'RTX PRO 6000 Max-Q'], min_gpu_ram_gb: 94, disk_gb: 160, weights_gb: 70 },
+  // Ultra downloads about 82 GB (the 29B is 60.3 GB): at least 730 Mb/s, declared and measured, brings it in about 15
+  // minutes (user, 2026-12-12). The others keep the administrator's minimum (400).
+  large: { gpu_names: ['RTX PRO 6000 WS', 'RTX PRO 6000 S', 'RTX PRO 6000 Max-Q'], min_gpu_ram_gb: 94, disk_gb: 160, weights_gb: 70, min_mbps: 730 },
 }
 /** What the page may change, each with the range it must stay inside. Nothing else is writable from the page. */
 const WRITABLE: Record<string, Record<string, [number, number] | 'bool' | string[]>> = {
@@ -106,8 +108,15 @@ export async function loadSettings(env: Env, size?: string | null): Promise<Sett
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
   const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
   if (size && CARDS[size]) companion.max_duplex = size as Settings['companion']['max_duplex']
-  const card = CARDS[companion.max_duplex] ?? CARDS.small
-  return { vast: { ...DEFAULTS.vast, ...saved.vast, ...card, pricing_mode: 'on_demand' }, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
+  const { min_mbps, ...card } = CARDS[companion.max_duplex] ?? CARDS.small
+  const vast = { ...DEFAULTS.vast, ...saved.vast, ...card, pricing_mode: 'on_demand' } as Settings['vast']
+  // For a rental of a given size (offers, rent; not the limits editor, which must show the administrator's own values):
+  // a size that needs a faster line raises both the declared speed an offer must list and the speed test's minimum.
+  if (size !== undefined && min_mbps) {
+    vast.min_sustained_mbps = Math.max(vast.min_sustained_mbps, min_mbps)
+    vast.min_host_inet_down_mbps = Math.max(vast.min_host_inet_down_mbps, min_mbps)
+  }
+  return { vast, lifecycle: { ...DEFAULTS.lifecycle, ...saved.lifecycle }, companion } as Settings
 }
 
 async function patchSettings(request: Request, env: Env): Promise<Response> {
@@ -266,7 +275,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const known = JSON.parse((await kv(env, 'last_offers')) ?? '{}') as Record<string, [number, unknown]>
   const picked = body?.offer_key ? known[body.offer_key] : undefined
   if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed.')
-  const settings = await loadSettings(env, body.size)
+  const settings = await loadSettings(env, body.size ?? null) // null, not undefined: the size's speed minimum applies
   // Several machines may run at once (user, 2026-12-12); on the site's key no more than the ceiling.
   if (!own && (await siteKeyRentals(env)) >= settings.vast.max_site_machines)
     return fail(409, `${settings.vast.max_site_machines} machines are already running on the site's Vast key. Connect to one of them, or wait until one is destroyed.`)
