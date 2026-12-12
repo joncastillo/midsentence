@@ -3426,3 +3426,9 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .app-header .companion-row > .rental-box .chip-kind.working svg { stroke: var(--accent); }
 .app-header .companion-row > .rental-box .chip-kind.off svg { stroke: var(--muted); }
 .app-header .companion-row > .rental-box .rental-timer { font-weight: 500; }
+/* The header on a green glass panel of its own (user, 2026-12-13), the blur on its ::before (never backdrop-filter on a
+   pane itself: it captures the fixed things inside, such as the phone's tab bar). */
+.app-header { position: relative; isolation: isolate; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-rim), 0 10px 30px -12px rgb(0 0 0 / 0.5); padding: var(--space-2) var(--space-3); }
+.app-header::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none; }
+.app-header .companion-bar { background: transparent; box-shadow: none; }
+.app-header .companion-bar::before { content: none; }
