@@ -73,6 +73,7 @@ No real person's voice is cloned without their agreement.
 | MediaPipe face landmarker | Apache-2.0 | Face tracking in the capture step. |
 | CUDA 12.6 toolkit pieces (nvcc, cudart, cccl) | NVIDIA CUDA EULA | Unpacked to `D:\ai_models\splat_poc\cuda-12.6` to build gsplat; not redistributed. |
 | PyTorch 2.14.1, transformers 5.24 | BSD-3-Clause / Apache-2.0 | |
+| VGG16 (torchvision) and LPIPS-VGG weights, via likeness-metrics | BSD-3-Clause code; trained on ImageNet, whose terms restrict commercial use | Image-quality check while training her head. Accepted for this personal, non-commercial app (2026-12-12). |
 
 ## Typefaces and site libraries (2026-12-11)
 
