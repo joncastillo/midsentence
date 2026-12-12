@@ -91,7 +91,7 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   if (!r) return { running: false, kind: null, activity: 'none', percent: null, starting: false, starting_for_s: null, error: null, model: '', voice: '', rental: null }
   const never = r.heartbeat_at <= r.started_at // our set-up has not reported yet: Vast is still starting the machine
   const alive = never || now() - r.heartbeat_at < 180
-  const d = JSON.parse(r.details || '{}') as { vast_status?: string; stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string }
+  const d = JSON.parse(r.details || '{}') as { vast_status?: string; stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string; keep?: boolean }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
   const activity = !alive ? 'not answering' : never ? (d.vast_status === 'loading' ? 'loading the system image' : 'starting the machine') : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
@@ -118,7 +118,8 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
       dph: r.dph,
       cost_usd: Math.round(costSoFar(r) * 1000) / 1000,
       budget_usd: r.budget_usd,
-      idle_destroy_in_s: Math.max(0, idleMinutes * 60 - (now() - r.last_used_at)),
+      keep: !!d.keep, // Keep pressed: the idle rule is off; the budget cap and the safety rules still hold
+      idle_destroy_in_s: d.keep ? null : Math.max(0, idleMinutes * 60 - (now() - r.last_used_at)),
     },
   }
 }
@@ -210,11 +211,23 @@ export async function destroyRental(env: Env, reason: string): Promise<{ ok: boo
   return { ok: true, detail: `Destroyed (${reason}).` }
 }
 
-/** Runs every five minutes: the idle rule and the budget cap hold even when no page and no PC is watching. */
+/** Runs every five minutes: the idle rule and the budget cap hold even when no page and no PC is watching. Keep (user,
+ *  2026-12-12) switches off the idle rule only: the budget cap always destroys. */
 export async function enforceLimits(env: Env, idleMinutes?: number): Promise<void> {
   const r = await loadRuntime(env)
   if (!r) return
   const idle = idleMinutes ?? IDLE_MINUTES
+  const keep = !!(JSON.parse(r.details || '{}') as { keep?: boolean }).keep
   if (costSoFar(r) >= r.budget_usd) await destroyRental(env, 'budget cap')
-  else if (now() - r.last_used_at >= idle * 60) await destroyRental(env, `idle ${idle} minutes`)
+  else if (!keep && now() - r.last_used_at >= idle * 60) await destroyRental(env, `idle ${idle} minutes`)
+}
+
+/** Keep the rented machine through idle time, or let the idle rule have it again (counting from now). */
+export async function keepRental(env: Env, keep: boolean): Promise<void> {
+  const r = await loadRuntime(env)
+  if (!r) return
+  const d = { ...JSON.parse(r.details || '{}'), keep }
+  // Letting go counts the idle time from now (not from before it was kept); keeping it is not use.
+  if (keep) await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify(d)).run()
+  else await env.DB.prepare('UPDATE midsentence_runtime SET details = ?, last_used_at = ? WHERE id = 1').bind(JSON.stringify(d), now()).run()
 }

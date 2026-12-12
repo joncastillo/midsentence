@@ -190,6 +190,7 @@ export const api = {
   sophonStatus: () => json<SophonStatus>('/api/sophon/status'),
   sophonStart: () => post<SophonStatus>('/api/sophon/start'),
   sophonStop: () => post<SophonStatus>('/api/sophon/stop'),
+  sophonKeep: (keep: boolean) => post<SophonStatus>('/api/sophon/keep', { keep }),
   avatarStop: () => post<unknown>('/api/avatar/stop'),
   avatarTestSpeech: () => post<unknown>('/api/avatar/test-speech'),
   avatarInterrupt: () => post<unknown>('/api/avatar/interrupt'),

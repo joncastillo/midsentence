@@ -3198,3 +3198,7 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .saved-detail > .saved-back { order: 10; align-self: flex-start; }
 .feedback-actions > .next-question { order: 9; margin-left: auto; }
 .actions.pager { display: flex; justify-content: space-between; }
+
+/* Keep the rented machine through idle time (user, 2026-12-12): a full-width button in its details. */
+.rental-pop .rental-keep { width: 100%; margin-top: var(--space-2); min-height: 2.25rem; font-size: var(--fs-sm); justify-content: center; }
+.rental-pop .rental-keep.is-on { border-color: var(--warn); color: var(--warn); }

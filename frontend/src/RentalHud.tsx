@@ -141,6 +141,7 @@ type Rented = {
   activity: string // 'downloading models', 'loading the model', 'idle', 'in conversation'...
   percent: number | null
   idleDestroyInS: number | null
+  keep?: boolean // Keep pressed: the idle rule is off, the budget cap still destroys
 }
 
 const perGb = (v: number | null) => (v === null ? 'unknown' : v === 0 ? 'free' : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(3)}/GB`)
@@ -150,7 +151,7 @@ const BUSY = new Set(['idle', 'in conversation', 'ready'])
  * The box beside the signed-in name whenever a GPU is rented, so a running bill is never out of sight.
  * Always visible: state dot, timer, Destroy. Hover, focus or tap shows the rest.
  */
-function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unknown>) | null }) {
+function RentalBox({ r, onDestroy, onKeep }: { r: Rented; onDestroy: (() => Promise<unknown>) | null; onKeep?: ((keep: boolean) => Promise<unknown>) | null }) {
   const [, setTick] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -227,8 +228,29 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
         <div className="rental-bar budget" aria-hidden="true">
           <i style={{ width: `${Math.max(1, Math.min(100, (cost / r.budgetUsd) * 100))}%` }} />
         </div>
-        {r.idleDestroyInS !== null && !working && (
-          <p className="muted">{r.activity === 'in conversation' ? 'Stays on while you talk.' : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
+        {r.keep ? (
+          <p className="muted">Kept on: idle time does not destroy it. It is destroyed at the ${r.budgetUsd.toFixed(0)} cap, or when you press Destroy.</p>
+        ) : (
+          r.idleDestroyInS !== null && !working && (
+            <p className="muted">{r.activity === 'in conversation' ? 'Stays on while you talk.' : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
+          )
+        )}
+        {onKeep && (
+          <button
+            className={`rental-keep ${r.keep ? 'is-on' : ''}`}
+            aria-pressed={!!r.keep}
+            disabled={busy}
+            title={r.keep ? 'Let the idle rule destroy it again (15 minutes from now if nobody talks to it)' : `Do not destroy it when idle. Billing goes on ($${r.dph.toFixed(2)}/h) until the $${r.budgetUsd.toFixed(0)} cap or Destroy.`}
+            onClick={() => {
+              setBusy(true)
+              setError(null)
+              onKeep(!r.keep)
+                .catch((e: Error) => setError(e.message))
+                .finally(() => setBusy(false))
+            }}
+          >
+            {r.keep ? 'Let it switch off when idle' : 'Keep it running'}
+          </button>
         )}
         {error && <p className="error">{error}</p>}
       </div>
@@ -237,7 +259,7 @@ function RentalBox({ r, onDestroy }: { r: Rented; onDestroy: (() => Promise<unkn
 }
 
 type HostedRental = {
-  started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number
+  started_at: number; dph: number; cost_usd: number; budget_usd: number; idle_destroy_in_s: number | null; keep?: boolean
   gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; download_mbps?: number | null
 }
 type Failure = { reason: string; at: number; gpu: string; location: string }
@@ -285,9 +307,10 @@ export function HostedRentalBox({ canDestroy }: { canDestroy: boolean }) {
       r={{
         startedAt: x.started_at, dph: x.dph, costUsd: null, budgetUsd: x.budget_usd, gpu: x.gpu ?? '', location: x.location ?? '',
         pricing: x.pricing ?? 'on demand', downloadUsdGb: x.download_usd_gb ?? null, uploadUsdGb: x.upload_usd_gb ?? null, downloadMbps: x.download_mbps ?? null,
-        activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s,
+        activity: status.activity ?? 'idle', percent: status.percent ?? null, idleDestroyInS: x.idle_destroy_in_s, keep: !!x.keep,
       }}
       onDestroy={mayDestroy ? () => api.sophonStop().then((s) => setStatus(s as HostedStatus)) : null}
+      onKeep={mayDestroy ? (keep) => api.sophonKeep(keep).then((s) => setStatus((old) => ({ ...(s as HostedStatus), last_failure: old?.last_failure ?? null }))) : null}
     />
   )
 }

@@ -345,7 +345,9 @@ owner's custom face reaches it as `/api/machine/file/face.jpg`. **One place at a
 is rented the companion is that machine, never the PC as well (`registered()` in `hosted/src/companion.ts`, `bridgeHealth`
 in the page). Offers are now 16 to 32 GB cards (`DEFAULTS.gpu_names` in `rent.ts`), 60 GB disk; the 8.6 GB download is the
 speed test. A cron destroys the machine at the budget cap or after 15 idle minutes (user, 2026-12-12; a connected face counts as use);
-the header's Destroy asks first.
+the header's Destroy asks first. "Keep it running" in the rental box's details (user, 2026-12-12; renter or administrator,
+`POST /api/sophon/keep`, `keep` in the runtime's details) switches off only the idle rule; the budget cap, the price
+check, a failed start and a machine that stopped reporting still destroy it. Letting go counts the idle time from then.
 A machine Vast cannot start (an error from Vast, or no report from our set-up after 12 minutes, `START_MINUTES`; seen
 2026-12-12: a host that never began loading the image) is destroyed by `enforceRental`, its host blocklisted, and the reason
 shown for 30 minutes (`rental_failure`, `last_failure` in `/api/sophon/status`; "Last rental failed" in the header). Until the

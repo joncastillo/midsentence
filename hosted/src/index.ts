@@ -9,7 +9,7 @@ import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, type Who } from './companion'
 import { holderOf, pairAnnounce, pairRoute } from './pair'
-import { destroyRental, enforceLimits, isOperator, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
+import { destroyRental, enforceLimits, isOperator, keepRental, loadRuntime, publicStatus, relay, rentalOwner, runtimeRoute, touch } from './live'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -1200,6 +1200,13 @@ export default {
         if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can destroy it.')
         const done = await destroyRental(env, 'pressed Destroy')
         return done.ok ? json(publicStatus(await loadRuntime(env))) : fail(409, done.detail)
+      }
+      // Keep (user, 2026-12-12): the idle rule leaves the machine alone until Keep is pressed again; the budget cap still holds.
+      if (path === '/api/sophon/keep' && request.method === 'POST') {
+        if (!user.is_admin && (await rentalOwner(env)) !== user.id) return fail(403, 'Only the person who rented it, or the administrator, can keep it.')
+        const b = (await request.json().catch(() => null)) as { keep?: unknown } | null
+        await keepRental(env, b?.keep === true)
+        return json({ ...publicStatus(await loadRuntime(env), (await loadSettings(env)).lifecycle.idle_minutes), can_destroy: true })
       }
       // Her still picture, when the administrator has made a new face in the Interviewer tab (a JPEG kept in the settings table).
       if (path === '/api/interviewer/face.jpg') {
