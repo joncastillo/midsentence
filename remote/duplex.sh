@@ -49,8 +49,9 @@ small)
   wait $DL || fail "download (download.log)"
   # Its memory shares are measured for a 24 GB card (about 21 GB in all); on a larger card the same gigabytes, so the
   # rest stays free for her face and for hearing.
-  F=$(awk -v c="$CARD" 'BEGIN { f = 24 / c; if (f > 1) f = 1; printf "%.3f", f }')
-  awk -v f="$F" '/gpu_memory_utilization:/ { match($0, /[0-9.]+$/); v = substr($0, RSTART) * f; sub(/[0-9.]+$/, sprintf("%.3f", v)) } { print }' \
+  # Each stage keeps its share in gigabytes plus 0.5 GB of headroom (2026-12-12, RTX 5090: the talker's exactly scaled
+  # share left its KV cache 0.44 GiB, a hair under the 4096-token window, and the server refused to start).
+  awk -v c="$CARD" '/gpu_memory_utilization:/ { match($0, /[0-9.]+$/); v = substr($0, RSTART); if (c > 24) v = (v * 24 + 0.5) / c; sub(/[0-9.]+$/, sprintf("%.3f", v)) } { print }' \
     config/sophon_realtime_flash_4b.yaml > config/sophon_realtime_flash_4b_ms.yaml || fail "config"
   echo "$M" > "$DIR/model_dir"; echo plain > "$DIR/voice_style"
   wait_for_face
@@ -86,6 +87,9 @@ for i in $(seq 360); do                                    # up to 30 minutes
   grep -q "is ready: ws://" "$DIR/serve.log" 2> /dev/null && { say "ready"; exit 0; }
   grep -q "Application startup complete" "$ROOT/sophon-realtime/flash/logs/server_8100.log" 2> /dev/null && { say "ready"; exit 0; }
   [ "$SIZE" = small ] || kill -0 $SERVE 2> /dev/null || fail "the model stopped while loading (serve.log)"
+  # The small model's start.sh runs the server in the background and says so when it exits (2026-12-12: a crash at load
+  # went unnoticed and the stage read "loading" for half an hour).
+  grep -q "server exited" "$DIR/serve.log" 2> /dev/null && fail "the model stopped while loading: $(sed 's/\x1b\[[0-9;]*m//g' "$ROOT/sophon-realtime/flash/logs/server_8100.log" 2> /dev/null | grep -E 'Error:' | tail -n 1 | cut -c1-160)"
   sleep 5
 done
 fail "the model did not load in 30 minutes"

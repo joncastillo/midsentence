@@ -482,7 +482,8 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
       if (!key) return fail(409, 'No Vast key is stored for this machine.')
       const shown = await vast<{ instances?: Record<string, unknown> | null }>({ ...env, VAST_API_KEY: key }, 'GET', `/instances/${r.id}/`)
       const i = shown.data?.instances ?? {}
-      const pick = ['actual_status', 'intended_status', 'cur_state', 'status_msg', 'gpu_name', 'inet_down', 'disk_space', 'start_date']
+      // The SSH address too (administrator only, user, 2026-12-12): to read a machine's own logs when it misbehaves.
+      const pick = ['actual_status', 'intended_status', 'cur_state', 'status_msg', 'gpu_name', 'inet_down', 'disk_space', 'start_date', 'ssh_host', 'ssh_port', 'public_ipaddr']
       return json({ rented: true, since_s: now() - r.started_at, last_report_s: now() - r.heartbeat_at, vast: Object.fromEntries(pick.map((k) => [k, i[k] ?? null])) })
     }
     if (path.startsWith('/api/vast/blocklist/') && !who.admin) return fail(403, 'Only the administrator can do this.')
