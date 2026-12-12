@@ -101,15 +101,15 @@ export function CompanionBox() {
   }, [on])
   const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   const busy = looking || link.waking
-  const tone = pairing && !busy ? 'pairing' : on || (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = pairing && !busy ? (on ? 'Pairing on, face loaded' : 'Pairing on') : on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const tone = on ? 'live' : pairing && !busy ? 'pairing' : (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
+  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''}`} tabIndex={0} ref={boxRef}>
       {state && (
         <>
           <span className={`rental-dot ${tone}`} aria-hidden="true" />
           {/* A phone has no room for the words: it shows this short form after the dot instead. */}
-          <span className="companion-state" role="status" data-short={pairing && !busy ? 'Pairing' : on ? 'On' : ''}>{state}</span>
+          <span className="companion-state" role="status" data-short={on ? 'On' : pairing && !busy ? 'Pairing' : ''}>{state}</span>
           {!pairing && !on && !busy && link.found && !link.hasFace && (
             <span className="claude-mark" title="Claude Code connected" aria-hidden="true">
               <Icon name="claude" />

@@ -162,16 +162,24 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
                     return
         await ws.send_text(json.dumps({"type": "started", "voice_rate": 24000, "face": face}))
 
+        async def ask(text: str, instructions: str | None = None) -> None:
+            # Sophon-Realtime v2 answers response.create only with something to answer ("nothing to answer: send audio +
+            # input_audio_buffer.commit, or conversation.item.create with input_text, before response.create", seen
+            # 2026-12-12 on a rented card): a bare response.create left her silent.
+            await model.send(json.dumps({"type": "conversation.item.create", "item": {
+                "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}))
+            await model.send(json.dumps({"type": "response.create", **({"response": {"instructions": instructions}} if instructions else {})}))
+
         async def speak_words(text: str) -> None:
             text = text.strip()[:1500]
             if text:
-                await model.send(json.dumps({"type": "response.create", "response": {
-                    "instructions": f"Say exactly the following words, word for word, and nothing else: {text}"}}))
+                say = f"Say exactly the following words, word for word, and nothing else: {text}"
+                await ask(say, say)
 
         if isinstance(first.get("first"), str):
             await speak_words(first["first"])
         elif first.get("begin"):   # she opens the conversation as her instructions say
-            await model.send(json.dumps({"type": "response.create"}))
+            await ask("Please begin.")
 
         # Her voice into the face in real time (the face worker's timeline is the clock), as /face does with Kokoro.
         pace = {"start": None, "sent": 0, "rate": 24000}
