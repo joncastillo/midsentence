@@ -359,6 +359,13 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
+  if (stage.startsWith('failed')) {
+    // Its set-up gave up and will not try again: destroy it on this report, not when the set-up time runs out
+    // (user, 2026-12-12: a failure must not keep billing; seen: "failed: weights" kept reporting for 40 minutes).
+    // The host is not blocked: a set-up that fails is usually ours to fix (that one was our download command).
+    await setupFailed(env, r, typeof p.detail === 'string' && p.detail.trim() ? `set-up ${stage}: ${p.detail.trim().slice(0, 240)}` : `set-up ${stage}`)
+    return fail(410, 'Set-up failed; destroyed.')
+  }
   if (stage === 'ready' && d.ready_at === undefined) d.ready_at = t // set-up reports count as use; a conversation is anything after this
   d.stage = stage
   d.percent = null
@@ -396,6 +403,13 @@ async function rentalFailed(env: Env, r: Rental, reason: string): Promise<void> 
   const d = JSON.parse(r.details || '{}') as { gpu?: string; location?: string; machine_id?: number }
   await kv(env, 'rental_failure', JSON.stringify({ reason, at: now(), gpu: d.gpu ?? '', location: d.location ?? '' }))
   if (d.machine_id) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?, 0, ?)').bind(d.machine_id, now()).run()
+  await destroyRental(env, r, reason)
+}
+
+/** A set-up that gave up: the reason is kept for the page and the machine destroyed, but its host is not blocked. */
+async function setupFailed(env: Env, r: Rental, reason: string): Promise<void> {
+  const d = JSON.parse(r.details || '{}') as { gpu?: string; location?: string }
+  await kv(env, 'rental_failure', JSON.stringify({ reason, at: now(), gpu: d.gpu ?? '', location: d.location ?? '' }))
   await destroyRental(env, r, reason)
 }
 
@@ -443,7 +457,9 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
   if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
   if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, r, `billing $${inst.dph_total}/h, above the cap`))
   if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await rentalFailed(env, r, `not ready after ${SETUP_MINUTES} minutes (stuck at ${d.stage || 'starting'})`))
-  if (String(d.stage).startsWith('failed') && now() - r.heartbeat_at > 60) return void (await rentalFailed(env, r, `set-up ${d.stage}`))
+  // A failed set-up is destroyed on its report; this catches one whose report was lost. Its reporter keeps running, so
+  // waiting for it to go quiet (as before 2026-12-12) waited for the set-up time to run out.
+  if (String(d.stage).startsWith('failed')) return void (await setupFailed(env, r, `set-up ${d.stage}`))
   if (now() - r.heartbeat_at > 15 * 60 && now() - r.started_at > 20 * 60) await destroyRental(env, r, 'the machine stopped reporting')
 }
 

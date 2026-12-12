@@ -20,7 +20,7 @@ try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub
 say "downloading"
 # Both sets of files at once, each with many parallel streams.
 export HF_XET_HIGH_PERFORMANCE=1
-try "$V/bin/hf" download Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir models/SoulX-FlashHead-1_3B --max-workers 16 > "$DIR/face_download.log" 2>&1 &
+try "$V/bin/hf" download Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" --include "VAE_LTX/*" --local-dir models/SoulX-FlashHead-1_3B --max-workers 16 > "$DIR/face_download.log" 2>&1 &
 A=$!
 try "$V/bin/hf" download facebook/wav2vec2-base-960h --local-dir models/wav2vec2-base-960h --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
 B=$!

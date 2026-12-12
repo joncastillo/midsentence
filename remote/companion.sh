@@ -8,7 +8,11 @@
 set -u
 DIR=/root/midsentence; APP=/root/app; FH=/root/SoulX-FlashHead; V=/root/fh-venv
 say() { echo "$1" > "$DIR/stage"; echo "== $1 ($(date -u +%H:%M:%S))"; }
-fail() { say "failed: $1"; exit 1; }
+fail() {   # what failed, and (when a log is named) its last error line, which the site shows; the site then destroys the machine
+  say "failed: $1"
+  [ -n "${2:-}" ] && grep -a -i -E "error|not found|denied|no space|refused|timed out" "$DIR/$2" 2> /dev/null | tail -n 1 | sed "s/\x1b\[[0-9;]*m//g" | cut -c1-300 > "$DIR/why"
+  exit 1
+}
 # What is running right now, one file a job in $DIR/tasks (user, 2026-12-12: "Installing" alone is not transparent enough);
 # hosted_agent.sh sends them with each report and the page lists them under the stage.
 mkdir -p "$DIR/tasks"; rm -f "$DIR/tasks"/*
@@ -34,9 +38,10 @@ say "fetching the face model's code"
 (cd "$FH" && git checkout -q 8ca0f753181ec972eb6eff8455638f0878a74317) || fail "checkout"
 say "downloading models"
 export HF_XET_HIGH_PERFORMANCE=1
-hfget() { uvx --from "huggingface_hub[cli]" hf download "$@"; }   # the download tool, needs no install of ours
+hfget() { uvx --from "huggingface_hub==2.7.0" hf download "$@"; }   # the download tool, needs no install of ours. Pinned: a new
+# release changed how --include reads its patterns and every machine failed its download (2026-12-12); move it on purpose.
 # About 8.5 GB. The site measures this download (with the packages beside it): a machine that is too slow is destroyed.
-job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16 > "$DIR/face_download.log" 2>&1 &
+job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" --include "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16 > "$DIR/face_download.log" 2>&1 &
 A=$!
 job wav2vec "downloading the speech features model" try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
 B=$!
@@ -76,9 +81,9 @@ job torch "installing PyTorch for the face (about 3 GB)" try uv pip install --py
 # mediapipe 0.10.9 is no longer published, the nccl pin contradicts torch 2.7.1, and the newest xfuser needs a newer torch.
 grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed -e "s/^mediapipe==.*/mediapipe>=0.10.9/" -e "s/^xfuser.*/xfuser==0.4.3/" > /tmp/fh-req.txt
 job face_pkgs "installing the face's packages" try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
-wait $A || fail "weights"; wait $B || fail "wav2vec"
-wait $VOICE || fail "her voice's files (voice_download.log)"
-wait $SYNC || fail "the app's packages (app_sync.log)"
+wait $A || fail "weights" face_download.log; wait $B || fail "wav2vec" face_download2.log
+wait $VOICE || fail "her voice's files" voice_download.log
+wait $SYNC || fail "the app's packages" app_sync.log
 # Where the app finds her face model and her portrait. The owner's own face (Interviewer tab), when the site has one, wins.
 mkdir -p "$APP/data/avatar" "$APP/config"
 printf 'avatar:\n  worker_python: %s\n  worker_dir: %s\n' "$PY" "$FH" > "$APP/config/local.yaml"
@@ -87,7 +92,7 @@ cp "$DIR/interviewer.png" "$APP/data/avatar/interviewer.png" || fail "no portrai
 cd "$APP"
 # Her voice: the Kokoro files are already here (downloaded above); one sentence now loads it once.
 say "loading her voice"
-try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice (voice.log)"
+try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice" voice.log
 say "loading the face"
 # From here the companion writes the stage itself: "ready" once her face is loaded and connected.
 MS_FACE_JPEG_QUALITY=72 nohup uv run --project backend --no-dev python -m midsentence.companion --replies none --rented --stage-file "$DIR/stage" --site "$MS_SITE" > "$DIR/companion.log" 2>&1 < /dev/null &

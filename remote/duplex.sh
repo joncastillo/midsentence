@@ -14,7 +14,8 @@ fail() { say "failed: $1"; exit 1; }
 try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts
 export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300 HF_XET_HIGH_PERFORMANCE=1
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh || fail "uv"
-hfget() { uvx --from "huggingface_hub[cli]" hf download "$@"; }   # the download tool, needs no install of ours
+hfget() { uvx --from "huggingface_hub==2.7.0" hf download "$@"; }   # the download tool, needs no install of ours. Pinned: a new
+# release changed how --include reads its patterns and every machine failed its download (2026-12-12); move it on purpose.
 # Pins the CUDA compiler to the headers torch ships (the install pulls a newer compiler and the voice model's start-up
 # build then stops with "CUDA compiler and CUDA toolkit headers are incompatible"; seen on the PC and on 2026-12-11).
 pin_nvcc() {

@@ -28,6 +28,7 @@ while true; do
     case "$ds" in downloading*|installing*) t="$t, $(gb "$(du -sb /root/sophon 2> /dev/null | cut -f1)") GB so far" ;; esac
     detail="$detail${detail:+; }$t"
   fi
+  case "$stage" in failed*) detail=$(cat "$DIR/why" 2> /dev/null) ;; esac   # why it failed, for the page
   detail=$(printf '%s' "$detail" | tr -d '"\\' | tr '\n\r\t' '   ')
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST -H "Authorization: Bearer $MS_REPORT_KEY" -H 'Content-Type: application/json' \
     -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0},\"face_bytes\":${face:-0},\"face\":\"$(cat "$DIR/face_stage" 2> /dev/null)\",\"detail\":\"$detail\"}" "$MS_SITE/api/machine/report")
