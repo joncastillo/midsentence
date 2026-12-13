@@ -1,6 +1,6 @@
 // The coach on the hosted address: Cloudflare Workers AI transcribes the answer and scores it against the rubric.
 // The prompts are the ones in backend/midsentence/practice/coach.py; keep the two in step.
-import stickers from '../../frontend/src/stickers.json'
+import stickers from '../../frontend/src/stickers.json' with { type: 'json' }
 import type { Delivery, Word } from './delivery'
 
 export const TRANSCRIBE_MODEL = '@cf/openai/whisper-large-v3-turbo'
