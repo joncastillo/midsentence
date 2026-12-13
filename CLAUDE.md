@@ -168,7 +168,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried
   only on made-up landmark numbers, never on a webcam.
 - **Live coach** (Practice, a checkbox once a question has started; `practice/liveCoach.ts`): while you answer, the
-  recording is cut into 8 s stretches, each transcribed; fillers, rushing (over 195 words a minute twice) and looking away
+  recording is cut into 8 s stretches, each transcribed; fillers (the evaluation's own list since 2026-12-13: sounds,
+  "you know", "kind of", "actually", "basically", a set-off "like"...; user: "actually is a filler word"), rushing (over 195 words a minute twice) and looking away
   (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
   most twice a question. Likeable and convincing (user, 2026-12-12: "interrupt, correct and advise"), checked first, each
   stop saying what went wrong and what to do instead: two harsh words about other people ("useless", "toxic", "blame"), three

@@ -149,6 +149,11 @@ const RESULT_WORDS = new Set([
 ]);
 
 const SOUND = /^(u+h*m*|e+r+m*|a+h+|e+h+|h+m+|m+h*m+)$/;
+// The same words the evaluation counts (delivery.py / delivery.ts), under the same names, so the live count and the
+// scored count can be put side by side (user, 2026-12-13: "actually is a filler word that should be detected").
+const FILLER_PAIRS = new Set(["you know", "i mean", "sort of", "kind of", "so yeah", "or something"]);
+const CRUTCHES = new Set(["basically", "literally", "actually", "honestly", "obviously"]);
+const NOT_FILLER_BEFORE_LIKE = new Set(["i", "would", "looks", "feels", "seems", "felt", "looked", "you", "we", "they"]);
 const norm = (w: string) => w.toLowerCase().replace(/[^a-z']/g, "");
 
 /** Adds one transcribed stretch: filler sounds and phrases, whether it was rushed, hedges, harsh words, "we" and "I", proof. */
@@ -172,7 +177,12 @@ export function addWords(t: Tally, words: TimedWord[]): void {
     (t.heard[what] = (t.heard[what] ?? 0) + 1),
     (t.heardAll[what] = (t.heardAll[what] ?? 0) + 1)
   );
+  // `said` drops nothing but empty words, so its positions match `words` and `raw` once those are filtered the same way.
+  const timed = words.filter((w) => norm(w.text));
+  const spoken = timed.map((w) => w.text.trim());
+  let skip = -1;
   said.forEach((w, i) => {
+    if (i <= skip) return;
     if (SOUND.test(w))
       note(
         w.startsWith("u") || w.startsWith("e")
@@ -181,11 +191,18 @@ export function addWords(t: Tally, words: TimedWord[]): void {
             ? "ah"
             : "hmm",
       );
-    else if (
-      (w === "know" && said[i - 1] === "you") ||
-      (w === "mean" && said[i - 1] === "i")
-    )
-      note(w === "know" ? "you know" : "I mean");
+    else if (i + 1 < said.length && FILLER_PAIRS.has(`${w} ${said[i + 1]}`)) {
+      note(`${w} ${said[i + 1]}`);
+      skip = i + 1;
+    } else if (CRUTCHES.has(w)) note(w);
+    else if (w === "like") {
+      // A filler "like" is set off by commas or pauses; "I like", "looks like" usually is not (as delivery.ts).
+      const setOff = spoken[i].endsWith(",") || (i > 0 && spoken[i - 1].endsWith(","));
+      const paused =
+        (i > 0 && timed[i].start - timed[i - 1].end > 0.25) ||
+        (i + 1 < timed.length && timed[i + 1].start - timed[i].end > 0.25);
+      if (setOff || (paused && !NOT_FILLER_BEFORE_LIKE.has(said[i - 1] ?? ""))) note("like");
+    }
   });
   const real = said.filter((w) => !SOUND.test(w)).length;
   const seconds = words.length
