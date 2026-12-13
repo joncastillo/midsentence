@@ -132,7 +132,7 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
                 const on = e.target.checked
                 void fetch('/api/splat/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rental: xfer.machine?.id, project: project || which, on }) }) // a GPU sent nothing yet has no project open: the one chosen to send
                   .then((r) => r.json())
-                  .then((d: { finish?: typeof finish; detail?: string }) => (d.detail ? setError(d.detail) : setFinish(d.finish ?? null)))
+                  .then((d: { finish?: typeof finish; detail?: string }) => (d.detail ? setError(d.detail) : (setError(''), setFinish(d.finish ?? null))))
               }}
             />
             <span className="sw-finish-text">
