@@ -1,4 +1,4 @@
-"""SQLite access. One connection per call site; WAL so the recorder and API can write concurrently."""
+"""SQLite access. One connection per call site; WAL so the API and the rental manager's ticker can write at once."""
 
 from __future__ import annotations
 

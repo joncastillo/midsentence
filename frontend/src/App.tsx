@@ -20,9 +20,6 @@ import { ProfileScreen } from './profile/ProfileScreen'
 const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
-const PHASE: Partial<Record<Screen, string>> = {
-}
-
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
   Practice: { label: 'Generic Questions', short: 'Generic', icon: 'practice' },
@@ -37,8 +34,7 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('Custom') // the app opens on Customized questions (user, 2026-12-12)
-  // Each tab has its own picture behind it (index.css reads data-screen).
-// Cards and panels arrive one after another on every tab (user, 2026-12-11): whatever is added to the page together is
+  // Cards and panels arrive one after another on every tab (user, 2026-12-11): whatever is added to the page together is
   // given its turn in page order, before the browser starts the animations (App.css, `arrive`).
   useEffect(() => {
     const ONE = '.panel, .section-card, .home-title, .regen-wrap, .graph-row, .question, .saved-item, .pane-tabs, .pane-select, .face-pick, .project, .doc-field, .her-stage, .interview-actions, .saved-split, .saved-totals'
@@ -51,12 +47,16 @@ export default function App() {
             n.querySelectorAll<HTMLElement>(ONE).forEach((e) => fresh.add(e))
           }
       if (fresh.size < 2) return
-      const inOrder = [...fresh].filter((e) => !e.closest('.modal') && !e.matches('.home-progress')) // the progress panel keeps its place at the end.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      // In page order; the progress panel keeps its place at the end.
+      const inOrder = [...fresh]
+        .filter((e) => !e.closest('.modal') && !e.matches('.home-progress'))
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
       inOrder.forEach((e, i) => e.style.setProperty('--arrive', `${60 + Math.min(i, 12) * 110}ms`))
     })
     watch.observe(document.body, { childList: true, subtree: true })
     return () => watch.disconnect()
   }, [])
+  // Each tab has its own picture behind it (index.css reads data-screen).
   useLayoutEffect(() => {
     document.documentElement.dataset.screen = screen
   }, [screen])
@@ -217,7 +217,6 @@ export default function App() {
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
           {screen === 'Mock interview' && <InterviewScreen />}
           {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
-          {PHASE[screen] && <p className="panel muted">{PHASE[screen]}</p>}
         </main>
 
         {admin && health && <OrphanCheck activeId={status?.rental?.instance_id ?? null} />}

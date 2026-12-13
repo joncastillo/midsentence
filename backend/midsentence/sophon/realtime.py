@@ -1,7 +1,7 @@
-"""Client for Sophon-Realtime's /v1/realtime WebSocket (OpenAI-Realtime-style events; details in CLAUDE.md).
+"""Client for Sophon-Realtime's /v1/realtime WebSocket (OpenAI-Realtime-style events; details in docs/REFERENCE.md).
 
 Input is float32 LE mono at 16 kHz; the server rejects anything else. Output audio is PCM16 mono, 24 kHz by default.
-The v2 build's exact input format is still to be confirmed on a real instance (Phase 3).
+The v2 build's exact input format has not been confirmed against this client on a real instance.
 """
 
 from __future__ import annotations

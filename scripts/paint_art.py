@@ -1,6 +1,6 @@
 """Paints the practice pictures with Krea 2 in the owner's ComfyUI: one per section, group and question.
 
-    uv run --project backend python scripts/paint_art.py [--only id,id] [--redo] [--limit N]
+    uv run --project backend python scripts/paint_art.py [--only id,id] [--redo] [--limit N] [--dark]
 
 Each picture is a modern digital illustration of the situation the question is about, with no words and no recognisable people. Saved as
 frontend/public/art/<id>.jpg (sections by id, groups as g_<id>, questions by id); the list of what exists is written to
@@ -14,6 +14,7 @@ import json
 import secrets
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -41,7 +42,7 @@ STYLE_DARK = ("Modern professional digital illustration for a business product i
               "simple features. ")
 
 
-def scene(kind: str, title: str, n: int, dark: bool = False) -> str:
+def scene(kind: str, title: str, dark: bool = False) -> str:
     """What the picture shows is the situation itself, so it says at a glance what the practice is about."""
     about = {"section": f"a job interview practice session on the theme '{title}': a candidate speaking with an interviewer across a table",
              "group": f"a workplace moment that plainly shows '{title}'",
@@ -72,7 +73,6 @@ def paint(text: str) -> Image.Image:
 
 
 def main() -> None:
-    import urllib.parse  # noqa: F401 - used in paint
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="")
     ap.add_argument("--redo", action="store_true")
@@ -90,14 +90,14 @@ def main() -> None:
     out = OUT / "dark" if a.dark else OUT
     out.mkdir(parents=True, exist_ok=True)
     made = 0
-    for n, (name, kind, title) in enumerate(jobs):
+    for name, kind, title in jobs:
         file = out / f"{name}.jpg"
         if (only and name not in only) or (file.exists() and not a.redo and not only):
             continue
         if a.limit and made >= a.limit:
             break
         started = time.time()
-        paint(scene(kind, title, n, a.dark)).resize((960, 606), Image.LANCZOS).save(file, "JPEG", quality=80, optimize=True, progressive=True)
+        paint(scene(kind, title, a.dark)).resize((960, 606), Image.LANCZOS).save(file, "JPEG", quality=80, optimize=True, progressive=True)
         made += 1
         print(f"{name}: {time.time() - started:.0f} s, {file.stat().st_size // 1024} KB", flush=True)
     have = sorted(p.stem for p in OUT.glob("*.jpg"))
@@ -108,5 +108,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    import urllib.parse
     main()

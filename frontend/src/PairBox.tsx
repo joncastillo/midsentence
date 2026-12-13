@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { findCompanion, HERE } from './interview/companion'
 
-type Pairing = { holding: 'vast' | 'pc' | null; paired?: boolean; rental_code: string | null; rental_in_use: boolean }
+type Pairing = { holding: 'vast' | 'pc' | null; paired?: boolean }
 
 const spaced = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`
 
@@ -10,9 +10,9 @@ const LAST = 'midsentence_pair_code'
 const AUTO = 'midsentence_pair_auto' // the code of this computer's own companion that was claimed without asking
 
 /**
- * Pairing, inside the companion's hover panel (user, 2026-12-11: no button or popup of its own). A companion has a pairing
- * code: a member's own, made when it starts in pairing mode (read here from the one on this computer), and a rented
- * machine's, made when it is rented. The panel shows the code; entering one on another device moves the use there.
+ * Pairing, inside Companion settings (user, 2026-12-11: no button or popup of its own). A companion started in pairing
+ * mode has a code (read here from the one on this computer; rented machines have none). The panel shows the code;
+ * entering one on another device moves the use there.
  * `onState` tells the companion box whether pairing is in play, so it can say "Pairing on".
  */
 export function PairBox({ onState }: { onState: (on: boolean) => void }) {
@@ -52,7 +52,7 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
     const t = setInterval(load, 60000)
     return () => clearInterval(t)
   }, [])
-  const own = pairing?.rental_code ?? local
+  const own = local
   // Holding a rented machine is not pairing (user, 2026-12-12: the box read "Pairing on" while the face reconnected).
   const on = !!(own || pairing?.paired || pairing?.holding === 'pc')
   useEffect(() => onState(on), [on, onState])
@@ -80,7 +80,7 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
       <strong>Pairing</strong>
       {own && (
         <p className="pair-own">
-          <span>{pairing?.rental_code ? "The rented machine's code" : "This computer's companion"}</span>
+          <span>This computer's companion</span>
           <b className="pair-code">{spaced(own)}</b>
         </p>
       )}
@@ -101,7 +101,6 @@ export function PairBox({ onState }: { onState: (on: boolean) => void }) {
           </button>
         </p>
       )}
-      {!pairing?.holding && pairing?.rental_in_use && <p className="muted">A rented machine is in use on another device. Enter its code to move it here.</p>}
       <form
         className="pair-enter"
         onSubmit={(e) => {

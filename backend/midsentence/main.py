@@ -4,25 +4,24 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from typing import Any
-
 from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from . import __version__
-from .config import PROMPTS_DIR, AppConfig, Secrets, load_config, save_overrides
 from .auth import _session_user, current_user, require_admin
 from .auth import router as auth_router
 from .avatar.neural import NeuralAvatar
 from .avatar.service import router as avatar_router
 from .avatar.service import ws_router as avatar_ws_router
+from .config import AppConfig, Secrets, load_config, save_overrides
 from .interview.session import router as interview_router
+from .practice.routes import router as practice_router
 from .sophon.local import LocalSophon
 from .sophon.local import router as sophon_router
-from .practice.routes import router as practice_router
 from .store.db import init_db
 from .vast.manager import RentalManager
 from .vast.routes import router as vast_router
@@ -91,11 +90,6 @@ def patch_config(patch: dict[str, Any]) -> AppConfig:
     except ValidationError as e:
         raise HTTPException(422, detail=e.errors(include_url=False, include_input=False)) from e
     return app.state.config
-
-
-@app.get("/api/prompts", dependencies=[Depends(require_admin)])
-def prompts() -> dict[str, str]:
-    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(PROMPTS_DIR.glob("*.md"))}
 
 
 # The built interface, served by the backend itself so one local port is enough (the Vite dev server is for development only).

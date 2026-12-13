@@ -188,7 +188,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
     )
   }
 
-  // The groups to write: those whose questions do not match the resume, job description and context as they are now.
+  // The groups to write: those whose questions do not match the job description and notes as they are now.
   // (The PC app does not say, so there every group counts.)
   const due = data.course.sections
     .filter((s) => s.kind === 'generated')

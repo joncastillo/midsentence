@@ -66,7 +66,7 @@ export type CompanionFace = {
   close(unload?: boolean): void
 }
 
-/** Loads her face on the PC's graphics card (about twenty seconds the first time) and opens the connection to it. */
+/** Her face falls behind on the PC: another program is using its graphics card. */
 export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and the still picture."
 /** The same on a rented machine (user, 2026-12-12: the PC's wording showed there): nothing of the person's to stop. */
 export function gpuBusyRented(duplexLoading: boolean, duplexRunning = false): string {
@@ -98,6 +98,7 @@ export function deviceBusy(): boolean {
   return lateness.length >= 8 && lateness.reduce((a, b) => a + b, 0) / lateness.length > 150
 }
 
+/** Loads her face on the companion's graphics card (about twenty seconds the first time) and opens the connection to it. */
 export async function openCompanionFace(wanted: () => boolean = () => true, onLost: (why?: string) => void = () => {}, onPace: (slow: boolean) => void = () => {}): Promise<CompanionFace | null> {
   type State = { connected: boolean; error: string | null }
   let face = await post<State>('/face/start')

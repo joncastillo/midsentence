@@ -18,7 +18,6 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from ..config import REPO_ROOT, AppConfig, Secrets
@@ -217,7 +216,7 @@ class RentalManager:
                 credit = await client.credit()
                 if credit < offer_logic.hourly_rate(candidates[0]):
                     raise RentalRefused(f"Vast credit ${credit:.2f} is below one hour of rental")
-                key, pub = ensure_keypair(cfg.paths.resolve(cfg.paths.data_dir) / "keys")
+                _, pub = ensure_keypair(cfg.paths.resolve(cfg.paths.data_dir) / "keys")
                 if not any(pub.split()[1] in (k.get("key") or k.get("public_key") or "") for k in await client.list_ssh_keys()):
                     await client.add_ssh_key(pub)
                     self._log("registered the app's SSH public key with Vast")
@@ -239,7 +238,7 @@ class RentalManager:
         except RentalRefused as e:
             self.phase, self.message = "failed", str(e)
             self._log(f"refused: {e}")
-        except Exception as e:  # noqa: BLE001 - never leave a paid instance behind on an unexpected error
+        except Exception as e:  # never leave a paid instance behind on an unexpected error
             log.exception("rental failed")
             self.message = f"error: {e}"
             self._log(self.message)
@@ -502,7 +501,7 @@ class RentalManager:
             await asyncio.sleep(1)
             try:
                 await self._tick()
-            except Exception:  # noqa: BLE001 - the safety loop must survive anything
+            except Exception:  # the safety loop must survive anything
                 log.exception("tick failed")
 
     async def _tick(self) -> None:

@@ -1,7 +1,8 @@
-"""The interviewer's voice for the practice drill: local text-to-speech (Kokoro 82M through onnxruntime, Apache-2.0).
+"""The interviewer's Kokoro voice: local text-to-speech (Kokoro 82M through onnxruntime, Apache-2.0).
 
-Used when no voice model is connected: the question and the coach's feedback are synthesised here and sent to the
-interviewer like any other speech. Nothing leaves this machine. The model files (about 350 MB) are fetched once.
+The PC app's practice drill speaks its questions and feedback with it; the companion speaks her lines with it (the face,
+/speak, the live voice's set lines), with a cloned voice pack when one is chosen (clonevoice.py). Nothing leaves this
+machine. The model files (about 350 MB) are fetched once.
 """
 
 from __future__ import annotations

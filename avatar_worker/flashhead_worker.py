@@ -18,7 +18,7 @@ Worker -> client
              {"type": "pong", "t": <echo>}
              {"type": "stopped", "dropped_ms", "epoch"}   slices with a lower "epoch" were cut before the interruption
     binary   one message per slice: uint32 LE header length, JSON header, PCM16 audio of the slice, JPEG frames
-             header = {"slice", "first_frame", "frames": [jpeg sizes], "audio_bytes", "gen_ms", "speech", "queued_ms"}
+             header = {"slice", "first_frame", "frames": [jpeg sizes], "audio_bytes", "gen_ms", "speech", "queued_ms", "epoch"}
 
 The model renders fixed slices (24 frames = 0.96 s at 25 fps) and needs the whole slice of audio first, so the worker
 owns the timeline: speech is placed on it as it arrives, a slice is rendered as soon as its time has passed, and the

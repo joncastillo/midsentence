@@ -8,7 +8,8 @@ together. It listens on 127.0.0.1 only, there are no accounts, and only the page
 
 Phone access: it also starts the project's private tunnel (cloudflared, token in data/keys) and tells the site a random
 token made for this run, so the site's administrator can use the same companion from a page open on another device.
-A rented machine runs the same program with a throwaway tunnel of its own (--rented), so the two never collide.
+A rented machine runs the same program (--rented) with a tunnel of its own: one of the owner's rent tunnels the site hands
+out, else a throwaway one (pair_loop), so the two never collide.
 `--no-tunnel` keeps everything on this computer.
 """
 
@@ -69,6 +70,11 @@ class Ask(BaseModel):
 
 class FaceWish(BaseModel):
     description: str = Field(min_length=3, max_length=600)
+    # The draw form's choices (portrait.SHOTS, Plain background, Business suit, Natural light only).
+    shot: str = Field(default="shoulders", pattern="^(close|shoulders|quarter)$")
+    plain: bool = False
+    suit: bool = False
+    daylight: bool = False
 
 
 class VoiceChoice(BaseModel):
@@ -128,8 +134,8 @@ def send_voice_sample(http: httpx.Client, kept: str, voice_file: Path | None, tr
 def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, told: dict | None = None,
                 voice_file: Path | None = None) -> None:
     """The owner's PC: keeps the site told that this companion is here, and the project's own tunnel up while the site
-    accepts it. The two keys are files in data/keys and the site is told with the operator key. (Rented machines used this
-    tunnel too until 2026-12-12; each now has a throwaway one of its own: pair_loop.)
+    accepts it. The two keys are files in data/keys and the site is told with the operator key. Rented machines never use
+    this tunnel: each has one of its own (pair_loop).
     """
     keys = REPO_ROOT / "data" / "keys"
     exe = shutil.which("cloudflared")
@@ -222,8 +228,9 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
     (`cloudflared tunnel --url`, no account) and a pairing code. The site is told the code, the tunnel's address and this
     run's token every minute (PUT /api/pair); whoever enters the code on the site is relayed here, nobody else.
 
-    On a machine the site rented (`rented_key`, that rental's own key; user, 2026-12-12) there is no code: the site is told
-    the address and token at /api/machine/companion, and lets any member connect to it, one at a time."""
+    On a machine the site rented (`rented_key`, that rental's own key; user, 2026-12-12) there is no code: the tunnel is one
+    of the owner's rent tunnels when the site has one free (/api/machine/tunnel), else a throwaway one; the site is told the
+    address and token at /api/machine/companion, and lets any member connect to it, one at a time."""
     exe = shutil.which("cloudflared")
     if not exe:
         print("Phone access: off (install cloudflared to use this companion from a phone).", flush=True)
@@ -376,7 +383,7 @@ def _quietly(job, *args) -> None:
     """A warm-up that may fail without harm (the real call reports it)."""
     try:
         job(*args)
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.debug("warm-up failed", exc_info=True)
 
 
@@ -470,8 +477,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             try:
                 door = await asyncio.start_server(through, "127.0.0.1", tunnel_port)
                 if rented:
-                    # A throwaway tunnel of its own, told to the site with this rental's key (MS_REPORT_KEY, from the
-                    # site's start-up script). No tunnel key of the project's is on a rented machine.
+                    # A tunnel of its own (one of the owner's rent tunnels, else a throwaway one), told to the site with
+                    # this rental's key (MS_REPORT_KEY, from the site's start-up script). The PC's tunnel keys are never
+                    # on a rented machine.
                     threading.Thread(target=pair_loop, args=(site, "", token, stop, tunnel_port, "", os.environ.get("MS_REPORT_KEY", ""), told), daemon=True).start()
                 elif pairing:
                     threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
@@ -641,7 +649,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
             try:
                 text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device)
-            except Exception as e:  # noqa: BLE001 - most often the card ran out of memory
+            except Exception as e:  # most often the card ran out of memory
                 if cfg.practice.transcribe_device == "cpu":
                     raise
                 log.warning("transcription on the card failed (%s); trying the processor", type(e).__name__)
@@ -796,7 +804,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         try:
             pcm, rate = kokoro(body.text)
             frames = mouth.curves(pcm, rate)
-        except Exception as e:  # noqa: BLE001 - the page says it could not
+        except Exception as e:  # the page says it could not
             raise HTTPException(502, detail=f"Could not make that line here: {type(e).__name__}") from e
         return {"audio": base64.b64encode(splatmaker.wav_bytes(pcm, rate)).decode(), "fps": splatmaker.FPS,
                 "names": splatmaker.ARKIT, "frames": frames}
@@ -823,8 +831,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # The PNG as it is: the page scales it down itself for the still picture it stores on the site.
         return {"png": base64.b64encode(path.read_bytes()).decode(), "custom": custom.exists()}
 
-    # ---- Her voice: one from Fish Audio's library (free model) instead of the built-in Kokoro one. Same rule as her face:
-    # only a page on this computer may ask.
+    # ---- Her voice: one from Fish Audio's library (free model) instead of the built-in Kokoro one. Unlike her faces, the
+    # site relays /voice, /voice/list and /voice/use for the administrator (hosted/src/companion.ts), so it can be chosen
+    # from a phone.
     voice_file = original.parent / "voice.json"
 
     # Each face has its own voice (user, 2026-12-11): the voice chosen while a face is in use is kept beside that face
@@ -985,7 +994,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         pack, _ = spoken_voice()
         try:
             pcm, rate = await asyncio.to_thread(kokoro, body.text, pack)
-        except Exception as e:  # noqa: BLE001 - the page falls back to its own voice
+        except Exception as e:  # the page falls back to its own voice
             raise HTTPException(502, detail=f"Could not speak here: {type(e).__name__}") from e
         out = io.BytesIO()
         with wave.open(out, "wb") as w:
@@ -1012,7 +1021,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 portrait.starting()
             if await asyncio.to_thread(portrait.start, a.comfy_start, a.comfy_dir, a.comfy_wait_s, cfg.paths.resolve("data/logs/comfyui.log")):
                 log.info("face: started ComfyUI for a new portrait")
-            name, path = await asyncio.to_thread(portrait.create, body.description, candidates)
+            name, path = await asyncio.to_thread(portrait.create, body.description, candidates, 600, body.model_dump(exclude={"description"}))
         except portrait.PortraitError as e:
             raise HTTPException(502, detail=str(e)) from e
         return {"id": name, **picture(path)}
@@ -1133,7 +1142,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
         async def say(text: str) -> None:
             # Sentence by sentence: the first is heard while the rest are still being made.
-            p, started, sent, rate = cfg.practice, None, 0, 24000
+            started, sent, rate = None, 0, 24000
             for part in [s for s in SENTENCE.split(text.strip()[:1500]) if s.strip()]:
                 made = time.perf_counter()
                 picked, pcm = fishvoice.chosen(voice_file), b""

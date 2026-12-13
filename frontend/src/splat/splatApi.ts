@@ -52,12 +52,6 @@ function where(): Promise<string> {
   })()
   return base
 }
-/** Forget where to ask (the splat job moved to another companion). */
-export function splatMoved() {
-  base = null
-  urls.forEach((u) => URL.revokeObjectURL(u))
-  urls.clear()
-}
 
 export async function splatApi<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch((await where()) + path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

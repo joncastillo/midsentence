@@ -279,9 +279,19 @@ function VoicePicker({ face, changed }: { face: string | null; changed: () => vo
 
 const START = 'A person in their mid thirties with dark hair, a calm attentive expression, wearing a charcoal blazer over a white top.'
 
-/** The administrator's page for who the interviewer is: her face (made with Krea on the PC) and, later, her voice. */
+/** The administrator's page for who the interviewer is: her face (drawn by Krea on the PC, or a trained splat head) and her voice. */
 export function InterviewerScreen() {
   const [wish, setWish] = useState(START)
+  // The draw form's choices (user, 2026-12-13), kept on this device: the shot, and three boxes (portrait.py SHOTS, PLAIN,
+  // SUIT, DAYLIGHT on the companion).
+  type Look = { shot: 'close' | 'shoulders' | 'quarter'; plain: boolean; suit: boolean; daylight: boolean }
+  const [look, setLookNow] = useState<Look>(() => ({ shot: 'shoulders', plain: false, suit: false, daylight: false, ...(JSON.parse(localStorage.getItem('ms.facelook') ?? '{}') as Partial<Look>) }))
+  const setLook = (change: Partial<Look>) =>
+    setLookNow((l) => {
+      const next = { ...l, ...change }
+      localStorage.setItem('ms.facelook', JSON.stringify(next))
+      return next
+    })
   const [made, setMade] = useState<Made[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState<'create' | 'use' | null>(null)
@@ -378,7 +388,7 @@ export function InterviewerScreen() {
       try {
         for (let i = 1; i <= DRAWS; i++) {
           setDrawing(i)
-          const p = await companion<Picture>('/face/create', { description: wish })
+          const p = await companion<Picture>('/face/create', { description: wish, ...look })
           if (p.id) got.push(p.id)
           setFresh([...got])
           if (i === 1) setPicked(p.id ?? null)
@@ -452,6 +462,25 @@ export function InterviewerScreen() {
             <textarea rows={4} maxLength={600} value={wish} onChange={(e) => setWish(e.target.value)} />
           </label>
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
+          <div className="face-look">
+            <label title="How much of the person the picture shows. Head and shoulders suits the moving face best.">
+              <span className="eyebrow">Shot</span>
+              <select value={look.shot} onChange={(e) => setLook({ shot: e.target.value as Look['shot'] })}>
+                <option value="close">Face close-up</option>
+                <option value="shoulders">Head and shoulders</option>
+                <option value="quarter">Quarter body (waist up)</option>
+              </select>
+            </label>
+            <label title="A plain light grey background, even when the description names a place">
+              <input type="checkbox" checked={look.plain} onChange={(e) => setLook({ plain: e.target.checked })} /> Plain background
+            </label>
+            <label title="The interviewer wears a tailored business suit">
+              <input type="checkbox" checked={look.suit} onChange={(e) => setLook({ suit: e.target.checked })} /> Business suit
+            </label>
+            <label title="Soft natural daylight only: no studio lights or lamps">
+              <input type="checkbox" checked={look.daylight} onChange={(e) => setLook({ daylight: e.target.checked })} /> Natural light only
+            </label>
+          </div>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
               {busy === 'create' ? `Drawing ${drawing} of ${DRAWS}: ${Math.round((100 * (drawing - 1 + (step?.stage === 'done' ? 0 : (step?.frac ?? 0)))) / DRAWS)}%` : made.length ? 'Draw three more' : 'Draw three faces'}
@@ -494,7 +523,7 @@ export function InterviewerScreen() {
         { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
         {
           id: 'faces',
-          label: 'Selection', // was Faces; the last part (user, 2026-12-13)
+          label: 'Selection', // the last part (user, 2026-12-13)
           node: (
       <section className="panel face-maker">
         <div className="face-made">

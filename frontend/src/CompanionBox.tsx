@@ -9,12 +9,6 @@ import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
-/**
- * The header's switch for the companion: the program that gives her a moving face and her own voice. It runs on the
- * owner's PC, or on a machine rented from the site (then the site writes her lines); never both at once. Connected once
- * here, she is used by Practice and by the mock interview alike, and stays loaded while you move between them.
- */
-/** `gpu`: the rented GPU's box while it sets up, shown just before (+) (user, 2026-12-13). */
 /** The one line that installs and starts a companion on a computer (user, 2026-12-13), for that computer's system. */
 function InstallLine() {
   const windows = /Windows/i.test(navigator.userAgent)
@@ -40,6 +34,12 @@ function InstallLine() {
   )
 }
 
+/**
+ * The header's companions: the programs that give her a moving face, her own voice and Claude Code's lines. The owner's
+ * PC, paired computers and machines rented from the site may all run at once, each doing the jobs chosen for it. Connected
+ * once here, she is used by Practice and by the mock interview alike, and stays loaded while you move between them.
+ * `gpu`: the rented GPU's box while it sets up, shown just before (+) (user, 2026-12-13).
+ */
 export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   const link = useCompanion()
   const rented = useRented()
@@ -234,8 +234,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''} ${adding ? 'adding' : ''} ${chips ? 'has-chips' : ''}`} tabIndex={0} ref={boxRef}>
       {chips && team && (
-        // Headed COMPANION (user, 2026-12-13); one pill a companion, naming the jobs it does now; a tap opens Companion settings, where each job can move. Each has
-        // its own red disconnect; the rented one also its time, cost and Destroy (user, 2026-12-12).
+        // Headed COMPANION (user, 2026-12-13); one pill a companion, naming the jobs it does now. A tap opens its details
+        // card, which holds Disconnect and, for a rented one, its time, cost, Keep and Destroy.
         <span className="chip-group">
           <span className="chip-row">
         {team.companions.map((c) => {

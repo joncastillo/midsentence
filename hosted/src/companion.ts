@@ -2,8 +2,9 @@
 //   - the owner's PC, through the private tunnel: her face and voice, and replies written by the owner's Claude Code.
 //     Administrator only. It tells us a random token made for that run (PUT /api/companion every minute, RUNTIME_KEY).
 //   - a member's own companion, through its throwaway tunnel and pairing code (pair.ts).
-//   - machines rented from the site (rentals.ts): her face and voice only, each through a throwaway tunnel of its own. They
-//     hold no model key: her lines are written here, by the site's own models. One device at a time uses each.
+//   - machines rented from the site (rentals.ts): her face and voice only, each through one of the owner's rent tunnels
+//     (reached privately, slotPath) or a throwaway tunnel of its own. They hold no model key: her lines are written here,
+//     by the site's own models. One member at a time uses each.
 import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
@@ -14,13 +15,13 @@ const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the
 const KEY = 'companion'
 const FRESH_S = 150
 // voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
-const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'prepare', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe', 'speak'])
+const PATHS = new Set(['health', 'warm', 'reply', 'ask', 'prepare', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe', 'speak'])
 const DESCRIBED = /^describe\/[0-9a-f]{16}$/ // GET: how a project description from its code is getting on
-const READS = new Set(['duplex', 'health', 'voice', 'voice/list'])
-const RENTED_PATHS = new Set(['duplex', 'health', 'face/start', 'face/stop']) // a rented machine writes no replies
+const READS = new Set(['health', 'voice', 'voice/list'])
+const RENTED_PATHS = new Set(['health', 'face/start', 'face/stop']) // a rented machine writes no replies
 const MAX_BODY = 200_000
 
-type Registration = { token: string; model: string; at: number; rented?: boolean }
+type Registration = { token: string; model: string; at: number }
 const touch = (env: Env, reg: Target) => (reg.rentalId ? touchRental(env, reg.rentalId) : Promise.resolve(null))
 
 const now = () => Math.floor(Date.now() / 1000)
@@ -30,11 +31,10 @@ async function registered(env: Env): Promise<Registration | null> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(KEY).first<{ value: string }>()
   if (!row) return null
   const r = JSON.parse(row.value) as Registration
-  // The owner's PC only (a rented machine registered here before 2026-12-12; such a row is ignored).
-  return now() - r.at < FRESH_S && !r.rented ? r : null
+  return now() - r.at < FRESH_S ? r : null
 }
 
-/** Who is asking: the signed-in device (pair.ts), whether it is the administrator's, or the operator's own test. */
+/** Who is asking: the signed-in member (`holder`, pair.ts holderFor) and whether they are the administrator, or the operator's own test. */
 export type Who = { holder: string; isAdmin: boolean; operator?: boolean; userId?: number }
 type Target = { rented: boolean; rentalId?: number; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
 
@@ -46,13 +46,7 @@ const atRental = (env: Env, r: Rental): Target => {
 }
 
 /**
- * The companion this device may use, first match:
- *  1. the rented machine this device is using (rentals.ts: rented here, or connected to and maybe taken over);
- *  2. a member's own companion, for the device that entered its code (reached at its own tunnel);
- *  3. the owner's PC, for the administrator. The operator's own tests use the newest rented machine, else the PC.
- */
-/**
- * Every companion this device may use (user, 2026-12-12: "keep adding even more than two companions"): the rented machine
+ * Every companion this member may use (user, 2026-12-12: "keep adding even more than two companions"): the rented machine
  * it holds, the companions it paired with by code, and the owner's PC for the administrator. The operator's own tests use
  * the newest rented machine (never a member's private one).
  */
@@ -79,10 +73,10 @@ const pcOffKey = (holder: string) => `pcoff:${holder}`
 const pcLetGo = async (env: Env, holder: string) => !!holder && !!(await env.DB.prepare('SELECT 1 FROM midsentence_settings WHERE key = ?').bind(pcOffKey(holder)).first())
 
 /**
- * Jobs are split between companions (user, 2026-12-12). Each job goes to the companion the device chose for it, when that
- * one is still there and may do it; else, as before: the face, its voice and the live voice to the rented machine first
- * (the live voice feeds the face there), the lines to the first companion that is not rented (Claude Code never goes to a
- * rented machine), hearing to the device's own companion first.
+ * Jobs are split between companions (user, 2026-12-12). Each job goes to the companion the member chose for it, when that
+ * one is still there and may do it; else: the face, its voice and the live voice to the rented machine first (the live
+ * voice feeds the face there), the lines to the first companion that is not rented (Claude Code never goes to a rented
+ * machine), hearing to a rented machine first, splat training to the PC.
  */
 type Job = 'face' | 'write' | 'hear' | 'splat'
 const JOBS: Job[] = ['write', 'hear', 'face', 'splat']
@@ -121,7 +115,7 @@ async function chosenJobs(env: Env, holder: string): Promise<Partial<Record<Job,
 }
 
 /**
- * GET /api/companion/jobs: the companions this device uses, what each can do (asked now) and which does each job.
+ * GET /api/companion/jobs: the companions this member uses, what each can do (asked now) and which does each job.
  * POST {job, id}: give a job to one of them.
  */
 async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response> {
@@ -206,7 +200,7 @@ export async function companionVoiceSample(request: Request, env: Env): Promise<
   return json({ ok: true })
 }
 
-/** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
+/** The paths in PATHS, passed to this member's companion for that job with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (sub === 'jobs') return jobsRoute(request, env, who)
   if (sub.startsWith('splat/')) return splatRelay(sub, request, env, who)
@@ -285,11 +279,6 @@ export async function companionDuplex(request: Request, env: Env, who: Who): Pro
   return reg.fetch('/duplex/talk', { headers: { Upgrade: 'websocket' } })
 }
 
-/**
- * The coach, written by the model on the owner's PC (Claude Code through the companion's /ask), in the shape coach.ts asks
- * its model in. Null when no such companion is registered (none, or a rented machine, which writes nothing). The caller
- * falls back to the free Llama when this one fails, and uses it for the administrator only: it is the owner's own account.
- */
 /**
  * Asked now, not assumed: which model on this device's companion would write, or null when it cannot (none tied to the
  * device, a rented machine, one started without replies, or one that does not answer within five seconds).
@@ -396,9 +385,9 @@ export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0)
 }
 
 /**
- * Whisper on the companion (the owner's PC for the administrator; a rented machine for any member), so an answer is heard
- * without spending the site's daily allowance. Null when there is no such companion or it fails: the site's own model
- * then hears it. The audio is passed on and never stored or logged.
+ * Whisper on the companion given the hearing job (target 'hear': a rented machine first, else the PC or a paired one),
+ * so an answer is heard without spending the site's daily allowance. Null when there is no such companion or it fails:
+ * the site's own model then hears it. The audio is passed on and never stored or logged.
  */
 export async function companionHear(env: Env, audio: Uint8Array, who: Who): Promise<{ text: string; words: { text: string; start: number; end: number }[] } | null> {
   try {

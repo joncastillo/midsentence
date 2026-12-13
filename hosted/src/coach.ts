@@ -244,18 +244,14 @@ Return JSON with exactly these keys:
   }
 }
 
-/**
- * Before answering: how to approach this question, and a model answer in the candidate's own voice built only from what
- * they gave (resume, job description, their projects, their notes about this interview). Hosted only.
- */
 /** The memory map drawn above the advice (user, 2026-12-13): the answer's core, then its beats in order, each with a picture. */
 export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string; part?: string }[]; tips: { headline: string; picture: string; kind?: string }[] }
 export const STICKER_NAMES = Object.keys(stickers.stickers)
 const pictureOf = (v: unknown) => (STICKER_NAMES.includes(String(v)) ? String(v) : 'star')
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
-/** A map as the writer gave it, trimmed; an unknown picture becomes the star; null when it is not usable. */
 const STAR_PARTS = ['situation', 'task', 'action', 'result']
 const TIP_KINDS = ['shape', 'bring', 'listen', 'avoid']
+/** A map as the writer gave it, trimmed; an unknown picture becomes the star; null when it is not usable. */
 export function cleanMap(raw: unknown): AdviceMap | null {
   const m = raw as { center?: unknown; steps?: unknown; tips?: unknown } | null
   if (!m || typeof m !== 'object') return null
@@ -278,6 +274,10 @@ export function cleanMap(raw: unknown): AdviceMap | null {
   return center && steps.length >= 2 ? { center, steps, tips } : null
 }
 
+/**
+ * Before answering: how to approach this question, and a model answer in the candidate's own voice built only from what
+ * they gave (resume, job description, their stories and projects, their notes about this interview). Hosted only.
+ */
 export async function adviseAnswer(
   ai: Runner,
   asked: { question: Question; section: string; rubric: Criterion[]; projects: string },
@@ -599,11 +599,6 @@ export function wordsKept(before: string, after: string): { kept: number; added:
   return { kept: same / Math.max(1, total), added: extra / Math.max(1, all) }
 }
 
-/**
- * The capabilities, competencies or selection criteria the interview will assess, when the job description or the notes
- * name them (user, 2026-12-12: the behavioural questions are then grouped exactly that way). Only names found word for word
- * in those texts are kept, so nothing is invented; an empty list when there are none.
- */
 // The NSW public sector capability framework's names: a role description lists its focus capabilities in a table under
 // "Focus capabilities", before "Complementary capabilities". Read from the table directly, no model needed.
 const NSW_CAPABILITIES = ['Display Resilience and Courage', 'Act with Integrity', 'Manage Self', 'Value Diversity and Inclusion', 'Communicate Effectively', 'Commit to Customer Service', 'Work Collaboratively', 'Influence and Negotiate', 'Deliver Results', 'Plan and Prioritise', 'Think and Solve Problems', 'Demonstrate Accountability', 'Finance', 'Technology', 'Procurement and Contract Management', 'Project Management', 'Manage and Develop People', 'Inspire Direction and Purpose', 'Optimise Business Outcomes', 'Manage Reform and Change']
@@ -624,6 +619,11 @@ export function tableCapabilities(text: string): string[] {
 
 const HEADING = /^(focus|complementary|key|core|essential|desirable|required)?\s*(capabilities|capability|competencies|selection criteria|requirements)( for (the|this) role)?$/i
 
+/**
+ * The capabilities, competencies or selection criteria the interview will assess, when the job description or the notes
+ * name them (user, 2026-12-12: the behavioural questions are then grouped exactly that way). Only names found word for word
+ * in those texts are kept, so nothing is invented; an empty list when there are none.
+ */
 export async function findCapabilities(ai: Runner, profile: { job_description: string; context?: string }): Promise<{ names: string[]; neurons: number }> {
   const jd = profile.job_description || ''
   const notes = profile.context || ''

@@ -9,7 +9,7 @@ export type Pane = { id: string; label: string; count?: string; node: ReactNode 
  * `side`: the tabs are a list down the left on a wide screen and a drop-down on a phone (for many parts).
  * `keep`: every part stays mounted (hidden), for parts that hold what the person typed.
  */
-export function Panes({ items, side = false, keep = false, className = '', label, foot }: { items: (Pane | false | null | undefined)[]; side?: boolean; keep?: boolean; className?: string; label: string; foot?: ReactNode }) {
+export function Panes({ items, side = false, keep = false, className = '', label }: { items: (Pane | false | null | undefined)[]; side?: boolean; keep?: boolean; className?: string; label: string }) {
   const shown = items.filter(Boolean) as Pane[]
   const [at, setAt] = useState(shown[0]?.id)
   const now = shown.find((i) => i.id === at) ?? shown[0]
@@ -45,7 +45,6 @@ export function Panes({ items, side = false, keep = false, className = '', label
           {now.node}
         </div>
       )}
-      {foot}
     </div>
   )
 }

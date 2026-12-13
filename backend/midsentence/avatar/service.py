@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-log = logging.getLogger("midsentence.avatar")
 router = APIRouter(prefix="/api/avatar")
 
 

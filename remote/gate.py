@@ -1,8 +1,8 @@
 """The gate in front of the model on a rented machine.
 
-The model listens on 127.0.0.1 only. This small server, also on 127.0.0.1, is what the Cloudflare quick tunnel publishes:
-it refuses every request that does not carry the per-rental token, and relays WebSocket conversations to the model
-untouched. Needs aiohttp (already in the model's environment).
+The model listens on 127.0.0.1 only. This small server, also on 127.0.0.1, is what the machine's Cloudflare tunnel publishes
+(sophon_v2.sh starts both): it refuses every request that does not carry the per-rental token, and relays WebSocket
+conversations to the model untouched. Needs aiohttp (already in the model's environment).
 
     GATE_TOKEN=<random> python gate.py [--port 8001] [--model ws://127.0.0.1:8000]
 """

@@ -51,11 +51,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 | Path | What |
 | --- | --- |
-| `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Practice, Interview, Progress, Interviewer for the administrator; Models and Settings for the administrator), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (trial) |
+| `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Interviewer for the administrator, Generic Questions, Bespoke Questions, Interview, Progress; Models and Settings for the administrator on the PC), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (the talking splat head) |
 | `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`, `fish.ts`. Tables in `hosted/schema.sql` |
 | `backend/midsentence/` | `practice/`, `interview/`, `sophon/`, `avatar/`, `vast/`, `auth.py`, `companion.py`, `store/` (sqlite, `SCHEMA_VERSION` 4) |
 | `scripts/` | `claude_bridge.py` (Claude Code replies; the companion loads it), `register_companion_link.py`, exporters for the parity tests |
-| `remote/` | What runs on a rented machine: `hosted_agent.sh`, `sophon_v2.sh`, `face.sh`, `gate.py`, `watchdog.sh` |
+| `remote/` | What runs on a rented machine: `companion.sh` (the current rental path), `duplex.sh`, `bootpack.py`; the older Sophon path `hosted_agent.sh`, `sophon_v2.sh`, `face.sh`, `gate.py`, `watchdog.sh`; `bootstrap.sh` and `speedtest.py` for the PC app's Vast manager |
 | `avatar_worker/` | `flashhead_worker.py` (in use), `ditto_worker.py` and `musetalk_worker.py` (rejected trials) |
 | `config/` | `default.yaml` + git-ignored `local.yaml` (strict: unknown keys fail at start), `curriculum.yaml` |
 
@@ -357,8 +357,8 @@ Claude Code and never a rented machine; face: one with a face) and Remove for ea
 once there are two. **Connections belong to the member, not the device** (`holderFor(user id)` in `pair.ts`, was the
 session cookie's hash): every device signed in to the account uses the same companions, a rented machine the account holds
 loads its face on any of them, and only another member is asked about eviction. Never run with real companions in a page.
-Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) asks the PC companion's `/ask` for the
-administrator and `attempt` falls back to Llama when it fails (response field `coached_by`). When Llama does a job the companion
+Practice scoring follows the same rule: `companionCoach` (`hosted/src/companion.ts`) walks the member's writer order (see
+Writers: their companion's Codex or Claude Code, then their own API keys) and `attempt` falls back to Llama when all fail (response field `coached_by`). When Llama does a job the companion
 could have done, the answer carries `fallback_reason` (`whyNot` in `index.ts`: Disconnect pressed, no companion for the device, or the
 error) and the page shows it with the scores, the advice and after Regenerate. `/ask` through the tunnel answered in about 2 s (operator key, 2026-12-12).
 The header's Connect companion uses the address saved on that device (`midsentence_companion_address`, default
@@ -366,16 +366,16 @@ The header's Connect companion uses the address saved on that device (`midsenten
 companion still listens on 127.0.0.1 only.
 Voice order the user wants (2026-12-11): the companion's voice (they want Qwen TTS cloned from a sample there; not built,
 it is Kokoro today), then Kokoro on the device, then the system voice. On by default, phones too (the user asked;
-off only where the device asks to save data; a checkbox in the companion box, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
+off only where the device asks to save data; in the Voices panel of Companion settings, `midsentence_browser_voice`): Kokoro `bf_emma` made in the browser
 (`practice/kokoroVoice.ts` + `kokoroWorker.ts`, `kokoro-js`) ahead of the device's speech. Measured in headless Chromium
 on the 32-core PC without the graphics card: 5.8 s to make a 2.4 s sentence, so it mostly gives way to the device's voice
-(first sound must come within 3.5 s, once, or the system voice takes over for the visit). The system voice never picks Apple's novelty and
+(first sound must come within 3.5 s; after two misses in a row the system voice takes over for the visit). The system voice never picks Apple's novelty and
 Eloquence voices (Rocko, Grandpa, Eddy...; user, 2026-12-12: "only a robotic voice" on an iPhone) and prefers an Enhanced or
 Premium one, then Daniel, Samantha and the like (`pickVoice` in `speak.ts`); the (i) names the device voice and why Kokoro
 is not speaking there (`browserVoiceNote`). Kokoro in the browser (user, 2026-12-12, iPhone): starts downloading when a question opens, makes one
 short line before saying ready (the first run is the slow one), gives way to the system voice for a line that misses 3.5 s and
 only for the visit after two such misses in a row, and plays on one audio clock started by a tap (`pageAudio` in
-`phoneAudio.ts`, shared with the companion's /speak). A device voice can be chosen in the companion box (`ms.devicevoice`);
+`phoneAudio.ts`, shared with the companion's /speak). A device voice can be chosen in the Voices panel (`ms.devicevoice`);
 an iPhone's Premium or Enhanced voice is recognised by its address (com.apple.voice.premium...), not its name. The (i) shows
 the model's download (`x of y MB`); two minutes with no progress and it gives up and says where it stopped (`STALL_MS`). Engines are tried in turn: the graphics
 chip on a computer that offers `navigator.gpu` (WebGPU, fp32, 326 MB), then the processor (q8, 92 MB); one that fails is
@@ -405,7 +405,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
   code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
   `midsentence_session`.
 - The default face is committed (`frontend/public/interviewer.jpg`, `hosted/assets/interviewer.png`; user, 2026-12-12). The
-  git-ignored file the build still needs from this PC: `hosted/assets/clone_emmainterviewer.wav`.
+  build needs no git-ignored file.
 - Local copy: `npx wrangler dev` in `hosted/` (restart it after rebuilding the frontend; its AI calls are real and count
   against Cloudflare's allowance; `.dev.vars` needs `LOCAL_DEV=1`).
 
@@ -466,18 +466,16 @@ scratch in WSL (uv, cloudflared, app, packages, companion started); the `.ps1` n
 
 ### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)
 
-Which companion a signed-in **device** uses (the session cookie's hash, not the account). `target()` in
-`hosted/src/companion.ts` decides, first match: the rented machine for the device holding its code and nobody else;
-a member's own companion for the device that entered its code; the owner's PC for the administrator while nothing is
-rented (unchanged: the `midsentence-gpu` tunnel and the operator key).
+Which companions a signed-in **member** uses (`holderFor(user id)`; every device of the account shares them). The site
+keeps a choice per job (see "Who does each job" above): a paired companion is held by the member that entered its code,
+the owner's PC serves the administrator through the `midsentence-gpu` tunnel and the operator key.
 - A companion started where `data/keys` has no tunnel keys (anybody else's computer), or with `--pair`, opens a
   throwaway tunnel (`cloudflared tunnel --url`, no account), makes an 8-letter code and tells the site every minute
   (`PUT /api/pair`, no login: code, `https://*.trycloudflare.com` address, this run's token). The site keeps the code
   only as a hash, fetches nothing but such an address, holds at most 100, and counts 10 wrong codes a day per member.
 - No button or popup of its own (user, 2026-12-11): while a code is in play the companion box reads "Pairing on" in violet,
-  and its hover panel shows the code and the box to enter one (`PairBox` inside `CompanionBox`); the terminal prints it too, on the computer running the companion
-  (`/health` gives `pair_code` only to a page on that computer) or, for a rented machine, on the renting device (and to
-  the administrator). `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
+  and Companion settings (the gear) shows the code and the box to enter one (`PairBox`); the terminal prints it too, on the
+  computer running the companion (`/health` gives `pair_code` only to a page on that computer). Rented machines have no code. `POST /api/pair/claim` on another device moves the use there; `/api/pair/release` lets go.
 - Who runs in parallel (user, 2026-12-12): the owner's PC, any number of paired companions and up to 3 rented machines, all
   at once. Rented machines have no pairing code any more; see "Rental pool" under Rented GPU.
 - Cloudflare refuses new throwaway tunnels after a few in a short time (seen: five starts in ten minutes were refused);
@@ -506,8 +504,8 @@ using it for 10 minutes after their last use (`IN_USE_S`). On a rented machine a
 the previous page's (code 4409; the page says it was taken). Disconnect on a rented machine lets it go
 (`/api/rentals/release`). Destroy and Keep take the machine's `id` and stay with the renter or the administrator; each
 machine has its own budget cap and idle rule (`enforceRentals`). `/api/sophon/status` keeps its old top-level fields for the
-machine this device holds (else one this member rented) and adds `machines`. `midsentence_runtime` is now only for a
-machine the PC app rented. Tried on a local copy with two made-up machines (handing out, the 409, evicting, the
+machine this device holds (else one this member rented) and adds `machines`. `midsentence_runtime` is no longer written
+by anything (the PC app does not report to `/api/runtime`); its routes in `index.ts` and `live.ts` are left over. Tried on a local copy with two made-up machines (handing out, the 409, evicting, the
 dialog's question); never on a real machine.
 Since 2026-12-11 a machine rented from the site runs **the same companion** as the PC (`remote/companion.sh`: clone of the
 public repository, `python -m midsentence.companion --replies none --rented`): her Kokoro voice and FlashHead face only.
@@ -668,7 +666,7 @@ Say so when relevant; do not describe these as working.
   Interview option is labelled that way and stays greyed. Fish's live-3 is cloud only (1 USD a session hour).
 - Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
-- Splat interviewer (`frontend/src/splat/`): bench only, her own head not built, not wired into any screen.
+- The splat interviewer with a real voice in a practice session (seen only in a test page speaking two sentences).
 - `plainLayout` on a real Word file (tried on a made-up markdown sample only).
 - Direction B on the feedback, recording, review, Interviewer, Models, Settings and Vast screens (only Practice, a section,
   a question, Profile, Interview and sign-in were looked at, light and dark, in Chromium and iPhone-size WebKit).

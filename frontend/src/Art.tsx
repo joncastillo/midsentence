@@ -1,4 +1,4 @@
-// Painted pictures (Krea, cinematic scenes; scripts/paint_art.py) in frontend/public/art: one per section, group and
+// Painted pictures (Krea, modern professional digital illustrations; scripts/paint_art.py) in frontend/public/art: one per section, group and
 // question. HAVE (artList.json, written by that script) lists the files that exist; a place whose own picture is not painted yet shows the next id it is given
 // (a question falls back to its group, then its section), or nothing.
 import { useEffect, useState } from 'react'

@@ -13,8 +13,6 @@ import { setSplatSpeaker, splatSpeaker, useSplatChoice } from '../splat/intervie
 import { practiceApi, type AttemptResult, type FollowTurn, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { AdviceChat } from './AdviceChat'
 import { Marquee } from '../Marquee'
-
-const NO_TURNS: FollowUp[] = []
 import { canSpeak, speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { chosenCamera, listCameras, setChosenCamera, useFaceSignals } from './useFaceSignals'
@@ -22,12 +20,14 @@ import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
 import { Modal } from '../Modal'
 import { AdviceVisual, type AdviceMap } from './AdviceVisual'
-import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard } from './FeedbackVisual'
+import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard, withLiveFillers } from './FeedbackVisual'
 import { WriterPill } from '../WriterPill'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, NO_SMILE_WINDOWS, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
+
+const NO_TURNS: FollowUp[] = []
 
 /** With the live voice, a reply of hers this soon after your answer began is not taken as the end of it. */
 const EARLY_REPLY_MS = 6000
@@ -80,13 +80,13 @@ function cameraTone(text: string): Tone {
   return 'improve'
 }
 
-/** plain: the heading above already says which kind every line is, so the word is not repeated on each. */
-function Toned({ items, plain }: { items: { text: string; tone: Tone }[]; plain?: boolean }) {
+/** Each line with its tone word in front. */
+function Toned({ items }: { items: { text: string; tone: Tone }[] }) {
   return (
     <ul className="toned">
       {items.map((it, i) => (
         <li key={i} className={`tone-${it.tone}`}>
-          {!plain && <span className="tone-word">{TONE_WORD[it.tone]}</span>}
+          <span className="tone-word">{TONE_WORD[it.tone]}</span>
           {it.text}
         </li>
       ))}
@@ -183,6 +183,10 @@ export function Drill({
 }) {
   const [phase, setPhase] = useState<Phase>('ready')
   const [result, setResult] = useState<AttemptResult | null>(null)
+  // The live coach's fillers for the answer being scored. Whisper on the whole answer tends to tidy fillers away that it
+  // kept in the coach's 8 s stretches, so the evaluation shows the larger count (fillerShown).
+  const liveHeard = useRef<Record<string, number>>({})
+  const [answerHeard, setAnswerHeard] = useState<Record<string, number>>({})
   const [roomNote, setRoomNote] = useState('') // what the companion let go of on the graphics card when Start was pressed
   const [answerFace, setAnswerFace] = useState<ReturnType<typeof face.endAnswer> | null>(null) // the camera's summary of the scored answer, for the trackers
   const [history, setHistory] = useState<number[]>([])
@@ -245,8 +249,6 @@ export function Drill({
       live = false
     }
   }, [section.id, group.id, question.id])
-  // The question's words shrink until the whole panel fits (user, 2026-12-12: a long question pushed the button out of
-  // sight). Starts from the size the style sheet gives, steps down 1 px at a time to 14 px, again on every resize.
   const [roomH, setRoomH] = useState(0) // the question panels' height on a phone (set below)
   // The question's words can be hidden, to answer from listening alone (user, 2026-12-12); kept on this device.
   const [hideQ, setHideQ] = useState(() => localStorage.getItem('ms.hideq') === 'on')
@@ -262,13 +264,15 @@ export function Drill({
       localStorage.setItem('ms.hideq', h ? 'off' : 'on')
       return !h
     })
+  // The question's words shrink until the whole panel fits (user, 2026-12-12: a long question pushed the button out of
+  // sight). Starts from the size the style sheet gives and steps down 1 px at a time to 15 px.
   const questionText = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     const h = questionText.current
     const box = h?.closest<HTMLElement>('.drill-main')
     if (!h || !box) return
     // Measured once for each window size, never from inside its own changes (a real iPhone left the words blank when the
-    // size was reset and measured again on every layout). Smaller steps of 1 px down to 15 px; past that the panel scrolls.
+    // size was reset and measured again on every layout). Past 15 px the interviewer's picture steps aside (`tight`, then `tightest`).
     let size0 = 0
     let frame = 0
     const fit = () => {
@@ -689,6 +693,7 @@ export function Drill({
     // Live coach: a second recorder cut into short stretches, each listened back to while you carry on.
     // Coaching goes on after the full stops run out: repeats get a short cue, new habits wait for the end of the turn.
     const live = coachingNow.current ? newTally() : null
+    liveHeard.current = live?.heardAll ?? {} // filled in as the stretches are heard
     const cuedAt: Partial<Record<Kind, number>> = {}
     setTally(live)
     let stretch: MediaRecorder | null = null
@@ -931,6 +936,7 @@ export function Drill({
     try {
       const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
       setAnswerFace(summary)
+      setAnswerHeard({ ...liveHeard.current })
       if (r.repeat) return askAgain(question.text, r.repeat)
       scored(r, r.transcript)
     } catch (e) {
@@ -1407,8 +1413,8 @@ export function Drill({
           <div className="columns">
             {!result.written && (
             <div className="fb-block fb-sounded">
-              <DeliveryGauges delivery={result.delivery} target={question.target_seconds} />
-              <AnswerTrackers delivery={result.delivery} face={answerFace} />
+              <DeliveryGauges delivery={withLiveFillers(result.delivery, answerHeard)} target={question.target_seconds} />
+              <AnswerTrackers delivery={withLiveFillers(result.delivery, answerHeard)} face={answerFace} />
               <details className="fb-words">
                 <summary>In words</summary>
                 <Toned items={soundedItems(result.delivery)} />

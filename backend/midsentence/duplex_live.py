@@ -118,7 +118,7 @@ class DuplexRunner:
         if self.reference is not None:
             try:
                 ref = self.reference()
-            except Exception:  # noqa: BLE001 - no sample: Emma's clip as before
+            except Exception:  # no sample: Emma's clip as before
                 log.warning("duplex: the chosen voice's sample could not be read", exc_info=True)
         base = f"fish{''.join(c for c in ref[0] if c.isalnum())[:16]}" if ref else VOICE
         model_dir = Path((folder() / "model_dir").read_text().strip())
@@ -131,7 +131,7 @@ class DuplexRunner:
             clip.parent.mkdir(parents=True, exist_ok=True)
             try:
                 _write_clip(clip, ref[1])
-            except Exception:  # noqa: BLE001 - an unreadable or too short sample: Emma's clip instead
+            except Exception:  # an unreadable or too short sample: Emma's clip instead
                 log.warning("duplex: no clip could be made from the chosen voice's sample", exc_info=True)
                 name = f"clone_{VOICE}" if style == "clone_" else VOICE
                 clip = model_dir / "voices" / f"{name}.wav"
@@ -226,9 +226,9 @@ async def talk(ws, runner: DuplexRunner, neural, face_on, synthesise) -> None:
         "modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16",
         "voice": voice, "instructions": instructions,
         # listen_only: no reply of its own (user, 2026-12-12: the small model jumped in at every pause in an answer, and
-        # the page took that as the answer finished). create_response is what the server honours; auto_response is not.
+        # the page took that as the answer finished). Both switches are off for it: either alone still let it reply.
         "turn_detection": {"type": "server_vad", **({"create_response": False} if first.get("listen_only") else {})},
-        "extra_body": {"auto_response": not first.get("listen_only"), "language": "en", "history": []},   # both off for listen_only (create_response alone still let it reply)
+        "extra_body": {"auto_response": not first.get("listen_only"), "language": "en", "history": []},
     }
     face = bool(face_on())   # at the start, for the page; each sound below asks again (a page may connect or drop the face
     # mid-conversation: user, 2026-12-12, her voice went to a face nobody was watching after a restart)

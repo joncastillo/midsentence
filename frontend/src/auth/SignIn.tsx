@@ -22,7 +22,7 @@ export const authApi = {
   logout: () => post('/api/auth/logout').catch(() => null),
 }
 
-/** Sign in or create an account. Accounts live on this computer only; each person keeps their own resume and progress. */
+/** Sign in or create an account. Each person keeps their own resume and progress. */
 export function SignIn({ onUser }: { onUser: (u: User) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [name, setName] = useState('')

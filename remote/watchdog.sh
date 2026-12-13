@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Dead-man's switch, run ON the rented instance. The local app touches the heartbeat file every minute over SSH.
-# If it goes stale (laptop closed, app crashed, network drop) the instance destroys itself.
+# Dead-man's switch, run ON the rented instance. The heartbeat file is kept fresh by whoever rented it: the PC app
+# touches it every minute over SSH; on a machine the site rented, hosted_agent.sh touches it each time the site answers.
+# If it goes stale (laptop closed, app crashed, network drop, the site gone) the instance destroys itself.
 #
 # Uses CONTAINER_API_KEY, the per-instance key Vast places in every container. The account API key is never
 # copied to the host.

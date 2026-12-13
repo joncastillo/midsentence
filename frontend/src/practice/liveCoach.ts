@@ -6,13 +6,14 @@ import type { TimedWord } from "./practiceApi";
 export type Tally = {
   fillers: number;
   heard: Record<string, number>;
+  // Every filler heard in this answer, never cleared by a stop: the evaluation shows it when the transcript of the whole
+  // answer has fewer (user, 2026-12-13: "Filler words: None heard but i was flagged a couple of times").
+  heardAll: Record<string, number>;
   fast: number;
   away: number;
-  windows: number;
   touch: number;
   slouch: number;
   fidget: number;
-  bodyWindows: number;
   // Likeable and convincing (user, 2026-12-12): hedges, harsh words about other people, "we" with no "I", proof, a smile.
   hedges: number;
   hedged: Record<string, number>;
@@ -28,13 +29,12 @@ export type Tally = {
 export const newTally = (): Tally => ({
   fillers: 0,
   heard: {},
+  heardAll: {},
   fast: 0,
   away: 0,
-  windows: 0,
   touch: 0,
   slouch: 0,
   fidget: 0,
-  bodyWindows: 0,
   hedges: 0,
   hedged: {},
   harsh: 0,
@@ -169,7 +169,8 @@ export function addWords(t: Tally, words: TimedWord[]): void {
   t.words += said.filter((w) => !SOUND.test(w)).length;
   const note = (what: string) => (
     (t.fillers += 1),
-    (t.heard[what] = (t.heard[what] ?? 0) + 1)
+    (t.heard[what] = (t.heard[what] ?? 0) + 1),
+    (t.heardAll[what] = (t.heardAll[what] ?? 0) + 1)
   );
   said.forEach((w, i) => {
     if (SOUND.test(w))
@@ -196,7 +197,6 @@ export function addWords(t: Tally, words: TimedWord[]): void {
 
 /** Adds one stretch of camera samples: the share of it spent looking at the camera. */
 export function addLook(t: Tally, share: number): void {
-  t.windows += 1;
   if (share < AWAY_SHARE) t.away += 1;
 }
 
@@ -213,7 +213,6 @@ export function addBody(
   slouchShare: number,
   fidgetShare = 0,
 ): void {
-  t.bodyWindows += 1;
   if (touchShare > 0.3) t.touch += 1;
   if (slouchShare > 0.6) t.slouch += 1;
   if (fidgetShare > 0.35) t.fidget += 1; // hands moving fast for over a third of the stretch
@@ -252,7 +251,7 @@ export function clearKind(t: Tally, kind: Kind): void {
   else if (kind === "warmth") t.smileWindows = 0;
 }
 
-/** What she says when a habit has piled up, or null while all is well. One thing at a time, the kind way round. */
+/** The habits the live coach watches for. */
 export type Kind =
   | "harsh"
   | "hedging"
@@ -267,11 +266,6 @@ export type Kind =
   | "posture";
 
 /**
- * What she says when a habit has piled up, or null while all is well: what went wrong, then what to do instead. One thing
- * at a time, the kind way round. Likeable and convincing come first (user, 2026-12-12): how the answer lands matters more
- * than a filler.
- */
-/**
  * One of several ways to say a stop, never the one said last for that habit (user, 2026-12-13: the eye stop was always the
  * same sentence). Fixed lines, said at once: a model would make the stop come seconds later.
  */
@@ -283,6 +277,11 @@ function pick(kind: Kind, lines: string[]): string {
   return lines[i];
 }
 
+/**
+ * What she says when a habit has piled up, or null while all is well: what went wrong, then what to do instead. One thing
+ * at a time, the kind way round. Likeable and convincing come first (user, 2026-12-12): how the answer lands matters more
+ * than a filler.
+ */
 export function verdict(
   t: Tally,
 ): { kind: Kind; say: string; shown: string } | null {

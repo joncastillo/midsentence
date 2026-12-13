@@ -13,8 +13,12 @@ import re
 import sys
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .delivery import Word
+
+if TYPE_CHECKING:
+    import numpy as np
 
 log = logging.getLogger("midsentence.practice")
 KEEP_FILLERS = "Umm, so, uh, let me think. Like, hmm, I was, you know, er, working on it. Ah, okay."
@@ -48,7 +52,7 @@ def _get_model(name: str, device: str):
                 _model = WhisperModel(name, device="cuda", compute_type="int8_float16")
                 _loaded = (name, device)
                 return _model
-            except Exception as e:  # noqa: BLE001 - any CUDA load problem falls back to the CPU
+            except Exception as e:  # any CUDA load problem falls back to the CPU
                 if device == "cuda":
                     raise
                 log.warning("transcription on the GPU is not available (%s); using the CPU", e)
@@ -64,12 +68,12 @@ def release() -> bool:
         had = _model is not None
         _model, _loaded = None, None
     if had:
-        import gc  # noqa: PLC0415
+        import gc
         gc.collect()
     return had
 
 
-def decode(audio: bytes) -> "np.ndarray":
+def decode(audio: bytes) -> np.ndarray:
     """Any container PyAV reads (webm/opus from the browser, wav, mp4) -> float32 mono at 16 kHz.
 
     Done here, not by faster-whisper: its own decoder passes an option that current PyAV no longer accepts.

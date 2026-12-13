@@ -1,9 +1,10 @@
 // Machines rented from the site (user, 2026-12-12): several at once, a shared pool. One row each in midsentence_rentals.
 //
-//  - Each machine runs the companion with a throwaway tunnel of its own (backend/midsentence/companion.py, --rented) and
-//    tells us its address and this run's token every minute (PUT /api/machine/companion, with the rental's own key). No
-//    tunnel of ours is on a rented machine, so the owner's PC and any number of rentals run side by side.
-//  - A machine is used by one device at a time (`holder`). The renter holds it at first; anyone may connect to one nobody
+//  - Each machine runs the companion (backend/midsentence/companion.py, --rented) on one of the owner's rent tunnels
+//    (user, 2026-12-13: `vpc:<n>`, given out by slotOf, reached privately through RENT1..3), or on a throwaway tunnel of its
+//    own when all three are taken, and tells us its address and this run's token every minute (PUT /api/machine/companion,
+//    with the rental's own key). The owner's PC tunnel is never on a rented machine, so the PC and the rentals run side by side.
+//  - A machine is used by one member at a time (`holder`). The renter holds it at first; anyone may connect to one nobody
 //    is using, and may take one in use after the page asks "Someone is already using this companion. Evict them?".
 //  - At most `vast.max_site_machines` (3) run on the site's Vast key at once (user, 2026-12-12); a member's own key has no
 //    such ceiling. Each machine keeps its own budget cap and idle rule, enforced on the schedule.
@@ -21,10 +22,10 @@ export type Rental = {
   heartbeat_at: number
   last_used_at: number
   details: string // JSON: gpu, location, stage, percent, keep, duplex, price cap, ...
-  cf_url: string // its companion's throwaway tunnel
+  cf_url: string // its companion's address: a throwaway tunnel, or `vpc:<n>` for one of the owner's rent tunnels
   cf_token: string // that companion's token for this run
   cf_at: number // when it last told us
-  holder: string // the device using it ('' = nobody)
+  holder: string // the member using it (pair.ts holderFor; '' = nobody)
   holder_user: number
   held_at: number
 }
@@ -33,7 +34,7 @@ const LABEL_PREFIX = 'midsentence' // the only instances this code may destroy
 const VAST = 'https://console.vast.ai/api/v0'
 const FRESH_S = 150 // a companion that has not told us for this long is not there
 const IN_USE_S = 600 // a holder that has not used the machine for this long no longer counts as using it
-export const ADDRESS = /^https:\/\/[a-z0-9-]{1,80}\.trycloudflare\.com$/ // nothing else is ever fetched for a rented machine
+export const ADDRESS = /^https:\/\/[a-z0-9-]{1,80}\.trycloudflare\.com$/ // the only public address ever fetched for a rented machine or a paired companion
 
 const now = () => Math.floor(Date.now() / 1000)
 
@@ -49,7 +50,7 @@ export async function rentalByReportKey(env: Env, key: string | undefined): Prom
   return r && r.report_key === key ? r : null
 }
 
-/** The machine this device is using, if any. */
+/** The machine this member is using, if any. */
 export const rentalHeldBy = async (env: Env, holder: string) =>
   holder ? await env.DB.prepare('SELECT * FROM midsentence_rentals WHERE holder = ? ORDER BY held_at DESC LIMIT 1').bind(holder).first<Rental>() : null
 
@@ -79,7 +80,7 @@ export async function slotOf(env: Env, r: Rental): Promise<{ slot: number; token
   }
   return { slot, token: slotToken(env, slot)! }
 }
-/** Someone is using it: held by a device that used it in the last ten minutes. */
+/** Someone is using it: held by a member who used it in the last ten minutes. */
 export const inUse = (r: Rental) => !!r.holder && now() - Math.max(r.last_used_at, r.held_at) < IN_USE_S
 export const kept = (r: Rental) => !!(JSON.parse(r.details || '{}') as { keep?: boolean }).keep
 export const costSoFar = (r: Rental) => ((now() - r.started_at) / 3600) * r.dph
@@ -128,13 +129,13 @@ export function describe(r: Rental, who: { holder: string; userId: number; isAdm
   }
 }
 
-/** Destroys one machine, after checking with Vast that it carries our label. */
 /** Why the last machine ended, kept whatever the reason (user, 2026-12-13: one vanished and nothing said why). */
 async function ended(env: Env, r: Rental, reason: string): Promise<void> {
   const value = JSON.stringify({ id: r.id, reason, at: now(), cost_usd: Number(costSoFar(r).toFixed(3)) })
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind('rental_ended', value).run()
 }
 
+/** Destroys one machine, after checking with Vast that it carries our label. */
 export async function destroyRental(env: Env, r: Rental, reason: string): Promise<{ ok: boolean; detail: string }> {
   const vastKey = await vastKeyOf(env, r)
   if (!vastKey) return { ok: false, detail: 'No Vast key is stored for this machine, so it cannot be destroyed from here.' }
@@ -170,13 +171,13 @@ export async function keepRental(env: Env, r: Rental, keep: boolean): Promise<vo
   else await env.DB.prepare('UPDATE midsentence_rentals SET details = ?, last_used_at = ? WHERE id = ?').bind(d, now(), r.id).run()
 }
 
-/** This device lets go of any machine it holds. */
+/** This member lets go of any machine they hold. */
 export const releaseRentals = (env: Env, holder: string) =>
   holder ? env.DB.prepare("UPDATE midsentence_rentals SET holder = '', holder_user = 0 WHERE holder = ?").bind(holder).run() : Promise.resolve(null)
 
 /**
- * This device takes a machine: `in_use` when someone else is using it and `evict` was not asked for (the page then asks
- * "Someone is already using this companion. Evict them?"). With evict, the other device loses it at once.
+ * This member takes a machine: `in_use` when another member is using it and `evict` was not asked for (the page then asks
+ * "Someone is already using this companion. Evict them?"). With evict, the other member loses it at once.
  */
 export async function takeRental(env: Env, id: number, holder: string, userId: number, evict: boolean): Promise<'ok' | 'in_use' | 'gone'> {
   const r = await rentalById(env, id)

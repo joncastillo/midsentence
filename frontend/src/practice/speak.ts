@@ -1,6 +1,6 @@
-// The interviewer's voice on the hosted address when no face is connected: the companion's own voice when it has one
-// (companionVoice.ts), else Kokoro (emma) made in this browser where it
-// is loaded and fast enough (kokoroVoice.ts), else the visitor's own device speaks, which costs nothing and works on phones.
+// The interviewer's voice on the hosted address when no face is connected, in the order chosen in Companion settings
+// (voices.ts): the companion's own voice when it has one (companionVoice.ts), Kokoro (emma) made in this browser where it
+// is loaded and fast enough (kokoroVoice.ts), and the visitor's own device, which costs nothing and works on phones.
 // On the PC the voice comes from the backend with the animated face instead (practiceApi.say).
 
 import { browserVoiceReady, loadBrowserVoice, sayInBrowser, stopBrowserVoice } from './kokoroVoice'
@@ -17,9 +17,9 @@ const ROBOTIC = /\b(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad
 // An iPhone names a downloaded voice plainly ("Karen") and says Premium or Enhanced only in its address
 // (com.apple.voice.premium.en-AU.Karen; user, 2026-12-12: Karen Premium was passed over for a compact Daniel).
 const quality = (v: SpeechSynthesisVoice) => (/premium/i.test(v.voiceURI + v.name) ? 'Premium' : /enhanced|neural|natural/i.test(v.voiceURI + v.name) ? 'Enhanced' : '')
-const CHOSEN = 'ms.devicevoice' // the voice picked in the companion box (its voiceURI); unset = chosen here
+const CHOSEN = 'ms.devicevoice' // the voice picked in Companion settings (its voiceURI); unset = chosen here
 
-/** The device's English voices, the better ones first, for the picker in the companion box. */
+/** The device's English voices, the better ones first, for the picker in Companion settings. */
 export function deviceVoices(): { uri: string; label: string }[] {
   if (!canSpeak()) return []
   const rank = (v: SpeechSynthesisVoice) => (quality(v) === 'Premium' ? 0 : quality(v) ? 1 : 2)

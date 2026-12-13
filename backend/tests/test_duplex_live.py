@@ -5,7 +5,6 @@ import asyncio
 import json
 
 import numpy as np
-import pytest
 
 from midsentence import duplex_live
 from midsentence.sophon.standin import StandInSophon
@@ -132,6 +131,7 @@ def test_runner_adopts_the_early_run(tmp_path, monkeypatch):
 def test_duplex_choice_from_the_command_line():
     import subprocess
     import sys
+
     from midsentence import duplex
     out = subprocess.run([sys.executable, duplex.__file__, "auto", "small"], capture_output=True, text=True, check=True).stdout.split()
     assert out[0] in ("none", "small") and out[1].isdigit()

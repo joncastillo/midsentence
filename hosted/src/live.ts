@@ -3,6 +3,7 @@
 // The rented machine runs the model on 127.0.0.1 only. In front of it sits a small gate that demands a random per-rental
 // token, published through a Cloudflare quick tunnel (a random https address; no credential of ours is on that machine).
 // The PC that rented the machine tells this Worker the address and token (PUT /api/runtime, authorised by RUNTIME_KEY).
+// Nothing in this repository sends PUT /api/runtime any more: machines rented from the site are in rentals.ts.
 // The Worker enforces the cost rules by itself (scheduled()): destroy after IDLE_MINUTES without a conversation, and at
 // the budget cap. It only ever destroys the one instance it was told about, after checking the instance's label.
 import type { Env } from './index'
@@ -63,15 +64,8 @@ export async function unseal(env: Env, sealed: string): Promise<string | null> {
  */
 export async function rentalVastKey(env: Env): Promise<string | null> {
   const sealed = (await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'rental_key'").first<{ value: string }>())?.value
-  if (!sealed) return env.VAST_API_KEY ?? null
-  try {
-    const [iv, data] = sealed.split(':')
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv) }, await sealKey(env), unhex(data)))
-  } catch {
-    return null
-  }
+  return sealed ? unseal(env, sealed) : (env.VAST_API_KEY ?? null)
 }
-export const rentalOwner = async (env: Env) => Number((await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'rental_owner'").first<{ value: string }>())?.value ?? 0)
 
 function same(a: string, b: string): boolean {
   let diff = a.length ^ b.length
@@ -143,7 +137,7 @@ export async function runtimeRoute(request: Request, env: Env): Promise<Response
     if (r && p && typeof p.stage === 'string') {
       const d = { ...JSON.parse(r.details || '{}'), stage: p.stage.slice(0, 40), percent: Number.isFinite(Number(p.percent)) && p.percent !== null ? Math.max(0, Math.min(100, Number(p.percent))) : null }
       await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify(d)).run()
-      // Downloading and loading are not idleness: the 30-minute rule starts counting once the model is ready.
+      // Downloading and loading are not idleness: the idle rule starts counting once the model is ready.
       if (p.stage !== 'ready') await touch(env)
     }
     await env.DB.prepare('UPDATE midsentence_runtime SET heartbeat_at = ? WHERE id = 1').bind(now()).run()
@@ -151,7 +145,6 @@ export async function runtimeRoute(request: Request, env: Env): Promise<Response
   }
   if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
   const b = (await request.json().catch(() => null)) as Partial<Runtime> | null
-  // While the machine is still being set up there is no address yet: url and token may both be empty then.
   // While the machine is still being set up the gate is not running yet: the token is empty then.
   const setup = b?.token === ''
   if (!b || (!setup && (typeof b.token !== 'string' || b.token.length < 24))) return json({ detail: 'a gate token of at least 24 characters is required' }, 422)

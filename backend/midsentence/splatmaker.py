@@ -148,7 +148,7 @@ class Mouth:
         with self.lock:
             if self.session is None:
                 self._ensure()
-                import onnxruntime as ort  # noqa: PLC0415
+                import onnxruntime as ort
                 self.session = ort.InferenceSession(str(self.folder / WAV2ARKIT_FILES[0]), providers=["CPUExecutionProvider"])
             s = self.session
             audio = np.frombuffer(pcm16, dtype="<i2").astype(np.float32) / 32768.0

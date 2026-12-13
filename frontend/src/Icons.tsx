@@ -137,7 +137,7 @@ export function Icon({ name }: { name: IconName }) {
   )
 }
 
-/** The brand mark: a speech bubble that stops on a dash, mid-sentence. */
+/** The brand mark: a speech bubble that stops at a cursor, mid-sentence. */
 export function Logo() {
   return (
     // A speech bubble whose second line stops short at an orange cursor: the sentence, mid-way. Forest green as the panes.

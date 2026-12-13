@@ -1,6 +1,6 @@
 // Help during an interview: the candidate is stuck on a question and asks for hints. The hints are written from what
-// they have told the site about themselves: resume, job description, and a list of their projects (a name, an optional
-// address, a description). For a GitHub address the site reads the project's README once, when the entry is saved: public
+// they have told the site about themselves: resume, job description, their stories (stories.ts) and a list of their
+// projects (a name, an optional address, a description). For a GitHub address the site reads the project's README once, when the entry is saved: public
 // ones as anyone can, private ones with the member's own GitHub token when they stored one (sealed, never sent to a page).
 import type { Env } from './index'
 import { sealRentalKey, unseal } from './live'

@@ -255,12 +255,28 @@ export function DeliveryGauges({ delivery: d, target }: { delivery: AttemptResul
 // cadence tracker"). Fillers and cadence come from the transcript's word times (delivery.ts / delivery.py), the eyes and
 // posture from the camera summary sent with the answer (faceMetrics.ts, bodyMetrics.ts). Camera thresholds are guesses.
 
+/**
+ * The delivery with the live coach's fillers when it heard more than the transcript of the whole answer shows: Whisper
+ * on a whole answer tends to tidy fillers away that it kept in the coach's 8 s stretches (user, 2026-12-13: "None heard
+ * but i was flagged a couple of times"). Each word keeps the larger of the two counts. The score itself is unchanged.
+ */
+export function withLiveFillers(d: AttemptResult['delivery'], live: Record<string, number>): AttemptResult['delivery'] & { live_fillers?: boolean } {
+  const liveTotal = Object.values(live).reduce((a, b) => a + b, 0)
+  if (liveTotal <= d.filler_total) return d
+  const fillers = { ...d.fillers }
+  for (const [w, n] of Object.entries(live)) fillers[w] = Math.max(fillers[w] ?? 0, n)
+  const total = Object.values(fillers).reduce((a, b) => a + b, 0)
+  return { ...d, fillers, filler_total: total, fillers_per_minute: d.seconds ? Math.round((total * 600) / d.seconds) / 10 : d.fillers_per_minute, live_fillers: true }
+}
+
 /** Each filler word with its own count, the most used first. */
-export function FillerCounter({ fillers }: { fillers: Record<string, number> }) {
+export function FillerCounter({ fillers, live }: { fillers: Record<string, number>; live?: boolean }) {
   const all = Object.entries(fillers).sort((a, b) => b[1] - a[1])
   return (
     <figure className={`fv-track fv-fillers ${all.length ? 'improve' : 'good'}`}>
-      <figcaption className="fv-track-head">Filler words</figcaption>
+      <figcaption className="fv-track-head">
+        Filler words{live && <small>counted by the live coach while answering</small>}
+      </figcaption>
       {all.length ? (
         <div className="fv-filler-chips">
           {all.map(([w, n]) => (
@@ -363,11 +379,11 @@ export function PostureTrack({ body }: { body: PostureSummary }) {
 }
 
 /** All four, in the evaluation after an answer and in Progress. Camera parts only when the camera was on. */
-export function AnswerTrackers({ delivery, face }: { delivery: AttemptResult['delivery']; face?: (EyeSummary & { body?: PostureSummary | null }) | null }) {
+export function AnswerTrackers({ delivery, face }: { delivery: AttemptResult['delivery'] & { live_fillers?: boolean }; face?: (EyeSummary & { body?: PostureSummary | null }) | null }) {
   const camera = face && (face.framesAnalysed ?? 0) > 0
   return (
     <div className="fv-trackers">
-      <FillerCounter fillers={delivery.fillers} />
+      <FillerCounter fillers={delivery.fillers} live={delivery.live_fillers} />
       {delivery.cadence && <CadenceTrack cadence={delivery.cadence} fillerTimes={delivery.filler_times ?? []} seconds={delivery.seconds} />}
       {camera && <EyeWander face={face} />}
       {camera && face.body && <PostureTrack body={face.body} />}

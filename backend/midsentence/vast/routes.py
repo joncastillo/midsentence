@@ -94,11 +94,3 @@ def unblock(machine_id: int, request: Request) -> dict[str, bool]:
     with mgr(request)._db() as conn:
         conn.execute("DELETE FROM machine_blocklist WHERE machine_id=?", (machine_id,))
     return {"ok": True}
-
-
-@router.get("/rentals")
-def rentals(request: Request) -> list[dict[str, Any]]:
-    with mgr(request)._db() as conn:
-        return [dict(r) for r in conn.execute(
-            "SELECT id, vast_instance_id, machine_id, label, pricing_mode, dph_total, status, end_reason, cost_usd,"
-            " created_at, ended_at FROM rentals ORDER BY id DESC LIMIT 50")]

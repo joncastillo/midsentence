@@ -119,7 +119,8 @@ def upload_document(request: Request, kind: Literal["resume", "job_description"]
 
 @router.post("/generate/{section_id}/{group_id}")
 def generate(section_id: str, group_id: str, request: Request, user_id: int = User) -> dict[str, Any]:
-    """Writes this group's questions from the resume and the job description. Replaces the group's previous questions."""
+    """Writes this group's questions from the job description (never the resume: they are for the role). Replaces the
+    group's previous questions."""
     course = curriculum()
     try:
         section = course.section(section_id)
@@ -149,7 +150,7 @@ def _transcribe(request: Request, data: bytes) -> tuple[str, list[delivery.Word]
     try:
         return transcribe(data, model=cfg.practice.transcribe_model, device=cfg.practice.transcribe_device,
                           language=cfg.sophon.language)
-    except Exception as e:  # noqa: BLE001 - decoding or model errors become one readable message
+    except Exception as e:  # decoding or model errors become one readable message
         log.exception("transcription failed")
         raise HTTPException(500, detail=f"Could not transcribe the answer: {e}") from e
 
@@ -254,7 +255,7 @@ async def say(body: Say, request: Request, user_id: int = User) -> dict[str, Any
     p = cfg.practice
     try:
         pcm, rate = await asyncio.to_thread(tts.synthesise, text[:1200], cfg.paths.resolve(p.tts_dir), p.tts_voice, p.tts_speed)
-    except Exception as e:  # noqa: BLE001 - download or model problems become one readable message
+    except Exception as e:  # download or model problems become one readable message
         log.exception("speech synthesis failed")
         raise HTTPException(500, detail=f"Could not make the interviewer's voice: {e}") from e
     await neural.interrupt()

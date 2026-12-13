@@ -1,6 +1,6 @@
 """A local stand-in for Sophon-Realtime, so the interview loop can run with no rented GPU.
 
-It speaks the same /v1/realtime events (see CLAUDE.md) but has no intelligence: it greets, waits until the candidate has
+It speaks the same /v1/realtime events (see docs/REFERENCE.md) but has no intelligence: it greets, waits until the candidate has
 spoken and then paused, and answers with a fixed clip. If the candidate speaks while it is talking it stops and sends
 `audio.cancelled`, like the real model's barge-in. Used for development and for tests; never a substitute in a real session.
 """

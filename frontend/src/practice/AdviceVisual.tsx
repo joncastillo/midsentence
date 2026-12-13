@@ -14,7 +14,7 @@ const PAINTED = new Set<string>((painted as { names?: string[] }).names ?? [])
 const ABOUT = (stickerList as { stickers: Record<string, string> }).stickers
 
 /** A sticker: the painted picture when there is one, else the step's number in a coloured disc. */
-function Sticker({ name, n, size = 'md' }: { name: string; n?: number; size?: 'sm' | 'md' | 'lg' }) {
+function Sticker({ name, n, size = 'md' }: { name: string; n?: number; size?: 'md' | 'lg' }) {
   const has = PAINTED.has(name)
   if (!has && n === undefined) return null // no picture and no number: nothing to show
   return (

@@ -1,7 +1,7 @@
 [project]
 name = "midsentence"
 version = "0.1.0"
-description = "Midsentence local backend: session orchestrator, Vast manager, Sophon relay, coach, recorder"
+description = "MidSentence local backend and companion: practice, interview, coach, avatar, Sophon relay, Vast manager"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",

@@ -45,7 +45,6 @@ function read(): VoiceOrder {
 
 let now = read()
 const seen = new Set<() => void>()
-export const voiceOrder = () => now
 
 export function saveVoiceOrder(next: VoiceOrder): void {
   now = { order: next.order, off: next.off }

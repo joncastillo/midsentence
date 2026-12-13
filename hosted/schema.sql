@@ -69,10 +69,10 @@ CREATE TABLE IF NOT EXISTS midsentence_rentals (
     heartbeat_at INTEGER NOT NULL,
     last_used_at INTEGER NOT NULL,
     details TEXT NOT NULL DEFAULT '{}',       -- JSON: gpu, location, stage, percent, keep, duplex, price cap...
-    cf_url TEXT NOT NULL DEFAULT '',          -- its companion's throwaway tunnel
+    cf_url TEXT NOT NULL DEFAULT '',          -- its companion's address: a throwaway tunnel, or vpc:<n> (an owner's rent tunnel)
     cf_token TEXT NOT NULL DEFAULT '',        -- that companion's token for this run
     cf_at INTEGER NOT NULL DEFAULT 0,
-    holder TEXT NOT NULL DEFAULT '',          -- the device using it ('' = nobody)
+    holder TEXT NOT NULL DEFAULT '',          -- the member using it ('' = nobody)
     holder_user INTEGER NOT NULL DEFAULT 0,
     held_at INTEGER NOT NULL DEFAULT 0
 );
@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS midsentence_price_history (
     fetched_at TEXT NOT NULL, gpu_name TEXT NOT NULL, offer_type TEXT NOT NULL, min_rate REAL NOT NULL, avg_rate REAL NOT NULL,
     n INTEGER NOT NULL, n_eligible INTEGER NOT NULL
 );
--- A person's own projects, used to write hints during an interview. readme is read once from a public GitHub address.
+-- A person's own projects, read by the hints, the advice, the coach and the interviewer. readme is read from a GitHub address
+-- when the project is saved (a private one with the member's stored token).
 CREATE TABLE IF NOT EXISTS midsentence_projects (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '', readme TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL

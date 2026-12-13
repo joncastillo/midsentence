@@ -86,10 +86,7 @@ class SophonCfg(_Strict):
     @property
     def model_repo(self) -> str:
         return self.model_repos[self.build]
-    remote_port: int = 8000
     local_port: int = 8000
-    use_trt: bool = True
-    mps: bool = True
     voice: str = "emma"       # never "chelsie": the user dislikes it
     local_voices_dir: str = ""   # the local model's voices folder; when set, the voice must exist there
     local_start: list[str] = []  # command that starts the local model and returns when it is ready
@@ -97,12 +94,9 @@ class SophonCfg(_Strict):
     stand_in: bool = False       # development only: answer with a fixed recording when no model is listening
     language: str = "en"
     input_sample_rate: int = 16000
-    output_sample_rate: int = 24000
-    frame_ms: int = Field(40, ge=20, le=100)
 
 
 class CoachCfg(_Strict):
-    provider: Literal["sophon", "openai_compatible"] = "openai_compatible"
     base_url: str
     model: str = ""
 
@@ -123,7 +117,7 @@ class AuthCfg(_Strict):
 
 
 class AvatarCfg(_Strict):
-    # The neural interviewer (SoulX-FlashHead). The MetaHuman (Unreal) fallback was removed on 2026-12-12.
+    # The neural interviewer (SoulX-FlashHead).
     worker_port: int = Field(18791, ge=1, le=65535)          # avatar_worker/flashhead_worker.py, 127.0.0.1 only
     worker_python: str = ""                                   # python.exe of the FlashHead environment
     worker_dir: str = ""                                      # FlashHead checkout (the worker's working directory)

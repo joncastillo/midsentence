@@ -11,13 +11,12 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
+import time
 from contextlib import closing
 
-import time
-
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket
-from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
+from starlette.requests import HTTPConnection
 
 from .store.db import connect
 

@@ -1,4 +1,4 @@
-"""Starts and stops the live-conversation model on this computer (Sophon 4B-Flash under WSL; recipe in CLAUDE.md).
+"""Starts and stops the live-conversation model on this computer (Sophon 4B-Flash under WSL; recipe in docs/REFERENCE.md).
 
 It needs nearly the whole 24 GB card, so starting it first stops the animated interviewer and asks Ollama to unload
 the coach model. The commands come from `sophon.local_start` / `sophon.local_stop`.

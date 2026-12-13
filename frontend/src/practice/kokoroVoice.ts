@@ -1,12 +1,12 @@
 import { pageAudio, playback } from '../phoneAudio'
-// Her own voice (Kokoro, emma) made in the browser, for when no companion is connected. The device's built-in speech stays
-// the last resort: while the model is still arriving, where it is switched off, and on a device too slow to keep up.
-
-// The second of three voices (user, 2026-12-11): the companion's, then Kokoro on the device, then the system's voice.
+// Her own voice (Kokoro, emma) made in the browser. Its place among the voices is chosen in Companion settings (voices.ts);
+// the device's built-in speech stays the last resort: while the model is still arriving, where it is switched off, and on
+// a device too slow to keep up.
 // On by default, phones included (user, 2026-12-11: 90 MB there, 310 MB on a computer with WebGPU); a device asking to
-// save data fetches the model only when it is switched on in the companion's box. Measured on a 32-core desktop without the graphics card: 5.8 s to make a 2.4 s
-// sentence, so a device that misses the first sound once uses the system's voice for the rest of the visit.
-const KEY = 'midsentence_browser_voice' // 'on' | 'off'; unset = on for computers
+// save data fetches the model only when it is switched on in Companion settings. Measured on a 32-core desktop without
+// the graphics card: 5.8 s to make a 2.4 s sentence, so a device that misses the first sound twice in a row uses the
+// system's voice for the rest of the visit.
+const KEY = 'midsentence_browser_voice' // 'on' | 'off'; unset = on unless the device asks to save data
 const FIRST_SOUND_MS = 3500 // longer than this for the first sentence and the device's speech says the line instead
 
 type Out = { type: 'ready' } | { type: 'built' } | { type: 'failed'; why: string } | { type: 'progress'; loaded: number; total: number } | { type: 'audio'; id: number; n: number; rate: number; audio: Float32Array; ms: number } | { type: 'error'; id: number; why: string }

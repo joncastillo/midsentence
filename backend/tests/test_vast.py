@@ -176,7 +176,7 @@ def test_dry_run_rental_fails_first_machine_then_passes(manager):
 
 
 def test_gate_refuses_offer_over_cap_even_if_requested(manager):
-    m, c = manager
+    m, _ = manager
 
     async def go():
         data = await m.fetch_offers()
@@ -188,7 +188,7 @@ def test_gate_refuses_offer_over_cap_even_if_requested(manager):
 
 
 def test_same_id_in_both_searches_stays_distinct(manager):
-    m, c = manager
+    m, _ = manager
 
     async def go():
         data = await m.fetch_offers()
@@ -203,7 +203,7 @@ def test_same_id_in_both_searches_stays_distinct(manager):
 
 
 def test_budget_cap_destroys(manager):
-    m, c = manager
+    m, _ = manager
 
     async def go():
         await m.start(None, speedtest_only=False, confirmed=True)
@@ -231,7 +231,7 @@ def test_idle_timeout_applies_action_and_keepalive_resets(manager):
 
 
 def test_orphans_only_match_our_label(manager):
-    m, c = manager
+    m, _ = manager
 
     async def go():
         m._dry_state.instances[1] = {"id": 1, "label": "midsentence-deadbeef", "actual_status": "running"}

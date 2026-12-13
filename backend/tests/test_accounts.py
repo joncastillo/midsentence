@@ -119,7 +119,7 @@ def test_first_account_is_admin_and_only_admin_reaches_rentals_and_settings(tmp_
     owner, guest, nobody = TestClient(app), TestClient(app), TestClient(app)
     assert owner.post("/api/auth/register", json={"name": "owner", "password": "secret-1"}).json()["is_admin"] is True
     assert guest.post("/api/auth/register", json={"name": "guest", "password": "secret-2"}).json()["is_admin"] is False
-    for path in ("/api/config", "/api/prompts", "/api/vast/status", "/api/vast/offers"):
+    for path in ("/api/config", "/api/vast/status", "/api/vast/offers"):
         assert nobody.get(path).status_code == 401, path
         assert guest.get(path).status_code == 403, path
     assert guest.patch("/api/config", json={}).status_code == 403

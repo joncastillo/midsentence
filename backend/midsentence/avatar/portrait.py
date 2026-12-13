@@ -31,18 +31,33 @@ UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled
 # The full (non-distilled) Krea 2, used when ComfyUI has it (user, 2026-12-13: the turbo drew the same face every time and
 # missed the age and build asked for). Slower: real guidance and more steps, with a negative prompt.
 RAW = "krea2_raw_int8_convrot.safetensors"
-NEGATIVE = "close-up, extreme close-up, cropped head, cropped shoulders, deformed, blurry, out of focus, soft focus, low resolution, painting, drawing, render, CGI, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
+NEGATIVE = "deformed, blurry, out of focus, soft focus, low resolution, painting, drawing, render, CGI, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
 SIZE = 1024   # the original portrait is 1024 x 1024
 # Added after the description on every draw: the face worker needs one front-facing head and shoulders, and the
 # description only fills in who the person is. The description comes first: with the framing first the turbo model drew
 # nearly the same face every time (user, 2026-12-13).
-FRAME = ("A real high-resolution photograph taken with a professional camera, photorealistic: a full-colour medium "
-         "shot from the mid-chest up, both shoulders and the top of the chest fully in the picture with the clothes clearly visible on them, "
-         "the head small enough to "
-         "fill only the upper half of the frame with clear space above the hair, front facing, centred, looking straight "
-         "into the lens, calm attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit, "
-         "natural skin tones with fine natural skin texture, plain smooth light grey studio background with nothing else in "
-         "it, everything in sharp focus with no blur. An invented person who resembles no real or famous person.")
+FRAME = ("A real high-resolution photograph taken with a professional camera, photorealistic: a full-colour "
+         "{shot}, front facing, centred, looking straight into the lens, calm attentive expression, mouth closed with a "
+         "slight friendly smile, eyes open, {light}, natural skin tones with fine natural skin texture, {background}, "
+         "everything in sharp focus with no blur. An invented person who resembles no real or famous person.")
+# The choices on the page's draw form (user, 2026-12-13: "camera positions face closeup, shoulder, quarter body", "a
+# checkbox to make background plain, make interviewer wear a business suit, no artificial lighting").
+SHOTS = {
+    "close": ("close-up of the face, the whole head in the picture from the chin to just above the hair", "cropped head, cropped chin"),
+    "shoulders": (("medium shot from the mid-chest up, both shoulders and the top of the chest fully in the picture with the "
+                   "clothes clearly visible on them, the head small enough to fill only the upper half of the frame with clear "
+                   "space above the hair"), "close-up, extreme close-up, cropped head, cropped shoulders"),
+    "quarter": (("medium-wide shot from the waist up, the arms and the whole upper body in the picture, the head in the "
+                 "upper third of the frame"), "close-up, cropped head, cropped arms"),
+}
+SUIT = "wearing a well-tailored business suit"
+DAYLIGHT = "lit only by soft natural daylight, no artificial lighting, no studio lights or lamps"
+EVEN_LIGHT = "face evenly lit"
+# The background the framing asks for, unless the description sets its own (user, 2026-12-13: "Clean office background
+# with wooden walls, and a nice german forest seen from the window"): then the framing only points back to it. The page's
+# Plain background box asks for the plain one whatever the description says.
+PLAIN = "plain smooth light grey studio background with nothing else in it"
+SETTING = re.compile(r"\b(background|backdrop|setting|office|room|window|walls?|outdoors?|outside|garden|forest|street|park|beach|city|studio)\b", re.IGNORECASE)
 # A few words of face structure picked at random each draw, so one description gives different people. They describe
 # only what a description rarely fixes; the description is still read first and wins where it says otherwise.
 VARY = (
@@ -137,11 +152,24 @@ def close(force: bool = False) -> bool:
         return True
 
 
-def _prompt(description: str, seed: int) -> str:
-    """The description first, then a few random face-structure words, then the framing."""
+def _prompt(description: str, seed: int, look: dict) -> str:
+    """The description first, then a few random face-structure words, then the framing with the form's choices."""
     rng = secrets.SystemRandom(seed)
     traits = ", ".join(rng.choice(group) for group in VARY)
-    return f"{description.strip().rstrip('.')}. Features: {traits}. {FRAME}"
+    shot = SHOTS.get(look.get("shot", "shoulders"), SHOTS["shoulders"])[0]
+    background = PLAIN if look.get("plain") or not SETTING.search(description) else "the background exactly as described above"
+    frame = FRAME.format(shot=shot, light=DAYLIGHT if look.get("daylight") else EVEN_LIGHT, background=background)
+    suit = f" {SUIT[0].upper()}{SUIT[1:]}." if look.get("suit") else ""
+    return f"{description.strip().rstrip('.')}.{suit} Features: {traits}. {frame}"
+
+
+def _negative(look: dict) -> str:
+    extra = [SHOTS.get(look.get("shot", "shoulders"), SHOTS["shoulders"])[1]]
+    if look.get("daylight"):
+        extra.append("studio lighting, flash, lamps, artificial light")
+    if look.get("plain"):
+        extra.append("room, office, window, furniture")
+    return ", ".join([*extra, NEGATIVE])
 
 
 def _have_raw() -> bool:
@@ -152,14 +180,14 @@ def _have_raw() -> bool:
         return False
 
 
-def _workflow(text: str, seed: int, raw: bool = False) -> dict:
+def _workflow(text: str, seed: int, raw: bool = False, negative: str = NEGATIVE) -> dict:
     return {
         "5": {"class_type": "EmptyLatentImage", "inputs": {"width": SIZE, "height": SIZE, "batch_size": 1}},
         "10": {"class_type": "UNETLoader", "inputs": {"unet_name": RAW if raw else UNET, "weight_dtype": "default"}},
         "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": CLIP, "type": "krea2", "device": "default"}},
         "12": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["11", 0]}},
-        "13": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIVE, "clip": ["11", 0]}} if raw else {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
+        "13": {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": ["11", 0]}} if raw else {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
         "3": {"class_type": "KSampler", "inputs": {"seed": seed, "steps": 28 if raw else 8, "cfg": 4.0 if raw else 1.0, "sampler_name": "euler", "scheduler": "simple",
                                                    "denoise": 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["13", 0], "latent_image": ["5", 0]}},
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
@@ -219,7 +247,7 @@ def _listen(client: str, job: list[str], stop: threading.Event) -> None:
         log.debug("portrait: progress socket ended: %s", type(e).__name__)
 
 
-def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Path]:
+def create(description: str, folder: Path, wait_s: float = 600, look: dict | None = None) -> tuple[str, Path]:
     """Asks ComfyUI for one portrait and saves it as a candidate. Returns (id, file). Waits behind whatever is queued there."""
     folder.mkdir(parents=True, exist_ok=True)
     seed = secrets.randbelow(2**31)
@@ -228,15 +256,15 @@ def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Pa
     client, job_box, stop = secrets.token_hex(8), [], threading.Event()
     threading.Thread(target=_listen, args=(client, job_box, stop), daemon=True).start()
     try:
-        return _create(description, folder, wait_s, seed, raw, client, job_box)
+        return _create(description, folder, wait_s, seed, raw, client, job_box, look or {})
     finally:
         stop.set()
         _set(stage="done", frac=1.0)
 
 
-def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool, client: str, job_box: list[str]) -> tuple[str, Path]:
+def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool, client: str, job_box: list[str], look: dict) -> tuple[str, Path]:
     try:
-        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, raw), "client_id": client}).encode()
+        body = json.dumps({"prompt": _workflow(_prompt(description, seed, look), seed, raw, _negative(look)), "client_id": client}).encode()
         req = urllib.request.Request(COMFY + "/prompt", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as r:
             job = json.load(r)["prompt_id"]

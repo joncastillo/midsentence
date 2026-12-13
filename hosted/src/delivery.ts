@@ -1,5 +1,5 @@
 // How an answer was delivered: filler words, pace and pauses. A line-for-line port of
-// backend/midsentence/practice/delivery.py; hosted/test/delivery.test.ts checks both give the same results.
+// backend/midsentence/practice/delivery.py; hosted/test/delivery.test.mjs checks both give the same results.
 // Change the two together.
 
 export type Word = { text: string; start: number; end: number }
