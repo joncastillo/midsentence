@@ -310,7 +310,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   tunnel). A rented machine still gets the built-in portrait.
   Drawing (user, 2026-12-13): three a click, Krea 2 Raw when ComfyUI has it, the description first, then random face
   features, then a fixed framing text (front facing, head in view, calm attentive expression, plain light grey
-  background, a real high-resolution photograph with no blur). Drawn from the text alone: a start picture was tried and dropped (it gave small photos on grey and grey
+  background, a real high-resolution photograph with no blur, a medium shot with both shoulders and the clothes in view). Drawn from the text alone: a start picture was tried and dropped (it gave small photos on grey and grey
   pictures). Faces stay square (FlashHead renders 512 x 512).
   **Built-in interviewers** (user, 2026-12-13; `backend/midsentence/avatar/interviewers/`, `portrait.BUILT_IN`): the
   default face with Megan's voice, and an Indian face (`07d7b2a7c417`) with "indian Lady Voice". `portrait.seed` puts them

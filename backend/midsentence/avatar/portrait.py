@@ -31,15 +31,16 @@ UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled
 # The full (non-distilled) Krea 2, used when ComfyUI has it (user, 2026-12-13: the turbo drew the same face every time and
 # missed the age and build asked for). Slower: real guidance and more steps, with a negative prompt.
 RAW = "krea2_raw_int8_convrot.safetensors"
-NEGATIVE = "deformed, blurry, out of focus, soft focus, low resolution, painting, drawing, render, CGI, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
+NEGATIVE = "close-up, extreme close-up, cropped head, cropped shoulders, deformed, blurry, out of focus, soft focus, low resolution, painting, drawing, render, CGI, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
 SIZE = 1024   # the original portrait is 1024 x 1024
 # Added after the description on every draw: the face worker needs one front-facing head and shoulders, and the
 # description only fills in who the person is. The description comes first: with the framing first the turbo model drew
 # nearly the same face every time (user, 2026-12-13).
-FRAME = ("A real high-resolution photograph taken with a professional camera, photorealistic: a full-colour "
-         "head-and-shoulders portrait filling the whole frame, framed from the upper chest up, front facing, head centred "
-         "and entirely in view with a little space above the hair, shoulders visible, looking straight into the lens, calm "
-         "attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit and fully visible, "
+FRAME = ("A real high-resolution photograph taken with a professional camera, photorealistic: a full-colour medium "
+         "shot from the mid-chest up, both shoulders and the top of the chest fully in the picture with the clothes clearly visible on them, "
+         "the head small enough to "
+         "fill only the upper half of the frame with clear space above the hair, front facing, centred, looking straight "
+         "into the lens, calm attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit, "
          "natural skin tones with fine natural skin texture, plain smooth light grey studio background with nothing else in "
          "it, everything in sharp focus with no blur. An invented person who resembles no real or famous person.")
 # A few words of face structure picked at random each draw, so one description gives different people. They describe

@@ -45,7 +45,8 @@ def test_a_face_brings_its_voice(tmp_path, monkeypatch):
     assert voice() == "Default's voice"
     h = c.get("/face/history").json()
     assert h["default_voice"] == "Default's voice"
-    assert {m["id"]: m["voice"] for m in h["made"]} == {a: "Voice of A", b: None}
+    # The built-in Indian interviewer is put in the history at start, with its own voice (portrait.BUILT_IN).
+    assert {m["id"]: m["voice"] for m in h["made"]} == {a: "Voice of A", b: None, "07d7b2a7c417": "indian Lady Voice"}
     post("/face/delete", {"id": a})
     assert not (made / f"{a}.voice.json").exists()
 
