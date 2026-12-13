@@ -982,15 +982,15 @@ export function Drill({
               {/* Who wrote it, in a few words (user, 2026-12-13); why the free model did it is in the hover text only. */}
               <h2 title={advice?.written_by === 'llama' && advice.fallback_reason ? `Claude Code did not write it: ${advice.fallback_reason}` : undefined}>
                 Advice
-                {advice?.id === question.id && !adviceBusy && <small className="advice-by"> (by {advice.written_by === 'companion' ? byWhom(advice.writer) : 'Llama'})</small>}
               </h2>
+              {advice?.id === question.id && !adviceBusy && <WriterPill by={advice.written_by === 'companion' ? advice.writer || 'Claude Code' : 'llama'} />}
               {narrating && (
                 <button className="advice-stop" onClick={() => narrate()}>
                   Stop narration
                 </button>
               )}
-              <button className="link" onClick={closeAdvice}>
-                Close
+              <button className="icon-close" onClick={closeAdvice} aria-label="Close" title="Close">
+                <Icon name="close" />
               </button>
             </header>
             <p className="advice-question">{question.text}</p>
@@ -1463,5 +1463,13 @@ function CameraPick({ on, restart }: { on: boolean; restart: () => void }) {
   )
 }
 
-/** "Claude Code (opus)" as "Claude Code (Opus)"; no name: "Claude Code". */
-const byWhom = (writer?: string) => (writer ? writer.replace(/\(([a-z])/, (_, c: string) => `(${c.toUpperCase()}`) : 'Claude Code')
+/**
+ * Who wrote it, as a pill coloured by model (user, 2026-12-13: Llama dark red): "Llama", "Claude Code (Opus)", "Codex (gpt-5)".
+ * `by` is the server's writer label ("Claude Code (opus)", "OpenAI Codex (...)", "Claude API (...)") or 'llama'.
+ */
+function WriterPill({ by }: { by: string }) {
+  const low = by.toLowerCase()
+  const tone = low === 'llama' ? 'llama' : /codex/.test(low) ? 'codex' : /openai/.test(low) ? 'openai' : (['opus', 'sonnet', 'haiku', 'fable'].find((m) => low.includes(m)) ?? 'claude')
+  const name = low === 'llama' ? 'Llama' : by.replace(/\(([a-z])/, (_, c: string) => `(${c.toUpperCase()}`)
+  return <span className={`writer-pill by-${tone}`}>by {name}</span>
+}

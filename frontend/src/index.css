@@ -6,6 +6,9 @@
  */
 :root {
   --claude: #d97757; /* Claude's orange, for its mark in the header */
+  /* Who wrote a piece of advice, a pill each (user, 2026-12-13: Llama dark red): the same in both themes, white words. */
+  --by-llama: #8b1a1a; --by-opus: #b4532a; --by-sonnet: #c27a2c; --by-haiku: #9a7b1c; --by-fable: #7a3e9d; --by-claude: #d97757;
+  --by-codex: #1f6f5c; --by-openai: #2b5d8a;
   color-scheme: light;
   --on-art: #12261b; /* the name and titles written straight on the picture */
   --on-art-shadow: none;
