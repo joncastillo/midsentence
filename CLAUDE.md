@@ -305,7 +305,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `splat/headMotion.ts`): nods on stressed syllables, a pose a phrase, a thinking glance before speaking, a listener's nods
   between lines, a few degrees at most; "Steady colours" (on by default, `ms.splat.steady`) works the splat's
   view-dependent colour out as seen from the front (switched off, it left a whitish rim), which flashed in round 2's hair.
-  The neck fades out at its foot (`neckFaded` in `lsplat/splatHead.ts`), where the cut-outs ended and a band of coloured
+  "Accept the cut-outs without checking" (New training, `ms.splat.autoaccept`; user, 2026-12-14): sent as `auto_accept`
+  with the round; the companion approves them once made (`accept_waiting` in `splatmaker.py`), on the PC or a rented GPU
+  (a machine gets it with the companion's code: rented or updated after this). New clip sets are framed wider
+  (`wide_guide` in Splat Studio's `h3_training_clips.py`: the whole head and hair, face a third of the width); her_v2's
+  clips keep the old close-up. The neck fades out at its foot (`neckFaded` in `lsplat/splatHead.ts`), where the cut-outs ended and a band of coloured
   dots showed in every round. The face's voice: the companion counts an interruption only when the worker hears it and resets pages when the worker
   reconnects (`neural.py`; a page ahead of the count played no voice at all while her face moved). Never seen moving in a page. Seen in Chrome with a test companion; never on a phone
   or through the site's relay. Training was slow because LPIPS ran in float64 (likeness-metrics) on every step; the trainer

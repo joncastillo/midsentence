@@ -152,6 +152,8 @@ export function SplatMaker() {
   const [play, setPlay] = useState<SplatClip | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [plan, setPlan] = useState({ init: 'base', hair: '', full_frame: true, mouth: 1, iters: 20000 })
+  // Accept the cut-outs without checking (user, 2026-12-14): the companion approves them once made (splatmaker.py).
+  const [autoAccept, setAutoAccept] = useState(() => localStorage.getItem('ms.splat.autoaccept') === 'on')
   const [hairFor, setHairFor] = useState<'plan' | 'recut' | null>(null)
   const [shot, setShot] = useState({ action: '', motion: 'turn' })
   const [onRented, setOnRented] = useState(false) // training on a rented GPU: new clips are still made on the PC
@@ -363,6 +365,9 @@ export function SplatMaker() {
           <label title="Extra weight on the mouth in training (0 = off). For mouths that stay too closed or smear">
             Mouth focus <input type="range" min={0} max={3} step={0.5} value={plan.mouth} onChange={(e) => setPlan({ ...plan, mouth: Number(e.target.value) })} /> {plan.mouth}
           </label>
+          <label title="The cut-outs are accepted as soon as they are made, so training starts without waiting for a check of the magenta sheet">
+            <input type="checkbox" checked={autoAccept} onChange={(e) => (setAutoAccept(e.target.checked), localStorage.setItem('ms.splat.autoaccept', e.target.checked ? 'on' : 'off'))} /> Accept the cut-outs without checking
+          </label>
           <label>
             Steps{' '}
             <select value={plan.iters} onChange={(e) => setPlan({ ...plan, iters: Number(e.target.value) })}>
@@ -374,7 +379,7 @@ export function SplatMaker() {
           <button
             className="primary"
             disabled={working || (!used.length && !picked)}
-            onClick={() => void act('train', { ...plan, clips: [...chosen] }, 'Round added: the cut-out runs first, then it waits for a check.').then(() => setPart('splats'))}
+            onClick={() => void act('train', { ...plan, clips: [...chosen], auto_accept: autoAccept }, 'Round added: the cut-out runs first, then it waits for a check.').then(() => setPart('splats'))}
           >
             {working ? 'A round is in progress' : 'Train a new round'}
           </button>

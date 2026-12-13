@@ -41,15 +41,19 @@ export type SplatProject = {
 export type SplatSettings = { free_card: boolean; gpu: string; free_gb: number | null; busy: [string, string] | null; waiting: [string, number] | null }
 
 let base: Promise<string> | null = null
+let baseAt = 0
 
-/** Where the requests go: the PC's companion directly when it is the one with the splat job and it answers here. */
+/** Where the requests go: the PC's companion directly when it is the one with the splat job and it answers here. Asked
+ *  again after a minute: the job moves to a rented GPU when one is rented for splat training, with no step on this page
+ *  (user, 2026-12-14: the pill never showed for a rented GPU's cut-outs, since it kept asking the PC). */
 function where(): Promise<string> {
-  base ??= (async () => {
+  if (Date.now() - baseAt > 60_000) base = null
+  base ??= ((baseAt = Date.now()), (async () => {
     const jobs = await fetch('/api/companion/jobs').then((r) => (r.ok ? (r.json() as Promise<{ jobs?: { splat?: string | null } }>) : null), () => null)
     if (jobs?.jobs?.splat && jobs.jobs.splat !== 'pc') return '/api/companion/splat/'
     const h = await fetch(`${HERE}/health`, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? (r.json() as Promise<{ splat?: unknown }>) : null), () => null)
     return h?.splat ? `${HERE}/splat/` : '/api/companion/splat/'
-  })()
+  })())
   return base
 }
 

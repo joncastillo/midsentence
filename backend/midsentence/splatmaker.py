@@ -12,8 +12,10 @@ audio into the 52 ARKit mouth and face weights the splat is driven by, 30 a seco
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
+import re
 import threading
 import time
 import wave
@@ -57,6 +59,14 @@ class Studio:
         self.lock = threading.Lock()
         self.state: dict[str, Any] = {"running": False}   # refreshed by the watcher, read by /health
         self.freed: list[str] = []   # what the companion let go of for a waiting step, for the page
+        # Projects whose next cut-outs are accepted without a person checking them (user, 2026-12-14: "a checkbox to
+        # auto-accept cutouts"): set by the page with the round (auto_accept in its train request), approved by watch()
+        # once the cut-outs are made, then forgotten. Kept on disk, so a restart in between keeps it.
+        self.auto_file = REPO_ROOT / "data" / "splat_autoaccept.json"
+        try:
+            self.auto: set[str] = set(json.loads(self.auto_file.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            self.auto = set()
 
     @property
     def script(self) -> Path | None:
@@ -107,10 +117,47 @@ class Studio:
         if body is not None and len(body) > MAX_BODY:
             return 413, "application/json", b'{"error": "too large"}'
         self.ensure()
+        self._note_auto(method, path, body)
         url = f"{STUDIO}/{path}" + (f"?{query}" if query else "")
         r = httpx.request(method, url, content=body, headers={"Content-Type": "application/json"} if body else None,
                           timeout=120 if path.startswith("files/") else 60)
         return r.status_code, r.headers.get("content-type", "application/octet-stream"), r.content
+
+    def _note_auto(self, method: str, path: str, body: bytes | None) -> None:
+        m = re.fullmatch(r"api/project/([A-Za-z0-9_-]{1,60})/train", path)
+        if method != "POST" or not m or not body:
+            return
+        try:
+            on = bool(json.loads(body).get("auto_accept"))
+        except (ValueError, AttributeError):
+            return
+        (self.auto.add if on else self.auto.discard)(m.group(1))
+        self._save_auto()
+
+    def _save_auto(self) -> None:
+        try:
+            self.auto_file.parent.mkdir(parents=True, exist_ok=True)
+            self.auto_file.write_text(json.dumps(sorted(self.auto)), encoding="utf-8")
+        except OSError:
+            pass
+
+    def accept_waiting(self) -> list[str]:
+        """Approves the cut-outs of each project set to accept them, once they wait for a check. Returns what it approved."""
+        if not self.auto:
+            return []
+        projects = httpx.get(f"{STUDIO}/api/projects", timeout=5).json().get("projects", [])
+        done = []
+        for p in projects:
+            slug = p.get("slug")
+            if slug in self.auto and str(p.get("says", "")).startswith("Waiting for the cut-outs"):
+                r = httpx.post(f"{STUDIO}/api/project/{slug}/approve", json={}, timeout=30)
+                if r.status_code == 200:
+                    self.auto.discard(slug)
+                    done.append(slug)
+        if done:
+            self._save_auto()
+            log.info("splat: cut-outs accepted without a check: %s", ", ".join(done))
+        return done
 
     def pause_all(self) -> list[str]:
         """Pauses whatever project is being worked on (its step stops and resumes from where it was when Run is pressed
@@ -139,6 +186,10 @@ class Studio:
                 continue
             self.state = {"running": True, "gpu": s.get("gpu", ""), "busy": s.get("busy"), "waiting": s.get("waiting"),
                           "free_card": bool(s.get("free_card"))}
+            try:
+                self.accept_waiting()
+            except (httpx.HTTPError, ValueError, AttributeError):
+                pass
             if s.get("free_card") and s.get("waiting"):
                 gone = free()
                 if gone:
