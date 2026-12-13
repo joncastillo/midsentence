@@ -19,6 +19,7 @@ import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineR
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
+import { storiesRoute } from './stories'
 import { savedRoute } from './saved'
 
 export interface Env {
@@ -1439,6 +1440,7 @@ export default {
         return await answer(env, body.model, await interviewerPrompt(env, user.id), turns)
       }
       if (path === '/api/interview/projects' || path.startsWith('/api/interview/projects/')) return await projectsRoute(path.slice(23), request, env, user.id)
+      if (path === '/api/profile/stories' || path.startsWith('/api/profile/stories/')) return await storiesRoute(path.slice(20), request, env, user.id)
       if (path === '/api/interview/help' && request.method === 'POST') {
         // Hints for the question she has just asked. `prepare` returns the instructions for a model on the visitor's own computer.
         // `kind: review` is the same idea after the interview: scores and advice on the whole conversation.

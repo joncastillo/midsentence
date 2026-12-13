@@ -4,6 +4,7 @@
 // ones as anyone can, private ones with the member's own GitHub token when they stored one (sealed, never sent to a page).
 import type { Env } from './index'
 import { sealRentalKey, unseal } from './live'
+import { storiesContext } from './stories'
 import type { Turn } from './talk'
 
 const MAX_PROJECTS = 20
@@ -138,7 +139,7 @@ export async function projectsRoute(sub: string, request: Request, env: Env, use
 const COACH = `You are a quiet coach sitting beside a candidate during a mock interview. The interviewer has asked a
 question and the candidate is stuck. Write hints that help them answer the interviewer's latest question themselves.
 
-Use only what is true of this candidate: their resume and their projects, given below. Name the specific job or project
+Use only what is true of this candidate: their resume, their own stories and their projects, given below. Name the specific job, story or project
 that fits the question and one or two concrete facts from it they could mention. Never invent experience, numbers or
 results they have not stated. If nothing of theirs fits, say which kind of example to look for.
 
@@ -169,6 +170,9 @@ Then, for each question they answered, one line: "Q: <the question in six words 
  * room. `room` is the number of characters for all of them together, so one long README cannot crowd out the others.
  */
 export async function projectsContext(env: Env, userId: number, room: number): Promise<string> {
+  // The candidate's own stories come first (up to 40% of the room): every prompt that reads the projects reads them too.
+  const stories = await storiesContext(env, userId, Math.floor(room * 0.4))
+  room -= stories.length
   const projects = await list(env, userId)
   const readme = Math.max(400, Math.min(2500, Math.floor(room / Math.max(1, projects.length) / 2)))
   let out = ''
@@ -180,7 +184,7 @@ export async function projectsContext(env: Env, userId: number, room: number): P
     room -= entry.length
     out += entry
   }
-  return out
+  return stories + out
 }
 
 /** The coach's instructions with this person's material, and the request itself. Any language model can take the pair. */

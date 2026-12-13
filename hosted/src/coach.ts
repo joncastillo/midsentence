@@ -287,18 +287,21 @@ ${(profile.job_description || '(not given)').slice(0, 4000)}
 Candidate's resume:
 ${(profile.resume || '(not given)').slice(0, 5000)}
 
-Candidate's projects:
+Candidate's stories and projects:
 ${asked.projects || '(none given)'}
 
 Additional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):
 ${(profile.context || '(not given)').slice(0, 3000)}
 
+When one of the candidate's own stories fits this question, build the advice and the model answer on it (name it), told
+in the structure the question needs; keep its facts as they told them and add none.
+
 Write two things.
 1. "advice": three to five short points on how to answer this question well: the structure to use, which of this
-   candidate's own experiences or projects to draw on (name them), what this employer is likely listening for, and one
+   candidate's own stories, experiences or projects to draw on (name them), what this employer is likely listening for, and one
    mistake to avoid. Each point one or two sentences, addressed to the candidate as "you".
 2. "ideal": a model answer in the first person, as this candidate would say it aloud, inside the length above. Use only
-   facts found in the resume, the projects and the additional context: never invent an employer, a number, a result or a
+   facts found in the resume, the stories, the projects and the additional context: never invent an employer, a number, a result or a
    date. Where a strong answer needs a detail that is not given, write it in square brackets for the candidate to fill
    in, for example [the result, with a number]. Plain spoken sentences, no bullet points, no headings.
    If the question invites the candidate to ask their own questions, the model answer is two or three questions they
@@ -398,7 +401,7 @@ ${(profile.job_description || '(not given)').slice(0, 4000)}
 Candidate's resume:
 ${(profile.resume || '(not given)').slice(0, 5000)}
 
-Candidate's projects:
+Candidate's stories and projects:
 ${asked.projects || '(none given)'}
 
 Additional context from the candidate:

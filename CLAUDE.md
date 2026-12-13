@@ -143,6 +143,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   file, or a PDF pdf.js cannot read, is converted by Workers AI, then only the converter's marks are removed (`plainLayout` in
   `index.ts`: table pipes and rules, heading and bold marks, image placeholders, link addresses). No model touches the words
   (user, 2026-12-12: the free model's tidy dropped a job description's focus areas twice, even behind a 97% word check)..
+- **Stories** (user, 2026-12-13; Profile tab Stories, `StoriesEditor` in `ProfileScreen.tsx`, `hosted/src/stories.ts`,
+  `/api/profile/stories`, table `midsentence_stories`, 30 kept, 6000 characters each): real situations in the person's own
+  words ("Back when I was working at AMD, I got a call at around 2 am..."), added, edited and removed. `projectsContext`
+  puts them first (up to 40% of its room), so the advice (told to build on a story that fits and add no facts), the coach,
+  the follow-ups, the hints and the interviewer all read them; Bespoke Questions are never written from them. Kept advice
+  is not redrawn when a story is added (Regenerate). Hosted only; never run with a model.
 - **Technical and Role Questions** (user, 2026-12-12): groups From your notes, Resume deep-dive, Language know-how (C++
   first when named), Data structures, Algorithms, Find the bug, Make it faster, System design, Troubleshooting. A written
   question may carry `code` (shown in a monospace block on the question screen and in Advice, never read aloud; the face is

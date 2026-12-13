@@ -12,7 +12,7 @@ async function call<T>(path: string, body?: unknown, method = body === undefined
 }
 
 /** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview. */
-const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['context', 'Additional context'], ['projects', 'Projects']] as const
+const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['context', 'Additional context'], ['stories', 'Stories'], ['projects', 'Projects']] as const
 
 export function ProfileScreen() {
   const [data, setData] = useState<CourseResponse | null>(null)
@@ -38,13 +38,100 @@ export function ProfileScreen() {
         ))}
       </div>
       {/* Both stay mounted, so what was typed in one part is still there after a look at another. */}
-      <div className="pane-body" hidden={part === 'projects'}>
-        <DocumentsEditor data={data} onSaved={load} show={part === 'projects' ? 'job_description' : part} />
+      <div className="pane-body" hidden={part === 'projects' || part === 'stories'}>
+        <DocumentsEditor data={data} onSaved={load} show={part === 'projects' || part === 'stories' ? 'job_description' : part} />
+      </div>
+      <div className="pane-body" hidden={part !== 'stories'}>
+        <StoriesEditor />
       </div>
       <div className="pane-body" hidden={part !== 'projects'}>
         <ProjectsEditor />
       </div>
     </div>
+  )
+}
+
+type Story = { id: number; title: string; story: string }
+
+/**
+ * The candidate's own stories (user, 2026-12-13): real situations in their words, any number, each with a short title.
+ * The advice builds on one that fits a question; the coach, the follow-ups, the hints and the interviewer read them too.
+ */
+function StoriesEditor() {
+  const [stories, setStories] = useState<Story[] | null>(null) // null = this address does not keep stories
+  const [draft, setDraft] = useState<Story | null>(null) // id 0 = a new story
+  const [note, setNote] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [open, setOpen] = useState<number | null>(null)
+  useEffect(() => {
+    call<{ stories: Story[] }>('/api/profile/stories')
+      .then((d) => setStories(d.stories))
+      .catch(() => setStories(null))
+  }, [])
+  const save = async () => {
+    if (!draft) return
+    setSaving(true)
+    setNote(null)
+    try {
+      const body = { title: draft.title, story: draft.story }
+      const d = draft.id ? await call<{ stories: Story[] }>(`/api/profile/stories/${draft.id}`, body, 'PUT') : await call<{ stories: Story[] }>('/api/profile/stories', body)
+      setStories(d.stories)
+      setDraft(null)
+    } catch (e) {
+      setNote((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const remove = (id: number) =>
+    call<{ stories: Story[] }>(`/api/profile/stories/${id}`, {}, 'DELETE')
+      .then((d) => setStories(d.stories))
+      .catch((e: Error) => setNote(e.message))
+  if (!stories) return null
+  return (
+    <section className="panel profile projects stories">
+      <h4>Stories</h4>
+      <p className="muted">
+        Real situations in plain words, the way they would be told to a friend: what happened, what was done, how it ended. The advice builds its model answer on one that fits the question, and the coach
+        and the follow-up questions know them. Questions are never written from them.
+      </p>
+      {stories.map((s) => (
+        <div key={s.id} className="project story">
+          <div className="project-text">
+            <strong>{s.title}</strong>
+            <p className="muted small-text story-text" onClick={() => setOpen(open === s.id ? null : s.id)}>
+              {open === s.id || s.story.length <= 220 ? s.story : s.story.slice(0, 220) + '...'}
+            </p>
+          </div>
+          <div className="actions">
+            <button onClick={() => setDraft({ ...s })}>Edit</button>
+            <button onClick={() => void remove(s.id)}>Remove</button>
+          </div>
+        </div>
+      ))}
+      {draft ? (
+        <div className="project-form">
+          <input aria-label="Story title" placeholder="A short title, e.g. The 2 am outage at AMD (optional)" maxLength={80} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <textarea
+            aria-label="The story"
+            placeholder="Back when I was working at AMD, I received a call at around 2 am..."
+            rows={8}
+            maxLength={6000}
+            value={draft.story}
+            onChange={(e) => setDraft({ ...draft, story: e.target.value })}
+          />
+          <div className="actions">
+            <button className="primary" disabled={saving || !draft.story.trim()} onClick={() => void save()}>
+              {saving ? 'Saving...' : draft.id ? 'Save changes' : 'Add story'}
+            </button>
+            <button onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setDraft({ id: 0, title: '', story: '' })}>Add a story</button>
+      )}
+      {note && <p className="error small-text" role="alert">{note}</p>}
+    </section>
   )
 }
 
