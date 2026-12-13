@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import filecmp
 import json
+import logging
 import os
 import re
 import secrets
@@ -21,6 +22,8 @@ from pathlib import Path
 
 from .. import tied
 
+log = logging.getLogger(__name__)
+
 COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 # The owner's Krea 2 set-up (names of files in ComfyUI's model folders).
 UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled.safetensors", "qwen_image_vae.safetensors"
@@ -29,13 +32,12 @@ UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled
 RAW = "krea2_raw_int8_convrot.safetensors"
 NEGATIVE = "deformed, blurry, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
 SIZE = 1024   # the original portrait is 1024 x 1024
-# The face worker needs one front-facing head and shoulders; the description only fills in who she or he is.
-# The description comes first and the framing after it, kept short: with the long framing first the turbo model drew
-# nearly the same face every time and ignored age and build (user, 2026-12-13: three draws looked the same).
-# Added after the description, every draw (user, 2026-12-13: "append a description of the portrait, front facing, head in
-# view, calm attentive expression", "define plain background too"): with no blockout this alone sets the framing the face worker needs.
-FRAME = ("Full-colour head-and-shoulders portrait photograph filling the whole frame, framed from the upper chest up, front facing, head centred and entirely "
-         "in view with a little space above the hair, shoulders visible, facing the camera squarely, looking straight into "
+# Added after the description on every draw: the face worker needs one front-facing head and shoulders, and the
+# description only fills in who the person is. The description comes first: with the framing first the turbo model drew
+# nearly the same face every time (user, 2026-12-13).
+FRAME = ("Full-colour head-and-shoulders portrait photograph filling the whole frame, framed from the upper chest up, "
+         "front facing, head centred and entirely in view with a little space above the hair, shoulders visible, facing the "
+         "camera squarely, looking straight into "
          "the lens, calm attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit and fully "
          "visible, natural skin tones, plain smooth light grey studio background with nothing else in it, sharp focus. "
          "An invented person who resembles no real or famous person.")
@@ -48,11 +50,6 @@ VARY = (
     ("thick eyebrows", "thin arched eyebrows", "straight eyebrows", "soft natural eyebrows"),
     ("full lips", "thin lips", "wide mouth", "small mouth"),
 )
-# Off (user, 2026-12-13: "photo is so small", "why is it drawing in black and white"): Krea 2 read the blurred blockout as
-# a canvas and painted a small photo in its middle, left it blank, or kept its grey. Tested on the same seeds: without it
-# every draw filled the frame in colour, and Raw with the random features still gave different faces.
-USE_BLOCKOUT = False
-BLOCKOUT_DENOISE = 0.92   # how much the blockout is drawn over: it fixes only the framing, never a face
 KEEP = 24   # candidates kept on disk: the history the Interviewer tab shows
 
 
@@ -133,60 +130,6 @@ def close(force: bool = False) -> bool:
         return True
 
 
-def _blockout(seed: int) -> bytes:
-    """A blurred head and shoulders in colour as a PNG, slightly different each draw: the pose and framing the face worker
-    needs, with no face in it (user, 2026-12-13: "reference photo should be just like a blockout not a face"). In colour
-    (user, 2026-12-13: "why is it drawing in black and white"): at this denoise the picture keeps the blockout's colours,
-    so a grey one gave grey portraits. An office-like background, a mid skin tone, dark hair and a random outfit colour."""
-    import struct
-    import zlib
-
-    import numpy as np
-
-    rng = np.random.default_rng(seed)
-    n = 256   # drawn small and blurred; ComfyUI scales it to SIZE
-    y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
-    backs = [(0.62, 0.70, 0.74), (0.78, 0.74, 0.66), (0.55, 0.63, 0.58), (0.70, 0.72, 0.78), (0.80, 0.78, 0.74), (0.48, 0.55, 0.62)]
-    outfits = [(0.16, 0.20, 0.32), (0.55, 0.18, 0.22), (0.92, 0.90, 0.86), (0.20, 0.36, 0.34), (0.42, 0.30, 0.48), (0.12, 0.12, 0.14), (0.70, 0.55, 0.42), (0.30, 0.42, 0.62)]
-    back = np.array(backs[rng.integers(len(backs))], np.float32) + rng.uniform(-0.04, 0.04, 3).astype(np.float32)
-    outfit = np.array(outfits[rng.integers(len(outfits))], np.float32)
-    skin = np.array((0.72, 0.53, 0.42), np.float32) + rng.uniform(-0.05, 0.05)
-    hair = np.array((0.16, 0.11, 0.08), np.float32)
-    img = np.empty((n, n, 3), np.float32)
-    img[:] = back
-    img -= (0.10 * y)[:, :, None]   # darker toward the foot
-    cx, cy = 0.5 + rng.uniform(-0.02, 0.02), 0.40 + rng.uniform(-0.03, 0.03)
-    hw, hh = rng.uniform(0.15, 0.19), rng.uniform(0.20, 0.24)
-    shoulders = ((x - 0.5) / rng.uniform(0.40, 0.48)) ** 2 + ((y - 1.12) / 0.42) ** 2 < 1
-    neck = (abs(x - cx) < hw * 0.55) & (y > cy) & (y < cy + hh + 0.12)
-    head = ((x - cx) / hw) ** 2 + ((y - cy) / hh) ** 2 < 1
-    hair_cap = (((x - cx) / (hw * 1.12)) ** 2 + ((y - cy + 0.02) / (hh * 1.08)) ** 2 < 1) & ~(head & (y > cy - hh * 0.55))
-    img[shoulders] = outfit
-    img[neck] = skin * 0.9
-    img[hair_cap] = hair
-    img[head & (y > cy - hh * 0.55)] = skin
-    for _ in range(3):   # a wide blur: only the shapes and colours remain
-        k = 9
-        img = np.cumsum(np.pad(img, ((k, k), (0, 0), (0, 0)), mode="edge"), axis=0)
-        img = (img[2 * k:] - img[:-2 * k]) / (2 * k)
-        img = np.cumsum(np.pad(img, ((0, 0), (k, k), (0, 0)), mode="edge"), axis=1)
-        img = (img[:, 2 * k:] - img[:, :-2 * k]) / (2 * k)
-    rgb = (np.clip(img, 0, 1) * 255).astype(np.uint8)
-    raw = b"".join(b"\x00" + row.tobytes() for row in rgb)
-    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", rgb.shape[1], rgb.shape[0], 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-
-
-def _upload(png: bytes, name: str) -> str:
-    """Puts a picture in ComfyUI's input folder (its own /upload/image) and returns the name to load it by."""
-    edge = "----ms" + secrets.token_hex(8)
-    body = (f"--{edge}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").encode() + png + \
-        f"\r\n--{edge}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n--{edge}--\r\n".encode()
-    req = urllib.request.Request(COMFY + "/upload/image", data=body, headers={"Content-Type": f"multipart/form-data; boundary={edge}"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)["name"]
-
-
 def _prompt(description: str, seed: int) -> str:
     """The description first, then a few random face-structure words, then the framing."""
     rng = secrets.SystemRandom(seed)
@@ -202,21 +145,16 @@ def _have_raw() -> bool:
         return False
 
 
-def _workflow(text: str, seed: int, blockout: str | None = None, raw: bool = False) -> dict:
-    start = {"5": {"class_type": "EmptyLatentImage", "inputs": {"width": SIZE, "height": SIZE, "batch_size": 1}}} if not blockout else {
-        "20": {"class_type": "LoadImage", "inputs": {"image": blockout}},
-        "21": {"class_type": "ImageScale", "inputs": {"image": ["20", 0], "upscale_method": "bilinear", "width": SIZE, "height": SIZE, "crop": "disabled"}},
-        "5": {"class_type": "VAEEncode", "inputs": {"pixels": ["21", 0], "vae": ["12", 0]}},
-    }
+def _workflow(text: str, seed: int, raw: bool = False) -> dict:
     return {
-        **start,
+        "5": {"class_type": "EmptyLatentImage", "inputs": {"width": SIZE, "height": SIZE, "batch_size": 1}},
         "10": {"class_type": "UNETLoader", "inputs": {"unet_name": RAW if raw else UNET, "weight_dtype": "default"}},
         "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": CLIP, "type": "krea2", "device": "default"}},
         "12": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["11", 0]}},
         "13": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIVE, "clip": ["11", 0]}} if raw else {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
         "3": {"class_type": "KSampler", "inputs": {"seed": seed, "steps": 28 if raw else 8, "cfg": 4.0 if raw else 1.0, "sampler_name": "euler", "scheduler": "simple",
-                                                   "denoise": BLOCKOUT_DENOISE if blockout else 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["13", 0], "latent_image": ["5", 0]}},
+                                                   "denoise": 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["13", 0], "latent_image": ["5", 0]}},
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
         "29": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "midsentence_face"}},
     }
@@ -270,8 +208,8 @@ def _listen(client: str, job: list[str], stop: threading.Event) -> None:
                     _set(stage="drawing", step=d["value"], steps=d["max"], frac=0.05 + 0.9 * d["value"] / d["max"])
                 elif m.get("type") == "executing" and d.get("node") == "8":
                     _set(stage="finishing", frac=0.97)
-    except Exception:   # progress is a nicety: the drawing itself never depends on it
-        pass
+    except Exception as e:  # noqa: BLE001 - progress is a nicety: the drawing itself never depends on it
+        log.debug("portrait: progress socket ended: %s", type(e).__name__)
 
 
 def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Path]:
@@ -291,13 +229,7 @@ def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Pa
 
 def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool, client: str, job_box: list[str]) -> tuple[str, Path]:
     try:
-        blockout = None
-        if USE_BLOCKOUT:
-            try:
-                blockout = _upload(_blockout(seed), "midsentence_blockout.png")
-            except (urllib.error.HTTPError, KeyError, ValueError):
-                blockout = None   # an older ComfyUI without uploads: drawn from the text alone, as before
-        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, blockout, raw), "client_id": client}).encode()
+        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, raw), "client_id": client}).encode()
         req = urllib.request.Request(COMFY + "/prompt", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as r:
             job = json.load(r)["prompt_id"]
