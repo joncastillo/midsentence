@@ -4053,3 +4053,30 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .end-pause { display: grid; gap: 0.25rem; font-size: var(--fs-sm); }
 .end-pause input[type='range'] { width: 100%; accent-color: var(--accent); }
 .end-pause.is-off { opacity: 0.45; }
+/* ---- Trackers in the evaluation: fillers, cadence, eye wander, posture (FeedbackVisual.tsx; user, 2026-12-13) ---- */
+.fv-trackers { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); margin-top: var(--space-3); }
+.fv-track { --t: var(--warn); margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 70%, transparent); border-top: 3px solid var(--t); display: grid; gap: var(--space-2); align-content: start; }
+.fv-track.good { --t: var(--good); } .fv-track.bad { --t: var(--danger); }
+.fv-track-head { font-weight: 700; font-size: var(--fs-sm); }
+.fv-track-head small { font-weight: 400; color: var(--muted); margin-left: 0.35rem; }
+.fv-track-none { margin: 0; color: var(--good); font-weight: 600; }
+.fv-filler-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.fv-filler { display: inline-flex; align-items: baseline; gap: 0.3rem; padding: 0.2rem 0.6rem; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--warn) 16%, transparent); font-size: var(--fs-sm); }
+.fv-filler b { font-size: 1.15rem; color: var(--warn); }
+.fv-filler.bad { background: color-mix(in srgb, var(--danger) 16%, transparent); } .fv-filler.bad b { color: var(--danger); }
+.fv-filler:not(.improve):not(.bad) b { color: var(--muted); }
+.fv-cadence svg { width: 100%; height: auto; overflow: visible; }
+.fv-cad-band { fill: color-mix(in srgb, var(--good) 16%, transparent); }
+.fv-cad-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.fv-cad-pt { fill: var(--warn); stroke: var(--surface-strong); stroke-width: 1.5; } .fv-cad-pt.good { fill: var(--good); }
+.fv-cad-base { stroke: color-mix(in srgb, var(--text) 20%, transparent); }
+.fv-cad-filler { stroke: var(--danger); stroke-width: 2.5; stroke-linecap: round; }
+.fv-cad-label { fill: var(--muted); font: 10px var(--font-body); }
+.fv-eyes-row { display: flex; gap: var(--space-3); align-items: center; }
+.fv-eyes-row small { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 0.15rem; }
+.fv-big { font-size: 2.6rem; font-weight: 800; line-height: 1; color: var(--t); }
+.fv-post-row { display: grid; grid-template-columns: 8.5rem minmax(3rem, 1fr); gap: 0.15rem var(--space-2); align-items: center; font-size: var(--fs-sm); }
+.fv-post-row small { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); }
+.fv-post-bar { height: 0.5rem; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.fv-post-bar i { display: block; height: 100%; background: var(--good); }
+.fv-post-row.improve .fv-post-bar i { background: var(--warn); }

@@ -250,3 +250,127 @@ export function DeliveryGauges({ delivery: d, target }: { delivery: AttemptResul
     </div>
   )
 }
+
+// ---- Trackers (user, 2026-12-13: "an um / actually counter shown in the evaluation, eye wander counter, posture, and
+// cadence tracker"). Fillers and cadence come from the transcript's word times (delivery.ts / delivery.py), the eyes and
+// posture from the camera summary sent with the answer (faceMetrics.ts, bodyMetrics.ts). Camera thresholds are guesses.
+
+/** Each filler word with its own count, the most used first. */
+export function FillerCounter({ fillers }: { fillers: Record<string, number> }) {
+  const all = Object.entries(fillers).sort((a, b) => b[1] - a[1])
+  return (
+    <figure className={`fv-track fv-fillers ${all.length ? 'improve' : 'good'}`}>
+      <figcaption className="fv-track-head">Filler words</figcaption>
+      {all.length ? (
+        <div className="fv-filler-chips">
+          {all.map(([w, n]) => (
+            <span key={w} className={`fv-filler ${n >= 4 ? 'bad' : n >= 2 ? 'improve' : ''}`}>
+              <b>{n}</b>"{w}"
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="fv-track-none">None heard</p>
+      )}
+    </figure>
+  )
+}
+
+/** Words a minute through the answer, in 5 s steps, against the 120-170 band; each filler is a mark where it came. */
+export function CadenceTrack({ cadence, fillerTimes, seconds }: { cadence: number[]; fillerTimes: number[]; seconds: number }) {
+  if (cadence.length < 2) return null
+  const W = 320
+  const H = 130
+  const top = Math.max(220, ...cadence) + 10 // words a minute at the top of the chart
+  const floor = Math.min(60, ...cadence) // and at its foot: answers rarely run slower, so the line keeps its shape
+  const x = (i: number) => 8 + (i / (cadence.length - 1)) * (W - 16)
+  const y = (v: number) => 8 + (1 - (Math.min(v, top) - floor) / (top - floor)) * (H - 30)
+  const span = Math.max(seconds, cadence.length * 5)
+  const tx = (t: number) => 8 + Math.min(1, t / span) * (W - 16)
+  const line = cadence.map((v, i) => `${i ? 'L' : 'M'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+  const off = cadence.filter((v) => v < GOOD_WPM[0] || v > GOOD_WPM[1]).length
+  return (
+    <figure className={`fv-track fv-cadence ${off > cadence.length / 2 ? 'improve' : 'good'}`}>
+      <figcaption className="fv-track-head">
+        Cadence <small>words a minute, every 5 s; marks are fillers</small>
+      </figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Pace through the answer: ${cadence.join(', ')} words a minute`}>
+        <rect className="fv-cad-band" x="8" y={y(GOOD_WPM[1])} width={W - 16} height={y(GOOD_WPM[0]) - y(GOOD_WPM[1])} />
+        <path className="fv-cad-line" d={line} />
+        {cadence.map((v, i) => (
+          <circle key={i} className={`fv-cad-pt ${v >= GOOD_WPM[0] && v <= GOOD_WPM[1] ? 'good' : 'off'}`} cx={x(i)} cy={y(v)} r="3" />
+        ))}
+        <line className="fv-cad-base" x1="8" x2={W - 8} y1={H - 16} y2={H - 16} />
+        {fillerTimes.map((t, i) => (
+          <line key={i} className="fv-cad-filler" x1={tx(t)} x2={tx(t)} y1={H - 22} y2={H - 10} />
+        ))}
+        <text className="fv-cad-label" x="8" y={H - 1}>0 s</text>
+        <text className="fv-cad-label" x={W - 8} y={H - 1} textAnchor="end">{Math.round(seconds)} s</text>
+      </svg>
+    </figure>
+  )
+}
+
+type EyeSummary = { eyeContactPct?: number; gazeAwayEvents?: number; longestGazeAwaySeconds?: number; gazeAwayDirections?: { left: number; right: number; up: number; down: number }; framesAnalysed?: number }
+
+/** How many times the eyes left the camera for over a second, with eye contact and which way they went. */
+export function EyeWander({ face }: { face: EyeSummary }) {
+  const n = face.gazeAwayEvents ?? 0
+  const dir = face.gazeAwayDirections
+  const most = dir ? (Object.entries(dir).sort((a, b) => b[1] - a[1])[0] as [string, number]) : null
+  return (
+    <figure className={`fv-track fv-eyes ${n <= 2 ? 'good' : n <= 6 ? 'improve' : 'bad'}`}>
+      <figcaption className="fv-track-head">Eye wander</figcaption>
+      <div className="fv-eyes-row">
+        <b className="fv-big">{n}</b>
+        <span>
+          {n === 1 ? 'time' : 'times'} the eyes left the camera
+          <small>
+            {Math.round(face.eyeContactPct ?? 0)}% eye contact
+            {face.longestGazeAwaySeconds ? `, longest away ${face.longestGazeAwaySeconds.toFixed(1)} s` : ''}
+            {most && most[1] > 0.5 ? `, mostly ${most[0]}` : ''}
+          </small>
+        </span>
+      </div>
+    </figure>
+  )
+}
+
+type PostureSummary = { seenPct: number; slouchPct: number; tiltDeg: number; handOnFacePct: number; busyHandsPct: number; handsVisiblePct: number }
+
+/** Posture and hands as four short bars: sunk in the chair, shoulder tilt, a hand at the face, busy hands. */
+export function PostureTrack({ body }: { body: PostureSummary }) {
+  const rows: [string, number, string, boolean][] = [
+    ['Sunk in the chair', body.slouchPct, `${Math.round(body.slouchPct)}% of the time`, body.slouchPct < 25],
+    ['Shoulder tilt', Math.min(100, (body.tiltDeg / 20) * 100), `${body.tiltDeg} degrees`, body.tiltDeg < 8],
+    ['Hand at the face', body.handOnFacePct, `${Math.round(body.handOnFacePct)}% of the time`, body.handOnFacePct < 10],
+    ['Busy hands', body.handsVisiblePct >= 20 ? body.busyHandsPct : 0, body.handsVisiblePct >= 20 ? `${Math.round(body.busyHandsPct)}% of the time` : 'hands mostly out of view', body.busyHandsPct < 40 || body.handsVisiblePct < 20],
+  ]
+  return (
+    <figure className={`fv-track fv-posture ${rows.every((r) => r[3]) ? 'good' : 'improve'}`}>
+      <figcaption className="fv-track-head">Posture</figcaption>
+      {rows.map(([label, pct, says, ok]) => (
+        <div key={label} className={`fv-post-row ${ok ? 'good' : 'improve'}`}>
+          <span>{label}</span>
+          <span className="fv-post-bar">
+            <i style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
+          </span>
+          <small>{says}</small>
+        </div>
+      ))}
+    </figure>
+  )
+}
+
+/** All four, in the evaluation after an answer and in Progress. Camera parts only when the camera was on. */
+export function AnswerTrackers({ delivery, face }: { delivery: AttemptResult['delivery']; face?: (EyeSummary & { body?: PostureSummary | null }) | null }) {
+  const camera = face && (face.framesAnalysed ?? 0) > 0
+  return (
+    <div className="fv-trackers">
+      <FillerCounter fillers={delivery.fillers} />
+      {delivery.cadence && <CadenceTrack cadence={delivery.cadence} fillerTimes={delivery.filler_times ?? []} seconds={delivery.seconds} />}
+      {camera && <EyeWander face={face} />}
+      {camera && face.body && <PostureTrack body={face.body} />}
+    </div>
+  )
+}

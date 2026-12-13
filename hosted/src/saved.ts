@@ -7,13 +7,22 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (status: number, detail: string) => json({ detail }, status)
 const KEEP_INTERVIEWS = 40 // per person; the oldest go when a new one is saved
 
+/** A stored JSON column, or null when it is empty or unreadable. */
+const parse = (text: string | null): unknown => {
+  try {
+    return text ? (JSON.parse(text) as unknown) : null
+  } catch {
+    return null
+  }
+}
+
 export async function savedRoute(path: string, request: Request, env: Env, userId: number): Promise<Response> {
   if (path === '' && request.method === 'GET') {
     const answers = await env.DB.prepare(
-      'SELECT id, section_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
+      'SELECT id, section_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
     )
       .bind(userId)
-      .all<{ id: number; section_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; created_at: string }>()
+      .all<{ id: number; section_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; delivery_json: string | null; face_json: string | null; created_at: string }>()
     const interviews = await env.DB.prepare('SELECT id, turns_json, review, created_at FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?')
       .bind(userId, KEEP_INTERVIEWS)
       .all<{ id: number; turns_json: string; review: string; created_at: string }>()
@@ -34,6 +43,9 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
           strengths: feedback.strengths ?? [],
           improvements: feedback.improvements ?? [],
           example: feedback.example ?? '',
+          // For the trackers in Progress (fillers, cadence, eye wander, posture; user, 2026-12-13)
+          delivery: parse(a.delivery_json),
+          face: parse(a.face_json),
           at: a.created_at,
         }
       }),

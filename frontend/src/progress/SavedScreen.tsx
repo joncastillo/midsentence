@@ -1,7 +1,8 @@
 import { Icon } from "../Icons";
 import { Panes } from "../Panes";
 import { SavedChat } from "./SavedChat";
-import { KeepChange, ScoreBoard } from "../practice/FeedbackVisual";
+import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard } from "../practice/FeedbackVisual";
+import type { AttemptResult } from "../practice/practiceApi";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Score = { id: string; title: string; score: number };
@@ -18,6 +19,8 @@ type Answer = {
   strengths: string[];
   improvements: string[];
   example: string;
+  delivery?: AttemptResult["delivery"] | null;
+  face?: Parameters<typeof AnswerTrackers>[0]["face"];
   at: string;
 };
 type Interview = {
@@ -297,6 +300,16 @@ export function SavedScreen() {
                 ),
               },
               { id: "answer", label: "Answer", node: <section className="panel"><p className="saved-you">{answer.text}</p></section> },
+              !answer.written && answer.delivery && {
+                id: "delivery",
+                label: "Delivery",
+                node: (
+                  <section className="panel">
+                    <DeliveryGauges delivery={answer.delivery} />
+                    <AnswerTrackers delivery={answer.delivery} face={answer.face} />
+                  </section>
+                ),
+              },
               (answer.strengths.length > 0 || answer.improvements.length > 0) && {
                 id: "feedback",
                 label: "Feedback",

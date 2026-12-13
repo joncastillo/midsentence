@@ -14,6 +14,8 @@ export type Delivery = {
   longest_pause_seconds: number
   start_delay_seconds: number
   length: 'ok' | 'short' | 'long'
+  cadence: number[] // words a minute in CADENCE_S steps from the first word
+  filler_times: number[] // when each filler came, seconds from the first word
   score: number
   notes: string[]
 }
@@ -25,6 +27,7 @@ const CRUTCHES = new Set(['basically', 'literally', 'actually', 'honestly', 'obv
 const NOT_FILLER_BEFORE_LIKE = new Set(['i', 'would', 'looks', 'feels', 'seems', 'felt', 'looked', 'you', 'we', 'they'])
 const LONG_PAUSE_S = 2.0
 const GOOD_WPM: [number, number] = [120, 170]
+const CADENCE_S = 5.0 // the pace line in the evaluation (user, 2026-12-13)
 
 const norm = (text: string) => text.toLowerCase().replace(/[^a-z']/g, '')
 
@@ -44,14 +47,28 @@ export function pyRound(value: number, digits = 0): number {
   return Number(value.toFixed(digits))
 }
 
+/** Words a minute in CADENCE_S steps (the last step counts at least half a step) and when each filler came. */
+function cadence(words: Word[], spoken: Word[], duration: number, fillerAt: number[]): { cadence: number[]; filler_times: number[] } {
+  if (!spoken.length) return { cadence: [], filler_times: [] }
+  const t0 = spoken[0].start
+  const n = Math.max(1, Math.ceil(duration / CADENCE_S))
+  const counts = new Array<number>(n).fill(0)
+  for (const w of spoken) counts[Math.min(n - 1, Math.max(0, Math.floor((w.start - t0) / CADENCE_S)))] += 1
+  const span = (k: number) => (k < n - 1 ? CADENCE_S : Math.max(duration - CADENCE_S * (n - 1), CADENCE_S / 2))
+  return { cadence: counts.map((c, k) => pyRound((c * 60) / span(k))), filler_times: fillerAt.map((i) => pyRound(words[i].start - t0, 1)) }
+}
+
 export function analyse(words: Word[], target: Target = null): Delivery {
   const tokens = words.map((w) => norm(w.text))
   const counts = new Map<string, number>()
-  const add = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
+  const fillerAt: number[] = [] // the word each filler starts at
+  let at = 0
+  const add = (key: string) => (counts.set(key, (counts.get(key) ?? 0) + 1), fillerAt.push(at))
 
   let skip = -1
   tokens.forEach((token, i) => {
     if (i <= skip || !token) return
+    at = i
     if (SOUNDS.has(token)) {
       add(token.startsWith('u') || token === 'er' || token === 'erm' ? 'um' : token.startsWith('a') || token.startsWith('e') ? 'ah' : 'hmm')
     } else if (i + 1 < tokens.length && PHRASES.has(`${token} ${tokens[i + 1]}`)) {
@@ -85,6 +102,7 @@ export function analyse(words: Word[], target: Target = null): Delivery {
     longest_pause_seconds: pauses.length ? Math.max(...pauses) : 0,
     start_delay_seconds: spoken.length ? pyRound(spoken[0].start, 1) : 0,
     length: lengthVerdict(duration, target),
+    ...cadence(words, spoken, duration, fillerAt),
     score: 0,
     notes: [],
   }

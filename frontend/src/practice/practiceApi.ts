@@ -34,6 +34,8 @@ export type AttemptResult = {
     long_pauses?: number
     longest_pause_seconds?: number
     length?: 'ok' | 'short' | 'long'
+    cadence?: number[] // words a minute in 5 s steps (answers scored before 2026-12-13 have none)
+    filler_times?: number[] // seconds from the first word
     notes: string[]
   }
   presence_notes: string[]

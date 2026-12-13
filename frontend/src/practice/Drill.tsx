@@ -20,7 +20,7 @@ import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
 import { Modal } from '../Modal'
 import { AdviceVisual, type AdviceMap } from './AdviceVisual'
-import { DeliveryGauges, KeepChange, ScoreBoard } from './FeedbackVisual'
+import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard } from './FeedbackVisual'
 import { WriterPill } from '../WriterPill'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
@@ -181,6 +181,7 @@ export function Drill({
 }) {
   const [phase, setPhase] = useState<Phase>('ready')
   const [result, setResult] = useState<AttemptResult | null>(null)
+  const [answerFace, setAnswerFace] = useState<ReturnType<typeof face.endAnswer> | null>(null) // the camera's summary of the scored answer, for the trackers
   const [history, setHistory] = useState<number[]>([])
   // Follow-ups (user, 2026-12-12): after every answer, spoken or written, the interviewer asks two follow-up questions
   // about it before the feedback is shown. `asking` is the one waiting for an answer ('' when all are answered).
@@ -909,6 +910,7 @@ export function Drill({
     }
     try {
       const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
+      setAnswerFace(summary)
       if (r.repeat) return askAgain(question.text, r.repeat)
       scored(r, r.transcript)
     } catch (e) {
@@ -1382,6 +1384,7 @@ export function Drill({
             {!result.written && (
             <div className="fb-block fb-sounded">
               <DeliveryGauges delivery={result.delivery} target={question.target_seconds} />
+              <AnswerTrackers delivery={result.delivery} face={answerFace} />
               <details className="fb-words">
                 <summary>In words</summary>
                 <Toned items={soundedItems(result.delivery)} />

@@ -196,6 +196,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   question about something the candidate did gets a STAR model answer, each beat tagged `part` (situation, task, action,
   result), and the map is drawn as four lanes S, T, A, R with the beats under their part and one bar sharing out the time
   (`StarMap`; side by side on a wide screen, stacked on a phone); other answers keep the memory map.
+- **Trackers** (user, 2026-12-13: "um / actually counter, eye wander counter, posture, cadence tracker"; `AnswerTrackers` in
+  `practice/FeedbackVisual.tsx`, after an answer under Delivery and in Progress's new Delivery part): each filler word with
+  its count, cadence (words a minute in 5 s steps against 120-170, fillers marked where they came: `cadence` and
+  `filler_times` in `delivery.py`/`delivery.ts`, parity cases re-exported), times the eyes left the camera (`gazeAwayEvents`,
+  eye contact, longest, direction) and posture bars (sunk, tilt, hand at face, busy hands) from the camera summary
+  (`face_json`, now returned by `/api/saved`). Answers scored before have no cadence. Seen with made-up data only.
 - **Feedback drawn** (user, 2026-12-13: "the progress report should also be graphical like the advice";
   `practice/FeedbackVisual.tsx`, used after an answer and in Progress): a dial for the average with the pass mark, a spider
   chart of the rubric (bars under three criteria), the attempts as a line against the pass, Keep doing and Change next

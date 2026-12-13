@@ -5,6 +5,7 @@ Scores are 1-5 like the content rubric so they can sit in the same average.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -14,6 +15,7 @@ PHRASES = [("you", "know"), ("i", "mean"), ("sort", "of"), ("kind", "of"), ("so"
 CRUTCHES = {"basically", "literally", "actually", "honestly", "obviously"}
 LONG_PAUSE_S = 2.0
 GOOD_WPM = (120, 170)
+CADENCE_S = 5.0   # the pace line in the evaluation: words a minute in steps of this many seconds (user, 2026-12-13)
 
 
 @dataclass
@@ -30,9 +32,11 @@ def _norm(text: str) -> str:
 def analyse(words: list[Word], target_seconds: tuple[int, int] | None = None) -> dict[str, Any]:
     tokens = [_norm(w.text) for w in words]
     fillers: dict[str, int] = {}
+    filler_at: list[int] = []   # the word each filler starts at, for its mark on the pace line
 
     def add(key: str) -> None:
         fillers[key] = fillers.get(key, 0) + 1
+        filler_at.append(i)
 
     skip = -1
     for i, token in enumerate(tokens):
@@ -64,10 +68,25 @@ def analyse(words: list[Word], target_seconds: tuple[int, int] | None = None) ->
         "longest_pause_seconds": max(pauses, default=0.0),
         "start_delay_seconds": round(spoken[0].start, 1) if spoken else 0.0,
         "length": _length_verdict(duration, target_seconds),
+        **_cadence(words, spoken, duration, filler_at),
     }
     result["score"] = score(result)
     result["notes"] = notes(result, target_seconds)
     return result
+
+
+def _cadence(words: list[Word], spoken: list[Word], duration: float, filler_at: list[int]) -> dict[str, list]:
+    """Words a minute in CADENCE_S steps from the first word (the last step counts at least half a step), and when each
+    filler came, in seconds from the first word."""
+    if not spoken:
+        return {"cadence": [], "filler_times": []}
+    t0 = spoken[0].start
+    n = max(1, math.ceil(duration / CADENCE_S))
+    counts = [0] * n
+    for w in spoken:
+        counts[min(n - 1, max(0, math.floor((w.start - t0) / CADENCE_S)))] += 1
+    span = [CADENCE_S] * (n - 1) + [max(duration - CADENCE_S * (n - 1), CADENCE_S / 2)]
+    return {"cadence": [round(c * 60 / d) for c, d in zip(counts, span)], "filler_times": [round(words[i].start - t0, 1) for i in filler_at]}
 
 
 def _is_filler_like(words: list[Word], i: int) -> bool:
