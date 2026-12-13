@@ -16,6 +16,7 @@ import { currentTheme, toggleTheme } from './theme'
 import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { GENERIC_SECTIONS, onPractise } from './practice/practiseAgain'
+import { SplatNeeds } from './splat/SplatNeeds'
 import { ProfileScreen } from './profile/ProfileScreen'
 
 const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
@@ -178,6 +179,7 @@ export default function App() {
               <CompanionGuide />
             </span>
             <div className="companion-row">
+              {user?.is_admin && <SplatNeeds open={() => go('Interviewer')} />}
               {(health as { hosted?: boolean } | null)?.hosted ? <CompanionBox gpu={<HostedRentalBox canDestroy={!!user?.is_admin} />} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
             </div>
           </div>

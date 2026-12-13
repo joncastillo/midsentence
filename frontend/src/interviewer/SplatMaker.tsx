@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { Modal } from '../Modal'
 import { SplatWhere } from './SplatWhere'
 import { TalkingSplat } from '../splat/TalkingSplat'
+import { splatChanged } from '../splat/SplatNeeds'
 import { splatApi, splatUrl, type SplatClip, type SplatProject, type SplatRound, type SplatSettings } from '../splat/splatApi'
 
 // The splat maker (user, 2026-12-13: "a tab under midsentence's interviewer... view splat, generate training clips, select
@@ -186,6 +187,7 @@ export function SplatMaker() {
     setNote('')
     try {
       await splatApi(`api/project/${p.slug}/${what}`, body)
+      splatChanged() // the header's "Splat: check the cut-outs" pill asks again now
       if (done) setNote(done)
       await load()
     } catch (e) {

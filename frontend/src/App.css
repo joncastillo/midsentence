@@ -3914,3 +3914,14 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .drill .q-advice { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; margin-left: var(--space-1); border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
 .drill .q-advice svg { width: 1.05rem; height: 1.05rem; }
 .drill .q-advice.has-advice { color: var(--accent); border-color: var(--accent-graphic); }
+/* Splat Studio waits for a person (SplatNeeds.tsx; user, 2026-12-13): a pulsing pill in the header until it is done. */
+.splat-needs { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; box-shadow: none; animation: splat-needs-pulse 1.6s ease-in-out infinite; cursor: pointer; }
+.splat-needs svg { width: 0.95rem; height: 0.95rem; color: var(--accent); }
+.splat-needs-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.splat-needs-more { opacity: 0.8; }
+@keyframes splat-needs-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .splat-needs { animation: none; } }
+@media (max-width: 34em) { .splat-needs-text { display: none; } .splat-needs { padding: 4px 8px; } }

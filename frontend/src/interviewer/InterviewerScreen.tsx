@@ -3,6 +3,7 @@ import { AWAY, HERE } from '../interview/companion'
 import { Panes } from '../Panes'
 import { facePictureChanged, HerPicture } from './face'
 import { SplatMaker } from './SplatMaker'
+import { takeSplatWanted } from '../splat/SplatNeeds'
 import { Modal } from '../Modal'
 import { TalkingSplat } from '../splat/TalkingSplat'
 import { splatApi, splatUrl, type SplatProject } from '../splat/splatApi'
@@ -281,6 +282,13 @@ const START = 'A person in their mid thirties with dark hair, a calm attentive e
 
 /** The administrator's page for who the interviewer is: her face (drawn by Krea on the PC, or a trained splat head) and her voice. */
 export function InterviewerScreen() {
+  // The header's splat pill opens Generate (Splat): taken when this screen shows, and asked again while it is shown.
+  const [splatAsk, setSplatAsk] = useState(() => (takeSplatWanted() ? 1 : 0))
+  useEffect(() => {
+    const on = () => (takeSplatWanted(), setSplatAsk((n) => n + 1))
+    window.addEventListener('ms:splat-open', on)
+    return () => window.removeEventListener('ms:splat-open', on)
+  }, [])
   const [wish, setWish] = useState(START)
   // The draw form's choices (user, 2026-12-13), kept on this device: the shot, and three boxes (portrait.py SHOTS, PLAIN,
   // SUIT, DAYLIGHT on the companion).
@@ -479,6 +487,8 @@ export function InterviewerScreen() {
   return (
     <Panes
       keep
+      open={splatAsk ? 'splat' : undefined}
+      ask={splatAsk}
       className="interviewer-page"
       label="Parts of the interviewer"
       items={[

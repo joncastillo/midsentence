@@ -1,5 +1,5 @@
 import { Marquee } from './Marquee'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 export type Pane = { id: string; label: string; count?: string; node: ReactNode }
 
@@ -9,9 +9,13 @@ export type Pane = { id: string; label: string; count?: string; node: ReactNode 
  * `side`: the tabs are a list down the left on a wide screen and a drop-down on a phone (for many parts).
  * `keep`: every part stays mounted (hidden), for parts that hold what the person typed.
  */
-export function Panes({ items, side = false, keep = false, className = '', label }: { items: (Pane | false | null | undefined)[]; side?: boolean; keep?: boolean; className?: string; label: string }) {
+// `open`: a part to show, e.g. from a link elsewhere (the header's splat pill); each new `ask` number shows it again.
+export function Panes({ items, side = false, keep = false, className = '', label, open, ask }: { items: (Pane | false | null | undefined)[]; side?: boolean; keep?: boolean; className?: string; label: string; open?: string; ask?: number }) {
   const shown = items.filter(Boolean) as Pane[]
-  const [at, setAt] = useState(shown[0]?.id)
+  const [at, setAt] = useState(open ?? shown[0]?.id)
+  useEffect(() => {
+    if (open) setAt(open)
+  }, [open, ask])
   const now = shown.find((i) => i.id === at) ?? shown[0]
   if (!now) return null
   return (
