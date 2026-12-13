@@ -70,7 +70,12 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
   const d = JSON.parse(r.details || '{}') as { vast_status?: string; stage?: string; percent?: number | null; gpu?: string; location?: string; pricing?: string; download_usd_gb?: number | null; upload_usd_gb?: number | null; mbps?: number; ready_at?: number; face?: string; keep?: boolean; detail?: string | null }
   const ready = alive && (d.stage ?? 'ready') === 'ready' && !!r.token
   // What the machine is doing, in words a person can read at a glance.
-  const activity = !alive ? 'not answering' : never ? (d.vast_status === 'loading' ? 'loading the system image' : 'starting the machine') : !ready ? (d.stage ?? 'starting') : now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
+  // Splat work counts as use too (it refreshes last_used_at), so it is named before "in conversation" (user, 2026-12-13:
+  // a machine training read "in conversation"). The machine reports "splat training: <project> (<step>)".
+  const step = /\((\w+)\)\s*$/.exec((d as { busy?: string | null }).busy ?? '')?.[1]
+  const splat = step === 'train' ? 'in training' : step === 'capture' ? 'making cut-outs' : step ? `splat work (${step})` : null
+  const studio = ((d as { purpose?: { purpose?: string } }).purpose?.purpose ?? '') === 'studio'
+  const activity = !alive ? 'not answering' : never ? (d.vast_status === 'loading' ? 'loading the system image' : 'starting the machine') : !ready ? (d.stage ?? 'starting') : splat ? splat : !studio && now() - r.last_used_at < 90 && r.last_used_at > (d.ready_at ?? 0) ? 'in conversation' : 'idle'
   return {
     running: ready,
     // What the machine runs: 'companion' (her voice and face; the site writes her lines) or the older full-duplex model.

@@ -149,7 +149,7 @@ type Rented = {
 }
 
 const perGb = (v: number | null) => (v === null ? 'unknown' : v === 0 ? 'free' : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(3)}/GB`)
-const BUSY = new Set(['idle', 'in conversation', 'ready'])
+const BUSY = new Set(['idle', 'in conversation', 'ready', 'in training', 'making cut-outs'])
 
 /**
  * The box beside the signed-in name whenever a GPU is rented, so a running bill is never out of sight.
@@ -188,8 +188,9 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
   const seconds = Math.max(0, Math.floor(Date.now() / 1000 - r.startedAt))
   const timer = `${Math.floor(seconds / 3600)}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
   const cost = r.costUsd ?? (seconds / 3600) * r.dph
-  const working = !BUSY.has(r.activity)
-  const tone = r.activity === 'in conversation' ? 'live' : r.activity === 'not answering' ? 'bad' : working ? 'working' : 'idle'
+  const working = !BUSY.has(r.activity) && !r.activity.startsWith('splat work')
+  const using = r.activity === 'in conversation' || r.activity === 'in training' || r.activity === 'making cut-outs' || r.activity.startsWith('splat work')
+  const tone = using ? 'live' : r.activity === 'not answering' ? 'bad' : working ? 'working' : 'idle'
   const destroy = () => {
     if (!onDestroy) return
     if (!window.confirm('Destroy the rented GPU now?\n\nBilling stops at once, and nothing on the machine is kept. Renting again means setting it all up again: about 20 to 30 minutes of downloading and loading, which are billed.')) return
@@ -200,7 +201,7 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
       .finally(() => setBusy(false))
   }
   // Ten minutes before it destroys itself the whole box turns red.
-  const ending = r.idleDestroyInS !== null && !working && r.activity !== 'in conversation' && r.idleDestroyInS <= 600
+  const ending = r.idleDestroyInS !== null && !working && !using && r.idleDestroyInS <= 600
   const state = r.activity + (r.percent !== null ? ` ${Math.round(r.percent)}%` : '')
   return (
     <div
@@ -266,7 +267,7 @@ function RentalBox({ r, onDestroy, onKeep, onUse }: {
           <p className="muted">Kept on: idle time does not destroy it. It is destroyed at the ${r.budgetUsd.toFixed(0)} cap, or when you press Destroy.</p>
         ) : (
           r.idleDestroyInS !== null && !working && (
-            <p className="muted">{r.activity === 'in conversation' ? 'Stays on while you talk.' : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
+            <p className="muted">{using ? (r.activity === 'in conversation' ? 'Stays on while you talk.' : 'Stays on while splat work runs.') : `Destroyed by itself in ${Math.ceil(r.idleDestroyInS / 60)} min if nobody talks to it.`}</p>
           )
         )}
         {onUse && (
