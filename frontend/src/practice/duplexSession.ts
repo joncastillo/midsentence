@@ -107,7 +107,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
     }
   })
 
-  ws.onclose = () => close(over ? undefined : 'The live voice stopped.')
+  ws.onclose = (e) => close(over ? undefined : whyClosed(e))
   ws.onerror = null
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') {
@@ -166,3 +166,15 @@ export const PRACTICE_INSTRUCTIONS =
   'You are a friendly, professional job interviewer in a practice session. You will be told exactly what to say; say it ' +
   'word for word. While the candidate answers, listen and do not speak. When the candidate has clearly finished an ' +
   'answer, say only: "Thank you." Never ask questions of your own and never give feedback unless you are told to say it.'
+
+/**
+ * Why the live voice's connection closed, in words (user, 2026-12-13: "The live voice stopped" said nothing about why).
+ * 4409: another page took it; 1001 and 1012: the far end went away or restarted (a site update, the companion restarting);
+ * 1006: the connection dropped without a word (the network, a phone locking, a site update).
+ */
+export function whyClosed(e: { code: number; reason?: string }): string {
+  if (e.code === 4409) return 'Another page took the live voice.'
+  if (e.code === 1001 || e.code === 1012) return 'The live voice went away: the site was updated or the companion restarted.'
+  if (e.code === 1006) return 'The connection to the live voice dropped (the network, the phone locking, or a site update).'
+  return `The live voice stopped (code ${e.code}${e.reason ? `: ${e.reason.slice(0, 80)}` : ''}).`
+}

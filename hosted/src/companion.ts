@@ -103,7 +103,10 @@ async function target(env: Env, who: Who, job: Job = 'face', all?: Held[]): Prom
   const chosen = all.find((c) => c.id === want)
   if (chosen && !(job === 'write' && chosen.rented)) return chosen
   if (job === 'write') return all.find((c) => !c.rented) ?? null
-  if (job === 'hear') return all.find((c) => !c.rented) ?? all[0] ?? null
+  // Hearing: a rented GPU first when one is held (user, 2026-12-13: "listening back takes a long time": a text companion
+  // hears on the PC's processor, a whole answer again at every pause); else the PC. A choice made in the companion box
+  // wins; when the machine fails, the site's own Whisper hears it.
+  if (job === 'hear') return all.find((c) => c.rented) ?? all.find((c) => !c.rented) ?? null
   return all[0] ?? null
 }
 

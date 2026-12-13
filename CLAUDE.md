@@ -107,7 +107,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   a crossed-out filler in a bubble by the mouth with its count (each new filler, 4 s). Orange, red once it piles up. Placed
   from the face found in the still picture by MediaPipe (`findHerFace` in `useFaceSignals.ts`, once a picture), else where a
   portrait's face usually is. Fillers and pace need the live coach, the rest the camera. Seen only in a test page with every
-  warning forced on over the default picture; never with a camera or voice, Since 2026-12-13 (user: "facial expressions
+  warning forced on over the default picture; never with a camera or voice. Since 2026-12-13 (user: "facial expressions
   should be annotations within the video") also a dashed smile at the mouth when no smile is seen for a long while, and
   what the coach stops an answer for is drawn in red for 8 s, with a short label for the word habits, in place of the
   "Stopped for" line (which never went away).
@@ -284,8 +284,8 @@ picks them; they are never the default and their keys never go to a rented machi
 **Jobs split between machines** (user, 2026-12-12): while a device holds a rented machine, the face, its voice and the live
 voice stay together there (the live voice feeds the face on that machine); the lines (Claude Code) are always written by the
 device's own companion (the PC for the administrator), never a rented one; hearing goes where the device chose (`hear:<device>`
-in `midsentence_settings`, `GET/POST /api/companion/hear`, default the PC, falling back to the other when the chosen one is
-off). `target(env, who, job)` in `hosted/src/companion.ts`. The companion box's In use now names the machine for each job and
+in `midsentence_settings`, `GET/POST /api/companion/hear`; default since 2026-12-13 a rented GPU when one is held, else the
+PC (a text companion hears on the processor, slowly), falling back to the other when the chosen one is off). `target(env, who, job)` in `hosted/src/companion.ts`. The companion box's In use now names the machine for each job and
 shows a Your PC | Rented GPU switch for Hearing only when both are connected. Never run against a real rental with the PC on.
 The header then shows one chip a machine (PC or Paired, and GPU) naming its jobs; a tap opens Companion settings. A
 companion paired by code may run beside a rented machine: claiming a code no longer lets go of the rental (`release(...,

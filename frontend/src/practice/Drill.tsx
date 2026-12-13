@@ -434,7 +434,7 @@ export function Drill({
         onReply: (s) => duplexHooks.current.onReply(s),
         onEnd: (problem) => {
           duplex.current = null
-          if (problem) setError(`${problem} The usual voice takes over.`)
+          if (problem) setError(`${problem} The usual voice speaks until the next question, which opens the live voice again.`)
         },
       }, { listenOnly: true }) // she says only what this page sends; your silence ends the answer
     } catch (e) {
