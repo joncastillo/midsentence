@@ -170,7 +170,9 @@ export function Drill({
   onScored,
   interviewerOn,
   browserVoice,
+  autoStart = false,
 }: {
+  autoStart?: boolean // opened from Progress's Practise this question: starts as if Start were pressed
   interviewerOn: boolean
   browserVoice: boolean // the hosted address: a still picture, and this device speaks for the interviewer
   section: Section
@@ -487,6 +489,14 @@ export function Drill({
     })
     ask() // Start is the tap the microphone and the sound need; ask() opens the live voice first when it is wanted
   }
+  // Opened from Progress: the tap on Practise this question stands in for Start (once a mount).
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || begunNow.current) return
+    autoStarted.current = true
+    start()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
+  }, [autoStart])
   const hush = () => {
     stopSpeaking()
     splatSpeaker()?.hush()

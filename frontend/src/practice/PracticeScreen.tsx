@@ -6,6 +6,7 @@ import { Icon } from '../Icons'
 import { Drill } from './Drill'
 import { Marquee } from '../Marquee'
 import { key, practiceApi, type CourseResponse, type Group, type RegenState, type Section } from './practiceApi'
+import { onPractise, takeWanted, type Wanted } from './practiseAgain'
 
 type Where = { section: string; group?: string; question?: string }
 
@@ -13,6 +14,21 @@ type Where = { section: string; group?: string; question?: string }
 export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kind: 'fixed' | 'generated' }) {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [where, setWhere] = useState<Where | null>(null)
+  // A question sent from Progress (Practise this question) opens here and starts by itself; `autoStart` names it.
+  const [autoStart, setAutoStart] = useState<string | null>(null)
+  useEffect(() => {
+    const open = (w: Wanted | null) => {
+      if (!w) return
+      setWhere({ section: w.section, group: w.group, question: w.question })
+      setAutoStart(w.question)
+    }
+    open(takeWanted(kind === 'fixed'))
+    return onPractise(() => open(takeWanted(kind === 'fixed')))
+  }, [kind])
+  // Started once: going on to another question, or coming back to this one later, waits for Start as usual.
+  useEffect(() => {
+    if (autoStart && where?.question !== autoStart) setAutoStart(null)
+  }, [autoStart, where?.question])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [avatar, setAvatar] = useState<AvatarStatus | null>(null)
@@ -183,6 +199,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
           onScored={() => void load()}
           interviewerOn={!!avatar?.neural.connected}
           browserVoice={hosted}
+          autoStart={autoStart === question.id}
         />
       </>
     )

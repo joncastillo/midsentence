@@ -3,12 +3,15 @@ import { Panes } from "../Panes";
 import { SavedChat } from "./SavedChat";
 import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard } from "../practice/FeedbackVisual";
 import type { AttemptResult } from "../practice/practiceApi";
+import { GENERIC_SECTIONS, practiseAgain } from "../practice/practiseAgain";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Score = { id: string; title: string; score: number };
 type Answer = {
   id: number;
   section?: string; // the course section it was asked in
+  group?: string;
+  question_id?: string;
   question: string;
   attempt: number;
   text: string;
@@ -29,7 +32,7 @@ type Interview = {
   review: string;
   at: string;
 };
-const GENERIC = new Set(["elevator_pitch", "behavioral"]); // the fixed course's sections; every other section is customized
+const GENERIC = GENERIC_SECTIONS;
 type Saved = { answers: Answer[]; interviews: Interview[] };
 type Pick = { kind: "answer" | "interview"; id: number };
 
@@ -295,6 +298,15 @@ export function SavedScreen() {
                       {day(answer.at)} | {answer.written ? "written" : "spoken"} | attempt {answer.attempt}
                     </p>
                     <h3>{answer.question}</h3>
+                    {answer.section && answer.group && answer.question_id && (
+                      <button
+                        className="primary practise-again"
+                        title="Opens this question in its tab and starts it straight away"
+                        onClick={() => practiseAgain({ section: answer.section!, group: answer.group!, question: answer.question_id! })}
+                      >
+                        Practise this question
+                      </button>
+                    )}
                     <ScoreBoard scores={answer.scores} average={answer.average} pass={PASS} passed={answer.passed} history={(saved?.answers ?? []).filter((a) => a.question === answer.question && a.attempt <= answer.attempt).sort((a, b) => a.attempt - b.attempt).map((a) => a.average)} />
                   </section>
                 ),

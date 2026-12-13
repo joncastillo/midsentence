@@ -15,6 +15,7 @@ import { Settings } from './Settings'
 import { currentTheme, toggleTheme } from './theme'
 import { ModelsScreen } from './models/ModelsScreen'
 import { PracticeScreen } from './practice/PracticeScreen'
+import { GENERIC_SECTIONS, onPractise } from './practice/practiseAgain'
 import { ProfileScreen } from './profile/ProfileScreen'
 
 const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
@@ -34,6 +35,8 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('Custom') // the app opens on Customized questions (user, 2026-12-12)
+  // Practise this question (Progress): to the tab the question belongs to, which opens and starts it (practiseAgain.ts).
+  useEffect(() => onPractise((w) => setScreen(GENERIC_SECTIONS.has(w.section) ? 'Practice' : 'Custom')), [])
   // Cards and panels arrive one after another on every tab (user, 2026-12-11): whatever is added to the page together is
   // given its turn in page order, before the browser starts the animations (App.css, `arrive`).
   useEffect(() => {

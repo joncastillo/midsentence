@@ -19,10 +19,10 @@ const parse = (text: string | null): unknown => {
 export async function savedRoute(path: string, request: Request, env: Env, userId: number): Promise<Response> {
   if (path === '' && request.method === 'GET') {
     const answers = await env.DB.prepare(
-      'SELECT id, section_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
+      'SELECT id, section_id, group_id, question_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
     )
       .bind(userId)
-      .all<{ id: number; section_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; delivery_json: string | null; face_json: string | null; created_at: string }>()
+      .all<{ id: number; section_id: string; group_id: string; question_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; delivery_json: string | null; face_json: string | null; created_at: string }>()
     const interviews = await env.DB.prepare('SELECT id, turns_json, review, created_at FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?')
       .bind(userId, KEEP_INTERVIEWS)
       .all<{ id: number; turns_json: string; review: string; created_at: string }>()
@@ -33,6 +33,8 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
         return {
           id: a.id,
           section: a.section_id,
+          group: a.group_id, // with question_id: Practise this question opens it (user, 2026-12-13)
+          question_id: a.question_id,
           question: a.question_text,
           attempt: a.attempt_no,
           text: a.transcript,
