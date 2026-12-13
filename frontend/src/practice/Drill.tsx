@@ -460,7 +460,7 @@ export function Drill({
   const noted = (text: string) => {
     const notes = held.current.splice(0)
     if (!notes.length) return text
-    setStopped(notes.map((n) => n.shown).join(' '))
+    setStopped(`Noted during the answer (without the live voice the coach waits for the end of the turn): ${notes.map((n) => n.shown).join(' ')}`)
     return `A note from your live coach. ${notes.map((n) => n.say).join(' ')} ${text}`
   }
 
@@ -676,7 +676,7 @@ export function Drill({
       recorder.current.cancel()
       face.endAnswer()
       setPhase('ready')
-      setStopped(v.shown)
+      setStopped(`Stopped for: ${v.shown}`)
       const again = ++turn.current
       void say(`Let me stop you there. ${v.say} Let's try again. ${question.text}`).then(() => {
         if (again === turn.current) void startAnswer(true)
@@ -1040,7 +1040,7 @@ export function Drill({
               </pre>
             )}
             {error && <p className="error" role="alert">{error}</p>}
-            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">Stopped for: {stopped}</p>}
+            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">{stopped}</p>}
             {phase !== 'feedback' && !writing && (
               <div className="drill-actions">
                 {phase === 'ready' && !begun && (
