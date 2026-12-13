@@ -73,9 +73,14 @@ pget() {   # url out streams: a file in parallel byte ranges, one plain stream w
     s=$((i * part)); e=$((s + part - 1)); [ $e -ge $size ] && e=$((size - 1))
     curl -fsSL --retry 5 -r "$s-$e" -o "$out.p$i" "$real" & pids+=($!)
   done
-  for i in "${pids[@]}"; do wait "$i" || return 1; done
-  for i in $(seq 0 $((n - 1))); do cat "$out.p$i"; done > "$out.part" && rm -f "$out".p[0-9]*
-  [ "$(stat -c %s "$out.part")" = "$size" ] && mv "$out.part" "$out"
+  local ok=1
+  for i in "${pids[@]}"; do wait "$i" || ok=0; done
+  [ $ok = 1 ] && for i in $(seq 0 $((n - 1))); do cat "$out.p$i"; done > "$out.part"
+  rm -f "$out".p[0-9]*
+  [ $ok = 1 ] && [ "$(stat -c %s "$out.part" 2> /dev/null)" = "$size" ] && mv "$out.part" "$out" && return 0
+  # A part failed or the sizes differ (2026-12-13: the first rental was destroyed on "her voice's files"): one plain stream.
+  echo "pget: ranged download of $url failed, one stream instead"
+  curl -fsSL --retry 5 -o "$out.part" "$url" && mv "$out.part" "$out"
 }
 KOKORO="$APP/data/models/kokoro"; mkdir -p "$KOKORO"
 K="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
