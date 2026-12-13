@@ -1,0 +1,15 @@
+[
+  {
+    "id": "",
+    "name": "Default",
+    "picture": "hosted/assets/interviewer.png",
+    "voice": {"id": "705690224f264386b87fb598083ab022", "title": "Megan"}
+  },
+  {
+    "id": "07d7b2a7c417",
+    "name": "Indian",
+    "picture": "backend/midsentence/avatar/interviewers/indian.png",
+    "description": "A beautiful indian woman in her mid twenties with shoulder-length dark hair, a calm attentive expression, wearing a feminine formal attire.",
+    "voice": {"id": "b1a1d760d9604bdb957a56eec3460f1b", "title": "indian Lady Voice"}
+  }
+]

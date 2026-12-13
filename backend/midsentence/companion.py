@@ -850,6 +850,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         v = fishvoice.chosen(voice_of(face))
         fishvoice.choose(voice_file, v["id"] if v else "", v["title"] if v else "")
 
+    # The built-in interviewers (portrait.BUILT_IN) are put in place where missing, with their voices.
+    portrait.seed(candidates, original, voice_of, fishvoice.choose)
+
     def faces() -> dict[str, Any]:
         made = portrait.history(candidates, custom)
         for m in made:

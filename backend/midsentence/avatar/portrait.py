@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 from .. import tied
@@ -30,17 +31,17 @@ UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled
 # The full (non-distilled) Krea 2, used when ComfyUI has it (user, 2026-12-13: the turbo drew the same face every time and
 # missed the age and build asked for). Slower: real guidance and more steps, with a negative prompt.
 RAW = "krea2_raw_int8_convrot.safetensors"
-NEGATIVE = "deformed, blurry, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
+NEGATIVE = "deformed, blurry, out of focus, soft focus, low resolution, painting, drawing, render, CGI, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
 SIZE = 1024   # the original portrait is 1024 x 1024
 # Added after the description on every draw: the face worker needs one front-facing head and shoulders, and the
 # description only fills in who the person is. The description comes first: with the framing first the turbo model drew
 # nearly the same face every time (user, 2026-12-13).
-FRAME = ("Full-colour head-and-shoulders portrait photograph filling the whole frame, framed from the upper chest up, "
-         "front facing, head centred and entirely in view with a little space above the hair, shoulders visible, facing the "
-         "camera squarely, looking straight into "
-         "the lens, calm attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit and fully "
-         "visible, natural skin tones, plain smooth light grey studio background with nothing else in it, sharp focus. "
-         "An invented person who resembles no real or famous person.")
+FRAME = ("A real high-resolution photograph taken with a professional camera, photorealistic: a full-colour "
+         "head-and-shoulders portrait filling the whole frame, framed from the upper chest up, front facing, head centred "
+         "and entirely in view with a little space above the hair, shoulders visible, looking straight into the lens, calm "
+         "attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit and fully visible, "
+         "natural skin tones with fine natural skin texture, plain smooth light grey studio background with nothing else in "
+         "it, everything in sharp focus with no blur. An invented person who resembles no real or famous person.")
 # A few words of face structure picked at random each draw, so one description gives different people. They describe
 # only what a description rarely fixes; the description is still read first and wins where it says otherwise.
 VARY = (
@@ -51,6 +52,11 @@ VARY = (
     ("full lips", "thin lips", "wide mouth", "small mouth"),
 )
 KEEP = 24   # candidates kept on disk: the history the Interviewer tab shows
+# The built-in interviewers kept in the repository (user, 2026-12-13: "default + megan and indian face + indian lady voice
+# ... as two default interviewers"): each a face and the voice tied to it. The default face has id ""; the others are
+# copied into the history at start (seed) and are never deleted or pushed out of it.
+BUILT_IN = json.loads((Path(__file__).parent / "interviewers" / "interviewers.json").read_text(encoding="utf-8"))
+BUILT_IN_IDS = {b["id"] for b in BUILT_IN if b["id"]}
 
 
 class PortraitError(RuntimeError):
@@ -255,7 +261,8 @@ def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool,
         path = folder / f"{name}.png"
         path.write_bytes(_get("/view?" + urllib.parse.urlencode(images[0])))
         path.with_suffix(".txt").write_text(description.strip(), encoding="utf-8")   # what was asked for, shown in the history
-        for old in sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+        drawn = [p for p in folder.glob("*.png") if p.stem not in BUILT_IN_IDS]
+        for old in sorted(drawn, key=lambda p: p.stat().st_mtime)[:-KEEP]:
             old.unlink(missing_ok=True)
             old.with_suffix(".txt").unlink(missing_ok=True)
             old.with_suffix(".voice.json").unlink(missing_ok=True)   # the voice tied to that face (companion.py)
@@ -271,6 +278,8 @@ def candidate(folder: Path, name: str) -> Path:
 
 def forget(folder: Path, name: str) -> None:
     """Deletes one kept portrait and its description. Her face in use is a copy elsewhere, so it is not touched."""
+    if name in BUILT_IN_IDS:
+        raise PortraitError("This is a built-in interviewer: it cannot be deleted.")
     png = candidate(folder, name)
     png.with_suffix(".txt").unlink(missing_ok=True)
     png.unlink()
@@ -293,8 +302,27 @@ def history(folder: Path, custom: Path) -> list[dict]:
             "description": note.read_text(encoding="utf-8") if note.exists() else "",
             "made": int(png.stat().st_mtime),
             "current": custom.exists() and filecmp.cmp(png, custom, shallow=False),
+            "built_in": png.stem in BUILT_IN_IDS,
         })
     return made
+
+
+def seed(folder: Path, original: Path, voice_of: Callable[[str], Path], choose: Callable[[Path, str, str], None]) -> None:
+    """Puts the built-in interviewers in place where they are missing: the default face, the drawn ones in the history,
+    and the voice tied to each (a voice chosen since is kept)."""
+    from ..config import REPO_ROOT
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for b in BUILT_IN:
+        picture = REPO_ROOT / b["picture"]
+        target = original if not b["id"] else folder / f"{b['id']}.png"
+        if not target.exists() and picture.exists():
+            shutil.copy2(picture, target)
+            if b.get("description"):
+                target.with_suffix(".txt").write_text(b["description"], encoding="utf-8")
+        tied_voice = voice_of(b["id"])
+        if not tied_voice.exists() and b.get("voice"):
+            choose(tied_voice, b["voice"]["id"], b["voice"]["title"])
 
 
 def release() -> bool:

@@ -53,7 +53,7 @@ function drawNote(p: DrawProgress | null, n: number): string {
   return which
 }
 
-type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string }
+type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string; built_in?: boolean }
 const DEFAULT = 'default' // the built-in portrait, always offered first
 
 async function companion<T>(path: string, body?: unknown): Promise<T> {
@@ -520,7 +520,7 @@ export function InterviewerScreen() {
                 {m.src ? <img src={m.src} alt={m.description || 'A drawn portrait'} width={1024} height={1024} /> : <span className="face-wait" />}
                 <KindPill kind="flash" />
                 <span className="face-cap">
-                  {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                  {m.built_in ? 'Built in' : new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                   {inUse === m.id && !splatKey ? ' | in use' : ''}
                 </span>
                 <span className="face-voice">{m.voice ?? 'Emma'}</span>
@@ -574,7 +574,7 @@ export function InterviewerScreen() {
             {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
           </button>
           )}{' '}
-          {picked && picked !== DEFAULT && !picked.startsWith('splat:') && (
+          {picked && picked !== DEFAULT && !picked.startsWith('splat:') && !made.find((m) => m.id === picked)?.built_in && (
             <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>
               {sure === picked ? (picked === inUse ? 'Delete it? The interviewer keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
             </button>

@@ -33,6 +33,7 @@ Animation, clothing and set assets are added to this table when they are brought
 | Ditto (trial, not used) | Apache-2.0 code; weights licence not checked | Dropped by the user. TensorRT is NVIDIA proprietary, free to use. |
 | Sophon-Realtime-4B-Flash | Apache-2.0 | Installed in WSL for a protocol test. |
 | Interviewer portrait | Generated locally with Krea 2 | Non-commercial personal use; check Krea 2's licence before any other use. |
+| Built-in interviewer `backend/midsentence/avatar/interviewers/indian.png` | Generated locally with Krea 2 (2026-12-11), an invented person | Same as the portrait above. Its voice and Megan's are Fish Audio public voices, referenced by id only (nothing of the voice is stored in the repository). |
 
 Licences in this table come from the projects' own repositories or model cards as read on 2026-12-10, except Qwen3/Ollama,
 pypdf and python-docx, which are from memory and should be confirmed.
