@@ -60,7 +60,7 @@ small)
   CONFIG=sophon_realtime_flash_4b_ms.yaml MODEL_DIR="$M" GPU=0 PORT=8100 nohup bash start.sh > "$DIR/serve.log" 2>&1 < /dev/null &
   ;;
 mid|large)
-  # Sophon-Realtime v2 29B (4-bit on a 48 GB card, full on a 96 GB card): the recipe of remote/sophon_v2.sh.
+  # Sophon-Realtime v2 29B (4-bit on a 48 GB card, full on a 96 GB card): the recipe first held 2026-12-11 (docs/REFERENCE.md).
   [ "$SIZE" = mid ] && REPO=adventists-ai/Sophon-Realtime-v2-29B-4bit || REPO=adventists-ai/Sophon-Realtime-v2-29B
   M="$ROOT/$(basename "$REPO")"; V=/root/venv-duplex
   try hfget "$REPO" --local-dir "$M" --max-workers 16 > "$DIR/download.log" 2>&1 &   # beside the install, not after it

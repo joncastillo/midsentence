@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { keepRunning, onMicClosed, onTap } from '../phoneAudio'
 
 export type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
-/** On the hosted address the face arrives on the interview's own socket; useInterview hands it over through this. */
+/** The face from the companion's own socket (its /face, or /ws/companion/face through the site); companion.ts hands it over through this. */
 export type FaceFeed = { hello: Hello | null; onSlice: ((data: ArrayBuffer) => void) | null; onFlush: ((epoch: number) => void) | null }
 type SliceHeader = { slice: number; frames: number[]; audio_bytes: number; gen_ms: number; speech: boolean; epoch?: number }
 type Frame = { at: number; image: ImageBitmap }
@@ -23,7 +23,7 @@ export function NeuralInterviewer({
   off = false,
   feed,
 }: {
-  feed?: FaceFeed // given: play what the interview socket delivers instead of opening /ws/avatar
+  feed?: FaceFeed // given: play what the companion's face socket delivers instead of opening /ws/avatar
   onStats?: (s: PlayerStats) => void
   autoStart?: boolean
   off?: boolean // the interviewer is not running: say so instead of waiting for video that will not come

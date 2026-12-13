@@ -106,7 +106,7 @@ if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
   echo "$! $SIZE" > "$DIR/duplex/pid"
   echo "== duplex: $SIZE on a $CARD GB card, setting up beside the face"
 fi
-# Her face: SoulX-FlashHead at the revision tested on the PC (cloned above), in its own Python 3.10 environment (as remote/face.sh).
+# Her face: SoulX-FlashHead at the revision tested on the PC (cloned above), in its own Python 3.10 environment.
 cd "$FH" || fail "no face model folder"
 PY="$V/bin/python"
 if [ -n "$FE" ] && wait "$FE"; then echo "== the face's environment came from the bucket"

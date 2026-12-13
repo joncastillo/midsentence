@@ -14,8 +14,8 @@ export function InterviewScreen() {
   const [model, setModel] = useState<SophonStatus | null>(null)
   const [player, setPlayer] = useState<PlayerStats | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const hosted = !!(status as { hosted?: boolean } | null)?.hosted // the public address: the model is a rented GPU behind a relay
-  const interview = useInterview(hosted)
+  const hosted = !!(status as { hosted?: boolean } | null)?.hosted // the public address
+  const interview = useInterview()
   const inCall = interview.phase === 'connecting' || interview.phase === 'live'
 
   useEffect(() => {
@@ -39,17 +39,16 @@ export function InterviewScreen() {
       .catch((e: Error) => setError(e.message))
   }
 
-  // On the site the interview is turn-based: her replies come from a language model of your choice, and her voice and face
-  // from the companion (a PC, or a rented machine) when one is connected. Only the older full-duplex machine has its own screen.
-  if (hosted && model && (!model.running || model.kind === 'companion') && !inCall) return <TurnInterview />
+  // On the site the interview is TurnInterview: her replies come from a language model of your choice, her voice and face
+  // from the companion (a PC, or a rented machine) when one is connected, and Live uses the companion's duplex model.
+  // This screen is the PC app's full-duplex Mock interview (local Sophon).
+  if (hosted) return <TurnInterview />
 
   const n = status?.neural
   const starting = !!n?.worker_running && !n.connected
   return (
     <div className="interview">
-      {interview.face ? (
-        <NeuralInterviewer onStats={setPlayer} feed={interview.face} autoStart />
-      ) : n?.connected ? (
+      {n?.connected ? (
         <NeuralInterviewer onStats={setPlayer} />
       ) : (
         <div className="stream neural">
@@ -60,7 +59,7 @@ export function InterviewScreen() {
       {n?.error && <p className="error" role="alert">{n.error}</p>}
       {model?.error && <p className="error" role="alert">{model.error}</p>}
       <div className="actions interview-actions">
-        {model && !model.running && !hosted && (
+        {model && !model.running && (
           <button className="primary big" disabled={model.starting} onClick={() => run(api.sophonStart)}>
             {model.starting ? `Getting the conversation ready... ${clock(model.starting_for_s ?? 0)} of about 5:00` : 'Get the conversation ready'}
           </button>
@@ -80,12 +79,7 @@ export function InterviewScreen() {
           </>
         )}
       </div>
-      {model && !model.running && hosted && (
-        <p className="notice">
-          <span>No GPU is rented right now, so the live conversation is off. Scored practice works without it.</span>
-        </p>
-      )}
-      {model && !model.running && !model.starting && !hosted && (
+      {model && !model.running && !model.starting && (
         <p className="muted">
           This takes about five minutes and uses the whole graphics card, so the animated face is switched off while it runs: you
           talk to the interviewer's picture and hear their voice.
@@ -114,7 +108,7 @@ export function InterviewScreen() {
       <details className="panel disclosure">
         <summary>Details</summary>
         <div className="disclosure-body">
-          {model?.running && !inCall && !hosted && (
+          {model?.running && !inCall && (
             <div className="actions">
               <button onClick={() => run(api.sophonStop)}>Stop the conversation model</button>
             </div>

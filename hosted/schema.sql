@@ -40,24 +40,8 @@ CREATE TABLE IF NOT EXISTS midsentence_usage (
     neurons REAL NOT NULL DEFAULT 0,
     calls INTEGER NOT NULL DEFAULT 0
 );
--- The rented GPU currently serving live conversations (at most one). Written by the renting PC, read by the relay.
-CREATE TABLE IF NOT EXISTS midsentence_runtime (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    url TEXT NOT NULL,
-    token TEXT NOT NULL,
-    model TEXT NOT NULL DEFAULT '',
-    voice TEXT NOT NULL DEFAULT '',
-    instance_id INTEGER NOT NULL,
-    dph REAL NOT NULL,
-    budget_usd REAL NOT NULL,
-    started_at INTEGER NOT NULL,
-    heartbeat_at INTEGER NOT NULL,
-    last_used_at INTEGER NOT NULL,
-    details TEXT NOT NULL DEFAULT '{}',  -- JSON: gpu, location, pricing, download and upload price per GB, stage, percent
-    report_key TEXT                      -- set when the site rented the machine: the machine's own key for reports and files
-);
 -- Machines rented from the site (user, 2026-12-12: several at once, a shared pool; hosted/src/rentals.ts). One row each,
--- keyed by the Vast instance. midsentence_runtime above is only for a machine the PC app rented and told the site about.
+-- keyed by the Vast instance.
 CREATE TABLE IF NOT EXISTS midsentence_rentals (
     id INTEGER PRIMARY KEY,                   -- the Vast instance
     owner INTEGER NOT NULL DEFAULT 0,         -- the member who rented it

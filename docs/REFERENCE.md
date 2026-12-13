@@ -254,7 +254,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   `data/keys/hosted_invite_code.txt` (git-ignored). Five failures per address or name lock sign-in for 15 minutes (`auth_failures`).
   Audio and text of answers pass through Cloudflare's AI service (model pages say zero data retention); transcripts are stored in D1.
   http is redirected to https; cookie is Secure, HttpOnly, SameSite=Strict; non-GET requests from another origin are refused.
-- **Live conversation on the hosted address: relay built, route to the machine unsolved (2026-12-11).** `hosted/src/live.ts`:
+- **Live conversation on the hosted address: relay built, route to the machine unsolved (2026-12-11; removed 2026-12-13, the runtime table, `/api/runtime`, the `/ws/interview` relay and `gate.py` are in git history only).** `hosted/src/live.ts`:
   table `midsentence_runtime` (one row: address, gate token, price, facts about the machine, stage/percent), `PUT|POST|DELETE
   /api/runtime` for the renting side (bearer `RUNTIME_KEY`, Worker secret; local copy `data/keys/hosted_runtime_key.txt`),
   `/ws/interview` relays a signed-in member's socket through `env.GPU` to the gate's `/v1/stage`, `/api/sophon/status|touch|stop`,
@@ -304,7 +304,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   bundled into the Worker from `hosted/assets/`, git-ignored: copy it there before deploying from a fresh checkout).
 - **Route to the machine:** Worker binding `GPU` (Workers VPC service `midsentence-gpu`) -> named tunnel `midsentence-gpu` (no public
   hostname; token in `data/keys/gpu_tunnel_token.txt` and Worker secret `TUNNEL_TOKEN`) -> `cloudflared` on the machine ->
-  `remote/gate.py` on 127.0.0.1:8001 -> model on 8000. Rehearsed with a dummy model on this PC only.
+  `remote/gate.py` (removed 2026-12-13; in git history) on 127.0.0.1:8001 -> model on 8000. Rehearsed with a dummy model on this PC only.
 - **The site rents by itself** (`hosted/src/rent.ts`, administrator only): `/api/vast/*` and `/api/config` in the PC's shapes so
   `VastScreen` and `RentLimits` are reused; limits in `midsentence_settings`, port of `vast/offers.py` in `hosted/src/offers.ts`
   (parity test: rerun `scripts/export_offer_cases.py` after changing the Python). The machine sets itself up from `onstart`:
@@ -320,7 +320,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   matches) and leaves the machine without heartbeats; match with `[h]osted_agen[t]`. A deploy takes a few seconds to reach every
   edge: a file fetched right after `wrangler deploy` can be the old one.
 - **Her face on the same machine (user, 2026-12-11: "ensure face movement will work on iphone. all on a single vast server"):**
-  `remote/face.sh` installs SoulX-FlashHead (pinned revision, Python 3.10 venv, torch 2.7.1+cu128) after the model download and
+  `remote/face.sh` (removed 2026-12-13; in git history) installed SoulX-FlashHead (pinned revision, Python 3.10 venv, torch 2.7.1+cu128) after the model download and
   starts `avatar_worker/flashhead_worker.py` once the model is ready; stage in `face_stage`, reported as `face` in the site's
   status. `gate.py` `/v1/stage` (what the site's relay now calls): with the worker up, her voice is taken out of the model's
   replies, resampled to 16 kHz and given to the worker, and the page gets slices (voice + JPEG frames) plus `face.hello` /
@@ -340,7 +340,7 @@ in everything a person sees (user, same day); code, package and folder names sta
   - Timeline: install ~15 min (this host's package downloads were slow), 56 GB in ~10 min at ~700 Mb/s, model load ~6 min.
   - **Set-up faults found and fixed in `remote/`:** (1) the install pulls the newest `nvidia-cuda-nvcc`/`nvvm` (13.5) against
     torch's 13.2 headers, so the voice model's FlashInfer build fails ("CUDA compiler and CUDA toolkit headers are incompatible"):
-    `sophon_v2.sh` pins them to the header version; (2) **`serve.sh --port P` also takes P+1 (thinker) and P+2 (voice)**, so the
+    `sophon_v2.sh` (removed 2026-12-13; in git history) pinned them to the header version; (2) **`serve.sh --port P` also takes P+1 (thinker) and P+2 (voice)**, so the
     model on 8000 held our gate's 8001 and the gate could not bind (its `/health` answered 200 from the thinker): the model now
     runs on 8100; (3) at the default thinker share (0.85) the model held 92 of 98 GB and the face had no room: `--thinker-mem 0.78`
     (model 85 GB + face 6.4 GB = 91.5 GB); (4) FlashHead requirements: `mediapipe==0.10.9` is unpublished, the `nvidia-nccl` pin
@@ -442,7 +442,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     model reads "Claude Sonnet (Claude Code on your PC)". Rented machines use tunnels of their own, so registering is never refused. `--no-tunnel` keeps it local. Checked through the live site with the operator
     key: health, a reply in 1.5 s, the face socket opens, no key -> 401/403. **Her face frames through the tunnel were not run**
     (the user's own companion held the face worker at the time: a second companion's worker crashes, exit 3221225477), nor a
-    real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11, off until a key is stored; never run against Fish).**
+    real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11; removed 2026-12-13, the user did not want it; off until a key is stored; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` -> `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic
@@ -468,7 +468,6 @@ in everything a person sees (user, same day); code, package and folder names sta
   The lip-sync model drops sound that arrives faster than real time: `speak` feeds it in step with playback.
   - **Her own head is not built** (LAM needs the GPU): install LAM (Windows one-click installer or WSL2), make the zip from
     `data/avatar/interviewer.png`, check it loads in the bench. LAM weights licence unread. Bench files: `D:\ai_models\splat_trial`.
-  - Not wired into the interview screens yet: `liveTalk.ts` has `onVoice`/`onHush` for exactly this.
 - PC header: a machine with an open `rentals` row that this backend does not hold (`RentalManager.external`) is shown in the
   rental box with Destroy, and left out of the "instances left running" dialog.
 
@@ -541,10 +540,10 @@ in everything a person sees (user, same day); code, package and folder names sta
     about **230-310 ms** of delay; render 59 ms per 2 frames, ~10 GB VRAM with the loop cached. Env `D:\ai_models\musetalk`
     (Python 3.10, torch 2.7.1+cu128, diffusers 0.30.2, transformers 4.39.2, numpy<2, no mmpose/tensorflow: the mouth box comes
     from MediaPipe `face_landmarker.task`; `torch.load` is patched to `weights_only=False` for the old weight files).
-    **Rejected by the user: "looks like a robot with only lips moving".** The worker stays in the repo but is not used.
+    **Rejected by the user: "looks like a robot with only lips moving".** The worker was removed 2026-12-13 (git history).
   - **Working decision (user, 2026-12-10): FlashHead at ~1.4 s for now, wire the rest of the app, fix the face later.**
     Lower-delay candidates continue in the background, not on the main thread.
-  - **Ditto trial (background agent, 2026-12-10; awaiting the user's verdict on the video).** `avatar_worker/ditto_worker.py`
+  - **Ditto trial (background agent, 2026-12-10; not taken up, worker removed 2026-12-13, git history).** `avatar_worker/ditto_worker.py`
     (port 18793, same protocol incl. `epoch`, one-frame slices, 1024x1024). Bench harness, GPU unshared: Ditto's own online
     config (`overlap_v2=70`, 10 steps, cross-faded) 857 ms median; stride 5 cross-faded 497 ms; **"direct" mode (the agent's
     change: newest frames shown at once, joins hidden by a decaying offset, pose low-passed) 296 ms median / 348 max**, 25 fps,
@@ -642,7 +641,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     nothing: no lip-sync at all. `MidsentenceEditorTools` is `UncookedOnly` / `PreDefault`, like NVIDIA's `ACEGraphNode`.
   - **Face likeness is unsolved.** Hand-moving sculpt landmarks made her look older twice (user feedback); stop doing that. Skin
     `face_texture_index` 58 adds eye bags. Preset Tuya with the same look was rejected too. Route tried and not finished (its environment has since been deleted): picture -> 3D head
-    with Hunyuan3D-2 (`scripts/head_from_image.py`, env in `D:\ai_models\hunyuan3d2`, needs `diffusers==0.32.2`,
+    with Hunyuan3D-2 (`scripts/head_from_image.py`, removed 2026-12-13, env in `D:\ai_models\hunyuan3d2`, needs `diffusers==0.32.2`,
     `transformers==4.48.3`, `numpy<2`; crop to head and shoulders: the full figure gives a tiny face, a tight face crop gives a blob)
     -> conform with `conform_to_target_meshes` / `fit_state_to_target_vertices` (Epic examples `example_conform_*.py`). Not fitted yet.
   - Still open: head nod/lean from the director are not applied to the body, Pixel Streaming video untested, local audio muting unsolved.

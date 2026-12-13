@@ -117,21 +117,18 @@ export function TurnInterview() {
   const run = useRef(0) // changes when the interview ends, so late answers from an old one are dropped
   const mic = useRef<MediaStream | null>(null)
   const endTurn = useRef<(() => void) | null>(null)
-  const [liveOffered, setLiveOffered] = useState(false) // the site has the live voice service connected
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
-  // Live: the full-duplex model on the companion (a rented machine with a large enough card), else the site's own live
-  // service when it has one.
+  // Live: the full-duplex model on the companion (a rented machine with a large enough card).
   const duplexReady = !!link.duplex?.running
-  const isLive = mode === 'live' && (duplexReady || (liveOffered && !/^(local|code):/.test(model)))
+  const isLive = mode === 'live' && duplexReady
 
   useEffect(() => {
     let alive = true
-    call<{ models: ModelChoice[]; default: string; live?: boolean }>('/api/interview/models')
+    call<{ models: ModelChoice[]; default: string }>('/api/interview/models')
       .then((d) => {
         if (!alive) return
         setModels((list) => [...d.models, ...list.filter((m) => m.provider === 'local')]) // the two local probes may have answered first
-        setLiveOffered(!!d.live)
         const saved = localStorage.getItem(KEY)
         setModel((m) => m || (d.models.some((x) => x.id === saved && x.available) ? saved! : d.default))
       })
@@ -330,16 +327,14 @@ export function TurnInterview() {
       media.start(1000)
     })
 
-  /** The live conversation: she and you can talk over each other; the voice service decides whose turn it is. */
+  /** The live conversation: she and you can talk over each other; the companion's duplex model decides whose turn it is. */
   const startLiveTalk = async () => {
     setError(null)
     setTurns([])
     const said: Turn[] = []
     try {
-      const via = duplexReady
-        ? { url: '/ws/companion/duplex', start: { type: 'start', begin: true, instructions: (await call<{ instructions: string }>('/api/interview/duplex-prompt')).instructions } }
-        : undefined
-      endLive.current = await startLive(model, {
+      const via = { url: '/ws/companion/duplex', start: { type: 'start', begin: true, instructions: (await call<{ instructions: string }>('/api/interview/duplex-prompt')).instructions } }
+      endLive.current = await startLive({
         onState: setPhase,
         onLevel: setLevel,
         onCaption: (role, text, interrupted, update) => {
@@ -548,7 +543,7 @@ export function TurnInterview() {
             <label className="talk-model">
               <span>Conversation</span>
               <select
-                value={liveOffered || duplexReady ? mode : 'turns'}
+                value={duplexReady ? mode : 'turns'}
                 onChange={(e) => {
                   const m = e.target.value === 'live' ? 'live' : 'turns'
                   setMode(m)
@@ -556,8 +551,8 @@ export function TurnInterview() {
                 }}
               >
                 <option value="turns">Turn by turn (the interviewer waits for your pause)</option>
-                <option value="live" disabled={!liveOffered && !duplexReady}>
-                  Live, talk over each other: {duplexReady || liveOffered ? duplexText(link.duplex) : `not available (${duplexText(link.duplex)})`}
+                <option value="live" disabled={!duplexReady}>
+                  Live, talk over each other: {duplexReady ? duplexText(link.duplex) : `not available (${duplexText(link.duplex)})`}
                 </option>
               </select>
             </label>

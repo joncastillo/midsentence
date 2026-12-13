@@ -5,9 +5,9 @@
 // here (authorised by a random per-rental key), installs the companion (remote/companion.sh: her voice and face, the same
 // program as on the owner's PC, with no model key), and reports progress every 20 seconds. Her lines are written by the
 // site's own models and sent to the machine as text. The download of her face model doubles as the speed test: a machine
-// that downloads too slowly is destroyed and blocklisted. Idle and budget rules are enforced by live.ts on a schedule.
-// (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model instead: remote/sophon_v2.sh, face.sh and gate.py are
-// kept in the repository for that, unused here.)
+// that downloads too slowly is destroyed and blocklisted. Idle and budget rules are enforced by rentals.ts on a schedule.
+// (Until 2026-12-11 the machine ran the full-duplex Sophon v2 model behind a token gate instead; those scripts were removed
+// 2026-12-13. The duplex model now runs beside the companion: remote/duplex.sh.)
 import type { Env } from './index'
 import { holderFor } from './pair'
 import { IDLE_MINUTES, sealRentalKey } from './live'

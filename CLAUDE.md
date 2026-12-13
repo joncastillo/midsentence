@@ -52,11 +52,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | Path | What |
 | --- | --- |
 | `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Interviewer for the administrator, Generic Questions, Bespoke Questions, Interview, Progress; Models and Settings for the administrator on the PC), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (the talking splat head) |
-| `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`, `fish.ts`. Tables in `hosted/schema.sql` |
-| `backend/midsentence/` | `practice/`, `interview/`, `sophon/`, `avatar/`, `vast/`, `auth.py`, `companion.py`, `store/` (sqlite, `SCHEMA_VERSION` 4) |
+| `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`. Tables in `hosted/schema.sql` |
+| `backend/midsentence/` | `practice/`, `interview/`, `sophon/`, `avatar/`, `vast/`, `auth.py`, `companion.py`, `store/` (sqlite, `SCHEMA_VERSION` 5) |
 | `scripts/` | `claude_bridge.py` (Claude Code replies; the companion loads it), `register_companion_link.py`, exporters for the parity tests |
-| `remote/` | What runs on a rented machine: `companion.sh` (the current rental path), `duplex.sh`, `bootpack.py`; the older Sophon path `hosted_agent.sh`, `sophon_v2.sh`, `face.sh`, `gate.py`, `watchdog.sh`; `bootstrap.sh` and `speedtest.py` for the PC app's Vast manager |
-| `avatar_worker/` | `flashhead_worker.py` (in use), `ditto_worker.py` and `musetalk_worker.py` (rejected trials) |
+| `remote/` | What runs on a rented machine: `companion.sh` (the current rental path), `duplex.sh`, `bootpack.py`, `hosted_agent.sh` (its progress reports), `watchdog.sh`; `bootstrap.sh` and `speedtest.py` for the PC app's Vast manager |
+| `avatar_worker/` | `flashhead_worker.py` (in use), only that (Ditto and MuseTalk were tried and removed) |
 | `config/` | `default.yaml` + git-ignored `local.yaml` (strict: unknown keys fail at start), `curriculum.yaml` |
 
 ## The product
@@ -403,9 +403,9 @@ in `midsentence_settings`) so the site can read the README of their private proj
 - Without the companion her voice is the device's speech and her face is a still picture.
 - Renting from the site (any member): every `/api/vast/*` request must carry the member's own Vast key (`X-Vast-Key`) or
   the access code (`X-Rent-Code` = Worker secret `RENT_CODE`, which unlocks the site's `VAST_API_KEY`; 10 wrong codes a day
-  lock it). The page keeps it in memory only. A member's own key is stored sealed (AES-GCM, `rental_key` in
-  `midsentence_settings`) only while their machine exists, so the cron can destroy it; the site key must never stand in
-  for it (`rentalVastKey`). Limits stay the administrator's. The renter or the administrator can destroy.
+  lock it). The page keeps it in memory only. A member's own key is stored sealed (AES-GCM, `own_key` in
+  `midsentence_rentals`) only while their machine exists, so the cron can destroy it; the site key must never stand in
+  for it (`vastKeyOf`). Limits stay the administrator's. The renter or the administrator can destroy.
 - Rent is disabled while the companion's face is connected; Connect is disabled only while this device's own machine is still setting up.
 - Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11, and its
   code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
@@ -510,8 +510,8 @@ using it for 10 minutes after their last use (`IN_USE_S`). On a rented machine a
 the previous page's (code 4409; the page says it was taken). Disconnect on a rented machine lets it go
 (`/api/rentals/release`). Destroy and Keep take the machine's `id` and stay with the renter or the administrator; each
 machine has its own budget cap and idle rule (`enforceRentals`). `/api/sophon/status` keeps its old top-level fields for the
-machine this device holds (else one this member rented) and adds `machines`. `midsentence_runtime` is no longer written
-by anything (the PC app does not report to `/api/runtime`); its routes in `index.ts` and `live.ts` are left over. Tried on a local copy with two made-up machines (handing out, the 409, evicting, the
+machine this device holds (else one this member rented) and adds `machines`. The older runtime path (`midsentence_runtime`,
+`/api/runtime`, the `/ws/interview` relay) was removed 2026-12-13 (`hosted/migrations/drop_unused_2026-12-13.sql`). Tried on a local copy with two made-up machines (handing out, the 409, evicting, the
 dialog's question); never on a real machine.
 Since 2026-12-11 a machine rented from the site runs **the same companion** as the PC (`remote/companion.sh`: clone of the
 public repository, `python -m midsentence.companion --replies none --rented`): her Kokoro voice and FlashHead face only.
@@ -536,7 +536,7 @@ or rents an interruptible machine; the dialog has no pricing choice), at most $0
 $0.005/GB. The rent dialog's "Duplex model size" also picks the card (`CARDS` in `rent.ts`; user, 2026-12-12): None = RTX
 4090, Small = RTX 5090 (the default), Medium = RTX 6000 Ada, Large = RTX PRO 6000 Blackwell, with disk sized to match.
 **None of this has run on a real machine.** The earlier full-duplex set-up (Sophon v2 29B behind `gate.py`, one
-conversation held 2026-12-11) is kept in `remote/` but the site no longer starts it; the user wants duplex audio (small,
+conversation held 2026-12-11) was removed 2026-12-13 (in git history); the user wants duplex audio (small,
 mid, large) back as something the companion can launch, next to Claude Code, Codex and the face. Only the **choice** is
 built (`backend/midsentence/duplex.py`): `--duplex auto|none|small|mid|large`, auto = the largest the card holds beside
 her face, capped by the site's `companion.max_duplex` (sent back on each registration; edited with the rent limits);
@@ -667,9 +667,6 @@ Say so when relevant; do not describe these as working.
 - Her face through the tunnel on a real phone. Codex replies. Hints and review written by Claude Code.
 - Camera scoring on a real webcam (thresholds and left/right signs in `faceMetrics.ts` are guesses).
 - Whether Whisper keeps "um/uh" reliably on real speech. Browser speech recognition with a real voice.
-- Fish Audio live mode (`hosted/src/fish.ts`): built against a stand-in, off until a key is stored, never run against Fish.
-  The user does not want it (2026-12-11): Live must be Sophon on the companion's own GPU, which is not built; the
-  Interview option is labelled that way and stays greyed. Fish's live-3 is cloud only (1 USD a session hour).
 - Interviewer tab with real Krea (tried only against a stand-in for ComfyUI) and FlashHead moving a face made there.
 - Renting with a member's own Vast key, and destroying such a machine (the sealed key has a unit test only).
 - The splat interviewer with a real voice in a practice session (seen only in a test page speaking two sentences).

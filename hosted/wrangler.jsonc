@@ -15,8 +15,8 @@
   // "Regenerate all questions" runs here, so leaving the page or reloading does not stop it.
   "workflows": [{ "name": "midsentence-regen", "binding": "REGEN", "class_name": "RegenWorkflow" }],
   "d1_databases": [{ "binding": "DB", "database_name": "utility-forge", "database_id": "923e5c46-c622-4b42-be75-d7b5b66bb7c5" }],
-  // Private path to the rented GPU: the Worker reaches the gate (127.0.0.1:8001 on that machine) through the named
-  // tunnel "midsentence-gpu". There is no public address for it at all.
+  // Private path to the owner's PC companion: the Worker reaches 127.0.0.1:8001 on the PC through the named tunnel
+  // "midsentence-gpu". There is no public address for it at all.
   // Rented machines' own tunnels (midsentence-rent-1..3; user, 2026-12-13), reached the same private way: 127.0.0.1:8001 there.
   "vpc_services": [
     { "binding": "GPU", "service_id": "01a2603e-be1c-7e73-91ea-7bc892ec558a", "remote": true },

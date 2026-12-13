@@ -1,6 +1,7 @@
-// The page's end of the live conversation (/ws/live): the microphone goes up as PCM16 at 16 kHz in 60 ms pieces, her
-// voice comes back as PCM16 at 24 kHz and is played in order. When the candidate cuts in, the service says so and
-// whatever of her voice has not been played yet is dropped.
+// The page's end of the live conversation with the companion's full-duplex model (/ws/companion/duplex, duplex_live.py):
+// the microphone goes up as PCM16 at 16 kHz in 60 ms pieces, her voice comes back as PCM16 (24 kHz unless the model says
+// otherwise) and is played in order. When the candidate cuts in, the model says so and whatever of her voice has not been
+// played yet is dropped.
 
 const FRAME = 960 // 60 ms at 16 kHz
 const WORKLET = `
@@ -32,9 +33,9 @@ export type LiveEvents = {
 
 /**
  * Starts a live conversation; resolves with the function that ends it. Call from a tap (microphone and sound need one).
- * `via`: another service speaking the same messages, such as the full-duplex model on the companion (duplex_live.py).
+ * `via`: where to talk (`url`) and the first message (`start`).
  */
-export async function startLive(model: string, ev: LiveEvents, via?: { url: string; start: object }): Promise<() => void> {
+export async function startLive(ev: LiveEvents, via: { url: string; start: object }): Promise<() => void> {
   ev.onState('connecting')
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
   const mic = new AudioContext({ sampleRate: 16000 })
@@ -46,7 +47,7 @@ export async function startLive(model: string, ev: LiveEvents, via?: { url: stri
   const node = new AudioWorkletNode(mic, 'live-mic')
   mic.createMediaStreamSource(stream).connect(node)
 
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${via?.url ?? '/ws/live'}`)
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${via.url}`)
   ws.binaryType = 'arraybuffer'
   let live = false
   let over = false
@@ -80,7 +81,7 @@ export async function startLive(model: string, ev: LiveEvents, via?: { url: stri
     ev.onLevel(peak)
     if (live && ws.readyState === WebSocket.OPEN) ws.send(e.data.buffer as ArrayBuffer)
   }
-  ws.onopen = () => ws.send(JSON.stringify(via?.start ?? { type: 'start', model }))
+  ws.onopen = () => ws.send(JSON.stringify(via.start))
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') {
       const pcm = new Int16Array(e.data as ArrayBuffer)
@@ -99,25 +100,24 @@ export async function startLive(model: string, ev: LiveEvents, via?: { url: stri
       src.start(at)
       return
     }
-    const m = JSON.parse(e.data) as { type: string; role?: 'candidate' | 'interviewer'; text?: string; interrupted?: boolean; message?: string; voice_rate?: number; state?: string }
+    const m = JSON.parse(e.data) as { type: string; role?: 'candidate' | 'interviewer'; text?: string; message?: string; voice_rate?: number; state?: string }
     if (m.type === 'started') {
       live = true
       voiceRate = m.voice_rate ?? 24000
       ev.onState('live')
-    } else if (m.type === 'reply' && via) {
+    } else if (m.type === 'reply') {
       if (m.state === 'started') line = null
       else if (m.state === 'cancelled' && line) ev.onCaption('interviewer', line, true, true)
       if (m.state !== 'started') line = null
-    } else if (m.type === 'caption' && m.role && m.text && via && m.role === 'interviewer') {
+    } else if (m.type === 'caption' && m.role === 'interviewer' && m.text) {
       // The companion's captions are pieces of one reply: one line that grows, not a line a word.
       const fresh = line === null
       line = (line ?? '') + m.text
       if (line.trim()) ev.onCaption('interviewer', line.trimStart(), false, !fresh)
       else line = fresh ? null : line
-    } else if (m.type === 'caption' && m.role && m.text) ev.onCaption(m.role, m.text, !!m.interrupted)
-    else if (m.type === 'interrupted') {
+    } else if (m.type === 'interrupted') {
       hush()
-      if (via && line) ev.onCaption('interviewer', line.trimStart(), true, true)
+      if (line) ev.onCaption('interviewer', line.trimStart(), true, true)
       line = null
     }
     else if (m.type === 'error') end(m.message ?? 'The live conversation stopped.')

@@ -13,10 +13,9 @@ import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, companionVoiceSample, type Who } from './companion'
 import { holderFor, pairAnnounce, pairRoute } from './pair'
-import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
+import { isOperator, publicStatus } from './live'
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
-import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
@@ -29,7 +28,7 @@ export interface Env {
   REGEN: Workflow<{ user: User; model: string }> // writes all due question groups on the server, page or no page
   AI: Ai
   ASSETS: Fetcher
-  GPU: Fetcher // the rented machine's gate, through the private tunnel
+  GPU: Fetcher // the owner's PC companion, through the private tunnel (midsentence-gpu)
   // Rented machines' own tunnels on the owner's account (user, 2026-12-13: the free throwaway ones were refused for long
   // stretches): slot n is tunnel midsentence-rent-n, reached privately as RENTn, its run token the secret RENT_TUNNEL_n.
   RENT1?: Fetcher
@@ -44,13 +43,10 @@ export interface Env {
   // kinetic's bucket kinetic-models, READ ONLY (user, 2026-12-13): typed with get and head only, and reached through
   // readOnly() in machinefiles.ts; only the keys in MACHINE_MODELS there are ever served.
   SHARED?: ReadBucket
-  RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
+  RUNTIME_KEY?: string // secret shared with the owner's PC: its companion registers with it; the operator's tests use it too
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
   ANTHROPIC_API_KEY?: string // secret; Claude as the interviewer's language model (billed to the owner)
   OPENAI_API_KEY?: string // secret; OpenAI likewise
-  FISH_API_KEY?: string // secret; Fish Audio's live voice (billed per session hour to the owner). Absent = the live mode is off
-  FISH_VOICE_ID?: string // which Fish voice she uses; absent = the service's default
-  FISH_URL?: string // set only in .dev.vars, to rehearse against a stand-in
   RENT_CODE?: string // secret; the access code that lets a member rent with the site's Vast key
   TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
@@ -1283,16 +1279,6 @@ export default {
       url.protocol = 'https:'
       return Response.redirect(url.toString(), 308) // passwords and the session cookie never travel unencrypted
     }
-    if (path === '/ws/interview') {
-      // A signed-in member, or the operator's automated test.
-      if (!isOperator(request, env) && !(await sessionUser(request, env))) return fail(401, 'Sign in first')
-      return relay(request, env)
-    }
-    if (path === '/ws/live') {
-      const member = await sessionUser(request, env)
-      if (!member) return fail(401, 'Sign in first')
-      return liveRoute(request, env, await interviewerPrompt(env, member.id))
-    }
     if (path === '/ws/companion/duplex') {
       const member = await sessionUser(request, env)
       if (!member) return fail(401, 'Sign in first')
@@ -1322,7 +1308,6 @@ export default {
     if (request.method !== 'GET' && origin && origin !== url.origin) return fail(403, 'Wrong origin')
     try {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
-      if (path === '/api/runtime') return await runtimeRoute(request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
       if (path === '/api/companion') return await companionRegister(request, env)
       if (path === '/api/companion/voice-sample') return await companionVoiceSample(request, env)
@@ -1476,7 +1461,7 @@ export default {
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
-      if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })
+      if (path === '/api/interview/models') return json(modelList(env))
       // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).
       if (path === '/api/interview/duplex-prompt') return json({ instructions: await interviewerPrompt(env, user.id) })
       if (path === '/api/interview/turn' && request.method === 'POST') {
@@ -1509,8 +1494,7 @@ export default {
         if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 3000)}\n`
         if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
         context += await projectsContext(env, user.id, 4000)
-        const r = await loadRuntime(env)
-        return json({ instructions: INTERVIEWER + context, voice: r?.voice || 'emma', language: 'en' })
+        return json({ instructions: INTERVIEWER + context })
       }
       return fail(user.is_admin ? 404 : 403, user.is_admin ? 'Not available on the hosted address yet.' : 'Only the administrator can do this.')
     } catch (e) {
@@ -1526,6 +1510,5 @@ export default {
     const idle = (await loadSettings(env)).lifecycle.idle_minutes
     await enforceRental(env)
     await enforceRentals(env, idle)
-    await enforceLimits(env, idle) // a machine the PC app rented and told the site about (/api/runtime)
   },
 } satisfies ExportedHandler<Env>

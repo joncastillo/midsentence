@@ -1,18 +1,12 @@
-// The live conversation on the hosted address: a rented GPU runs the model, and this Worker relays the visitor's audio to it.
-//
-// The rented machine runs the model on 127.0.0.1 only. In front of it sits a small gate that demands a random per-rental
-// token, published through a Cloudflare quick tunnel (a random https address; no credential of ours is on that machine).
-// The PC that rented the machine tells this Worker the address and token (PUT /api/runtime, authorised by RUNTIME_KEY).
-// Nothing in this repository sends PUT /api/runtime any more: machines rented from the site are in rentals.ts.
-// The Worker enforces the cost rules by itself (scheduled()): destroy after IDLE_MINUTES without a conversation, and at
-// the budget cap. It only ever destroys the one instance it was told about, after checking the instance's label.
+// Shared pieces for rented machines and members' keys: how a machine's status is put to a page (publicStatus, read by
+// rentals.ts), the operator's bearer check (RUNTIME_KEY) and the sealing of keys kept in midsentence_settings.
+// (Until 2026-12-13 this file also held the older rented-interview path: PUT /api/runtime, table midsentence_runtime and
+// the /ws/interview relay. Nothing sent PUT /api/runtime any more, so they were removed.)
 import type { Env } from './index'
 
 export const IDLE_MINUTES = 15 // user, 2026-12-12
-const LABEL_PREFIX = 'midsentence' // the only instances this code may destroy
-const GATE = 'http://127.0.0.1:8001' // as seen from the rented machine, at the far end of the tunnel
-const VAST = 'https://console.vast.ai/api/v0'
 
+/** The shape publicStatus reads (rentals.ts's asRuntime makes one from a rented machine's row). */
 export type Runtime = {
   url: string
   token: string
@@ -29,14 +23,10 @@ export type Runtime = {
 }
 
 const now = () => Math.floor(Date.now() / 1000)
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
-
-export const loadRuntime = (env: Env) => env.DB.prepare('SELECT * FROM midsentence_runtime WHERE id = 1').first<Runtime>()
-export const clearRuntime = (env: Env) =>
-  env.DB.batch([env.DB.prepare('DELETE FROM midsentence_runtime WHERE id = 1'), env.DB.prepare("DELETE FROM midsentence_settings WHERE key IN ('rental_key', 'rental_owner', 'rental_pair')")])
 
 // A member can rent with their own Vast key. The site needs that key again to destroy the machine (budget cap, idle rule),
-// so it is kept, encrypted, only while that machine exists, and is never logged or sent to a page.
+// so it is kept, encrypted (own_key in midsentence_rentals), only while that machine exists, and is never logged or sent
+// to a page. Members' GitHub tokens and API keys are sealed the same way.
 async function sealKey(env: Env): Promise<CryptoKey> {
   const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('midsentence rental key:' + (env.TUNNEL_TOKEN ?? '')))
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
@@ -57,22 +47,14 @@ export async function unseal(env: Env, sealed: string): Promise<string | null> {
     return null
   }
 }
-/**
- * The Vast key the current rental was made with: the member's own (stored sealed) or the site's. Null when a member's
- * key was used and cannot be read back: the site's key must never stand in for it, because Vast would answer "no such
- * machine" and the rental would be forgotten while it is still running on the member's account.
- */
-export async function rentalVastKey(env: Env): Promise<string | null> {
-  const sealed = (await env.DB.prepare("SELECT value FROM midsentence_settings WHERE key = 'rental_key'").first<{ value: string }>())?.value
-  return sealed ? unseal(env, sealed) : (env.VAST_API_KEY ?? null)
-}
 
 function same(a: string, b: string): boolean {
   let diff = a.length ^ b.length
   for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0)
   return diff === 0
 }
-/** The renting PC (and automated tests) authenticate with a shared secret instead of a person's session. */
+/** The owner's PC companion (PUT /api/companion) and the operator's automated tests authenticate with a shared secret
+ *  instead of a person's session. */
 export const isOperator = (request: Request, env: Env) => {
   const given = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
   return !!env.RUNTIME_KEY && !!given && same(given, env.RUNTIME_KEY)
@@ -117,101 +99,4 @@ export function publicStatus(r: Runtime | null, idleMinutes = IDLE_MINUTES) {
       idle_destroy_in_s: d.keep ? null : Math.max(0, idleMinutes * 60 - (now() - r.last_used_at)),
     },
   }
-}
-
-/** PUT sets the runtime, POST is a heartbeat, DELETE forgets it (the PC destroyed the machine itself). Operator only. */
-export async function runtimeRoute(request: Request, env: Env): Promise<Response> {
-  if (!isOperator(request, env)) return json({ detail: 'Not allowed' }, 403)
-  if (request.method === 'GET') {
-    const r = await loadRuntime(env)
-    return json(r ? { ...publicStatus(r), instance_id: r.instance_id } : publicStatus(null))
-  }
-  if (request.method === 'DELETE') {
-    await clearRuntime(env)
-    return json({ ok: true })
-  }
-  if (request.method === 'POST') {
-    // Heartbeat, optionally with progress: {stage: 'downloading models', percent: 42}
-    const p = (await request.json().catch(() => null)) as { stage?: unknown; percent?: unknown } | null
-    const r = await loadRuntime(env)
-    if (r && p && typeof p.stage === 'string') {
-      const d = { ...JSON.parse(r.details || '{}'), stage: p.stage.slice(0, 40), percent: Number.isFinite(Number(p.percent)) && p.percent !== null ? Math.max(0, Math.min(100, Number(p.percent))) : null }
-      await env.DB.prepare('UPDATE midsentence_runtime SET details = ? WHERE id = 1').bind(JSON.stringify(d)).run()
-      // Downloading and loading are not idleness: the idle rule starts counting once the model is ready.
-      if (p.stage !== 'ready') await touch(env)
-    }
-    await env.DB.prepare('UPDATE midsentence_runtime SET heartbeat_at = ? WHERE id = 1').bind(now()).run()
-    return json(publicStatus(await loadRuntime(env)))
-  }
-  if (request.method !== 'PUT') return json({ detail: 'Method not allowed' }, 405)
-  const b = (await request.json().catch(() => null)) as Partial<Runtime> | null
-  // While the machine is still being set up the gate is not running yet: the token is empty then.
-  const setup = b?.token === ''
-  if (!b || (!setup && (typeof b.token !== 'string' || b.token.length < 24))) return json({ detail: 'a gate token of at least 24 characters is required' }, 422)
-  b.url = 'tunnel'
-  const dph = Number(b.dph)
-  const budget = Number(b.budget_usd)
-  const id = Number(b.instance_id)
-  if (!(dph > 0 && dph < 5) || !(budget > 0 && budget <= 50) || !Number.isInteger(id)) return json({ detail: 'dph, budget_usd and instance_id are required' }, 422)
-  const t = now()
-  const d = (b as { details?: Record<string, unknown> }).details ?? {}
-  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : null)
-  const details = JSON.stringify({
-    gpu: String(d.gpu ?? '').slice(0, 60),
-    location: String(d.location ?? '').slice(0, 60),
-    pricing: d.pricing === 'interruptible' ? 'interruptible' : 'on demand',
-    download_usd_gb: num(d.download_usd_gb),
-    upload_usd_gb: num(d.upload_usd_gb),
-    stage: setup ? String(d.stage ?? 'starting').slice(0, 40) : 'ready',
-    percent: setup ? num(d.percent) : null,
-  })
-  await env.DB.prepare(
-    'INSERT OR REPLACE INTO midsentence_runtime (id, url, token, model, voice, instance_id, dph, budget_usd, started_at, heartbeat_at, last_used_at, details) VALUES (1,?,?,?,?,?,?,?,?,?,?,?)',
-  )
-    .bind(b.url, b.token, String(b.model ?? ''), String(b.voice ?? ''), id, dph, budget, Number(b.started_at) || t, t, t, details)
-    .run()
-  return json(publicStatus(await loadRuntime(env)))
-}
-
-/** Relays one conversation: the visitor's socket is joined to the model's, through the gate, untouched. */
-export async function relay(request: Request, env: Env): Promise<Response> {
-  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
-  const r = await loadRuntime(env)
-  if (!r || !publicStatus(r).running) return json({ detail: 'The conversation model is not running.' }, 503)
-  await env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()
-  return env.GPU.fetch(`${GATE}/v1/stage`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${r.token}` } })
-}
-/** The page calls this every minute while a conversation is open, so an interview in progress is never "idle". */
-export const touch = (env: Env) => env.DB.prepare('UPDATE midsentence_runtime SET last_used_at = ? WHERE id = 1').bind(now()).run()
-
-/** Destroys the rented machine this Worker was told about, after checking it carries our label. */
-export async function destroyRental(env: Env, reason: string): Promise<{ ok: boolean; detail: string }> {
-  const r = await loadRuntime(env)
-  if (!r) return { ok: true, detail: 'Nothing is rented.' }
-  const vastKey = await rentalVastKey(env)
-  if (!vastKey) return { ok: false, detail: 'No Vast key is stored, so the machine cannot be destroyed from here.' }
-  const auth = { Authorization: `Bearer ${vastKey}` }
-  const shown = await fetch(`${VAST}/instances/${r.instance_id}/`, { headers: auth })
-  const inst = shown.ok ? ((await shown.json()) as { instances?: { label?: string } | null }).instances : null
-  if (shown.ok && !inst) {
-    await clearRuntime(env) // already gone
-    return { ok: true, detail: 'The machine was already gone.' }
-  }
-  if (!inst || !(inst.label ?? '').startsWith(LABEL_PREFIX)) return { ok: false, detail: 'That instance does not carry the MidSentence label; it was not touched.' }
-  const gone = await fetch(`${VAST}/instances/${r.instance_id}/`, { method: 'DELETE', headers: auth })
-  if (!gone.ok) return { ok: false, detail: `Vast refused the destroy (${gone.status}).` }
-  console.log('rental destroyed', r.instance_id, reason, 'cost about', costSoFar(r).toFixed(3))
-  await clearRuntime(env)
-  return { ok: true, detail: `Destroyed (${reason}).` }
-}
-
-/** Runs every five minutes: the idle rule and the budget cap hold even when no page and no PC is watching. Keep (user,
- *  2026-12-12) switches off the idle rule only: the budget cap always destroys. */
-export async function enforceLimits(env: Env, idleMinutes?: number): Promise<void> {
-  const r = await loadRuntime(env)
-  if (!r) return
-  const idle = idleMinutes ?? IDLE_MINUTES
-  const keep = !!(JSON.parse(r.details || '{}') as { keep?: boolean }).keep
-  if (costSoFar(r) >= r.budget_usd) await destroyRental(env, 'budget cap')
-  else if (!keep && now() - r.last_used_at >= idle * 60) await destroyRental(env, `idle ${idle} minutes`)
 }

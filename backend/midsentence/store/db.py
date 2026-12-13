@@ -5,7 +5,21 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+
+# v5 (2026-12-13): drop the tables of the first design (interview sessions, answers, feedback, skill model, story bank,
+# transcript search) that nothing reads or writes. Children first, so the foreign keys never object.
+_V5 = """
+DROP TABLE IF EXISTS story_uses;
+DROP TABLE IF EXISTS stories;
+DROP TABLE IF EXISTS feedback;
+DROP TABLE IF EXISTS skill_scores;
+DROP TABLE IF EXISTS theme_schedule;
+DROP TABLE IF EXISTS qa_pairs;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS candidates;
+DROP TABLE IF EXISTS transcript_fts;
+"""
 
 # v4: the first account is the administrator (rentals, settings). Later accounts are ordinary.
 _V4 = """
@@ -99,13 +113,14 @@ def init_db(db_file: Path) -> int:
             raise RuntimeError(f"database is schema v{version}, newer than this app (v{SCHEMA_VERSION})")
         if version < 1:
             conn.executescript(_SCHEMA.read_text(encoding="utf-8"))
-            conn.execute("INSERT INTO candidates (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM candidates)")
         if version < 2:
             conn.executescript(_V2)
         if version < 3:
             conn.executescript(_V3)
         if version < 4:
             conn.executescript(_V4)
+        if version < 5:
+            conn.executescript(_V5)
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             conn.commit()
