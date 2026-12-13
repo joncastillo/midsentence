@@ -249,19 +249,26 @@ Return JSON with exactly these keys:
  * they gave (resume, job description, their projects, their notes about this interview). Hosted only.
  */
 /** The memory map drawn above the advice (user, 2026-12-13): the answer's core, then its beats in order, each with a picture. */
-export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string }[]; tips: { headline: string; picture: string }[] }
+export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string; part?: string }[]; tips: { headline: string; picture: string }[] }
 export const STICKER_NAMES = Object.keys(stickers.stickers)
 const pictureOf = (v: unknown) => (STICKER_NAMES.includes(String(v)) ? String(v) : 'star')
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
 /** A map as the writer gave it, trimmed; an unknown picture becomes the star; null when it is not usable. */
+const STAR_PARTS = ['situation', 'task', 'action', 'result']
 export function cleanMap(raw: unknown): AdviceMap | null {
   const m = raw as { center?: unknown; steps?: unknown; tips?: unknown } | null
   if (!m || typeof m !== 'object') return null
   const steps = (Array.isArray(m.steps) ? m.steps : [])
-    .map((x) => x as { title?: unknown; cue?: unknown; seconds?: unknown; picture?: unknown })
-    .map((x) => ({ title: clip(x.title, 40), cue: clip(x.cue, 110), seconds: Math.max(0, Math.min(300, Math.round(Number(x.seconds) || 0))), picture: pictureOf(x.picture) }))
+    .map((x) => x as { title?: unknown; cue?: unknown; seconds?: unknown; picture?: unknown; part?: unknown })
+    .map((x) => ({
+      title: clip(x.title, 40),
+      cue: clip(x.cue, 110),
+      seconds: Math.max(0, Math.min(300, Math.round(Number(x.seconds) || 0))),
+      picture: pictureOf(x.picture),
+      ...(STAR_PARTS.includes(x.part as string) ? { part: x.part as string } : {}),
+    }))
     .filter((x) => x.title)
-    .slice(0, 5)
+    .slice(0, 6)
   const tips = (Array.isArray(m.tips) ? m.tips : [])
     .map((x) => x as { headline?: unknown; picture?: unknown })
     .map((x) => ({ headline: clip(x.headline, 48), picture: pictureOf(x.picture) }))
@@ -306,14 +313,20 @@ Write two things.
    in, for example [the result, with a number]. Plain spoken sentences, no bullet points, no headings.
    If the question invites the candidate to ask their own questions, the model answer is two or three questions they
    could ask, each with a short lead-in.
+   When the question asks about something the candidate did, faced or would do (behavioural, situational, a time when,
+   a past project or decision), the model answer follows STAR in order: Situation (brief), Task (what they owned),
+   Action (most of the time; what they did themselves, "I"), Result (what changed, with a number where one could exist,
+   and what they learned).
 3. "map": a memory map of the model answer, so the candidate can remember it without reciting it: "center" is what the
    whole answer says, in three to six words; "steps" are its three to five beats in the order they are said, each with a
    "title" of two to four words, a "cue" (one short line, at most twelve words, that brings the beat back to mind, using
    the candidate's own details), "seconds" (how long to spend on it; together they fill the length above) and a
-   "picture" chosen from this list: ${STICKER_NAMES.join(', ')}. "tips": one for each advice point, in the same order,
+   "picture" chosen from this list: ${STICKER_NAMES.join(', ')}, and a "part": for a STAR answer, which of "situation",
+   "task", "action", "result" the beat belongs to (every part used at least once, in that order: four to six beats, two
+   for Action when it is long); for any other answer, "". "tips": one for each advice point, in the same order,
    each a "headline" of at most five words that sums that point up, and a "picture" from the same list.
 
-Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps": [{"title": "...", "cue": "...", "seconds": 20, "picture": "..."}], "tips": [{"headline": "...", "picture": "..."}]}}`
+Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps": [{"title": "...", "cue": "...", "seconds": 20, "picture": "...", "part": "situation"}], "tips": [{"headline": "...", "picture": "..."}]}}`
   const { data, neurons } = await chat(ai, 'You are an interview coach preparing a candidate for one question. You are specific and honest. Reply with one JSON object and nothing else.', user, 0.5, 1700, {
     type: 'object',
     properties: {
@@ -323,7 +336,7 @@ Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps
         type: 'object',
         properties: {
           center: { type: 'string' },
-          steps: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { title: { type: 'string' }, cue: { type: 'string' }, seconds: { type: 'integer' }, picture: { type: 'string', enum: STICKER_NAMES } }, required: ['title', 'cue', 'seconds', 'picture'] } },
+          steps: { type: 'array', minItems: 3, maxItems: 6, items: { type: 'object', properties: { title: { type: 'string' }, cue: { type: 'string' }, seconds: { type: 'integer' }, picture: { type: 'string', enum: STICKER_NAMES }, part: { type: 'string', enum: ['situation', 'task', 'action', 'result', ''] } }, required: ['title', 'cue', 'seconds', 'picture', 'part'] } },
           tips: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { headline: { type: 'string' }, picture: { type: 'string', enum: STICKER_NAMES } }, required: ['headline', 'picture'] } },
         },
         required: ['center', 'steps', 'tips'],

@@ -8,7 +8,7 @@ import painted from '../stickerList.json'
  * each with a sticker and a one-line cue), a time budget for the beats, the advice points as picture cards that open to
  * their sentence, and what the interviewer listens for as a checklist.
  */
-export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds?: number; picture: string }[]; tips?: { headline: string; picture: string }[] }
+export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds?: number; picture: string; part?: string }[]; tips?: { headline: string; picture: string }[] }
 
 const PAINTED = new Set<string>((painted as { names?: string[] }).names ?? [])
 const ABOUT = (stickerList as { stickers: Record<string, string> }).stickers
@@ -94,6 +94,75 @@ function MemoryMap({ map }: { map: AdviceMap }) {
   )
 }
 
+const STAR = [
+  ['situation', 'S', 'Situation', 'Set the scene, briefly'],
+  ['task', 'T', 'Task', 'What was yours to do'],
+  ['action', 'A', 'Action', 'What I did, step by step'],
+  ['result', 'R', 'Result', 'What changed, with a number'],
+] as const
+/** A STAR answer: every beat names its part, and all four parts are there in order. */
+const isStar = (map: AdviceMap) => {
+  const order = map.steps.map((s) => STAR.findIndex(([k]) => k === s.part))
+  return order.every((o, i) => o >= 0 && (i === 0 || o >= order[i - 1])) && STAR.every((_, i) => order.includes(i))
+}
+
+/**
+ * The model answer drawn as STAR (user, 2026-12-13: "answer in the STAR format, so the mental picture should be drawn
+ * that way"): the core line on top, then four lanes, Situation, Task, Action, Result, each headed by its letter with the
+ * seconds it takes, and the answer's beats under the part they belong to; one bar below shares the time out by part.
+ */
+function StarMap({ map, target }: { map: AdviceMap; target: [number, number] }) {
+  let n = 0
+  const lanes = STAR.map(([k, letter, name, hint]) => {
+    const steps = map.steps.filter((s) => s.part === k).map((s) => ({ ...s, n: ++n }))
+    return { k, letter, name, hint, steps, secs: steps.reduce((a, s) => a + (s.seconds ?? 0), 0) }
+  })
+  const total = lanes.reduce((a, l) => a + l.secs, 0)
+  return (
+    <figure className="star-map">
+      <div className="mmap-center star-core">{map.center}</div>
+      <div className="star-lanes">
+        {lanes.map((l) => (
+          <section key={l.k} className={`star-lane ${l.k}`} aria-label={l.name}>
+            <header>
+              <span className="star-letter">{l.letter}</span>
+              <span className="star-name">
+                <b>{l.name}</b>
+                <small>{l.secs ? `about ${l.secs} s` : l.hint}</small>
+              </span>
+            </header>
+            <ol>
+              {l.steps.map((s) => (
+                <li key={s.n}>
+                  <Sticker name={s.picture} n={s.n} size="md" />
+                  <span className="mmap-words">
+                    <b>{s.title}</b>
+                    <small>{s.cue}</small>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+      {total > 0 && (
+        <figcaption className="star-time">
+          <div className="star-bar">
+            {lanes.map((l) => (
+              <span key={l.k} className={`star-seg ${l.k}`} style={{ flexGrow: Math.max(1, l.secs) }} title={`${l.name}: about ${l.secs} s`}>
+                {l.letter} <small>{l.secs} s</small>
+              </span>
+            ))}
+          </div>
+          <span className="muted small-text">
+            About {total} s in all; aim for {target[0]} to {target[1]} s, most of it on Action.
+          </span>
+        </figcaption>
+      )}
+    </figure>
+  )
+}
+
 /** How long each beat takes, as one bar the length of the target. */
 function TimeBudget({ map, target }: { map: AdviceMap; target: [number, number] }) {
   const secs = map.steps.map((s) => s.seconds ?? 0)
@@ -160,8 +229,14 @@ export function AdviceVisual({ map, advice, listenFor, target }: { map: AdviceMa
     <div className="advice-visual">
       {map ? (
         <>
-          <MemoryMap map={map} />
-          <TimeBudget map={map} target={target} />
+          {isStar(map) ? (
+            <StarMap map={map} target={target} />
+          ) : (
+            <>
+              <MemoryMap map={map} />
+              <TimeBudget map={map} target={target} />
+            </>
+          )}
           <TipCards map={map} advice={advice} />
         </>
       ) : (

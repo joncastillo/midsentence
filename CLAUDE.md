@@ -191,7 +191,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   the model answer in words are folded under them. Pictures come from a fixed list (`frontend/src/stickers.json`) painted
   once by `scripts/paint_stickers.py` into `public/art/stickers/` (listed in `stickerList.json`; a number shows where one is
   missing). Advice kept from before has no map (Regenerate draws one). Seen with a made-up map only; never written by a
-  model yet.
+  model yet. Since 2026-12-13 (user: "answer in the STAR format, so the mental picture should be drawn that way") a
+  question about something the candidate did gets a STAR model answer, each beat tagged `part` (situation, task, action,
+  result), and the map is drawn as four lanes S, T, A, R with the beats under their part and one bar sharing out the time
+  (`StarMap`; side by side on a wide screen, stacked on a phone); other answers keep the memory map.
 - **Advice follow-ups** (user, 2026-12-12; `AdviceChat.tsx`, `POST /api/practice/advice/ask`, `adviceFollowUp` in
   `coach.ts`): a terminal-like box under the advice; Claude Code on the companion answers, else Llama; the turns are kept
   in the advice row (`followups`, 30 kept) and start afresh on Regenerate.
