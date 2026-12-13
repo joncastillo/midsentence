@@ -505,6 +505,7 @@ export function Drill({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
   }, [autoStart])
   const hush = () => {
+    saying.current = null // a line asked for after a stop is said again
     stopSpeaking()
     splatSpeaker()?.hush()
     movingNow.current?.hush()
@@ -515,11 +516,21 @@ export function Drill({
     const notes = held.current.splice(0)
     if (!notes.length) return text
     setStopped(notes.map((n) => n.kind)) // without the live voice the coach waits for the end of the turn
-    return `A note from your live coach. ${notes.map((n) => n.say).join(' ')} ${text}`
+    return `${notes.map((n) => n.say).join(' ')} ${text}` // the notes alone, short (user, 2026-12-14: no fixed opening)
   }
 
-  /** She says it aloud. Resolves when she has finished, as nearly as can be known. */
-  const say = async (text: string): Promise<void> => {
+  /** She says it aloud. Resolves when she has finished, as nearly as can be known. The same line asked for again while
+   *  it is still being said is not started a second time (user, 2026-12-14: a coach's note was heard twice, overlapping). */
+  const saying = useRef<{ text: string; done: Promise<void> } | null>(null)
+  const say = (text: string): Promise<void> => {
+    if (saying.current?.text === text) return saying.current.done
+    const done = sayNow(text).finally(() => {
+      if (saying.current?.done === done) saying.current = null
+    })
+    saying.current = { text, done }
+    return done
+  }
+  const sayNow = async (text: string): Promise<void> => {
     if (duplex.current) return duplex.current.say(text)
     const splat = splatSpeaker()
     if (splat) {

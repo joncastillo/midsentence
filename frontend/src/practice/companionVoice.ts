@@ -3,7 +3,7 @@
 // this browser and the device's own speech. The next sentence is made while the current one plays.
 
 import { bridge, companionLink } from '../interview/companion'
-import { pageAudio, playback } from '../phoneAudio'
+import { pageAudio, playback, voiceOut } from '../phoneAudio'
 
 let run = 0
 let playing: AudioBufferSourceNode | null = null
@@ -67,7 +67,7 @@ export async function sayOnCompanion(text: string): Promise<string | null> {
     await new Promise<void>((done) => {
       const source = audio.createBufferSource()
       source.buffer = buffer
-      source.connect(audio.destination)
+      source.connect(voiceOut(audio))
       const finish = () => {
         if (wake === finish) wake = null
         if (playing === source) playing = null

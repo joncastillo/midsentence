@@ -1,4 +1,4 @@
-import { pageAudio, playback } from '../phoneAudio'
+import { pageAudio, playback, voiceOut } from '../phoneAudio'
 // Her own voice (Kokoro, emma) made in the browser. Its place among the voices is chosen in Companion settings (voices.ts);
 // the device's built-in speech stays the last resort: while the model is still arriving, where it is switched off, and on
 // a device too slow to keep up.
@@ -192,7 +192,7 @@ export function sayInBrowser(text: string): Promise<boolean> {
       buffer.copyToChannel(m.audio as Float32Array<ArrayBuffer>, 0)
       const source = audio.createBufferSource()
       source.buffer = buffer
-      source.connect(audio.destination)
+      source.connect(voiceOut(audio))
       next = Math.max(next, audio.currentTime + 0.02)
       source.start(next)
       next += buffer.duration

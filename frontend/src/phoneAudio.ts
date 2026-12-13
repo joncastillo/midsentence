@@ -65,6 +65,42 @@ if (typeof window !== 'undefined' && typeof AudioContext !== 'undefined') {
   })
 }
 
+/**
+ * How loud the interviewer is playing right now (user, 2026-12-14: questions still cut off on a desktop, the page taking
+ * the interviewer's voice from the loudspeakers for the candidate's). Every voice the page plays goes through
+ * `voiceOut(context)` instead of straight to the speakers; the cut-in judge compares the microphone with this level, so a
+ * voice coming back louder or softer as it goes never counts as someone talking. Device speech cannot be measured.
+ */
+const taps = new WeakMap<BaseAudioContext, AudioNode>()
+const meters = new Set<{ ctx: BaseAudioContext; analyser: AnalyserNode; data: Float32Array<ArrayBuffer> }>()
+export function voiceOut(ctx: BaseAudioContext): AudioNode {
+  let tap = taps.get(ctx)
+  if (!tap) {
+    const gain = ctx.createGain()
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 1024
+    gain.connect(ctx.destination)
+    gain.connect(analyser)
+    const meter = { ctx, analyser, data: new Float32Array(analyser.fftSize) }
+    meters.add(meter)
+    ctx.addEventListener('statechange', () => ctx.state === 'closed' && meters.delete(meter))
+    taps.set(ctx, (tap = gain))
+  }
+  return tap
+}
+/** The loudest voice the page is playing at this moment (RMS, 0 to 1). */
+export function voiceLevel(): number {
+  let top = 0
+  for (const m of meters) {
+    if (m.ctx.state !== 'running') continue
+    m.analyser.getFloatTimeDomainData(m.data)
+    let sum = 0
+    for (const v of m.data) sum += v * v
+    top = Math.max(top, Math.sqrt(sum / m.data.length))
+  }
+  return top
+}
+
 /** Keeps an audio clock running: a phone pauses it ("interrupted", "suspended") around the microphone. */
 export function keepRunning(audio: AudioContext): () => void {
   const wake = () => {
@@ -107,7 +143,7 @@ export async function listenForCutIn(heard: (stream: MediaStream) => void, from?
     analyser.getByteTimeDomainData(samples)
     let sum = 0
     for (const v of samples) sum += ((v - 128) / 128) ** 2
-    if (judge(Math.sqrt(sum / samples.length), performance.now() - began)) finish(true)
+    if (judge(Math.sqrt(sum / samples.length), performance.now() - began, voiceLevel())) finish(true)
   }, 50)
   const finish = (spoke: boolean) => {
     if (done) return
@@ -131,13 +167,23 @@ export async function listenForCutIn(heard: (stream: MediaStream) => void, from?
  * which can be a second or more in), 1.5 s learn how loud that voice gets (its loud end, not its average); after that
  * only something three times as loud, held for half a second, counts. The level keeps learning slowly, upward only.
  */
-export function cutInJudge(): (level: number, ms: number) => boolean {
+export function cutInJudge(): (level: number, ms: number, out?: number) => boolean {
   let room = 0.02
   let echo = 0
   let onset = -1 // when the interviewer's voice began
   const learnt: number[] = []
   let loud = 0
-  return (level, ms) => {
+  let loudOld = 0
+  // With the voice measured (`out`, from voiceOut): how much of it comes back into the microphone, learnt over the first
+  // 3 s of it playing (the loud end of mic / voice), against the loudest the voice was over the last half second (the
+  // sound takes a moment to come back). Then someone talking is a microphone level three times what that voice alone
+  // would give (two and a half times), held for about half a second; while the voice is silent, three times the room.
+  const recent: number[] = []
+  const ratios: number[] = []
+  let gain = 0
+  let heardFor = 0
+  let measured = false
+  const byLevel = (level: number, ms: number): boolean => {
     if (ms < 500) return void (room = Math.max(0.008, room * 0.8 + level * 0.2)), false
     if (onset < 0) {
       if (level > Math.max(0.02, room * 2.5)) onset = ms
@@ -152,7 +198,34 @@ export function cutInJudge(): (level: number, ms: number) => boolean {
     }
     if (!echo) echo = room * 2
     if (level < echo * 3) echo = Math.max(echo, echo * 0.98 + level * 0.02)
-    loud = level > Math.max(0.05, echo * 3) ? loud + 50 : 0
+    loudOld = level > Math.max(0.05, echo * 3) ? loudOld + 50 : 0
+    return loudOld >= 500
+  }
+  return (level, ms, out) => {
+    const old = byLevel(level, ms)
+    if (out === undefined) return old
+    recent.push(out)
+    if (recent.length > 10) recent.shift()
+    const voice = Math.max(...recent)
+    if (voice > 0.02) measured = true
+    if (!measured) return old // nothing measured is playing yet (or the device's own speech): the level rule
+    if (ms < 500) return false
+    if (voice > 0.02 && heardFor < 3000) {
+      heardFor += 50
+      ratios.push(Math.max(0, level - room * 2) / voice) // the room's own noise is not her voice coming back
+      const sorted = [...ratios].sort((x, y) => x - y)
+      gain = sorted[Math.floor(sorted.length * 0.9)] ?? 0
+      loud = 0
+      return false
+    }
+    const expected = voice > 0.005 ? gain * voice : 0
+    // A voice talking over her dips between syllables: a dip takes back a little instead of starting again.
+    const over = level > Math.max(0.05, room * 3, expected * 2.5)
+    loud = over ? loud + 50 : Math.max(0, loud - 100)
+    // The room follows steady noise as it changes (user, 2026-12-14: headphones on, loud PC fans, questions still cut
+    // off; the browser's automatic microphone level also turns steady noise up over a few seconds): slowly up, quickly
+    // down, and only from levels nowhere near someone talking.
+    if (!over && level < room * 2.5) room += (level - room) * (level > room ? 0.03 : 0.1)
     return loud >= 500
   }
 }

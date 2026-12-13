@@ -3,6 +3,7 @@ import { GaussianAvatarController } from './vendor/avatar/GaussianAvatarControll
 import { Wav2ArkitLipsync } from './vendor/audio/wav2arkit/liveLipsync'
 import { getSharedWav2ArkitEngine } from './vendor/audio/wav2arkit/inferenceEngine'
 import { createNeutralWeights } from './vendor/constants/arkit'
+import { voiceOut } from '../phoneAudio'
 
 // The interviewer as a Gaussian-splat head drawn on this device (WebGL), her mouth driven from her voice by a small model
 // that also runs here (wav2arkit, ONNX in WebAssembly). No GPU server. The caller hands over her voice as PCM; this plays
@@ -84,7 +85,7 @@ export const SplatInterviewer = forwardRef<SplatHandle, { avatarUrl: string; mod
         buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0)
         const node = ctx.createBufferSource()
         node.buffer = buffer
-        node.connect(ctx.destination)
+        node.connect(voiceOut(ctx))
         const p = playing.current
         const at = Math.max(ctx.currentTime + VOICE_DELAY_S, p.next)
         p.next = at + buffer.duration

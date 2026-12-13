@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { keepRunning, onMicClosed, onTap } from '../phoneAudio'
+import { keepRunning, onMicClosed, onTap, voiceOut } from '../phoneAudio'
 
 export type Hello = { fps: number; slice_frames: number; sample_rate: number; width: number; height: number }
 /** The face from the companion's own socket (its /face, or /ws/companion/face through the site); companion.ts hands it over through this. */
@@ -40,7 +40,7 @@ export function NeuralInterviewer({
     if (!started) return
     let audio = new AudioContext({ latencyHint: 'interactive' })
     let gain = audio.createGain()
-    gain.connect(audio.destination)
+    gain.connect(voiceOut(audio))
     let unkeep = keepRunning(audio) // a phone pauses it while the microphone is open
     const frames: Frame[] = []
     const sources = new Set<AudioBufferSourceNode>()
@@ -165,7 +165,7 @@ export function NeuralInterviewer({
       void audio.close().catch(() => {})
       audio = new AudioContext({ latencyHint: 'interactive' })
       gain = audio.createGain()
-      gain.connect(audio.destination)
+      gain.connect(voiceOut(audio))
       unkeep = keepRunning(audio)
       nextAt = 0
       void audio.resume().catch(() => {})

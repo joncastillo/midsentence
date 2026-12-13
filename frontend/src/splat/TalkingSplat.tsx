@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { IctModel } from './lsplat/ict'
 import { SplatHead } from './lsplat/splatHead'
 import { HeadMotion } from './headMotion'
+import { voiceOut } from '../phoneAudio'
 import { splatApi, splatBytes } from './splatApi'
 import type { SplatSpeaker } from './interviewerSplat'
 
@@ -127,7 +128,7 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
           const buf = await audio.decodeAudioData(raw.buffer)
           const src = audio.createBufferSource()
           src.buffer = buf
-          src.connect(audio.destination)
+          src.connect(voiceOut(audio))
           const start = audio.currentTime + 0.05
           src.start(start)
           const jaw = line.names.indexOf('jawOpen')

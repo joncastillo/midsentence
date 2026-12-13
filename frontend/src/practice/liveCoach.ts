@@ -301,8 +301,8 @@ function pick(kind: Kind, lines: string[]): string {
 }
 
 /**
- * What she says when a habit has piled up, or null while all is well: what went wrong, then what to do instead. One thing
- * at a time, the kind way round. Likeable and convincing come first (user, 2026-12-12): how the answer lands matters more
+ * What she says when a habit has piled up, or null while all is well: one short line, what to do instead (user,
+ * 2026-12-14: "can the coach just say its comments concisely?"). One thing at a time. Likeable and convincing come first (user, 2026-12-12): how the answer lands matters more
  * than a filler.
  */
 export function verdict(
@@ -312,9 +312,8 @@ export function verdict(
     return {
       kind: "harsh",
       say: pick("harsh", [
-        `Careful there. Words like "${t.harshHeard}" about other people make you sound hard to work with, even when it is true. Describe the problem plainly, in one sentence, and spend the rest on what you did about it.`,
-        `Let me stop you for a second. "${t.harshHeard}" lands badly, whoever was at fault. Name the problem neutrally, then tell me what you did.`,
-        `Hold on. An interviewer hears "${t.harshHeard}" and wonders what you would say about them. Keep it factual and move to your part.`,
+        `"${t.harshHeard}" sounds harsh. Describe the problem plainly, then what you did.`,
+        `Skip "${t.harshHeard}". Keep it factual and move to your part.`,
       ]),
       shown: `Harsh words ("${t.harshHeard}"): state the problem plainly, then what you did.`,
     };
@@ -327,9 +326,8 @@ export function verdict(
     return {
       kind: "hedging",
       say: pick("hedging", [
-        `You know this material, but ${top} make you sound unsure of it. Drop them and say it plainly: I decided, I led, it worked because.`,
-        `Quick pause. I keep hearing ${top}. You did this work, so own it: say it as a fact.`,
-        `This is good material, and ${top} undersell it. Try the next part without them, short and certain.`,
+        `Drop ${top}. Say it as a fact.`,
+        `Less ${top}. You did this work: own it.`,
       ]),
       shown: `Hedging (${top}): say it plainly.`,
     };
@@ -338,9 +336,8 @@ export function verdict(
     return {
       kind: "ownership",
       say: pick("ownership", [
-        "I keep hearing we, and not once I. They are hiring you, not the team. Say what you did yourself: I set it up, I convinced them, I fixed it.",
-        "Let me stop you there. It is all we so far. Which part was yours? Tell me that, with I.",
-        "The team sounds great, but I still do not know what you did. Pick your own part and say it with I.",
+        "Too much we. Say what you did, with I.",
+        "Which part was yours? Say it with I.",
       ]),
       shown: '"We" but never "I": say what you did yourself.',
     };
@@ -348,9 +345,8 @@ export function verdict(
     return {
       kind: "proof",
       say: pick("proof", [
-        "The story is clear, but nothing yet shows it worked. Give one number or a concrete result: how much, how many, how fast, or what changed because of you.",
-        "Good so far. How do we know it worked? Give me one number, or one thing that changed because of it.",
-        "I am following you. Now prove it: a figure, a before and after, or what someone said about the result.",
+        "Give one number or a concrete result.",
+        "How do we know it worked? One figure, please.",
       ]),
       shown: "No proof yet: give a number or a concrete result.",
     };
@@ -363,9 +359,8 @@ export function verdict(
     return {
       kind: "fillers",
       say: pick("fillers", [
-        `You were making sense. I heard a few fillers back there, like ${top}. When you need a moment, try a short silent pause instead: it sounds confident.`,
-        `Let me stop you. ${top} crept in a few times. Silence is fine: take a breath instead and carry on.`,
-        `The content is fine. The ${top} are getting in its way. Slow down a touch and let the pauses be quiet.`,
+        `Fewer ${top}. Pause silently instead.`,
+        `${top} again. Take a breath instead.`,
       ]),
       shown: `Fillers (${top}): pause silently instead.`,
     };
@@ -374,9 +369,8 @@ export function verdict(
     return {
       kind: "pace",
       say: pick("pace", [
-        "You have good energy. You were going quite fast, though. Slow down a little, and let each sentence land before the next.",
-        "Take a breath. That was quick, and the good parts went by too fast to stick. Same answer, a little slower.",
-        "Let me slow you down. Give each point a moment before the next one: it sounds more sure.",
+        "Slow down a little.",
+        "A bit slower. Let each point land.",
       ]),
       shown: "Going fast: slow down and let each sentence land.",
     };
@@ -384,10 +378,8 @@ export function verdict(
     return {
       kind: "eyes",
       say: pick("eyes", [
-        "What you were saying was fine. Your eyes kept drifting away, though. Look at the camera as if it were me.",
-        "Quick one: you have been looking away a lot. Find the camera and talk to it, as you would to me across a table.",
-        "Let me stop you. Your eyes keep wandering, and it reads as unsure. Glance away to think if you need to, then come back to the camera.",
-        "Stay with me: eyes on the camera. It is fine to look away for a moment to think, just come back when you speak.",
+        "Eyes on the camera.",
+        "Look at the camera when you speak.",
       ]),
       shown: "Eyes drifting: look at the camera.",
     };
@@ -395,9 +387,8 @@ export function verdict(
     return {
       kind: "warmth",
       say: pick("warmth", [
-        "You sound capable. You have not smiled once yet, though. A little warmth makes people want to work with you: smile as you start, and when you talk about what went well.",
-        "This is solid, but it all sounds very serious. Let a smile in, especially on the parts that went well.",
-        "Let me stop you. You can relax a little: a smile now and then makes the same answer far more likeable.",
+        "Let a smile in.",
+        "A little warmth: smile now and then.",
       ]),
       shown: "No smile yet: show a little warmth.",
     };
@@ -405,9 +396,8 @@ export function verdict(
     return {
       kind: "hands",
       say: pick("hands", [
-        "Your answer was on track. Your hand kept going to your face, though. Rest your hands on the desk, and use them only to make a point.",
-        "Quick one: your hand keeps going to your face. Rest them on the desk and carry on.",
-        "Let me stop you. Touching your face reads as nervous. Hands down, and keep going.",
+        "Hands away from your face.",
+        "Rest your hands on the desk.",
       ]),
       shown: "Hand at your face: rest your hands on the desk.",
     };
@@ -415,9 +405,8 @@ export function verdict(
     return {
       kind: "fidget",
       say: pick("fidget", [
-        "Good answer so far. Your hands are moving a lot, though, and it pulls attention from what you say. Keep them still on the desk, and use one gesture only to make a point.",
-        "Let me stop you. Your hands are busy, and I am watching them instead of listening. Keep them still.",
-        "Quick one: settle your hands. One gesture for a key point is plenty.",
+        "Keep your hands still.",
+        "Settle your hands. One gesture for a key point.",
       ]),
       shown: "Fidgeting: keep your hands still, gesture only to make a point.",
     };
@@ -425,9 +414,8 @@ export function verdict(
     return {
       kind: "posture",
       say: pick("posture", [
-        "Good content so far. You have sunk down in your seat, though. Sit tall again, shoulders loose.",
-        "Quick one: you are sinking in your chair. Sit up, and you will sound more sure too.",
-        "Let me stop you. Sit back up, shoulders down and loose, then carry on.",
+        "Sit up tall.",
+        "Sit back up, shoulders loose.",
       ]),
       shown: "Sinking in your seat: sit tall again.",
     };

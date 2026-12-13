@@ -176,7 +176,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   stop saying what went wrong and what to do instead: two harsh words about other people ("useless", "toxic", "blame"), four
   hedges ("I think", "kind of", "maybe", "sorry"), "we" four times and never "I" after about 25 s, no number or result after
   about 45 s, and with the camera on no smile in about 30 s (`addSmile`, MediaPipe's smile score). Thresholds are guesses;
-  run on made-up words only. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
+  run on made-up words only. Each note is one short line (user, 2026-12-14: "say its comments concisely"; no fixed
+  opening), and a line already being said is not started again (`say` in `Drill.tsx`). The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
   the stop comes up to ~10 s after the habit. Tally logic run on made-up words only; never tried with a voice.
 - **Advice** (question screen, hosted only; user, 2026-12-11): a button beside Hear the question opens a dialog with how to
   answer it and a model answer written from the resume, job description, projects and notes (`adviseAnswer` in `coach.ts`,
@@ -244,7 +245,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   2026-12-13 (a question cut off on an iPhone by its own voice through the speaker) `cutInJudge` learns that voice's loud end
   for 1.5 s from when sound starts and needs three times that, held 0.5 s (made-up levels only); with the live voice the
   same judge listens on a copy of its microphone while a question is asked, instead of the duplex model's own hearing
-  (user, 2026-12-13: questions still cut off mid-sentence on a desktop);
+  (user, 2026-12-13: questions still cut off mid-sentence on a desktop); since 2026-12-14 (still cut off on a desktop, with
+  headphones and loud fans) every voice the page plays goes through `voiceOut` (`phoneAudio.ts`) and the judge compares the
+  microphone with how loud that voice is playing (how much comes back is learnt over its first 3 s, the room's noise left
+  out), and the room level follows steady noise as it changes; device speech cannot be measured and keeps the level rule
+  (made-up levels only);
   iPhone audio (`phoneAudio.ts`): `navigator.audioSession` back to playback after the microphone closes, the face's
   player then builds a fresh audio clock (`onMicClosed`) and any tap wakes a paused one (`onTap`) (the face's voice went silent after Answer; fix not yet heard on the phone); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit

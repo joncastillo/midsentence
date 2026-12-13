@@ -3,7 +3,7 @@
 // model hears you while it talks. Its voice comes back through her face when that is loaded, else here.
 // Protocol: backend/midsentence/duplex_live.py.
 
-import { playback, recording } from '../phoneAudio'
+import { playback, recording, voiceOut } from '../phoneAudio'
 
 const FRAME = 960 // 60 ms at 16 kHz
 const WORKLET = `
@@ -119,7 +119,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
       buffer.copyToChannel(samples, 0)
       const src = out.createBufferSource()
       src.buffer = buffer
-      src.connect(out.destination)
+      src.connect(voiceOut(out))
       const at = Math.max(out.currentTime + 0.05, next)
       next = at + buffer.duration
       playing.add(src)
