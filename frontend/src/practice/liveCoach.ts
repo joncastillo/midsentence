@@ -52,14 +52,20 @@ export const WINDOW_S = 8; // how often a stretch is listened back to
 // once, not after 16 s): two 3 s stretches of a habit, about 6 s, are enough for her to step in.
 export const CAMERA_WINDOW_S = 3;
 export const MAX_INTERRUPTIONS = 2; // per question: after that she lets you finish, and the scores say the rest
-const FILLERS_TO_STOP = 4;
+// Fillers (user, 2026-12-13: "must allow a few fillers. like 2-3. reasonable thresholds"): three are always let go; past
+// that it stops only when they are dense, about one in 25 words, counted over at least 75 words (about 30 s). So 4 early
+// fillers stop it, but a 2-minute answer may carry 8 or so.
+const FREE_FILLERS = 3;
+const FILLERS_PER_100_WORDS = 4;
+const fillersPileUp = (t: { fillers: number; words: number }) =>
+  t.fillers > FREE_FILLERS && (t.fillers * 100) / Math.max(t.words, 75) >= FILLERS_PER_100_WORDS;
 const FAST_WPM = 195;
 const FAST_WINDOWS_TO_STOP = 2;
 const AWAY_SHARE = 0.45; // looking at the camera for less than this share of a stretch counts as looking away
-const AWAY_WINDOWS_TO_STOP = 2;
+const AWAY_WINDOWS_TO_STOP = 3; // about 9 s of camera with the eyes away (was 2: a glance to think counted)
 
 // Likeable and convincing. Thresholds are guesses, like the rest: tried on made-up words only.
-const HEDGES_TO_STOP = 3;
+const HEDGES_TO_STOP = 4; // "I think" is common in a good answer (was 3)
 const HARSH_TO_STOP = 2;
 const WORDS_FOR_OWNERSHIP = 60; // about 25 s of a story before "we" with no "I" counts
 const WORDS_FOR_PROOF = 110; // about 45 s with no number or result
@@ -348,7 +354,7 @@ export function verdict(
       ]),
       shown: "No proof yet: give a number or a concrete result.",
     };
-  if (t.fillers >= FILLERS_TO_STOP) {
+  if (fillersPileUp(t)) {
     const top = Object.entries(t.heard)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)

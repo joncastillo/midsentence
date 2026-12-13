@@ -170,9 +170,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - **Live coach** (Practice, a checkbox once a question has started; `practice/liveCoach.ts`): while you answer, the
   recording is cut into 8 s stretches, each transcribed; fillers (the evaluation's own list since 2026-12-13: sounds,
   "you know", "kind of", "actually", "basically", a set-off "like"...; user: "actually is a filler word"), rushing (over 195 words a minute twice) and looking away
-  (camera on) are tallied; at 4 fillers or two bad stretches she stops the answer, says what to change and asks again, at
+  (camera on) are tallied; past three fillers when they are dense (one in 25 words over at least 75; user, 2026-12-13: "allow a few
+  fillers. like 2-3") or two fast stretches she stops the answer, says what to change and asks again, at
   most twice a question. Likeable and convincing (user, 2026-12-12: "interrupt, correct and advise"), checked first, each
-  stop saying what went wrong and what to do instead: two harsh words about other people ("useless", "toxic", "blame"), three
+  stop saying what went wrong and what to do instead: two harsh words about other people ("useless", "toxic", "blame"), four
   hedges ("I think", "kind of", "maybe", "sorry"), "we" four times and never "I" after about 25 s, no number or result after
   about 45 s, and with the camera on no smile in about 30 s (`addSmile`, MediaPipe's smile score). Thresholds are guesses;
   run on made-up words only. The user asked for this on a full-duplex model; that is not built, so it is her normal voice and
