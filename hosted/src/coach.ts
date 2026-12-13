@@ -317,8 +317,11 @@ ${(profile.job_description || '(not given)').slice(0, 3000)}
 Candidate's resume:
 ${(profile.resume || '(not given)').slice(0, 3000)}
 
+Additional context from the candidate (their notes about this interview):
+${(profile.context || '(not given)').slice(0, 2000)}
+
 ${last ? `First judge the answer to the last follow-up ("${last.q}"): "score" 1 to 5 (5 = specific, honest, fully answers it) and "note", one sentence on what was good or missing.` : 'There is no follow-up answer to judge yet: "judged" is {"score": 0, "note": ""}.'}
-${wantNext ? `Then write "next": the next follow-up question a real interviewer would ask now, probing what they said: a detail they skipped, their own part as distinct from the team's, a number or result, a trade-off, what they would do differently, or a claim to check. One or two spoken sentences, asking one thing, never a repeat of an earlier question.` : '"next" is an empty string.'}
+${wantNext ? `Then write "next": the next follow-up question a real interviewer would ask now, probing what they said: a detail they skipped, their own part as distinct from the team's, a number or result, a trade-off, what they would do differently, or a claim to check. The question asked was written for anyone applying for this job; this is where it turns to this candidate. Sometimes, not every time and only when it fits what they said, tie the follow-up to something in their resume or notes (a role, a project, a gap, a claim there); otherwise keep to their answer. Short and direct: one sentence if it can be, under about 25 words, asking one thing, never a repeat of an earlier question.` : '"next" is an empty string.'}
 
 Return JSON: {"judged": {"score": 3, "note": "..."}, "next": "..."}`
   const { data, neurons } = await chat(ai, 'You are a sharp but fair interviewer. Reply with one JSON object and nothing else.', user, 0.5, 600, {
@@ -604,22 +607,27 @@ export async function generateQuestions(
   profile: { resume: string; job_description: string; context?: string },
   avoid: string[],
 ): Promise<{ questions: Question[]; neurons: number }> {
-  if (!profile.job_description && !profile.resume) throw new CoachError('Add your resume or the job description first, so the questions can be about your role.')
+  // The resume is not given to the writer at all: the questions are for the role (user, 2026-12-13).
+  if (!profile.job_description && !profile.context) throw new CoachError('Add the job description or notes about the interview first, so the questions can be about the role.')
   const user = `Write ${group.count} interview questions of this kind: ${group.title}.
 Guidance: ${group.guidance}
 
 Job description:
 ${(profile.job_description || '(not given)').slice(0, 5000)}
 
-Candidate's resume:
-${(profile.resume || '(not given)').slice(0, 5000)}
-
 Additional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):
 ${(profile.context || '(not given)').slice(0, 9000)}
 
 Do not repeat any of these: ${JSON.stringify(avoid.slice(-30))}
-Each question must be answerable aloud in one to three minutes, mention specifics from the resume, the job description or
-the additional context where it helps, and sound like a real interviewer speaking.
+Each question must be answerable aloud in one to three minutes, mention specifics from the job description or the
+additional context where it helps, and sound like a real interviewer speaking.
+Write them for the role, not for this candidate: every question must make sense put to anyone
+applying for this job, whatever their resume. Draw on the job description and the additional context only; never name the
+candidate's employers, projects, schools, dates or anything else that would come from a resume. The follow-up questions
+asked after each answer are where the candidate's own history comes in.
+Keep each question short and direct: one or two sentences, usually under 30 words, asking one thing,
+with no preamble, praise or scene-setting. A question that sets a problem or shows code adds only the facts needed to
+answer it.
 When a question shows code, put the code alone in "code" (at most 25 lines, no markdown fences, real line breaks) and keep
 "text" to what the interviewer says about it, without the code. Otherwise "code" is an empty string.
 

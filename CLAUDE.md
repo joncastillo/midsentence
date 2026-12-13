@@ -64,6 +64,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - The app opens on Customized questions (user, 2026-12-12), also after signing out and in.
 - The two question tabs are named **Generic Questions** and **Bespoke Questions** (user, 2026-12-13; screens `Practice` and
   `Custom` in `App.tsx`); older notes below still say "Customized questions" for Bespoke Questions.
+- Bespoke Questions are written for the role, never from the resume (user, 2026-12-13): the writer (`generateQuestions` in
+  `coach.ts`, `generate_questions` in `coach.py`) gets only the job description and the notes, so any candidate for that job
+  could be asked them, and each is short and direct (one or two sentences, under about 30 words). The follow-ups after an
+  answer (`interviewFollowUp`) may bring in the resume or notes when it fits, not every time. A resume change no longer
+  removes the written questions (only the kept advice), and `basisOf` leaves the resume out, so every group written before
+  showed as out of date once. Group `resume_deep_dive` is titled "Past work in depth" (id kept). Never run with a model.
 
 - **Profile**: resume, job description (with saved versions), additional context (the person's notes or research about
   this interview: `context` in `midsentence_profiles`, typed or uploaded, with instructions for making the file with

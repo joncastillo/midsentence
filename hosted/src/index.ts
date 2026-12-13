@@ -201,13 +201,12 @@ const loadProfile = async (env: Env, id: number) =>
     .bind(id)
     .first<Profile>()) ?? EMPTY
 const publicProfile = ({ generated_json: _g, ...rest }: Profile) => rest
-/** A different resume (user, 2026-12-11): the questions written from the old one go, and so does the advice kept for any
- *  question, since all of it was written from that resume. Saved answers stay in Progress. */
+/** A different resume: the advice kept for any question goes, since it was written from that resume. The questions stay
+ *  (user, 2026-12-13: they are written for the role, not from the resume). Saved answers stay in Progress. */
 async function resumeChanged(env: Env, id: number, old: Profile, next: Profile): Promise<Profile> {
   if (next.resume === old.resume) return next
-  const serial = Number((JSON.parse(old.generated_json) as { _serial?: number })._serial ?? 0)
   await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ?').bind(id).run()
-  return { ...next, generated_json: JSON.stringify({ _serial: serial }) } // the serial is kept so new questions never reuse an old id
+  return next
 }
 
 async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
@@ -555,8 +554,9 @@ async function practice(path: string, request: Request, env: Env, user: User): P
 }
 
 type Generated = Record<string, unknown> & { _serial?: number; _basis?: Record<string, string> }
-/** What the generated questions were written from: they are out of date once any of the three texts changes. */
-const basisOf = async (p: Profile) => (await sha256(`${p.resume}\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16)
+/** What the generated questions were written from: they are out of date once the job description or the notes change.
+ *  The resume is left out (user, 2026-12-13), so questions written before then show as out of date once. */
+const basisOf = async (p: Profile) => (await sha256(`role\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16)
 
 function findQuestion(generated: Generated, sectionId: string, groupId: string, questionId: string) {
   const section = sectionsOf(generated).find((s) => s.id === sectionId)
@@ -803,7 +803,7 @@ async function capabilities(env: Env, user: User, model: string): Promise<Respon
   return json({ names: found.names, fresh: true, found_by: by })
 }
 
-/** Writes this group's questions from the resume and the job description. Replaces the group's previous questions. */
+/** Writes this group's questions from the job description and the notes (never the resume). Replaces the group's previous questions. */
 async function generate(where: string, env: Env, user: User, model = ''): Promise<Response> {
   const [sectionId, groupId] = where.split('/')
   const profile = await loadProfile(env, user.id)

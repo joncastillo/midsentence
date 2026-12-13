@@ -940,12 +940,13 @@ sections:
             tip: "Describe the experience that changed your view, not just the before and after opinions."
 
   # ---------------------------------------------------------------------------------------------
-  # Customized questions (their own tab): written for one person and one job from the resume, the job description and
-  # the "Additional context" notes in Profile. Four sections (user, 2026-12-11): Generic Intro, Behavioral Questions (STAR
+  # Customized questions (their own tab, "Bespoke Questions"): written for one job from the job description and the
+  # "Additional context" notes in Profile, never from the resume (user, 2026-12-13: any candidate for the role could be
+  # asked them; the follow-ups after each answer bring in the candidate's own history). Four sections (user, 2026-12-11): Generic Intro, Behavioral Questions (STAR
   # format), Technical and Role Questions, Questions for the interviewer.
   - id: custom_intro
     title: Generic Intro
-    summary: "The questions nearly every interview opens with, asked about this job and coached against your own history."
+    summary: "The questions nearly every interview opens with, asked about this job."
     kind: generated
     rubric: pitch
     groups:
@@ -953,17 +954,17 @@ sections:
         title: The usual openers
         summary: "Tell me about yourself, why you are a good fit, and the other questions you can count on."
         count: 8
-        guidance: "Write these eight standard interview questions, in this order, one each: tell me about yourself; why are you a good fit for this role; why do you want to work here; what are your greatest strengths; what is your greatest weakness; why are you leaving your current job (or why did you leave your last one); where do you see yourself in five years; what questions do you have for us. Keep each one recognisable as the standard question, worded as an interviewer would say it aloud, and name the role or the employer from the job description or the additional context where that is natural. Make the listen_for phrases and the tip specific to this candidate: point to the resume items and the job requirements a strong answer would use."
+        guidance: "Write these eight standard interview questions, in this order, one each: tell me about yourself; why are you a good fit for this role; why do you want to work here; what are your greatest strengths; what is your greatest weakness; why are you leaving your current job (or why did you leave your last one); where do you see yourself in five years; what questions do you have for us. Keep each one recognisable as the standard question, worded as an interviewer would say it aloud, and name the role or the employer from the job description or the additional context where that is natural. Make the listen_for phrases and the tip specific to this job: point to the job requirements a strong answer would use."
       - id: why_this_role
         title: Why this job
-        summary: "Why this role, this employer and this move, in terms of your own history."
+        summary: "Why this role, this employer and this move."
         count: 4
-        guidance: "Ask about the candidate's motivation for this specific job and employer: why this role now, why this organisation or sector, what they would want to achieve in the first months, and how the move follows from the path on their resume. Use the employer, team or product named in the job description or in the additional context, and refer to the candidate's current or latest position by name. One question may ask what they know about the employer or its work. Do not repeat the plain questions 'why do you want to work here' or 'why are you a good fit': go one level deeper than those."
+        guidance: "Ask about the candidate's motivation for this specific job and employer: why this role now, why this organisation or sector, what they would want to achieve in the first months, and how this move fits where they want their career to go. Use the employer, team or product named in the job description or in the additional context. One question may ask what they know about the employer or its work. Do not repeat the plain questions 'why do you want to work here' or 'why are you a good fit': go one level deeper than those."
       - id: likely_concerns
         title: What they may worry about
-        summary: "The doubts a reader of your resume could have for this job, asked directly."
+        summary: "The doubts a hiring manager for this job often has about candidates, asked directly."
         count: 4
-        guidance: "Read the resume as a sceptical hiring manager for this job would, and ask directly about what could give them pause: short tenures or breaks between dates, a change of field or of seniority, moving from a large organisation to a small one or the reverse, a level of responsibility the job needs that the resume has not shown, or anything the candidate's additional context says they are nervous about. Be courteous and factual, quote the resume's own dates or titles, and do not ask about age, health, family or any other protected matter. Skills that are simply missing belong to another group, so do not ask about those here."
+        guidance: "Think as a sceptical hiring manager for this job would, and ask the probing questions they put to any candidate: what in this role would stretch you most, where you would need support at first, why you would stay, how you would cope with the hardest demand the job description names (its pace, its level of responsibility, its size of organisation), or anything the candidate's additional context says they are nervous about. Each question must suit any candidate; never refer to a particular resume. Be courteous and factual, and do not ask about age, health, family or any other protected matter. Skills that are simply missing belong to another group, so do not ask about those here."
 
   # ---------------------------------------------------------------------------------------------
   - id: custom_behavioral
@@ -976,7 +977,7 @@ sections:
         title: Your stories for this job
         summary: "Behavioural questions aimed at what this job demands most."
         count: 5
-        guidance: "Pick the demands the job description puts most weight on, such as leading people, handling difficult customers, working to deadlines, influencing without authority or learning quickly, and ask a behavioural question for each that begins like 'Tell me about a time'. Where the resume shows a role or project that fits, point to it by name so the candidate knows which experience you expect to hear about. Each question should test a different demand."
+        guidance: "Pick the demands the job description puts most weight on, such as leading people, handling difficult customers, working to deadlines, influencing without authority or learning quickly, and ask a behavioural question for each that begins like 'Tell me about a time'. Each question should test a different demand."
       - id: reported_behavioral
         title: From your notes
         summary: "Behavioural questions your notes say to expect from this employer, this interviewer or this stage."
@@ -986,7 +987,7 @@ sections:
   # ---------------------------------------------------------------------------------------------
   - id: technical
     title: Technical and Role Questions
-    summary: "Questions written from your own resume and the job description, to test what you know and how you explain it."
+    summary: "Questions written from the job description, to test what you know and how you explain it."
     kind: generated
     rubric: technical
     groups:
@@ -996,15 +997,15 @@ sections:
         count: 5
         guidance: "Use the candidate's additional context first. Where it lists technical, case or role-knowledge questions that candidates report being asked by this employer, ask those, close to the reported wording, and where it names topics the candidate was told to prepare or wants to rehearse, ask about those. Where the context is silent or not given, ask about the hardest technical requirement in the job description. Each question must be answerable aloud. Never invent facts about the employer beyond what the context and the job description state."
       - id: resume_deep_dive
-        title: Resume deep-dive
-        summary: "Explain a piece of work from your resume: the decisions, the trade-offs and exactly what you did."
+        title: Past work in depth
+        summary: "Explain a piece of past work: the decisions, the trade-offs and exactly what you did."
         count: 4
-        guidance: "Pick a specific project, achievement or responsibility named on the resume, preferring recent items and ones close to the job description, and ask the candidate to explain it in depth. The question should press for the decisions they made, the alternatives they turned down and why, and their exact personal contribution as distinct from the team's. Quote the resume's own wording so the candidate knows which item you mean, and use a different item for each question."
+        guidance: "Ask the candidate to choose a piece of their own past work of a kind this job involves (for example the project closest to what the job description names, the hardest problem they solved, a system or process they built, or a decision they would make differently now) and explain it in depth. The question should press for the decisions they made, the alternatives they turned down and why, and their exact personal contribution as distinct from the team's. Name the kind of work, never a particular project, and ask about a different kind in each question."
       - id: language
         title: "Language know-how"
         summary: "How the programming language you will use works: memory, objects, the standard library."
         count: 4
-        guidance: "Ask about the programming language this role uses most, taken from the job description and the resume (C++ first whenever either names it). Cover what a working engineer must know: object lifetime and memory, RAII and smart pointers, pointers and references, const-correctness, copy and move semantics, templates, the standard library containers and algorithms, undefined behaviour, and threads. Ask how or why something works, or what a short piece of code does (put that code in the code field), never for a bare definition."
+        guidance: "Ask about the programming language this role uses most, taken from the job description and the additional context (C++ first whenever either names it). Cover what a working engineer must know: object lifetime and memory, RAII and smart pointers, pointers and references, const-correctness, copy and move semantics, templates, the standard library containers and algorithms, undefined behaviour, and threads. Ask how or why something works, or what a short piece of code does (put that code in the code field), never for a bare definition."
       - id: data_structures
         title: "Data structures"
         summary: "Choosing and building the right structure, and what each operation costs."
@@ -1034,7 +1035,7 @@ sections:
         title: Troubleshooting
         summary: "Something has gone wrong: show how you would find the cause and fix it."
         count: 3
-        guidance: "Describe a realistic failure or unexpected result in the candidate's field, such as a system outage, numbers that do not reconcile, a patient who is not responding as expected, a design that tests badly, or a deal that has stalled, and ask how they would work out what is wrong. Give a few symptoms but not the cause, so the candidate has to explain what they would check first, how they would narrow it down and what they would do in the meantime to limit harm. Base it on the tools and responsibilities named in the resume and job description."
+        guidance: "Describe a realistic failure or unexpected result in the candidate's field, such as a system outage, numbers that do not reconcile, a patient who is not responding as expected, a design that tests badly, or a deal that has stalled, and ask how they would work out what is wrong. Give a few symptoms but not the cause, so the candidate has to explain what they would check first, how they would narrow it down and what they would do in the meantime to limit harm. Base it on the tools and responsibilities named in the job description."
 
   # ---------------------------------------------------------------------------------------------
   # The candidate's own questions: she invites them, the candidate asks, and the asking is scored.

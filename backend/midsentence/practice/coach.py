@@ -147,23 +147,28 @@ Return JSON with exactly these keys:
 
 
 def generate_questions(cfg: AppConfig, group: Group, profile: dict[str, str], avoid: list[str]) -> list[Question]:
-    if not profile.get("job_description") and not profile.get("resume"):
-        raise CoachError("Add your resume or the job description first, so the questions can be about your role.")
+    # The resume is not given to the writer at all: the questions are for the role (user, 2026-12-13).
+    if not profile.get("job_description") and not profile.get("context"):
+        raise CoachError("Add the job description or notes about the interview first, so the questions can be about the role.")
     user = f"""Write {group.count} interview questions of this kind: {group.title}.
 Guidance: {group.guidance}
 
 Job description:
 {profile.get('job_description', '(not given)')[:5000]}
 
-Candidate's resume:
-{profile.get('resume', '(not given)')[:5000]}
-
 Additional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):
 {(profile.get('context') or '(not given)')[:9000]}
 
 Do not repeat any of these: {json.dumps(avoid[-30:])}
-Each question must be answerable aloud in one to three minutes, mention specifics from the resume, the job description or
-the additional context where it helps, and sound like a real interviewer speaking.
+Each question must be answerable aloud in one to three minutes, mention specifics from the job description or the
+additional context where it helps, and sound like a real interviewer speaking.
+Write them for the role, not for this candidate: every question must make sense put to anyone
+applying for this job, whatever their resume. Draw on the job description and the additional context only; never name the
+candidate's employers, projects, schools, dates or anything else that would come from a resume. The follow-up questions
+asked after each answer are where the candidate's own history comes in.
+Keep each question short and direct: one or two sentences, usually under 30 words, asking one thing,
+with no preamble, praise or scene-setting. A question that sets a problem or shows code adds only the facts needed to
+answer it.
 
 Return JSON: {{"questions": [{{"text": "...", "listen_for": ["3-5 short phrases a strong answer contains"], "tip": "one sentence of advice before answering"}}]}}"""
     data = _chat(cfg, [{"role": "system", "content": "You write realistic interview questions. Reply with one JSON object and nothing else."},

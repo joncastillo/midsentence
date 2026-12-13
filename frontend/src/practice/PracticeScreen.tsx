@@ -139,11 +139,12 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
 
   // Advice is about your own experience only when the coach knows it: point at the Profile tab while something is missing.
   const missing = [!data.profile.resume.trim() && 'your resume', !data.profile.job_description.trim() && 'the job description'].filter(Boolean).join(' and ')
+  // Bespoke Questions need only the job description (never the resume; user, 2026-12-13).
   const profileNote = (need: boolean) =>
-    missing ? (
+    missing && !(need && data.profile.job_description.trim()) ? (
       <p className="notice profile-note">
         <span>
-          {need ? `These questions are written from your profile: add ${missing} first.` : `Add ${missing} for advice about your own experience and this exact role.`}
+          {need ? 'These questions are written from the job description: add it first.' : `Add ${missing} for advice about your own experience and this exact role.`}
         </span>
         <button onClick={onProfile}>Open your profile</button>
       </p>
