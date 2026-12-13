@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { IctModel } from './lsplat/ict'
 import { SplatHead } from './lsplat/splatHead'
+import { HeadMotion } from './headMotion'
 import { splatApi, splatBytes } from './splatApi'
 import type { SplatSpeaker } from './interviewerSplat'
 
@@ -63,8 +64,12 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
   const [busy, setBusy] = useState(false)
   const [mouth, setMouth] = useState(1)
   const [sway, setSway] = useState(true)
-  const live = useRef({ mouth: 1, sway: true })
-  live.current = { mouth, sway }
+  // Steady colours (user, 2026-12-13: "the hair is flashing"): the splat's view-dependent colour term off. Where the
+  // training frames disagreed (hair cut at a different place each frame), training hides it in that term, and the colour
+  // then flips as the head turns. Off costs a little shine on skin; on by default, kept on the device.
+  const [steady, setSteady] = useState(() => localStorage.getItem('ms.splat.steady') !== 'off')
+  const live = useRef({ mouth: 1, sway: true, steady: true })
+  live.current = { mouth, sway, steady }
   const talk = useRef<{ say: (line: Line) => Promise<void>; hush: () => void } | null>(null)
 
   useEffect(() => {
@@ -109,6 +114,9 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
       const weights = new Float32Array(names.length)
       const t0 = performance.now()
       let blinkAt = 2.5
+      const hasSh = !!head.mesh.material.uniforms.uHasSH?.value
+      const motion = new HeadMotion()
+      let lastT = 0
       const euler = new THREE.Euler()
       const quat = new THREE.Quaternion()
       talk.current = {
@@ -161,14 +169,28 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
           weights[idx('eyeBlink_L')] = weights[idx('eyeBlink_R')] = Math.max(0, b)
           if (t - blinkAt > 0.2) blinkAt = t + 2.5 + Math.random() * 3
         }
+        // The head moves with the voice (headMotion.ts): nods on stressed syllables, a new pose each phrase, a thinking
+        // glance before speaking, a listener's nods between lines. The jaw's opening stands in for the voice's loudness.
+        const jaw = idx('jawOpen')
+        const pose = motion.update(t - lastT, !!current, jaw >= 0 ? Math.min(1, weights[jaw] / Math.max(0.05, cap[jaw])) : 0)
+        lastT = t
+        if (live.current.sway && pose.eyesUp > 0) {
+          const side = pose.eyesSide
+          const set = (n: string, v: number) => idx(n) >= 0 && (weights[idx(n)] = Math.max(weights[idx(n)], v))
+          set('eyeLookUp_L', pose.eyesUp)
+          set('eyeLookUp_R', pose.eyesUp)
+          set(side > 0 ? 'eyeLookOut_L' : 'eyeLookIn_L', Math.abs(side))
+          set(side > 0 ? 'eyeLookIn_R' : 'eyeLookOut_R', Math.abs(side))
+        }
         for (let i = 0; i < weights.length; i++) weights[i] = Math.min(weights[i], cap[i])
         head.setDriven(weights)
         if (live.current.sway) {
-          const talking = current ? 1 : 0.4
-          euler.set(0.04 * Math.sin(t * 0.7) * talking + 0.015 * Math.sin(t * 1.9), 0.07 * Math.sin(t * 0.43), 0.02 * Math.sin(t * 0.51), 'YXZ')
+          euler.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
           quat.setFromEuler(euler)
           head.setHeadRotation(quat.x, quat.y, quat.z, quat.w)
         } else head.setHeadRotation(0, 0, 0, 1)
+        const sh = head.mesh.material.uniforms.uHasSH
+        if (sh && sh.value !== (hasSh && !live.current.steady)) sh.value = hasSh && !live.current.steady
         head.update()
         renderer.render(scene, camera)
       })
@@ -267,6 +289,9 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
         </label>
         <label>
           <input type="checkbox" checked={sway} onChange={(e) => setSway(e.target.checked)} /> Head moves
+        </label>
+        <label title="Colours stay the same from every angle: stops hair flashing as the head turns, at the cost of a little shine">
+          <input type="checkbox" checked={steady} onChange={(e) => (setSteady(e.target.checked), localStorage.setItem('ms.splat.steady', e.target.checked ? 'on' : 'off'))} /> Steady colours
         </label>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
