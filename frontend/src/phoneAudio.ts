@@ -99,19 +99,14 @@ export async function listenForCutIn(heard: (stream: MediaStream) => void): Prom
   analyser.fftSize = 512
   audio.createMediaStreamSource(stream).connect(analyser)
   const samples = new Uint8Array(analyser.fftSize)
-  let floor = 0.02
-  let loud = 0
+  const judge = cutInJudge()
   let done = false
   const began = performance.now()
   const tick = setInterval(() => {
     analyser.getByteTimeDomainData(samples)
     let sum = 0
     for (const v of samples) sum += ((v - 128) / 128) ** 2
-    const level = Math.sqrt(sum / samples.length)
-    const settling = performance.now() - began < 500 // the first half second only learns the room
-    if (settling || level < floor * 2.5) floor = Math.max(0.01, floor * 0.9 + level * 0.1)
-    loud = !settling && level > Math.max(0.035, floor * 2.5) ? loud + 50 : 0
-    if (loud >= 350) finish(true)
+    if (judge(Math.sqrt(sum / samples.length), performance.now() - began)) finish(true)
   }, 50)
   const finish = (spoke: boolean) => {
     if (done) return
@@ -125,4 +120,38 @@ export async function listenForCutIn(heard: (stream: MediaStream) => void): Prom
     }
   }
   return () => finish(false)
+}
+
+/**
+ * Whether the candidate has started talking over the interviewer, fed the microphone's level every 50 ms with the time
+ * since it opened. On a phone's loudspeaker the microphone mostly hears the interviewer's own voice, which echo
+ * cancellation does not remove (user, 2026-12-13: a question was cut off after a few words, the page taking that voice
+ * for the candidate's). So: the room for half a second; then, from the moment sound rises (the interviewer starting,
+ * which can be a second or more in), 1.5 s learn how loud that voice gets (its loud end, not its average); after that
+ * only something three times as loud, held for half a second, counts. The level keeps learning slowly, upward only.
+ */
+export function cutInJudge(): (level: number, ms: number) => boolean {
+  let room = 0.02
+  let echo = 0
+  let onset = -1 // when the interviewer's voice began
+  const learnt: number[] = []
+  let loud = 0
+  return (level, ms) => {
+    if (ms < 500) return void (room = Math.max(0.008, room * 0.8 + level * 0.2)), false
+    if (onset < 0) {
+      if (level > Math.max(0.02, room * 2.5)) onset = ms
+      else if (ms > 6000) onset = ms - 1500 // no voice in 6 s: the room is all there is to compare with
+      else return void (room = Math.max(0.008, room * 0.95 + level * 0.05)), false
+    }
+    if (ms - onset < 1500) {
+      learnt.push(level)
+      const sorted = [...learnt].sort((x, y) => x - y)
+      echo = Math.max(room * 2, sorted[Math.floor(sorted.length * 0.9)] ?? level)
+      return false
+    }
+    if (!echo) echo = room * 2
+    if (level < echo * 3) echo = Math.max(echo, echo * 0.98 + level * 0.02)
+    loud = level > Math.max(0.05, echo * 3) ? loud + 50 : 0
+    return loud >= 500
+  }
 }

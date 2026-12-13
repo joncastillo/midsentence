@@ -168,7 +168,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   an eye at the corner of your own picture hides it from view only (`ms.hideme`, the camera keeps scoring);
   hands-free shows no Answer button and cuts in (user, 2026-12-12; `listenForCutIn` in `phoneAudio.ts`, `askAndListen` in
   `Drill.tsx`): the microphone listens while she asks, about 0.35 s of you speaking stops her and the answer records from
-  that open microphone; not duplex (she does not listen while she talks after that); never tried with a voice;
+  that open microphone; not duplex (she does not listen while she talks after that); never tried with a voice; since
+  2026-12-13 (a question cut off on an iPhone by its own voice through the speaker) `cutInJudge` learns that voice's loud end
+  for 1.5 s from when sound starts and needs three times that, held 0.5 s (made-up levels only);
   iPhone audio (`phoneAudio.ts`): `navigator.audioSession` back to playback after the microphone closes, the face's
   player then builds a fresh audio clock (`onMicClosed`) and any tap wakes a paused one (`onTap`) (the face's voice went silent after Answer; fix not yet heard on the phone); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit
