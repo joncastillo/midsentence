@@ -10,7 +10,7 @@ import { isOperator } from './live'
 import { heldPairings } from './pair'
 import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Provider } from './writers'
 import { fits, purposeOf, type Purpose } from './purpose'
-import { companionThere, listRentals, rentalHeldBy, slotPath, touchRental, type Rental } from './rentals'
+import { companionThere, listRentals, slotPath, touchRental, type Rental } from './rentals'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
 const KEY = 'companion'
@@ -53,9 +53,11 @@ export const atRental = (env: Env, r: Rental): Target => {
  */
 async function heldAll(env: Env, who: Who): Promise<Held[]> {
   const out: Held[] = []
-  const held = await rentalHeldBy(env, who.holder)
-  const rental = held && companionThere(held) ? held : who.operator ? (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) : null
-  if (rental) {
+  // Every rented machine this member holds (user, 2026-12-13: with two rented, only the newest one held was shown, and
+  // no pill at all while that one was not answering).
+  const mine = who.holder ? (await listRentals(env)).filter((r) => r.holder === who.holder && companionThere(r)) : []
+  const rentals = mine.length ? mine : who.operator ? (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).slice(-1) : []
+  for (const rental of rentals) {
     const d = JSON.parse(rental.details || '{}') as { gpu?: string; location?: string; purpose?: unknown }
     const slot = /^vpc:(\d)$/.exec(rental.cf_url)?.[1]
     const via = slot ? `private tunnel midsentence-rent-${slot}, this machine's alone` : `temporary tunnel ${hostOf(rental.cf_url)}, this machine's alone`
