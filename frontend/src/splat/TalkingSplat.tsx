@@ -78,7 +78,7 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
     let renderer: THREE.WebGLRenderer | null = null
     let head: SplatHead | null = null
     let audio: AudioContext | null = null
-    let current: { line: Line; map: number[][]; start: number; src: AudioBufferSourceNode; gain: number } | null = null
+    let current: { line: Line; map: number[][]; start: number; src: AudioBufferSourceNode; gain: number; wide: number[] } | null = null
     let watch: ResizeObserver | null = null
     const box = stage.current!
     ;(async () => {
@@ -135,7 +135,12 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
           const opens = jaw < 0 ? [] : line.frames.map((f) => f[jaw]).sort((a, b) => a - b)
           const p95 = opens.length ? opens[Math.floor(opens.length * 0.95)] : 0
           const gain = p95 > 0.01 ? Math.min(MAX_GAIN, Math.max(1, (OPEN_TO * cap[idx('jawOpen')]) / p95)) : 1
-          const mine = { line, map: toIct(line.names, names), start, src, gain }
+          // Each mouth shape's wide moments in this line (95th percentile), for the curve below.
+          const wide = line.names.map((_, j) => {
+            const v = line.frames.map((f) => f[j]).sort((a, b) => a - b)
+            return Math.max(0.01, v[Math.floor(v.length * 0.95)] ?? 0)
+          })
+          const mine = { line, map: toIct(line.names, names), start, src, gain, wide }
           current = mine
           await new Promise<void>((done) => {
             src.onended = () => {
@@ -154,11 +159,19 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
         const t = (performance.now() - t0) / 1000
         for (let i = 0; i < weights.length; i++) weights[i] *= 0.7 // ease back to rest, then lay the line's frame on top
         if (current && audio) {
-          const k = Math.floor((audio.currentTime - current.start) * current.line.fps)
-          const f = current.line.frames[Math.max(0, Math.min(current.line.frames.length - 1, k))]
-          if (k >= 0 && f)
+          // Between two frames of the line (30 a second) the weights are blended, so the mouth does not step.
+          const at = (audio.currentTime - current.start) * current.line.fps
+          const last = current.line.frames.length - 1
+          const k = Math.max(0, Math.min(last, Math.floor(at)))
+          const f = current.line.frames[k]
+          const g = current.line.frames[Math.min(last, k + 1)]
+          const u = Math.max(0, Math.min(1, at - k))
+          if (at >= 0 && f)
             current.line.names.forEach((n, j) => {
-              const v = Math.max(0, f[j]) * (MOUTH.test(n) ? current!.gain * live.current.mouth : 1)
+              let v = Math.max(0, f[j] * (1 - u) + g[j] * u)
+              // The boost grows with the opening (user, 2026-12-14: "In" was said with the mouth full open): a small
+              // opening, against this line's wide moments, keeps most of its own size; the wide ones get the whole gain.
+              if (MOUTH.test(n)) v *= current!.gain * live.current.mouth * Math.pow(Math.min(1, v / current!.wide[j]), 0.7)
               for (const i of current!.map[j]) weights[i] = Math.max(weights[i], v)
             })
         }

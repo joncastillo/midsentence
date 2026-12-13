@@ -47,7 +47,7 @@ export class SplatHead {
     this.bias = corr ? Float32Array.from(corr.bias) : null;
     const cov = localCovariances(data.quat, data.scale, h.count);
     this.mesh = new SplatMesh(
-      { count: h.count, tri: data.tri, mean: data.mean, cov, color: data.color, opacity: neckFaded(data, model, this.tris, cov), sh1: data.sh1, filter3d: data.filter3d, dyn: data.dyn },
+      { count: h.count, tri: data.tri, mean: data.mean, cov, color: mouthCalmed(data, model.meta.parts), opacity: neckFaded(data, model, this.tris, cov), sh1: data.sh1, filter3d: data.filter3d, dyn: data.dyn },
       h.triangleCount,
     );
 
@@ -136,6 +136,40 @@ export class SplatHead {
  * the line (where the neck's skin ends in the training frames, found by eye on both rounds of her_v2) their opacity fades
  * to nothing over 1.5 cm, at rest (the neck hardly moves with the face).
  */
+/**
+ * MidSentence: the inside of the mouth is drawn in one tint (user, 2026-12-14: "dots like point clouds in front when she
+ * speaks"). The training clips almost never showed an open mouth, so the teeth, gums and mouth socket learnt a speckle of
+ * red, green and yellow points that shows whenever the mouth opens. Each point of those parts keeps its own brightness
+ * (they also paint the lower lip, and the inside's shadow) and takes most of the way the part's middle colour at that
+ * brightness: darkening them instead turned the lower lip and chin dark.
+ */
+const MOUTH_PARTS = new Set(["mouth_socket", "gums_tongue", "teeth"]);
+const MOUTH_CALM = 0.85;
+
+function mouthCalmed(data: SplatAvatar, parts: Record<string, { tris: [number, number] }>): Uint8Array {
+  const out = Uint8Array.from(data.color);
+  const c = data.color;
+  const lum = (i: number) => 0.3 * c[i * 3] + 0.59 * c[i * 3 + 1] + 0.11 * c[i * 3 + 2];
+  let at = 0;
+  for (const name of data.header.parts) {
+    const p = parts[name];
+    const from = at, to = at + (p ? p.tris[1] - p.tris[0] : 0);
+    at = to;
+    if (!MOUTH_PARTS.has(name)) continue;
+    const mine: number[] = [];
+    for (let i = 0; i < data.header.count; i++) if (data.tri[i] >= from && data.tri[i] < to) mine.push(i);
+    if (!mine.length) continue;
+    const mid = [0, 1, 2].map((k) => mine.map((i) => c[i * 3 + k]).sort((x, y) => x - y)[mine.length >> 1]);
+    const midLum = Math.max(1, 0.3 * mid[0] + 0.59 * mid[1] + 0.11 * mid[2]);
+    for (const i of mine) {
+      const k = lum(i) / midLum;
+      for (let ch = 0; ch < 3; ch++)
+        out[i * 3 + ch] = Math.round(Math.min(255, c[i * 3 + ch] * (1 - MOUTH_CALM) + mid[ch] * k * MOUTH_CALM));
+    }
+  }
+  return out;
+}
+
 const NECK_END_Y = -0.155;
 const NECK_FADE_M = 0.015;
 

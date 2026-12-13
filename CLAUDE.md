@@ -315,7 +315,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (a machine gets it with the companion's code: rented or updated after this). New clip sets are framed wider
   (`wide_guide` in Splat Studio's `h3_training_clips.py`: the whole head and hair, face a third of the width); her_v2's
   clips keep the old close-up. The neck fades out at its foot (`neckFaded` in `lsplat/splatHead.ts`), where the cut-outs ended and a band of coloured
-  dots showed in every round. The face's voice: the companion counts an interruption only when the worker hears it and resets pages when the worker
+  dots showed in every round. The inside of the mouth (teeth, gums, socket) takes one tint at each point's own brightness
+  (`mouthCalmed`; user, 2026-12-14: dots while speaking: training never saw an open mouth); the mouth's boost grows with
+  the opening (a small one like "In" keeps most of its own size) and the line's frames are blended (`TalkingSplat.tsx`). The face's voice: the companion counts an interruption only when the worker hears it and resets pages when the worker
   reconnects (`neural.py`; a page ahead of the count played no voice at all while her face moved). Never seen moving in a page. Seen in Chrome with a test companion; never on a phone
   or through the site's relay. Training was slow because LPIPS ran in float64 (likeness-metrics) on every step; the trainer
   now computes its training loss in float32 (`lpips_vgg_train`, 24 ms a step against about 550).
