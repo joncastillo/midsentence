@@ -1386,6 +1386,10 @@ export function Drill({
               )}
             </div>
             <div className="verdict-text">
+              {/* The question the scores are for (user, 2026-12-14), cut to two lines; the whole of it on hover. */}
+              <p className="verdict-question" title={question.text}>
+                {question.text}
+              </p>
               {result.passed && (
                 <span className="badge pass">
                   <Icon name="check" />

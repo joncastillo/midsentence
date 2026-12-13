@@ -3925,3 +3925,15 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 }
 @media (prefers-reduced-motion: reduce) { .splat-needs { animation: none; } }
 @media (max-width: 34em) { .splat-needs-text { display: none; } .splat-needs { padding: 4px 8px; } }
+
+/* The question at the top of the feedback card (user, 2026-12-14). */
+.feedback .verdict-question {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
