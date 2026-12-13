@@ -63,7 +63,7 @@ const HEDGES_TO_STOP = 3;
 const HARSH_TO_STOP = 2;
 const WORDS_FOR_OWNERSHIP = 60; // about 25 s of a story before "we" with no "I" counts
 const WORDS_FOR_PROOF = 110; // about 45 s with no number or result
-const NO_SMILE_WINDOWS = 10; // about 30 s of camera (3 s stretches) with no smile at all
+export const NO_SMILE_WINDOWS = 10; // about 30 s of camera (3 s stretches) with no smile at all
 // Two-word hedges are matched on the word and the one before it; single words on their own.
 const HEDGE_PAIRS: Record<string, string> = {
   "i think": "I think",

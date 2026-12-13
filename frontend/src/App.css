@@ -3751,3 +3751,4 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .advice-more summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); padding: 0.3rem 0; }
 .advice-more[open] summary { margin-bottom: var(--space-2); }
 @media (prefers-reduced-motion: reduce) { .mmap *, .mmap-lines path { animation: none !important; stroke-dashoffset: 0 !important; } }
+.sw-smile-arc { fill: none; stroke: var(--sw); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 6 5; animation: sw-march 0.8s linear infinite; }

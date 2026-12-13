@@ -107,7 +107,11 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   a crossed-out filler in a bubble by the mouth with its count (each new filler, 4 s). Orange, red once it piles up. Placed
   from the face found in the still picture by MediaPipe (`findHerFace` in `useFaceSignals.ts`, once a picture), else where a
   portrait's face usually is. Fillers and pace need the live coach, the rest the camera. Seen only in a test page with every
-  warning forced on over the default picture; never with a camera or voice, nor on a phone, where a crowded question keeps a
+  warning forced on over the default picture; never with a camera or voice, Since 2026-12-13 (user: "facial expressions
+  should be annotations within the video") also a dashed smile at the mouth when no smile is seen for a long while, and
+  what the coach stops an answer for is drawn in red for 8 s, with a short label for the word habits, in place of the
+  "Stopped for" line (which never went away).
+  nor on a phone, where a crowded question keeps a
   small picture of the interviewer (`.tightest`) and the drawings are small.
 - Bespoke Questions are written for the role, never from the resume (user, 2026-12-13): the writer (`generateQuestions` in
   `coach.ts`, `generate_questions` in `coach.py`) gets only the job description and the notes, so any candidate for that job
@@ -202,7 +206,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `Drill.tsx`): the microphone listens while she asks, about 0.35 s of you speaking stops her and the answer records from
   that open microphone; not duplex (she does not listen while she talks after that); never tried with a voice; since
   2026-12-13 (a question cut off on an iPhone by its own voice through the speaker) `cutInJudge` learns that voice's loud end
-  for 1.5 s from when sound starts and needs three times that, held 0.5 s (made-up levels only);
+  for 1.5 s from when sound starts and needs three times that, held 0.5 s (made-up levels only); with the live voice the
+  same judge listens on a copy of its microphone while a question is asked, instead of the duplex model's own hearing
+  (user, 2026-12-13: questions still cut off mid-sentence on a desktop);
   iPhone audio (`phoneAudio.ts`): `navigator.audioSession` back to playback after the microphone closes, the face's
   player then builds a fresh audio clock (`onMicClosed`) and any tap wakes a paused one (`onTap`) (the face's voice went silent after Answer; fix not yet heard on the phone); on a phone the
   interviewer's picture is at the top of the panel, small when the question is long, gone when even that does not fit

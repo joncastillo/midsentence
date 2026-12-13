@@ -13,6 +13,9 @@ export type StageWarningsState = {
   hands: Warn // a hand at the face
   fidget: Warn // hands busy
   posture: Warn
+  smile: Warn // no smile for a long while (camera on)
+  /** What the coach just stopped the answer for, in a few words, drawn on her for a few seconds (replaces a line of text). */
+  note?: string | null
   fast: number // stretches heard too fast so far
   fillerCount: number // fillers heard so far
   fillerWord?: string
@@ -70,6 +73,7 @@ export function StageWarnings({ stage, state }: { stage: RefObject<HTMLDivElemen
   const hands = useSteady(state.hands)
   const fidget = useSteady(state.fidget)
   const posture = useSteady(state.posture)
+  const smile = useSteady(state.smile, 0, 2500)
   const pace = useFresh(state.fast, 2)
   const fillers = useFresh(state.fillerCount, 3)
 
@@ -110,7 +114,7 @@ export function StageWarnings({ stage, state }: { stage: RefObject<HTMLDivElemen
     return () => (ro.disconnect(), el.removeEventListener('load', read, true))
   }, [stage])
 
-  if (!frame || !(eyes || hands || fidget || posture || pace || fillers)) return null
+  if (!frame || !(eyes || hands || fidget || posture || smile || pace || fillers || state.note)) return null
   const { map, w, h } = frame
   const P = (x: number, y: number) => map(x, y)
   const [fx0, fy0] = P(layout.face.x, layout.face.y)
@@ -166,6 +170,17 @@ export function StageWarnings({ stage, state }: { stage: RefObject<HTMLDivElemen
             </g>
           ))}
           {tag(cx, shoulderY + u * 0.9, 'Sit tall', posture)}
+        </g>
+      )}
+      {smile && (
+        <g className={`sw sw-smile ${smile}`}>
+          <path className="sw-smile-arc" d={`M ${mx - faceW * 0.2} ${my - faceH * 0.02} Q ${mx} ${my + faceH * 0.16} ${mx + faceW * 0.2} ${my - faceH * 0.02}`} />
+          {tag(mx, my + faceH * 0.22, 'Smile', smile)}
+        </g>
+      )}
+      {state.note && (
+        <g className="sw sw-note bad">
+          {tag(w / 2, Math.max(18, fy0 - faceH * 0.18), state.note, 'bad')}
         </g>
       )}
       {pace && (

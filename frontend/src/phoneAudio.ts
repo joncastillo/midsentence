@@ -84,11 +84,12 @@ export function keepRunning(audio: AudioContext): () => void {
  * voice coming back through the loudspeaker included (echo cancellation removes most of it). Calls `heard` once with the
  * open microphone, which the answer then records from; `stop()` closes it when nobody spoke.
  */
-export async function listenForCutIn(heard: (stream: MediaStream) => void): Promise<() => void> {
-  recording()
+export async function listenForCutIn(heard: (stream: MediaStream) => void, from?: MediaStream): Promise<() => void> {
+  // `from`: a microphone already open (the live voice's, cloned), so a phone is not asked for a second one.
+  if (!from) recording()
   let stream: MediaStream
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    stream = from ?? (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }))
   } catch {
     playback()
     return () => {}
@@ -116,7 +117,7 @@ export async function listenForCutIn(heard: (stream: MediaStream) => void): Prom
     if (spoke) heard(stream)
     else {
       stream.getTracks().forEach((t) => t.stop())
-      playback()
+      if (!from) playback()
     }
   }
   return () => finish(false)

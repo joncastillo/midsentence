@@ -22,7 +22,7 @@ import { AdviceVisual, type AdviceMap } from './AdviceVisual'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
 
-import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
+import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, NO_SMILE_WINDOWS, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
 /** With the live voice, a reply of hers this soon after your answer began is not taken as the end of it. */
 const EARLY_REPLY_MS = 6000
@@ -195,7 +195,16 @@ export function Drill({
   const coachingNow = useRef(coaching)
   coachingNow.current = coaching
   const [tally, setTally] = useState<Tally | null>(null)
-  const [stopped, setStopped] = useState<string | null>(null) // what she last stopped you for
+  // What the coach last stopped the answer for (or noted at its end), drawn on her for 8 s (user, 2026-12-13: annotations
+  // within the video, not a line of text that stayed).
+  const [stopped, setStoppedNow] = useState<Kind[] | null>(null)
+  const stopTimer = useRef(0)
+  const setStopped = (kinds: Kind[] | null) => {
+    clearTimeout(stopTimer.current)
+    setStoppedNow(kinds && kinds.length ? kinds : null)
+    if (kinds && kinds.length) stopTimer.current = window.setTimeout(() => setStoppedNow(null), 8000)
+  }
+  useEffect(() => () => clearTimeout(stopTimer.current), [])
   const [writing, setWriting] = useState(false) // the answer is typed instead of spoken
   const writingNow = useRef(false)
   writingNow.current = writing
@@ -460,7 +469,7 @@ export function Drill({
   const noted = (text: string) => {
     const notes = held.current.splice(0)
     if (!notes.length) return text
-    setStopped(`Noted during the answer (without the live voice the coach waits for the end of the turn): ${notes.map((n) => n.shown).join(' ')}`)
+    setStopped(notes.map((n) => n.kind)) // without the live voice the coach waits for the end of the turn
     return `A note from your live coach. ${notes.map((n) => n.say).join(' ')} ${text}`
   }
 
@@ -521,12 +530,22 @@ export function Drill({
     const listening = auto.current.handsFree && !writingNow.current
     const live = duplex.current
     if (live) {
-      // The live voice hears you while she asks: speaking starts the answer (she stops by herself), and her reply to
-      // your answer ("Thank you") is what ends it.
-      duplexHooks.current.onYou = (state) => {
-        if (state === 'started' && mine === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, live.stream.clone())
-      }
+      // While she asks, the live model's own hearing is not trusted to cut her off: through a computer's or a phone's
+      // speakers it hears her voice as someone talking (user, 2026-12-13: questions cut off mid-sentence, on a desktop
+      // too). The page's cut-in judge listens on a copy of the same microphone instead (it learns how loud her voice
+      // comes back first). Her reply to your answer ("Thank you") is still what ends it.
+      duplexHooks.current.onYou = () => {}
+      let stopCutLive: (() => void) | null = null
+      if (listening)
+        void listenForCutIn((stream) => {
+          if (mine !== turn.current || recorder.current || writingNow.current) return stream.getTracks().forEach((t) => t.stop())
+          void startAnswer(true, stream) // stops her too
+        }, live.stream.clone()).then((stop) => {
+          if (mine === turn.current) stopCutLive = stop
+          else stop()
+        })
       void say(spoken).then(() => {
+        stopCutLive?.()
         if (mine === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, live.stream.clone())
       })
       return
@@ -676,7 +695,7 @@ export function Drill({
       recorder.current.cancel()
       face.endAnswer()
       setPhase('ready')
-      setStopped(`Stopped for: ${v.shown}`)
+      setStopped([v.kind])
       const again = ++turn.current
       void say(`Let me stop you there. ${v.say} Let's try again. ${question.text}`).then(() => {
         if (again === turn.current) void startAnswer(true)
@@ -906,11 +925,15 @@ export function Drill({
   // pace need the live coach (they come from the stretches it transcribes).
   const camera = face.status === 'on'
   const topFiller = tally ? Object.entries(tally.heard).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined
+  const was = (k: Kind) => !!stopped?.includes(k) // what the coach just stopped for is drawn as well, in red
   const warnings: StageWarningsState = {
-    eyes: camera && face.live && !(face.live.facePresent && face.live.lookingAtCamera) ? 'warn' : null,
-    hands: camera && face.body?.touching ? 'warn' : null,
-    fidget: camera && face.body?.fidgeting ? 'warn' : null,
-    posture: camera && face.body?.seen && (face.body.slouching || face.body.tilted) ? (face.body.slouching && face.body.tilted ? 'bad' : 'warn') : null,
+    eyes: was('eyes') ? 'bad' : camera && face.live && !(face.live.facePresent && face.live.lookingAtCamera) ? 'warn' : null,
+    hands: was('hands') ? 'bad' : camera && face.body?.touching ? 'warn' : null,
+    fidget: was('fidget') ? 'bad' : camera && face.body?.fidgeting ? 'warn' : null,
+    posture: was('posture') ? 'bad' : camera && face.body?.seen && (face.body.slouching || face.body.tilted) ? (face.body.slouching && face.body.tilted ? 'bad' : 'warn') : null,
+    smile: was('warmth') ? 'bad' : camera && tally && !tally.smiled && tally.smileWindows >= NO_SMILE_WINDOWS - 3 ? (tally.smileWindows >= NO_SMILE_WINDOWS ? 'bad' : 'warn') : null,
+    // A label only for habits with no drawing of their own (the words: hedging, "we", no number, harsh words, fillers, pace).
+    note: stopped?.filter((k) => !['eyes', 'hands', 'fidget', 'posture', 'warmth'].includes(k)).map((k) => NUDGE[k].replace(/\.$/, '')).join(' / ') || null,
     fast: tally?.fast ?? 0,
     fillerCount: tally?.fillers ?? 0,
     fillerWord: topFiller,
@@ -1040,7 +1063,6 @@ export function Drill({
               </pre>
             )}
             {error && <p className="error" role="alert">{error}</p>}
-            {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">{stopped}</p>}
             {phase !== 'feedback' && !writing && (
               <div className="drill-actions">
                 {phase === 'ready' && !begun && (
@@ -1127,7 +1149,7 @@ export function Drill({
               <NeuralInterviewer autoStart off={!interviewerOn} />
             )}
             {/* The warnings, drawn on her while the answer is recorded (user, 2026-12-13: in place of the lights). */}
-            {phase === 'recording' && <StageWarnings stage={stageRef} state={warnings} />}
+            {(phase === 'recording' || (stopped && phase !== 'feedback')) && <StageWarnings stage={stageRef} state={warnings} />}
             {face.status === 'on' && (
               <>
                 <video ref={face.videoRef} className={`selfview ${hideMe ? 'is-hidden' : ''}`} muted playsInline />
