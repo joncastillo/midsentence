@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { InfoTip } from './InfoTip'
 import { WritersPanel, WritesWith } from './WritersPanel'
+import { VoicesPanel } from './VoicesPanel'
 import { PairBox } from './PairBox'
-import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
-import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
 import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
@@ -49,17 +48,6 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   const [looking, setLooking] = useState(false)
   const [address, setAddress] = useState(HERE)
   const [badAddress, setBadAddress] = useState(false)
-  const [ownVoice, setOwnVoice] = useState(browserVoiceWanted)
-  // The device's own voice, the last resort (user, 2026-12-12): chosen here, else the best English one it has.
-  const [voices, setVoices] = useState(deviceVoices)
-  const [deviceVoice, setDeviceVoiceNow] = useState(chosenDeviceVoice)
-  useEffect(() => {
-    if (typeof speechSynthesis === 'undefined') return
-    const fill = () => setVoices(deviceVoices())
-    speechSynthesis.addEventListener('voiceschanged', fill) // some browsers fill the list late
-    fill()
-    return () => speechSynthesis.removeEventListener('voiceschanged', fill)
-  }, [])
   const [sync, setSync] = useState(() => Number(localStorage.getItem('midsentence_lipsync_ms') ?? 0) || 0)
   const nudge = (by: number) => {
     const v = Math.max(-400, Math.min(400, sync + by))
@@ -528,6 +516,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           </button>
         </div>
         <WritersPanel />
+        <VoicesPanel />
         <PairBox onState={setPairing} />
         {team && team.companions.length > 0 && (
           <>
@@ -620,30 +609,6 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
             </button>
           </span>
         </div>
-        <label className="companion-voice">
-          <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
-          <span>Use Kokoro as fallback</span>
-          <InfoTip label="About Kokoro in the browser">
-            <p>When no companion gives the interviewer a voice, this browser makes it with Kokoro, the same voice the companion uses.</p>
-            <p>It is a 90 to 310 MB download, once. Where the device is too slow for it (most phones), the device's own voice speaks instead.</p>
-          </InfoTip>
-        </label>
-        {voices.length > 0 && (
-          <label className="device-voice">
-            <span>Device voice</span>
-            <select
-              value={voices.some((v) => v.uri === deviceVoice) ? deviceVoice : ''}
-              onChange={(e) => (setDeviceVoice(e.target.value), setDeviceVoiceNow(e.target.value))}
-            >
-              <option value="">Best available</option>
-              {voices.map((v) => (
-                <option key={v.uri} value={v.uri}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         {link.note && <p className="error" role="alert">{link.note}</p>}
       </div>
     </div>

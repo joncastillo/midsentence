@@ -5,6 +5,7 @@
 
 import { browserVoiceReady, loadBrowserVoice, sayInBrowser, stopBrowserVoice } from './kokoroVoice'
 import { companionSpeaks, sayOnCompanion, stopCompanionVoice } from './companionVoice'
+import { lineVoices } from '../voices'
 import { playback } from '../phoneAudio'
 
 const PREFERRED = [/Sonia/i, /Libby/i, /Google UK English Female/i, /Serena/i, /Kate/i, /Martha/i, /Stephanie/i, /Female/i]
@@ -67,18 +68,26 @@ export function stopSpeaking(): void {
  */
 export async function speak(text: string): Promise<void> {
   if (!text.trim()) return
-  // The companion's own voice first (a cloned Kokoro voice on that computer), when it is connected without a face.
-  if (companionSpeaks()) {
-    const left = await sayOnCompanion(text)
-    if (left === '') return
-    if (left !== null) text = left // it stopped answering part way: the rest another way
+  // In the order chosen in Companion settings (voices.ts; user, 2026-12-13); the first that can speak now does.
+  const order = lineVoices()
+  for (const k of order) {
+    if (k === 'companion' && companionSpeaks()) {
+      const left = await sayOnCompanion(text)
+      if (left === '') return
+      if (left !== null) text = left // it stopped answering part way: the rest another way
+    } else if (k === 'browser') {
+      if (browserVoiceReady()) {
+        if (canSpeak()) speechSynthesis.cancel()
+        if (await sayInBrowser(text)) return
+      } else loadBrowserVoice() // fetched in the background; another voice speaks until it is ready
+    } else if (k === 'system') return deviceSpeak(text)
   }
-  if (browserVoiceReady()) {
-    if (canSpeak()) speechSynthesis.cancel()
-    if (await sayInBrowser(text)) return
-  } else loadBrowserVoice() // fetched in the background; the device speaks until it is ready
+  // Every voice switched off or unable: the device's own speech still says it, so a question is never silent.
   return deviceSpeak(text)
 }
+
+/** One line in the device's own speech, whatever the order (the Hear it button in Companion settings). */
+export const sayOnDevice = (text: string) => deviceSpeak(text)
 
 function deviceSpeak(text: string): Promise<void> {
   if (!canSpeak()) return Promise.resolve()

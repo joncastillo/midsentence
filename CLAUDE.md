@@ -76,6 +76,13 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   key). `companionCoach` walks the order for every writing job and names who wrote (`writer` in attempt and advice). A pill's
   "Writes with" is a drop-down of that companion's Claude Code and Codex models; choosing one puts that writer first. The API
   route and the drag were tried with made-up data only; no real key has been used.
+- Voices (user, 2026-12-13; `voices.ts`, `VoicesPanel.tsx`, under Writers in Companion settings, kept on the device as
+  `ms.voiceorder`): Live voice (full duplex), Companion voice (the face's, or a text companion's cloned Kokoro), Kokoro in
+  this browser, Device voice, dragged into order; the first that can speak at that moment does (`speak()` walks
+  `lineVoices`; Practice uses the live voice only when nothing ranked above it can speak, `duplexFirst`). A tap opens the
+  voice's note, Hear it (a sample), Use this voice and, for the device, its voice list (the old Kokoro checkbox and device
+  voice list are gone; `ms.livevoice` and the Kokoro switch are kept in step). With the face connected the face still
+  speaks in its own voice. Seen in iPhone-size WebKit with no voice available; never heard.
 - (i) popups (`InfoTip.tsx`, a portal so a scrolling panel does not cut it): the companion address (with Default), lip sync,
   "Use Kokoro as fallback", the Writers, "Keep the GPU on", and the illustrated guide beside "Companions / model servers"
   (`CompanionGuide.tsx`; the start-up instructions moved there from Companion settings). Pill details are a card: kind badge,

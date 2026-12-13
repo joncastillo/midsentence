@@ -12,11 +12,13 @@ import { AdviceChat } from './AdviceChat'
 import { Marquee } from '../Marquee'
 
 const NO_TURNS: FollowUp[] = []
-import { speak, stopSpeaking, systemVoiceName } from './speak'
+import { canSpeak, speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
+import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
+import { companionSpeaks } from './companionVoice'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
@@ -402,7 +404,13 @@ export function Drill({
   // Live voice (user, 2026-12-12): the full-duplex model on the companion, offered only where the card holds it beside her
   // face (a rented 32 GB card or larger). The microphone then stays open and she hears you while she talks.
   const duplexReady = !!link.duplex?.running
-  const [liveVoice, setLiveVoice] = useState(() => localStorage.getItem('ms.livevoice') !== 'off')
+  // On, and no voice ranked above it in Companion settings able to speak (voices.ts; user, 2026-12-13).
+  const voices = useVoiceOrder()
+  const liveVoice = duplexFirst({ duplex: true, companion: !!link.face || companionSpeaks(), browser: browserVoiceReady(), system: canSpeak() }, voices)
+  const setLiveVoice = (on: boolean) => {
+    const rest = voices.order.filter((k) => k !== 'duplex')
+    saveVoiceOrder({ order: on ? ['duplex', ...rest] : voices.order, off: on ? voices.off.filter((k) => k !== 'duplex') : [...voices.off, 'duplex'] })
+  }
   const duplexWanted = liveVoice && duplexReady
   const duplex = useRef<DuplexSession | null>(null)
   const answerFrom = useRef(0) // when the current answer began recording
@@ -1178,10 +1186,7 @@ export function Drill({
                 type="checkbox"
                 checked={duplexReady && liveVoice}
                 disabled={writing || !duplexReady}
-                onChange={(e) => {
-                  setLiveVoice(e.target.checked)
-                  localStorage.setItem('ms.livevoice', e.target.checked ? 'on' : 'off')
-                }}
+                onChange={(e) => setLiveVoice(e.target.checked)}
               />
               {/* While a rented machine's duplex model is still loading, say so (user, 2026-12-12: it read "needs a rented GPU"). */}
               <span>Live voice{duplexReady || (link.duplex?.chosen && link.duplex.chosen !== 'none') ? `: ${duplexText(link.duplex)}` : ': off (needs a rented GPU)'}</span>
