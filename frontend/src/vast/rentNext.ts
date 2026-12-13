@@ -1,4 +1,5 @@
 import { api, type Offer, type RentalStatus } from '../api'
+import { bestOffer, describeFilter, type OfferFilter } from './offerFilter'
 
 /** The site's answer when the chosen machine was taken before it could be rented (hosted/src/rent.ts). */
 const GONE = /no longer (on offer|listed)/i
@@ -18,6 +19,7 @@ export async function rentOrNext(
   confirmed: boolean,
   job: RentTry,
   onTry: (offer: Offer, attempt: number) => void,
+  filter: OfferFilter = { country: '', gpu: '' },
 ): Promise<RentalStatus | null> {
   const tried = new Set<string>()
   let offer: Offer | null = first
@@ -26,8 +28,10 @@ export async function rentOrNext(
     if (!offer) {
       const fresh = await api.offers(size)
       if (job.cancelled) return null
-      offer = fresh.offers.find((o) => o.eligible && !tried.has(o.key)) ?? null
-      if (!offer) throw new Error('The machine was taken, and no other server fits the limits right now. Try again in a few minutes.')
+      // The next best is chosen within the same country and GPU filters.
+      offer = bestOffer(fresh.offers, filter, tried)
+      const within = describeFilter(filter)
+      if (!offer) throw new Error(`The machine was taken, and no other server${within ? ` (${within})` : ''} fits the limits right now. Try again in a few minutes.`)
     }
     tried.add(offer.key)
     onTry(offer, attempt)

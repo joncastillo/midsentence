@@ -530,6 +530,8 @@ host sat at "installing") goes the same way. Hosts in mainland China are never r
 The speed test's minimum stays 400 Mb/s (user, 2026-12-12: a host must deliver the speed it lists); Ultra (`large`, about
 82 GB to download) needs 730 Mb/s, both listed and measured (`min_mbps` in `CARDS`, applied by `loadSettings` when a size is given). Until the
 first report the status asks Vast at most once a minute (`checkStarting`) and says "loading the system image".
+Country and GPU filters (user, 2026-12-13; `vast/offerFilter.tsx`, kept on the device): both rent views offer them, the
+lists filled from the offers when the dialog opens; "find best" and the next-best after a taken machine choose only within them.
 The rent dialog's simple view (user, 2026-12-12): Interviewer duplex model (None, Normal, Max, Ultra; card names hidden),
 "Automatically find best GPU server", then Rent it; the limits and offer list sit under Advanced settings (`ms.rentadv`).
 The size goes with each request (`?size=`, `size` in the rent body) and is kept in the rental's details for its companion. Rent defaults since 2026-12-12 (`DEFAULTS` in `rent.ts`): on demand only (user, 2026-12-12: the site never searches for

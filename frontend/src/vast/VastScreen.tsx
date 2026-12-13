@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal } from '../Modal'
 import { api, usd, type Blocked, type HistoryRow, type Offer, type OffersResponse, type RentalStatus } from '../api'
 import { rentOrNext, type RentTry } from './rentNext'
+import { FilterBar, passes, rememberChoices, useOfferFilter } from './offerFilter'
 import { HistoryChart, OfferChart } from './charts'
 
 type SortKey = 'est_session_cost' | 'rate' | 'inet_down' | 'reliability' | 'gpu_name' | 'country' | 'inet_down_cost' | 'inet_up_cost' | 'storage_cost'
@@ -40,6 +41,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<null | { offer: Offer; speedtestOnly: boolean }>(null)
+  const [filter, setFilter] = useOfferFilter()
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -47,6 +49,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
     try {
       const [o, h, b] = await Promise.all([api.offers(size), api.history(), api.blocklist()])
       setData(o)
+      rememberChoices(o.offers)
       setHistory(h)
       setBlocked(b)
     } catch (e) {
@@ -68,7 +71,8 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
   const shownHistory = useMemo(() => (cards ? history.filter((h) => cards.includes(h.gpu_name)) : history), [history, cards])
 
   const offers = useMemo(() => data?.offers ?? [], [data])
-  const eligible = useMemo(() => offers.filter((o) => o.eligible), [offers])
+  // Within the site's limits and the country and GPU filters: the best of these is the one chosen.
+  const eligible = useMemo(() => offers.filter((o) => o.eligible && passes(o, filter)), [offers, filter])
   const top = eligible[0] ?? null
   const chosen = offers.find((o) => o.key === selected) ?? top
   const rows = useMemo(() => {
@@ -105,7 +109,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
       const s = await rentOrNext(offer, size, confirmed, mine, (o, n) => {
         setSelected(o.key)
         if (n > 1) setTrying(`That machine was taken. Trying the next best: ${usd(o.rate, 2)} an hour, in ${o.geolocation || 'an unnamed place'} (try ${n}).`)
-      })
+      }, filter)
       if (job.current !== mine) return
       setConfirm(null)
       if (s) onStatus(s)
@@ -145,8 +149,9 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
         <button onClick={() => void refresh()} disabled={loading}>
           {loading ? 'Fetching...' : 'Refresh offers'}
         </button>
+        <FilterBar filter={filter} onChange={(f) => (setFilter(f), setSelected(null))} />
         <span className="muted">
-          {data ? `${eligible.length} of ${offers.length} offers within limits | fetched ${new Date(data.fetched_at).toLocaleTimeString()}` : ''}
+          {data ? `${eligible.length} of ${offers.length} offers within limits and filters | fetched ${new Date(data.fetched_at).toLocaleTimeString()}` : ''}
         </span>
         {data?.dry_run && <span className="badge">Dry run: recorded offers, nothing is rented</span>}
       </div>
@@ -260,7 +265,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
             </thead>
             <tbody>
               {rows.slice(0, 150).map((o) => (
-                <tr key={o.key} className={`${o.key === chosen?.key ? 'selected' : ''} ${o.eligible ? '' : 'excluded'}`} onClick={() => setSelected(o.key)}>
+                <tr key={o.key} className={`${o.key === chosen?.key ? 'selected' : ''} ${o.eligible && passes(o, filter) ? '' : 'excluded'}`} onClick={() => setSelected(o.key)}>
                   <td>{o.gpu_name}</td>
                   <td title={o.geolocation ?? 'Region unknown'}>
                     {/^[A-Z]{2}$/.test(o.country) ? <span className={`fi fi-${o.country.toLowerCase()} flag`} role="img" aria-label={o.geolocation ?? o.country} /> : <span className="muted">?</span>}

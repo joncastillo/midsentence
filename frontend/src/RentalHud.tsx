@@ -5,6 +5,7 @@ import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, t
 import { Icon } from './Icons'
 import { VastScreen } from './vast/VastScreen'
 import { rentOrNext, type RentTry } from './vast/rentNext'
+import { bestOffer, describeFilter, FilterBar, rememberChoices, useOfferFilter } from './vast/offerFilter'
 
 const PHASE_LABEL: Record<string, string> = {
   creating: 'Creating instance',
@@ -498,6 +499,12 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
   const [found, setFound] = useState<Offer | null>(null)
   const [state, setState] = useState<'idle' | 'finding' | 'renting'>('idle')
   const [note, setNote] = useState<string | null>(null)
+  const [filter, setFilter] = useOfferFilter()
+  // The country and GPU lists come from the offers: fetched quietly when the dialog opens and when the size changes, so
+  // the drop-downs are filled before the first search (they were empty until then).
+  useEffect(() => {
+    void api.offers(size).then((o) => rememberChoices(o.offers)).catch(() => {})
+  }, [size])
   // `andRent`: the second button rents the best match at once (user, 2026-12-12); the limits are still checked by the site.
   const find = (andRent = false) => {
     setState('finding')
@@ -506,10 +513,12 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
     api
       .offers(size)
       .then((o) => {
-        const best = o.offers.find((x) => x.eligible) ?? null
+        rememberChoices(o.offers)
+        const best = bestOffer(o.offers, filter)
         setFound(best)
         onFound(o, best?.key ?? null)
-        if (!best) return void (setNote('No server fits the limits right now. Try again in a few minutes, or look under Advanced settings.'), setState('idle'))
+        const within = describeFilter(filter)
+        if (!best) return void (setNote(`No server${within ? ` (${within})` : ''} fits the limits right now. Try again in a few minutes, change the filters, or look under Advanced settings.`), setState('idle'))
         if (andRent) return rent(best)
         setState('idle')
       })
@@ -529,7 +538,7 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
     rentOrNext(offer, size, true, mine, (o, n) => {
       setFound(o)
       setTrying(n > 1 ? `That machine was taken. Trying the next best: ${usd(o.rate, 2)} an hour, in ${o.geolocation || 'an unnamed place'} (try ${n}).` : null)
-    })
+    }, filter)
       .then((s) => {
         if (job.current !== mine) return
         job.current = null
@@ -567,6 +576,7 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
           ? 'The interviewer waits for you to finish and cannot be interrupted.'
           : 'You and the interviewer can talk over each other, as in a real conversation.'}
       </p>
+      <FilterBar filter={filter} disabled={busy || state !== 'idle'} onChange={(f) => (setFilter(f), setFound(null), setNote(null))} />
       <div className="rent-quick-buttons">
         <button disabled={busy || state !== 'idle'} onClick={() => find()}>
           {state === 'finding' && !found ? 'Finding...' : 'Automatically find best GPU server'}
