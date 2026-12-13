@@ -7,7 +7,7 @@
 //   scene.add(avatar.object);
 import * as THREE from "three";
 import type { IctModel } from "./ict";
-import { allocFrames, localCovariances, triangleFrames, type TriangleFrames } from "./binding";
+import { allocFrames, localCovariances, placeGaussians, triangleFrames, type TriangleFrames } from "./binding";
 import { boundTriangles, parseAvatar, type SplatAvatar } from "./format";
 import { SplatMesh } from "./splatRenderer";
 
@@ -45,8 +45,9 @@ export class SplatHead {
     const corr = h.expressionCorrection;
     this.gain = corr ? Float32Array.from(corr.gain) : null;
     this.bias = corr ? Float32Array.from(corr.bias) : null;
+    const cov = localCovariances(data.quat, data.scale, h.count);
     this.mesh = new SplatMesh(
-      { count: h.count, tri: data.tri, mean: data.mean, cov: localCovariances(data.quat, data.scale, h.count), color: data.color, opacity: data.opacity, sh1: data.sh1, filter3d: data.filter3d, dyn: data.dyn },
+      { count: h.count, tri: data.tri, mean: data.mean, cov, color: data.color, opacity: neckFaded(data, model, this.tris, cov), sh1: data.sh1, filter3d: data.filter3d, dyn: data.dyn },
       h.triangleCount,
     );
 
@@ -126,4 +127,30 @@ export class SplatHead {
     this.mesh.dispose();
   }
 
+}
+
+/**
+ * MidSentence: the neck fades out where the training cut-outs ended (user, 2026-12-13: "a multicolor necklace" at the
+ * neck, in round 1 and round 2). The points at the foot of the neck, where the training frames' cut-outs ended, were barely
+ * seen in training and take most of their colour from the viewing angle, which shows as a band of coloured dots. Below
+ * the line (where the neck's skin ends in the training frames, found by eye on both rounds of her_v2) their opacity fades
+ * to nothing over 1.5 cm, at rest (the neck hardly moves with the face).
+ */
+const NECK_END_Y = -0.155;
+const NECK_FADE_M = 0.015;
+
+function neckFaded(data: SplatAvatar, model: IctModel, tris: Uint32Array, cov: Float32Array): Uint8Array {
+  const n = data.header.count;
+  const positions = new Float32Array(model.nV * 3);
+  model.evaluate(new Float32Array(model.nE), positions);
+  const frames = allocFrames(data.header.triangleCount);
+  triangleFrames(positions, tris, frames);
+  const mean = new Float32Array(n * 3);
+  placeGaussians({ count: n, tri: data.tri, mean: data.mean, cov }, frames, mean, new Float32Array(n * 6));
+  const out = Uint8Array.from(data.opacity);
+  for (let i = 0; i < n; i++) {
+    const below = NECK_END_Y - mean[i * 3 + 1];
+    if (below > 0) out[i] = Math.round(out[i] * Math.max(0, 1 - below / NECK_FADE_M));
+  }
+  return out;
 }
