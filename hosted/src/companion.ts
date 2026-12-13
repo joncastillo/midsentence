@@ -107,7 +107,9 @@ const NAME_MAX = 40
 const cleanName = (v: unknown) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
 async function namesOf(env: Env, holder: string): Promise<Map<string, string>> {
   if (!holder) return new Map()
-  const rows = (await env.DB.prepare('SELECT key, value FROM midsentence_settings WHERE key LIKE ?').bind(`cname:${holder}:%`).all<{ key: string; value: string }>()).results ?? []
+  // A range, not LIKE: D1 refuses a LIKE pattern over 50 bytes, and the holder alone is 64 (2026-12-13: every pill vanished).
+  // ';' is the character after ':', so this is every key starting `cname:<holder>:`.
+  const rows = (await env.DB.prepare('SELECT key, value FROM midsentence_settings WHERE key >= ? AND key < ?').bind(`cname:${holder}:`, `cname:${holder};`).all<{ key: string; value: string }>()).results ?? []
   return new Map(rows.map((r) => [r.key, r.value]))
 }
 /** The name and short form a companion is shown with: the member's own, else the host's, else the default. */

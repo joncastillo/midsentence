@@ -948,7 +948,9 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   generated._basis = { ...generated._basis, [`${sectionId}/${groupId}`]: await basisOf(profile) }
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
   // The advice kept for this group's replaced questions goes with them.
-  await env.DB.prepare("DELETE FROM midsentence_advice WHERE user_id = ? AND question_key LIKE ? ESCAPE '!'").bind(user.id, `${sectionId}/${groupId}/`.replace(/[!%_]/g, '!$&') + '%').run()
+  // A prefix compare, not LIKE: D1 refuses LIKE patterns over 50 bytes.
+  const prefix = `${sectionId}/${groupId}/`
+  await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ? AND substr(question_key, 1, ?) = ?').bind(user.id, prefix.length, prefix).run()
   return json({ questions, written_by: writtenBy, ...(writtenBy === 'llama' ? { fallback_reason: why } : {}) })
 }
 
