@@ -487,8 +487,19 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
             <p className="muted">None running.</p>
           )}
           {/* Renting starts here (user, 2026-12-13: "Rent GPU should be inside (+)"); the dialog is RentalHud's. */}
-          <button type="button" className="add-rent" disabled={!!link.face} title={link.face ? 'Disconnect the face first: it comes from one place at a time.' : 'Rent a GPU server for the face and the live voice'} onClick={() => (setAdding(false), window.dispatchEvent(new Event('ms:rent')))}>
-            <Icon name="server" /> Rent a GPU
+          {/* The face comes from one machine at a time. It was a disabled button with the reason only on hover, which a phone
+              never shows (user, 2026-12-13: "rent a gpu is disabled"): now the button unloads this PC's face first and says so. */}
+          <button
+            type="button"
+            className="add-rent"
+            title="Rent a GPU server for the face and the live voice"
+            onClick={() => {
+              if (link.face) sleepFace() // only the face: Claude Code on the PC goes on writing
+              setAdding(false)
+              window.dispatchEvent(new Event('ms:rent'))
+            }}
+          >
+            <Icon name="server" /> {link.face ? 'Unload the face here and rent a GPU' : 'Rent a GPU'}
           </button>
           <strong>This PC or another computer</strong>
           <p className="muted install-note">Paste into a terminal there. It checks the memory, the graphics card and whether Claude Code or Codex is signed in (asking which to use when both are), then installs and starts a companion that connects by itself.</p>
