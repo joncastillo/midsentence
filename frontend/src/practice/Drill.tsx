@@ -14,7 +14,7 @@ import { Marquee } from '../Marquee'
 const NO_TURNS: FollowUp[] = []
 import { canSpeak, speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
-import { useFaceSignals } from './useFaceSignals'
+import { chosenCamera, listCameras, setChosenCamera, useFaceSignals } from './useFaceSignals'
 import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
 import { Modal } from '../Modal'
@@ -1222,6 +1222,7 @@ export function Drill({
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />
               <span>Camera: eyes, posture, hands</span>
             </label>
+            <CameraPick on={face.status === 'on'} restart={() => (face.disable(), void face.enable())} />
             {face.status === 'blocked' && <p className="muted small-text">The camera is blocked or in use by another app.</p>}
             {face.status === 'unsupported' && <p className="muted small-text">Camera tips are not available in this browser.</p>}
             <div className="actions">
@@ -1423,5 +1424,41 @@ export function Drill({
         </section>
       )}
     </div>
+  )
+}
+
+/**
+ * Which camera, when there is more than one (user, 2026-12-13: NVIDIA Broadcast's eye contact is a camera of its own,
+ * "Camera (NVIDIA Broadcast)", and the page took the plain webcam). Kept on this device; the camera restarts on a change.
+ */
+function CameraPick({ on, restart }: { on: boolean; restart: () => void }) {
+  const [cams, setCams] = useState<{ id: string; label: string }[]>([])
+  const [pick, setPick] = useState(chosenCamera)
+  useEffect(() => {
+    const read = () => void listCameras().then(setCams)
+    read()
+    navigator.mediaDevices?.addEventListener?.('devicechange', read)
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', read)
+  }, [on]) // names appear once the camera is allowed
+  if (cams.length < 2) return null
+  return (
+    <label className="handsfree camera-pick" title="Effects such as NVIDIA Broadcast's eye contact come as a camera of their own. With one, the eye check sees the corrected eyes.">
+      <span>Camera</span>
+      <select
+        value={cams.some((c) => c.id === pick) ? pick : ''}
+        onChange={(e) => {
+          setChosenCamera(e.target.value)
+          setPick(e.target.value)
+          if (on) restart()
+        }}
+      >
+        <option value="">Default</option>
+        {cams.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }

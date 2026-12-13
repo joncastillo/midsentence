@@ -148,6 +148,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   question may carry `code` (shown in a monospace block on the question screen and in Advice, never read aloud; the face is
   hidden on such a question; the coach and the advice get it through `withCode`). Seen once with Llama on a local copy
   (four Find the bug questions, all with C++). `coach.py` in the PC app does not write `code`.
+- **Camera choice** (user, 2026-12-13: NVIDIA Broadcast's eye contact did not reach the page): Options shows a Camera
+  drop-down when the browser lists more than one (`CameraPick` in `Drill.tsx`, `ms.camera`, `listCameras` in
+  `useFaceSignals.ts`); an effect camera such as "Camera (NVIDIA Broadcast)" can be picked, and the eye check then sees the
+  corrected eyes. A camera that is gone falls back to the default. Not tried with Broadcast.
 - **Posture and hands** (`practice/bodyMetrics.ts`, MediaPipe pose and hand models beside the face model, every 250 ms):
   sinking against your own first three seconds, shoulder tilt, a hand at the face, busy hands, hands in view. Their notes
   join the face notes sent with an attempt (the server shows three) and feed the live coach. Thresholds are guesses; tried

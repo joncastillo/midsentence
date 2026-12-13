@@ -146,10 +146,12 @@ export function useFaceSignals(): {
 
     let stream: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-      })
+      // The camera chosen in Options (user, 2026-12-13: NVIDIA Broadcast's camera is a separate one), else the default.
+      const chosen = chosenCamera()
+      const video = { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }
+      stream = await navigator.mediaDevices
+        .getUserMedia({ audio: false, video: chosen ? { ...video, deviceId: { exact: chosen } } : video })
+        .catch((e) => (chosen ? navigator.mediaDevices.getUserMedia({ audio: false, video }) : Promise.reject(e))) // unplugged: the default
     } catch (err) {
       if (!stale()) setStatus(cameraErrorStatus(err))
       return
@@ -386,4 +388,14 @@ export async function findHerFace(img: HTMLImageElement): Promise<HerLayout | nu
     mouth: { x: (found[61].x + found[291].x) / 2, y: (found[13].y + found[14].y) / 2 },
     face: box([10, 152, 234, 454]),
   }
+}
+
+/** The camera picked in Options on this device (its deviceId), or '' for the browser's default. */
+const CAMERA_KEY = 'ms.camera'
+export const chosenCamera = () => localStorage.getItem(CAMERA_KEY) ?? ''
+export const setChosenCamera = (id: string) => (id ? localStorage.setItem(CAMERA_KEY, id) : localStorage.removeItem(CAMERA_KEY))
+/** The cameras the browser lists; their names only once the page has been allowed a camera. */
+export async function listCameras(): Promise<{ id: string; label: string }[]> {
+  const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])
+  return (all ?? []).filter((d) => d.kind === 'videoinput' && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }))
 }
