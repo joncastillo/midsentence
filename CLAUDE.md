@@ -84,8 +84,14 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - "Could you repeat that?" (user, 2026-12-13; `hosted/src/repeat.ts`, copy in `practice/repeatAsk.ts`): a short reply asking
   to repeat or rephrase is not scored or kept; the attempt answers `repeat` and the page asks the same question again as the
   same round, also for follow-ups. The interviewer's instructions (`INTERVIEWER`, `session.py`) say the same.
-- On a phone the signal lights are a strip at the top of the screen by the camera (portal, `.lights-top`), and a crowded
-  question keeps a small picture of the interviewer instead of none (`.tightest`).
+- Warnings drawn on the interviewer while an answer is recorded (user, 2026-12-13; `practice/StageWarnings.tsx`) replace
+  the row of signal lights: dashed boxes on the face's eyes ("Eyes drifting"), orange hands on the shoulders (a hand at the
+  face, busy hands), rising arrows on the shoulders (sinking or tilted), a speedometer in the red (each fast stretch, 4 s),
+  a crossed-out filler in a bubble by the mouth with its count (each new filler, 4 s). Orange, red once it piles up. Placed
+  from the face found in the still picture by MediaPipe (`findHerFace` in `useFaceSignals.ts`, once a picture), else where a
+  portrait's face usually is. Fillers and pace need the live coach, the rest the camera. Seen only in a test page with every
+  warning forced on over the default picture; never with a camera or voice, nor on a phone, where a crowded question keeps a
+  small picture of the interviewer (`.tightest`) and the drawings are small.
 - Bespoke Questions are written for the role, never from the resume (user, 2026-12-13): the writer (`generateQuestions` in
   `coach.ts`, `generate_questions` in `coach.py`) gets only the job description and the notes, so any candidate for that job
   could be asked them, and each is short and direct (one or two sentences, under about 30 words). The follow-ups after an
@@ -210,7 +216,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   coloured by score, with a small microphone (spoken) or pencil (written) inside; a node opens that answer. A branch
   with more attempts than fit is dragged sideways (mouse or finger) and opens at the newest. Seen only with made-up answers.
 - **Practice question screen**: two panels (`.drill-swipe`): the question (centred on a wide screen: the question, her face
-  in the middle, signal lights, button; no picture strip since the question's picture is the window's background; user, 2026-12-11; signal lights for fillers, pace,
+  in the middle (with the drawn warnings), button; no picture strip since the question's picture is the window's background; user, 2026-12-11; once signal lights for fillers, pace,
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
   sit side by side, swiped between, each sized to the room left (`--drill-h`) so nothing scrolls. Advice is spoken after a
   written answer too. Lip sync can be nudged per device (`midsentence_lipsync_ms`, companion box).
@@ -541,7 +547,7 @@ taglines, no introductory blurbs under page titles ("cheesy"), no gradients, no 
 
 Say so when relevant; do not describe these as working.
 
-- The two-panel question screen on a real phone (seen in iPhone-size WebKit only, before Start), the signal lights with a
+- The two-panel question screen on a real phone (seen in iPhone-size WebKit only, before Start), the drawn warnings with a
   real voice or camera, the lip-sync nudge, and the iPhone hearing fix (noise-following silence detection).
 - An interview being saved at its end (routes tried with curl only).
 - The companion starting the real ComfyUI (stand-in only) and a Fish voice heard through her face (tried: a real search,

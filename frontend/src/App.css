@@ -3625,3 +3625,30 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
   background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-1); }
 .lights.lights-top .light { flex-direction: row; justify-content: center; gap: 0.3rem; padding: 0.3rem 0; font-size: 0.6875rem; }
 .lights.lights-top .light i { width: 0.65rem; height: 0.65rem; }
+
+/* Warnings drawn on the interviewer while the candidate answers (StageWarnings.tsx; user, 2026-12-13). Orange, red once
+   the habit piles up. */
+.drill-stage { position: relative; }
+.stage-warnings { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: visible; }
+.stage-warnings .sw { --sw: var(--accent); animation: sw-in 0.25s var(--ease, ease-out) both; }
+.stage-warnings .sw.bad { --sw: var(--bad); }
+@keyframes sw-in { from { opacity: 0; } to { opacity: 1; } } /* opacity only: a CSS transform would replace the SVG one that places it */
+.sw-eyes rect { fill: color-mix(in srgb, var(--sw) 14%, transparent); stroke: var(--sw); stroke-width: 2.5; stroke-dasharray: 7 4;
+  animation: sw-march 0.8s linear infinite; }
+@keyframes sw-march { to { stroke-dashoffset: -11; } }
+.sw-hand rect { fill: var(--sw); stroke: color-mix(in srgb, var(--sw) 60%, black); stroke-width: 0.8; }
+.sw-hands g g { animation: sw-wave 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes sw-wave { 50% { rotate: 8deg; } }
+.sw-chevron { fill: none; stroke: var(--sw); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; animation: sw-rise 1.2s ease-in-out infinite; }
+@keyframes sw-rise { 0% { opacity: 0.15; translate: 0 6px; } 50% { opacity: 1; } 100% { opacity: 0.15; translate: 0 -6px; } }
+.sw-dial { fill: none; stroke: color-mix(in srgb, var(--sw) 35%, transparent); stroke-width: 6; }
+.sw-dial-red { fill: none; stroke: var(--sw); stroke-width: 6; }
+.sw-needle { stroke: var(--sw); stroke-width: 3.5; stroke-linecap: round; transform-origin: 0 0; animation: sw-shake 0.35s ease-in-out infinite alternate; }
+@keyframes sw-shake { from { rotate: -4deg; } to { rotate: 3deg; } }
+.sw-hub { fill: var(--sw); }
+.sw-bubble { fill: var(--on-graphic); stroke: var(--sw); stroke-width: 2.5; }
+.sw-um { fill: var(--sw); font-weight: 800; font-family: var(--font-sans, inherit); }
+.sw-strike { stroke: var(--sw); stroke-width: 3.5; stroke-linecap: round; }
+.sw-count { fill: var(--sw); font-weight: 800; paint-order: stroke; stroke: var(--on-graphic); stroke-width: 3px; }
+.sw-tag text { fill: var(--on-graphic); font-size: 13px; font-weight: 800; letter-spacing: 0.02em; paint-order: stroke; stroke: var(--sw); stroke-width: 5px; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .stage-warnings * { animation: none !important; } }

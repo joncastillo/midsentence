@@ -2,7 +2,6 @@ import { Panes } from '../Panes'
 import { listenForCutIn, playback, recording } from '../phoneAudio'
 import { openDuplex, PRACTICE_INSTRUCTIONS, type DuplexSession } from './duplexSession'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
-import { createPortal } from 'react-dom'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
@@ -17,6 +16,7 @@ import { speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
 import { wantsRepeat } from './repeatAsk'
+import { StageWarnings, type StageWarningsState } from './StageWarnings'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
@@ -322,14 +322,7 @@ export function Drill({
     }
   }, [])
   const [typed, setTyped] = useState('')
-  // A phone: the signal lights move to the top of the screen, next to the camera.
-  const [phoneTop, setPhoneTop] = useState(() => matchMedia('(max-width: 44.99em)').matches)
-  useEffect(() => {
-    const q = matchMedia('(max-width: 44.99em)')
-    const on = () => setPhoneTop(q.matches)
-    q.addEventListener('change', on)
-    return () => q.removeEventListener('change', on)
-  }, [])
+  const stageRef = useRef<HTMLDivElement>(null)
   const scoreWritten = async () => {
     recorder.current?.cancel()
     turn.current++ // a microphone about to open by itself stays shut
@@ -899,18 +892,19 @@ export function Drill({
   }
 
   const [lo, hi] = question.target_seconds
-  // Lights under her picture: grey = not being watched, green = fine, amber = drifting, red = piling up.
-  type Light = { label: string; state: 'off' | 'ok' | 'warn' | 'bad'; title: string }
+  // What is drawn on her while the answer is recorded (StageWarnings.tsx). Camera ones need the camera on; fillers and
+  // pace need the live coach (they come from the stretches it transcribes).
   const camera = face.status === 'on'
-  const needCoach = 'Turn on Live coach in Options to watch this while you speak'
-  const needCamera = 'Turn on the camera in Options to watch this'
-  const lights: Light[] = [
-    { label: 'Fillers', state: tally ? (tally.fillers >= 3 ? 'bad' : tally.fillers ? 'warn' : 'ok') : 'off', title: tally ? `${tally.fillers} so far` : needCoach },
-    { label: 'Pace', state: tally ? (tally.fast >= 2 ? 'bad' : tally.fast ? 'warn' : 'ok') : 'off', title: tally ? (tally.fast ? 'A little fast' : 'Steady') : needCoach },
-    { label: 'Eyes', state: camera && face.live ? (face.live.facePresent && face.live.lookingAtCamera ? 'ok' : 'warn') : 'off', title: camera ? 'Looking at the camera' : needCamera },
-    { label: 'Posture', state: camera && face.body?.seen ? (face.body.slouching && face.body.tilted ? 'bad' : face.body.slouching || face.body.tilted ? 'warn' : 'ok') : 'off', title: !camera ? needCamera : face.body && !face.body.seen ? 'Shoulders out of view: sit further back' : face.body?.slouching ? 'Sinking: sit back up' : face.body?.tilted ? 'Shoulders tilted: square them to the camera' : 'Sitting tall' },
-    { label: 'Hands', state: camera && face.body ? (face.body.touching ? 'warn' : 'ok') : 'off', title: camera ? 'Hands away from your face' : needCamera },
-  ]
+  const topFiller = tally ? Object.entries(tally.heard).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined
+  const warnings: StageWarningsState = {
+    eyes: camera && face.live && !(face.live.facePresent && face.live.lookingAtCamera) ? 'warn' : null,
+    hands: camera && face.body?.touching ? 'warn' : null,
+    fidget: camera && face.body?.fidgeting ? 'warn' : null,
+    posture: camera && face.body?.seen && (face.body.slouching || face.body.tilted) ? (face.body.slouching && face.body.tilted ? 'bad' : 'warn') : null,
+    fast: tally?.fast ?? 0,
+    fillerCount: tally?.fillers ?? 0,
+    fillerWord: topFiller,
+  }
   // Phones: a swipe to the right from the question panel goes back to the questions (user, 2026-12-12: no back link there).
   const swipeStart = useRef<{ x: number; y: number; left: number; at: number } | null>(null)
   const swipeBegin = (e: React.TouchEvent) => {
@@ -1032,23 +1026,6 @@ export function Drill({
                 <code>{question.code}</code>
               </pre>
             )}
-            {phase !== 'feedback' &&
-              (() => {
-                const row = (
-                  <p className={`lights${phoneTop ? ' lights-top' : ''}`} aria-label="Live signals">
-                    {lights.map((l) => (
-                      <span key={l.label} className={`light ${l.state}`} title={l.title}>
-                        <i aria-hidden="true" />
-                        {l.label}
-                      </span>
-                    ))}
-                  </p>
-                )
-                // On a phone they sit at the very top of the screen, by the camera (user, 2026-12-13: down in the panel
-                // they could not be read while looking at the camera). Drawn on the page itself: the swiped panels would
-                // otherwise hold them in place.
-                return phoneTop ? createPortal(row, document.body) : row
-              })()}
             {error && <p className="error" role="alert">{error}</p>}
             {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">Stopped for: {stopped}</p>}
             {phase !== 'feedback' && !writing && (
@@ -1118,7 +1095,7 @@ export function Drill({
               </div>
             )}
           </div>
-          <div className="drill-stage" aria-label="The interviewer">
+          <div className="drill-stage" aria-label="The interviewer" ref={stageRef}>
             {browserVoice ? (
               <>
                 {/* Her still picture stays underneath; her moving face fades in over it and out again (user, 2026-12-11). */}
@@ -1136,6 +1113,8 @@ export function Drill({
             ) : (
               <NeuralInterviewer autoStart off={!interviewerOn} />
             )}
+            {/* The warnings, drawn on her while the answer is recorded (user, 2026-12-13: in place of the lights). */}
+            {phase === 'recording' && <StageWarnings stage={stageRef} state={warnings} />}
             {face.status === 'on' && (
               <>
                 <video ref={face.videoRef} className={`selfview ${hideMe ? 'is-hidden' : ''}`} muted playsInline />

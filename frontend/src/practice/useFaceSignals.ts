@@ -354,3 +354,36 @@ export function useFaceSignals(): {
 
   return { videoRef, status, live, body, enable, disable, beginAnswer, endAnswer }
 }
+
+/**
+ * Where the interviewer's eyes, mouth and face are in a picture of her, as fractions of its width and height (for the
+ * warnings drawn over her: StageWarnings.tsx). One still-picture model, made once and kept; null when it finds no face.
+ * Runs on the device; the picture is the interviewer's own, never the candidate's camera.
+ */
+export type HerLayout = { eyes: [Box, Box]; mouth: { x: number; y: number }; face: Box }
+type Box = { x: number; y: number; w: number; h: number }
+let stillModel: Promise<FaceLandmarker> | null = null
+export async function findHerFace(img: HTMLImageElement): Promise<HerLayout | null> {
+  stillModel ??= loadRuntime().then(({ vision, fileset }) =>
+    vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: `${ASSETS}/face_landmarker.task`, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      numFaces: 1,
+    }),
+  )
+  stillModel.catch(() => (stillModel = null))
+  const found = (await stillModel).detect(img).faceLandmarks?.[0]
+  if (!found) return null
+  const box = (ids: number[]): Box => {
+    const xs = ids.map((i) => found[i].x)
+    const ys = ids.map((i) => found[i].y)
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+  }
+  // MediaPipe's face mesh: each eye's corners and lids, the lips' middle, the face's outline.
+  return {
+    eyes: [box([33, 133, 159, 145, 160, 144]), box([362, 263, 386, 374, 387, 373])],
+    mouth: { x: (found[61].x + found[291].x) / 2, y: (found[13].y + found[14].y) / 2 },
+    face: box([10, 152, 234, 454]),
+  }
+}
