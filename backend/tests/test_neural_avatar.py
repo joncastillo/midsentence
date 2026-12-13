@@ -119,3 +119,38 @@ def test_start_worker_reports_missing_paths():
     cfg.avatar.worker_python = "Z:/nowhere/python.exe"
     with pytest.raises(FileNotFoundError, match="avatar.worker_python"):
         NeuralAvatar(lambda: cfg).start_worker()
+
+
+def test_interrupt_without_worker_keeps_count():
+    # A page told of an interruption the worker never heard would drop the voice of every slice after it.
+    async def scenario():
+        cfg = load_config(local_path=DEFAULT_PATH.with_name("does-not-exist.yaml"))
+        avatar = NeuralAvatar(lambda: cfg)
+        queue = avatar.subscribe()
+        await avatar.interrupt()
+        assert json.loads(queue.get_nowait()) == {"type": "flush", "epoch": 0}
+        assert avatar.epoch == 0
+        avatar.unsubscribe(queue)
+
+    asyncio.run(scenario())
+
+
+def test_new_worker_connection_resets_pages():
+    async def scenario():
+        worker = FakeWorker()
+        port = await worker.start()
+        cfg = load_config(local_path=DEFAULT_PATH.with_name("does-not-exist.yaml"))
+        cfg.avatar.worker_port = port
+        avatar = NeuralAvatar(lambda: cfg)
+        queue = avatar.subscribe()                                       # a page already watching
+        avatar.start()
+        try:
+            await wait_for(lambda: queue.qsize() >= 2)
+            assert json.loads(queue.get_nowait())["type"] == "hello"
+            assert json.loads(queue.get_nowait()) == {"type": "flush", "epoch": 0}
+        finally:
+            avatar.unsubscribe(queue)
+            await avatar.close()
+            worker.server.close()
+
+    asyncio.run(scenario())

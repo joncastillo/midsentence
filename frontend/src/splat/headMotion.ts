@@ -22,7 +22,7 @@ export type HeadPose = {
   eyesSide: number
 }
 
-const LIMIT = { yaw: 0.14, pitch: 0.1, roll: 0.07 } // about 8, 6 and 4 degrees
+const LIMIT = { yaw: 0.21, pitch: 0.14, roll: 0.1 } // about 12, 8 and 6 degrees (user, 2026-12-13: at 3 the head looked static)
 const K = 26 // spring stiffness
 const DAMP = 2 * Math.sqrt(K) * 0.82
 type Axis = 'yaw' | 'pitch' | 'roll'
@@ -58,9 +58,9 @@ export class HeadMotion {
   }
 
   private newPhrase(scale: number): void {
-    this.target.yaw = this.between(-0.09, 0.09) * scale
-    this.target.roll = this.between(-0.035, 0.035) * scale
-    this.target.pitch = this.between(-0.02, 0.025) * scale
+    this.target.yaw = this.between(-0.15, 0.15) * scale
+    this.target.roll = this.between(-0.07, 0.07) * scale
+    this.target.pitch = this.between(-0.04, 0.05) * scale
   }
 
   /**
@@ -80,16 +80,16 @@ export class HeadMotion {
       if (this.silentFor > 1.5) {
         this.glance = 0.5
         this.glanceSide = this.rand() < 0.5 ? -1 : 1
-        this.kick('yaw', 0.12 * this.glanceSide)
+        this.kick('yaw', 0.25 * this.glanceSide)
       }
       this.quiet = 0
     }
     if (!talking && this.wasTalking) {
       // The end of a line: a settling nod, then an attentive listening pose.
-      this.kick('pitch', 0.25)
-      this.target.yaw = this.between(-0.03, 0.03)
-      this.target.pitch = 0.015
-      this.target.roll = this.between(-0.045, 0.045)
+      this.kick('pitch', 0.5)
+      this.target.yaw = this.between(-0.06, 0.06)
+      this.target.pitch = 0.03
+      this.target.roll = this.between(-0.08, 0.08)
       this.nextListen = this.t + this.between(2.5, 5)
     }
     this.silentFor = talking ? 0 : this.silentFor + dt
@@ -97,8 +97,8 @@ export class HeadMotion {
     if (talking) {
       // A stressed syllable: the jaw opens quickly well past its recent level.
       if (this.fast > 0.14 && this.fast > this.slow * 1.55 && this.sinceNod > 0.55) {
-        this.kick('pitch', 0.12 + 0.14 * Math.min(1, this.fast)) // about 1.5 to 3 degrees at its peak
-        this.kick('yaw', this.between(-0.06, 0.06))
+        this.kick('pitch', 0.25 + 0.3 * Math.min(1, this.fast)) // about 3 to 6 degrees at its peak
+        this.kick('yaw', this.between(-0.14, 0.14))
         this.sinceNod = 0
       }
       // A pause in the voice: the next phrase gets its own turn and tilt.
@@ -109,12 +109,12 @@ export class HeadMotion {
     } else {
       // Listening: a slow nod now and then, and the tilt changes every so often.
       if (this.t >= this.nextListen) {
-        this.kick('pitch', this.between(0.15, 0.25))
+        this.kick('pitch', this.between(0.3, 0.5))
         this.nextListen = this.t + this.between(3.5, 8)
       }
       if (this.t >= this.nextTilt) {
-        this.target.roll = this.between(-0.05, 0.05)
-        this.target.yaw = this.between(-0.035, 0.035)
+        this.target.roll = this.between(-0.09, 0.09)
+        this.target.yaw = this.between(-0.07, 0.07)
         this.nextTilt = this.t + this.between(5, 11)
       }
     }
@@ -130,9 +130,9 @@ export class HeadMotion {
     // The slow drift on top (incommensurate rates, so it never repeats visibly).
     const t = this.t
     const drift = {
-      yaw: 0.012 * Math.sin(t * 0.31) + 0.006 * Math.sin(t * 0.83 + 1.3),
-      pitch: 0.008 * Math.sin(t * 0.47 + 0.7) + 0.004 * Math.sin(t * 1.13),
-      roll: 0.006 * Math.sin(t * 0.37 + 2.1),
+      yaw: 0.025 * Math.sin(t * 0.31) + 0.012 * Math.sin(t * 0.83 + 1.3),
+      pitch: 0.016 * Math.sin(t * 0.47 + 0.7) + 0.008 * Math.sin(t * 1.13),
+      roll: 0.012 * Math.sin(t * 0.37 + 2.1),
     }
     const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
     const g = this.glance > 0 ? Math.sin((Math.min(this.glance, 0.5) / 0.5) * Math.PI) : 0

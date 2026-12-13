@@ -24,6 +24,7 @@ uniform bool uHasSH;
 uniform bool uHasDyn;
 uniform vec4 uDynZ;               // expression coefficients for uDyn, from the current weights
 uniform vec3 uCamPos;             // camera position in model space
+uniform vec3 uShPos;              // where the view-dependent colour is seen from (MidSentence: the camera, or its first place)
 uniform vec2 uViewport;
 uniform vec2 uFocal;
 
@@ -85,7 +86,7 @@ void main() {
 
   vec3 rgb = texelFetch(uColor, texel(idx), 0).rgb;
   if (uHasSH) {
-    vec3 d = normalize(mean - uCamPos);
+    vec3 d = normalize(mean - uShPos);
     rgb += d.x * texelFetch(uSH, texel(idx * 3), 0).rgb
          + d.y * texelFetch(uSH, texel(idx * 3 + 1), 0).rgb
          + d.z * texelFetch(uSH, texel(idx * 3 + 2), 0).rgb;
@@ -159,6 +160,13 @@ export class SplatMesh extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
   private readonly sortedFor = new THREE.Matrix4();
   private readonly camPos = new THREE.Vector3();
   private readonly inv = new THREE.Matrix4();
+  private restCam: THREE.Vector3 | null = null;
+  /**
+   * MidSentence: work out the view-dependent colour as seen from where the camera first was (the head at rest), so the
+   * colours look as trained from the front and do not change as the head turns (user, 2026-12-13: round 2's hair flashed;
+   * switching the term off instead left a whitish rim, since it darkens the edges seen from the front).
+   */
+  steady = false;
   private dirty = true;
 
   constructor(g: SplatData, triangleCount: number) {
@@ -211,6 +219,7 @@ export class SplatMesh extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
         uHasDyn: { value: !!g.dyn },
         uDynZ: { value: new THREE.Vector4() },
         uCamPos: { value: new THREE.Vector3() },
+        uShPos: { value: new THREE.Vector3() },
         uViewport: { value: new THREE.Vector2(1, 1) },
         uFocal: { value: new THREE.Vector2(1, 1) },
       },
@@ -270,6 +279,8 @@ export class SplatMesh extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
     // Camera position in model space, for the view-dependent colour.
     this.inv.copy(this.matrixWorld).invert();
     u.uCamPos.value.copy(this.camPos.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.inv));
+    this.restCam ??= this.camPos.clone();
+    u.uShPos.value.copy(this.steady ? this.restCam : this.camPos);
     if (this.frames && (this.dirty || !this.sortedFor.equals(this.modelViewMatrix))) this.sort(this.modelViewMatrix, this.frames);
   }
 

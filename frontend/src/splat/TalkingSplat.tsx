@@ -64,9 +64,9 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
   const [busy, setBusy] = useState(false)
   const [mouth, setMouth] = useState(1)
   const [sway, setSway] = useState(true)
-  // Steady colours (user, 2026-12-13: "the hair is flashing"): the splat's view-dependent colour term off. Where the
-  // training frames disagreed (hair cut at a different place each frame), training hides it in that term, and the colour
-  // then flips as the head turns. Off costs a little shine on skin; on by default, kept on the device.
+  // Steady colours (user, 2026-12-13: "the hair is flashing"): the splat's view-dependent colour is worked out as seen
+  // from the front whatever way the head turns. Where the training frames disagreed (hair cut at a different place each
+  // frame), training hides that in this term, and the colour then flips as the head turns. On by default, kept on the device.
   const [steady, setSteady] = useState(() => localStorage.getItem('ms.splat.steady') !== 'off')
   const live = useRef({ mouth: 1, sway: true, steady: true })
   live.current = { mouth, sway, steady }
@@ -114,7 +114,6 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
       const weights = new Float32Array(names.length)
       const t0 = performance.now()
       let blinkAt = 2.5
-      const hasSh = !!head.mesh.material.uniforms.uHasSH?.value
       const motion = new HeadMotion()
       let lastT = 0
       const euler = new THREE.Euler()
@@ -189,8 +188,7 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
           quat.setFromEuler(euler)
           head.setHeadRotation(quat.x, quat.y, quat.z, quat.w)
         } else head.setHeadRotation(0, 0, 0, 1)
-        const sh = head.mesh.material.uniforms.uHasSH
-        if (sh && sh.value !== (hasSh && !live.current.steady)) sh.value = hasSh && !live.current.steady
+        head.mesh.steady = live.current.steady
         head.update()
         renderer.render(scene, camera)
       })
@@ -290,7 +288,7 @@ export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: stri
         <label>
           <input type="checkbox" checked={sway} onChange={(e) => setSway(e.target.checked)} /> Head moves
         </label>
-        <label title="Colours stay the same from every angle: stops hair flashing as the head turns, at the cost of a little shine">
+        <label title="Colours stay as seen from the front while the head turns: stops hair flashing">
           <input type="checkbox" checked={steady} onChange={(e) => (setSteady(e.target.checked), localStorage.setItem('ms.splat.steady', e.target.checked ? 'on' : 'off'))} /> Steady colours
         </label>
       </div>

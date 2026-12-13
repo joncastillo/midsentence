@@ -202,6 +202,11 @@ class NeuralAvatar:
             self.hello = data
             log.info("avatar worker connected: %sx%s at %s fps", data.get("width"), data.get("height"), data.get("fps"))
             self._publish(json.dumps(data))
+            # A new worker connection counts interruptions from 0 again: pages still holding an older count would take
+            # every slice for one cut before an interruption and play none of its voice (user, 2026-12-13: the voice
+            # was lost in an interview while her face went on moving).
+            self.epoch = 0
+            self._publish(json.dumps({"type": "flush", "epoch": 0}))
         elif data.get("type") == "stopped":
             self.epoch = data.get("epoch", self.epoch)
 
@@ -244,10 +249,17 @@ class NeuralAvatar:
         if self._test_task:
             self._test_task.cancel()
         self._resampler = None
-        self.epoch += 1
+        # The count goes up only when the worker hears the stop too: a page ahead of the worker's count would drop the
+        # voice of every slice from then on. Without the worker the page still cuts what it is playing.
+        reaches = self._ws is not None and self.hello is not None
+        if reaches:
+            self.epoch += 1
         self._publish(json.dumps({"type": "flush", "epoch": self.epoch}))
-        if self._ws is not None and self.hello is not None:
-            await self._ws.send(json.dumps({"type": "stop"}))
+        if reaches:
+            try:
+                await self._ws.send(json.dumps({"type": "stop"}))
+            except websockets.WebSocketException:
+                pass
         self.last_stop_ms = (time.perf_counter() - started) * 1000.0
 
     def play_test_clip(self) -> None:
