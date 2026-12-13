@@ -612,14 +612,15 @@ async function writersRoute(sub: string, request: Request, env: Env, user: User)
   // An older companion lists only names.
   const codeOld = (hh?.models ?? []).filter((m) => !m.startsWith('codex')).map((m) => ({ id: m, label: m }))
   const codexOld = (hh?.models ?? []).filter((m) => m.startsWith('codex')).map((m) => ({ id: m, label: m === 'codex' ? 'Codex (its own default)' : m }))
-  const code = writes ? (hh?.engines?.claude_code ?? { default: hh?.model ?? '', models: codeOld }) : null
+  // A companion that lists engines but not Claude Code runs Codex alone (`--writer codex`).
+  const code = writes ? (hh?.engines ? (hh.engines.claude_code ?? null) : { default: hh?.model ?? '', models: codeOld }) : null
   const codex = writes ? (hh?.engines?.codex ?? (codexOld.length ? { default: 'codex', models: codexOld } : null)) : null
   const none = !h ? 'no companion is connected' : !writes ? 'this companion does not write (a rented machine, or one started without Claude Code)' : ''
   return json({
     ...prefs,
     providers: {
       codex: codex ? { ready: true, ...codex } : { ready: false, models: [], why: none || 'Codex is not signed in on the companion (codex login)' },
-      claude_code: code ? { ready: true, ...code } : { ready: false, models: [], why: none },
+      claude_code: code ? { ready: true, ...code } : { ready: false, models: [], why: none || 'the companion was started for Codex only' },
       api_claude: ck ? { ready: !!cm, models: cm ?? [], default: API_DEFAULT.api_claude, ...(cm ? {} : { why: 'Anthropic did not answer with its model list' }) } : { ready: false, models: [], why: 'no Claude API key stored' },
       api_openai: ok ? { ready: !!om, models: om ?? [], default: API_DEFAULT.api_openai, ...(om ? {} : { why: 'OpenAI did not answer with its model list' }) } : { ready: false, models: [], why: 'no OpenAI API key stored' },
     },

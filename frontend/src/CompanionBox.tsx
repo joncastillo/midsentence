@@ -487,7 +487,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           <button type="button" className="add-rent" disabled={!!link.face} title={link.face ? 'Disconnect the face first: it comes from one place at a time.' : 'Rent a GPU server for the face and the live voice'} onClick={() => (setAdding(false), window.dispatchEvent(new Event('ms:rent')))}>
             <Icon name="server" /> Rent a GPU
           </button>
-          <strong>Another computer</strong>
+          <strong>This PC or another computer</strong>
+          <p className="muted install-note">Paste into a terminal there. It checks the memory, the graphics card and whether Claude Code or Codex is signed in (asking which to use when both are), then installs and starts a companion that connects by itself.</p>
           <InstallLine />
           <strong>With a pairing code</strong>
           <form

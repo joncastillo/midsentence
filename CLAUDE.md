@@ -375,7 +375,12 @@ None of this was run against a real companion.
 **(+) panel** (user, 2026-12-13): Rent a GPU opens RentalHud's dialog (event `ms:rent`; the header has no Rent button of
 its own), and Another computer shows one line that installs and starts a text companion with a pairing code
 (`scripts/install/companion.ps1` and `companion.sh`, served by the Worker at `/install/companion.ps1|sh`; everything under
-`~/MidSentence`, the app from the public repository's main branch; `MS_COMPANION_ARGS` adds options). The `.sh` ran from
+`~/MidSentence`, the app from the public repository's main branch; `MS_COMPANION_ARGS` adds options). Since 2026-12-13
+(user) the entry reads "This PC or another computer" and the script first checks memory and disk (8 GB each, else it stops
+with a warning and installs nothing), the card's free memory (16 GB would hold the face, which it does not set up yet), and
+asks Claude Code and Codex one short question each; when both answer it asks which writes and starts the companion with
+`--writer claude|codex|auto` (new: `--writer codex` runs Codex alone, `/health` then lists no Claude Code engine).
+`MS_CHECK_ONLY=1` stops after the checks: the `.ps1` checks ran on the PC (Claude Code found answering), the `.sh` in WSL. The `.sh` ran from
 scratch in WSL (uv, cloudflared, app, packages, companion started); the `.ps1` never ran.
 
 ### Pairing codes (user, 2026-12-11; `hosted/src/pair.ts`, `PairBox.tsx`, `pair_loop` in `companion.py`)

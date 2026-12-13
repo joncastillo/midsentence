@@ -388,13 +388,15 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
                rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False,
-               text_only: bool = False) -> FastAPI:
+               text_only: bool = False, writer: str = "auto") -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
     # `text_only` (user, 2026-12-11): Claude Code, no face. It hears spoken answers with Whisper and speaks with Kokoro (a
     # clone of the chosen Fish voice), both on the processor (user, 2026-12-12), so the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
-    claude = shutil.which("claude") if replies == "claude" else None
+    # `writer` (user, 2026-12-13, chosen by the installer when both are signed in): "claude" offers Claude Code only,
+    # "codex" Codex only, "auto" whichever is there.
+    claude = shutil.which("claude") if replies == "claude" and writer != "codex" else None
     told: dict[str, Any] = {}   # filled when the site answers a registration
     card_gb = duplex_choice.gpu_total_gb()
     cfg = load_config()
@@ -415,9 +417,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         p = cfg.practice
         return tts.synthesise(text, cfg.paths.resolve(p.tts_dir), p.tts_voice if voice is None else voice, p.tts_speed)
 
-    codex = bridge.find_codex()
+    codex = bridge.find_codex() if replies == "claude" and writer != "claude" else None
     codex_ok = bridge.codex_ready(codex)
-    names = bridge.model_names(codex_ok)
+    names = bridge.model_names(codex_ok) if claude else ([bridge.CODEX, *(f"{bridge.CODEX}:{m}" for m in bridge.codex_models())] if codex_ok else [])
+    if not claude and codex_ok:
+        model = bridge.CODEX   # Codex alone writes here
+    writes = bool(claude) or codex_ok
 
     def pick(wanted: str | None) -> tuple[str, str]:
         """(the name the page uses, what the command line is given). An unknown name is refused."""
@@ -557,9 +562,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def health(request: Request) -> dict[str, Any]:
         # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
         # only speaks and moves her face while the site writes her lines.
-        return {"ok": True, "model": model if claude else None, "models": names if claude else [],
-                "engines": bridge.engines(model, codex_ok) if claude else None, "face": None if text_only else face_state(),
-                "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
+        engines = bridge.engines(model, codex_ok) if writes else None
+        if engines is not None and not claude:
+            engines["claude_code"] = None
+        return {"ok": True, "model": model if writes else None, "models": names if writes else [],
+                "engines": engines, "face": None if text_only else face_state(),
+                "where": "vast" if rented else "pc", "replies": "claude" if writes else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
                 # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
@@ -577,11 +585,13 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.post("/reply")
     async def reply(body: Ask) -> dict[str, str]:
-        if not claude:
-            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
+        if not writes:
+            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Neither Claude Code nor a signed-in Codex was found on this computer.")
         try:
             chosen, run = pick(body.model)
             history = [t.model_dump() for t in body.history]
+            if not claude and not bridge.is_codex(chosen):
+                raise HTTPException(422, detail="That model is not offered by this companion.")
             if bridge.is_codex(chosen) and codex:
                 return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions + bridge.RULE, bridge.conversation(history), chosen)}
             return {"reply": await asyncio.to_thread(bridge.next_line, claude, run, body.instructions, history)}
@@ -617,10 +627,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/ask")
     async def ask(body: Question) -> dict[str, str]:
         """Hints during the interview and the review after it: the site's instructions and request, as they are."""
-        if not claude:
-            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
+        if not writes:
+            raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Neither Claude Code nor a signed-in Codex was found on this computer.")
         try:
             chosen, run = pick(body.model)
+            if not claude and not bridge.is_codex(chosen):
+                raise HTTPException(422, detail="That model is not offered by this companion.")
             if bridge.is_codex(chosen) and codex:
                 return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions, body.prompt, chosen)}
             return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt)}
@@ -1080,6 +1092,8 @@ def main() -> None:
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside the face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
+    p.add_argument("--writer", choices=["auto", "claude", "codex"], default="auto",
+                   help="who writes here: Claude Code, Codex, or whichever is signed in (auto)")
     p.add_argument("--text", action="store_true", help="Claude Code, no face: Whisper hears and Kokoro speaks (a clone of the chosen Fish voice) on the processor; the graphics card is not used")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
@@ -1088,7 +1102,7 @@ def main() -> None:
     if a.text and (a.replies != "claude" or a.rented):
         p.error("--text is Claude Code only: it cannot go with --replies none or --rented")
     print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
