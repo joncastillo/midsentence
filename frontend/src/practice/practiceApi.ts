@@ -39,6 +39,7 @@ export type AttemptResult = {
   presence_notes: string[]
   written?: boolean // typed, not spoken: no delivery score
   coached_by?: 'companion' | 'llama'
+  writer?: string // which writer scored it, e.g. "Claude Code (opus)"
   fallback_reason?: string // why the free model scored it and not Claude Code
 }
 export type ModelsInfo = Record<'conversation' | 'coach' | 'transcription' | 'interviewer' | 'voice' | 'speech', { model: string | null; where: string }>

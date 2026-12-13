@@ -1,6 +1,7 @@
 import { Icon } from "../Icons";
 import { Panes } from "../Panes";
 import { SavedChat } from "./SavedChat";
+import { KeepChange, ScoreBoard } from "../practice/FeedbackVisual";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Score = { id: string; title: string; score: number };
@@ -36,24 +37,9 @@ const day = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+const PASS = 4; // config/curriculum.yaml pass_average
 const tone = (score: number) =>
   score >= 4 ? "good" : score >= 3 ? "fair" : "low";
-
-/** One score out of five as a bar. */
-function Bar({ title, score }: Score) {
-  return (
-    <div className="score-bar">
-      <span>{title}</span>
-      <span className="score-track" role="img" aria-label={`${score} out of 5`}>
-        <i
-          className={tone(score)}
-          style={{ width: `${Math.max(4, (score / 5) * 100)}%` }}
-        />
-      </span>
-      <b>{score.toFixed(1).replace(".0", "")}</b>
-    </div>
-  );
-}
 
 /** A branch's attempts. More than fit: drag them sideways (mouse or finger); it opens at the newest. A drag is not a click. */
 function Tries({ children }: { children: ReactNode }) {
@@ -306,32 +292,16 @@ export function SavedScreen() {
                       {day(answer.at)} | {answer.written ? "written" : "spoken"} | attempt {answer.attempt}
                     </p>
                     <h3>{answer.question}</h3>
-                    <div className="saved-scoreboard">
-                      <div className={`saved-average ${tone(answer.average)}`}>
-                        <b>{answer.average.toFixed(1)}</b>
-                        <span>{answer.passed ? "Passed" : "out of 5"}</span>
-                      </div>
-                      <div className="score-bars">
-                        {answer.scores.map((s) => (
-                          <Bar key={s.id} {...s} />
-                        ))}
-                      </div>
-                    </div>
+                    <ScoreBoard scores={answer.scores} average={answer.average} pass={PASS} passed={answer.passed} history={(saved?.answers ?? []).filter((a) => a.question === answer.question && a.attempt <= answer.attempt).sort((a, b) => a.attempt - b.attempt).map((a) => a.average)} />
                   </section>
                 ),
               },
               { id: "answer", label: "Answer", node: <section className="panel"><p className="saved-you">{answer.text}</p></section> },
-              answer.strengths.length > 0 && {
-                id: "worked",
-                label: "Worked",
-                node: <section className="panel"><ul>{answer.strengths.map((t) => <li key={t}>{t}</li>)}</ul></section>,
+              (answer.strengths.length > 0 || answer.improvements.length > 0) && {
+                id: "feedback",
+                label: "Feedback",
+                node: <section className="panel"><KeepChange strengths={answer.strengths} improvements={answer.improvements} passed={answer.passed} example={answer.example} /></section>,
               },
-              answer.improvements.length > 0 && {
-                id: "change",
-                label: "Change",
-                node: <section className="panel"><ul>{answer.improvements.map((t) => <li key={t}>{t}</li>)}</ul></section>,
-              },
-              !!answer.example && { id: "example", label: "Stronger", node: <section className="panel"><p className="saved-example">{answer.example}</p></section> },
               { id: "chat", label: "Chat about this", node: <SavedChat kind="answer" id={answer.id} /> },
             ]}
           />

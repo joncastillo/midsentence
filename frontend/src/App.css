@@ -3897,3 +3897,76 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .drill .drill-question > .eyebrow { font-size: 2rem; }
 .drill .drill-question > .eyebrow .info-dot,
 .drill .drill-question > .eyebrow .q-toggle { min-width: 0; max-width: 1.9rem; min-height: 0; flex: none; aspect-ratio: 1; box-sizing: border-box; }
+
+/* Feedback drawn (FeedbackVisual.tsx): dial, spider chart, trend, keep/change cards, delivery gauges. */
+.fv-board { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: center; }
+.fv-board-side { display: grid; gap: var(--space-2); justify-items: center; }
+.fv-dial { --t: var(--warn); position: relative; margin: 0; width: 8.5rem; aspect-ratio: 1; }
+.fv-dial.good { --t: var(--good); } .fv-dial.bad { --t: var(--danger); }
+.fv-dial svg { width: 100%; height: 100%; }
+.fv-dial-track { fill: none; stroke: color-mix(in srgb, var(--text) 14%, transparent); stroke-width: 9; }
+.fv-dial-fill { fill: none; stroke: var(--t); stroke-width: 9; stroke-linecap: round; }
+.fv-dial-tick { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
+.fv-dial figcaption { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.05; }
+.fv-dial b { font-size: 2.2rem; font-weight: 800; color: var(--t); }
+.fv-dial small { font-size: 0.68rem; color: var(--muted); }
+.fv-spider { width: 100%; max-width: 30rem; justify-self: center; overflow: visible; }
+.fv-ring { fill: none; stroke: color-mix(in srgb, var(--text) 13%, transparent); stroke-width: 1; }
+.fv-ring.pass { stroke: var(--good); stroke-dasharray: 4 4; stroke-width: 1.5; }
+.fv-axis { stroke: color-mix(in srgb, var(--text) 13%, transparent); }
+.fv-shape { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.fv-pt { fill: var(--warn); stroke: var(--surface-strong); stroke-width: 2; }
+.fv-pt.good { fill: var(--good); } .fv-pt.bad { fill: var(--danger); }
+.fv-label { fill: var(--text); font: 600 11px var(--font-body); }
+.fv-label-n { font-weight: 800; fill: var(--warn); } .fv-label-n.good { fill: var(--good); } .fv-label-n.bad { fill: var(--danger); }
+.fv-bars { display: grid; gap: 8px; }
+.fv-bar { display: grid; grid-template-columns: 9rem 1fr auto; gap: 8px; align-items: center; }
+.fv-bar i { height: 10px; border-radius: 999px; background: var(--warn); }
+.fv-bar.good i { background: var(--good); } .fv-bar.bad i { background: var(--danger); }
+.fv-trend { margin: 0; width: 11rem; }
+.fv-trend svg { width: 100%; overflow: visible; }
+.fv-trend-pass { stroke: var(--good); stroke-dasharray: 4 4; }
+.fv-trend-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.fv-trend-n { fill: var(--text); font: 700 12px var(--font-body); }
+.fv-trend figcaption { text-align: center; }
+
+.fv-kc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.fv-stack { --k: var(--good); display: grid; gap: 8px; align-content: start; }
+.fv-stack.change { --k: var(--accent); }
+.fv-stack-head { display: flex; align-items: center; gap: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.75rem; color: var(--k); }
+.fv-badge { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--k); }
+.fv-badge svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: var(--on-graphic); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.fv-card { margin: 0; padding: 10px 12px; border-radius: 12px; line-height: 1.45; background: color-mix(in srgb, var(--k) 14%, var(--surface-strong));
+  box-shadow: inset 4px 0 0 var(--k), var(--shadow-1); }
+.fv-example { grid-column: 1 / -1; --k: var(--pairing); }
+.fv-example p { margin: 6px 0 0; padding: 12px 14px; border-radius: 12px; line-height: 1.55; font-style: italic; background: color-mix(in srgb, var(--pairing) 12%, var(--surface-strong)); }
+
+.fv-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 10px; }
+.fv-gauge { --t: var(--warn); margin: 0; display: grid; gap: 6px; justify-items: center; align-content: start; padding: 10px; border-radius: 12px; text-align: center;
+  background: color-mix(in srgb, var(--t) 10%, var(--surface-strong)); box-shadow: inset 0 3px 0 var(--t); }
+.fv-gauge.good { --t: var(--good); } .fv-gauge.bad { --t: var(--danger); }
+.fv-gauge figcaption { display: grid; line-height: 1.2; font-size: var(--fs-sm); }
+.fv-gauge figcaption b { font-size: 1.4rem; color: var(--t); }
+.fv-gauge figcaption small { color: var(--muted); font-size: var(--fs-xs); }
+.fv-gauge svg { width: 100%; max-width: 9rem; }
+.fv-g-track { fill: none; stroke: color-mix(in srgb, var(--text) 14%, transparent); stroke-width: 10; }
+.fv-g-good { fill: none; stroke: var(--good); stroke-width: 10; }
+.fv-g-needle { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+.fv-g-hub { fill: var(--text); }
+.fv-marks-row { min-height: 3.3rem; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; max-width: 8rem; }
+.fv-marks-row i { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--t); }
+.fv-zero { font-size: 2rem; font-weight: 800; color: var(--good); }
+.fv-length { justify-items: stretch; }
+.fv-len-track { position: relative; height: 1rem; margin: 1.15rem 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.fv-len-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--good) 45%, transparent); }
+.fv-len-fill { position: absolute; left: 0; top: 0.3rem; height: 0.4rem; border-radius: 999px; background: var(--t); }
+.fb-sounded { display: grid; gap: var(--space-2); }
+.fb-words summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+.scored-by { display: flex; align-items: center; gap: 6px; margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 40em) {
+  .fv-board { grid-template-columns: 1fr; }
+  .fv-board-side { grid-auto-flow: column; justify-content: center; align-items: center; }
+  .fv-dial { width: 7rem; }
+  .fv-kc { grid-template-columns: 1fr; }
+  .fv-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

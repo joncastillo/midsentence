@@ -19,6 +19,8 @@ import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
 import { Modal } from '../Modal'
 import { AdviceVisual, type AdviceMap } from './AdviceVisual'
+import { DeliveryGauges, KeepChange, ScoreBoard } from './FeedbackVisual'
+import { WriterPill } from '../WriterPill'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
 
@@ -1309,28 +1311,12 @@ export function Drill({
             label="Parts of the feedback"
             items={[
               { id: 'scores', label: 'Scores', node: (<>
+          <ScoreBoard scores={result.scores} average={result.average} pass={result.pass_average} passed={result.passed} history={history} />
           {result.coached_by && (
-            <p className="muted small-text scored-by">
-              Scored by {result.coached_by === 'companion' ? 'Claude Code on the companion' : `the free Llama${result.fallback_reason ? ` (not Claude Code: ${result.fallback_reason})` : ''}`}.
+            <p className="scored-by" title={result.coached_by === 'llama' && result.fallback_reason ? `Claude Code did not score it: ${result.fallback_reason}` : undefined}>
+              Scored <WriterPill by={result.coached_by === 'companion' ? result.writer || 'Claude Code' : 'llama'} />
             </p>
           )}
-          <ul className="scores">
-            {result.scores.map((s, row) => (
-              <li key={s.id} className={`tone-${s.score >= 4 ? 'good' : s.score === 3 ? 'improve' : 'bad'}`} style={{ '--row': row } as CSSProperties}>
-                <span className="score-title">{s.title}</span>
-                <span className="score-val">
-                  <span className="dots" role="img" aria-label={`${s.score} of 5`}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <i key={n} className={n <= s.score ? 'on' : ''} style={{ '--i': n } as CSSProperties} />
-                    ))}
-                  </span>
-                  <span className="score-num" aria-hidden="true">
-                    {s.score}/5
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
               </>) },
               ...(follow && follow.turns.length
                 ? [
@@ -1356,38 +1342,17 @@ export function Drill({
                   ]
                 : []),
               { id: 'advice', label: 'Advice', node: (<>
-          <div className="columns">
-            <div className="fb-block">
-              <h4 className="tone-good">
-                <Icon name="check" />
-                What worked
-              </h4>
-              <Toned plain items={result.strengths.map((text) => ({ text, tone: 'good' as Tone }))} />
-            </div>
-            <div className="fb-block">
-              <h4 className="tone-improve">
-                <Icon name="next" />
-                {result.passed ? 'To make it even better' : 'Change this next time'}
-              </h4>
-              <Toned plain items={result.improvements.map((text) => ({ text, tone: 'improve' as Tone }))} />
-            </div>
-          </div>
-          {result.example && (
-            <p className="example">
-              <span className="eyebrow">For example</span>
-              {result.example}
-            </p>
-          )}
+          <KeepChange strengths={result.strengths} improvements={result.improvements} passed={result.passed} example={result.example} />
               </>) },
               (!result.written || result.presence_notes.length > 0) && { id: 'delivery', label: result.written ? 'On camera' : 'Delivery', node: (<>
           <div className="columns">
             {!result.written && (
-            <div className="fb-block">
-              <h4>
-                <Icon name="sound" />
-                How you sounded
-              </h4>
-              <Toned items={soundedItems(result.delivery)} />
+            <div className="fb-block fb-sounded">
+              <DeliveryGauges delivery={result.delivery} target={question.target_seconds} />
+              <details className="fb-words">
+                <summary>In words</summary>
+                <Toned items={soundedItems(result.delivery)} />
+              </details>
             </div>
             )}
             {result.presence_notes.length > 0 && (
@@ -1463,13 +1428,3 @@ function CameraPick({ on, restart }: { on: boolean; restart: () => void }) {
   )
 }
 
-/**
- * Who wrote it, as a pill coloured by model (user, 2026-12-13: Llama dark red): "Llama", "Claude Code (Opus)", "Codex (gpt-5)".
- * `by` is the server's writer label ("Claude Code (opus)", "OpenAI Codex (...)", "Claude API (...)") or 'llama'.
- */
-function WriterPill({ by }: { by: string }) {
-  const low = by.toLowerCase()
-  const tone = low === 'llama' ? 'llama' : /codex/.test(low) ? 'codex' : /openai/.test(low) ? 'openai' : (['opus', 'sonnet', 'haiku', 'fable'].find((m) => low.includes(m)) ?? 'claude')
-  const name = low === 'llama' ? 'Llama' : by.replace(/\(([a-z])/, (_, c: string) => `(${c.toUpperCase()}`)
-  return <span className={`writer-pill by-${tone}`}>by {name}</span>
-}

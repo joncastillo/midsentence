@@ -196,6 +196,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   question about something the candidate did gets a STAR model answer, each beat tagged `part` (situation, task, action,
   result), and the map is drawn as four lanes S, T, A, R with the beats under their part and one bar sharing out the time
   (`StarMap`; side by side on a wide screen, stacked on a phone); other answers keep the memory map.
+- **Feedback drawn** (user, 2026-12-13: "the progress report should also be graphical like the advice";
+  `practice/FeedbackVisual.tsx`, used after an answer and in Progress): a dial for the average with the pass mark, a spider
+  chart of the rubric (bars under three criteria), the attempts as a line against the pass, Keep doing and Change next
+  time as cards with the stronger example, and delivery as gauges (pace speedometer with the 120-170 band, fillers and
+  long pauses as marks, length against the target); the words are folded under "In words". Who scored it is a writer
+  pill (`WriterPill.tsx`). Seen with made-up scores in Chrome and iPhone-size WebKit only.
 - **Advice follow-ups** (user, 2026-12-12; `AdviceChat.tsx`, `POST /api/practice/advice/ask`, `adviceFollowUp` in
   `coach.ts`): a terminal-like box under the advice; Claude Code on the companion answers, else Llama; the turns are kept
   in the advice row (`followups`, 30 kept) and start afresh on Regenerate.
