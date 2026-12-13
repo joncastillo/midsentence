@@ -30,8 +30,11 @@ while true; do
   fi
   case "$stage" in failed*) detail=$(cat "$DIR/why" 2> /dev/null) ;; esac   # why it failed, for the page
   detail=$(printf '%s' "$detail" | tr -d '"\\' | tr '\n\r\t' '   ')
+  # Splat training counts as use (user, 2026-12-13): the companion writes what it is training here, so the idle rule
+  # does not destroy a machine that is working with no page open.
+  busy=$(head -c 120 "$DIR/busy" 2> /dev/null | tr -d '"\\' | tr '\n\r\t' '   ')
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST -H "Authorization: Bearer $MS_REPORT_KEY" -H 'Content-Type: application/json' \
-    -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0},\"face_bytes\":${face:-0},\"face\":\"$(cat "$DIR/face_stage" 2> /dev/null)\",\"detail\":\"$detail\"}" "$MS_SITE/api/machine/report")
+    -d "{\"stage\":\"$stage\",\"bytes\":${bytes:-0},\"face_bytes\":${face:-0},\"face\":\"$(cat "$DIR/face_stage" 2> /dev/null)\",\"detail\":\"$detail\",\"busy\":\"$busy\"}" "$MS_SITE/api/machine/report")
   if [ "$code" = 200 ]; then touch /tmp/midsentence_heartbeat
   elif [ "$code" = 410 ]; then touch -d '2 hours ago' /tmp/midsentence_heartbeat; fi
   sleep 20

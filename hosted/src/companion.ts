@@ -9,6 +9,7 @@ import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
 import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Provider } from './writers'
+import { fits, purposeOf, type Purpose } from './purpose'
 import { companionThere, listRentals, rentalHeldBy, slotPath, touchRental, type Rental } from './rentals'
 
 const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the tunnel
@@ -36,10 +37,10 @@ async function registered(env: Env): Promise<Registration | null> {
 
 /** Who is asking: the signed-in member (`holder`, pair.ts holderFor) and whether they are the administrator, or the operator's own test. */
 export type Who = { holder: string; isAdmin: boolean; operator?: boolean; userId?: number }
-type Target = { rented: boolean; rentalId?: number; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
+export type Target = { rented: boolean; rentalId?: number; model: string; fetch: (path: string, init?: RequestInit) => Promise<Response> }
 
 const auth = (token: string, init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } })
-const atRental = (env: Env, r: Rental): Target => {
+export const atRental = (env: Env, r: Rental): Target => {
   // On one of the owner's tunnels the machine is reached privately, as the PC is; else through its throwaway address.
   const via = slotPath(env, r.cf_url)
   return { rented: true, rentalId: r.id, model: '', fetch: (path, init) => (via ? via.fetch(PC + path, auth(r.cf_token, init)) : fetch(r.cf_url + path, auth(r.cf_token, init))) }
@@ -55,17 +56,27 @@ async function heldAll(env: Env, who: Who): Promise<Held[]> {
   const held = await rentalHeldBy(env, who.holder)
   const rental = held && companionThere(held) ? held : who.operator ? (await listRentals(env)).filter((r) => !r.own_key && companionThere(r)).at(-1) : null
   if (rental) {
-    const d = JSON.parse(rental.details || '{}') as { gpu?: string }
+    const d = JSON.parse(rental.details || '{}') as { gpu?: string; location?: string; purpose?: unknown }
     const slot = /^vpc:(\d)$/.exec(rental.cf_url)?.[1]
     const via = slot ? `private tunnel midsentence-rent-${slot}, this machine's alone` : `temporary tunnel ${hostOf(rental.cf_url)}, this machine's alone`
-    out.push({ ...atRental(env, rental), id: `rental:${rental.id}`, kind: 'rented', name: d.gpu ? `Rented ${d.gpu}` : 'Rented GPU', via })
+    // Named by its card, place and instance (user, 2026-12-13: "PC and GPU should have identifiers since there could be more than 1").
+    const tag = `#${String(rental.id).slice(-4)}`
+    const place = (d.location ?? '').replace(/,\s*[A-Z]{2}$/, '').trim()
+    const card = d.gpu ?? 'GPU'
+    out.push({ ...atRental(env, rental), id: `rental:${rental.id}`, kind: 'rented', name: `${card}${place ? `, ${place}` : ''} (${tag})`, short: `${/\d{3,5}\w*/.exec(card)?.[0] ?? card} ${tag}`, via, purpose: purposeOf(d) })
   }
   ;(await heldPairings(env, who.holder)).forEach((p, i, all) =>
-    out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: all.length > 1 ? `Paired companion ${i + 1}` : 'Paired companion', via: `temporary tunnel ${hostOf(p.url)}, opened by that computer` }),
+    out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: `Paired #${p.id.slice(0, 4)}`, short: `Paired #${p.id.slice(0, 4)}`, via: `temporary tunnel ${hostOf(p.url)}, opened by that computer` }),
   )
   const reg = await registered(env)
-  if (reg && (who.isAdmin || who.operator) && !(await pcLetGo(env, who.holder))) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'This PC', via: 'tunnel midsentence-gpu, one for this PC, shared by every device signed in to the administrator account; on the PC itself the page uses 127.0.0.1:8766' })
+  if (reg && (who.isAdmin || who.operator) && !(await pcLetGo(env, who.holder))) out.push({ rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)), id: 'pc', kind: 'pc', name: 'This PC', short: 'PC', via: 'tunnel midsentence-gpu, one for this PC, shared by every device signed in to the administrator account; on the PC itself the page uses 127.0.0.1:8766' })
   return out
+}
+
+/** The owner's PC companion, when it is running (for splat projects carried to and from a rented machine). */
+export async function pcCompanion(env: Env): Promise<Target | null> {
+  const reg = await registered(env)
+  return reg ? { rented: false, model: reg.model, fetch: (path, init) => env.GPU.fetch(PC + path, auth(reg.token, init)) } : null
 }
 
 /** The member pressed the PC's own disconnect (user, 2026-12-12: each companion has its own): it is not used until added again. */
@@ -78,11 +89,35 @@ const pcLetGo = async (env: Env, holder: string) => !!holder && !!(await env.DB.
  * voice feeds the face there), the lines to the first companion that is not rented (Claude Code never goes to a rented
  * machine), hearing to a rented machine first, splat training to the PC.
  */
-type Job = 'face' | 'write' | 'hear' | 'splat'
+type Job = import('./purpose').Job
 const JOBS: Job[] = ['write', 'hear', 'face', 'splat']
 type Kind = 'pc' | 'paired' | 'rented'
 /** `via`: how the site reaches it, for its details (user, 2026-12-13: say when a tunnel is shared). */
-type Held = Target & { id: string; kind: Kind; name: string; via?: string }
+type Held = Target & { id: string; kind: Kind; name: string; short?: string; via?: string; purpose?: Purpose }
+
+/**
+ * Each companion's name (user, 2026-12-13): a rented machine by its card, place and instance; a computer by its host name
+ * (its /health `host`); else "Paired #<code>". A member may rename one (POST /api/companion/name), kept per member as
+ * `cname:<holder>:<id>` with ids `pc`, `rent:<instance>`, `pair:<id>`.
+ */
+const nameKey = (holder: string, id: string) => `cname:${holder}:${id.replace(/^rental:/, 'rent:')}`
+const NAME_MAX = 40
+const cleanName = (v: unknown) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
+async function namesOf(env: Env, holder: string): Promise<Map<string, string>> {
+  if (!holder) return new Map()
+  const rows = (await env.DB.prepare('SELECT key, value FROM midsentence_settings WHERE key LIKE ?').bind(`cname:${holder}:%`).all<{ key: string; value: string }>()).results ?? []
+  return new Map(rows.map((r) => [r.key, r.value]))
+}
+/** The name and short form a companion is shown with: the member's own, else the host's, else the default. */
+function named(c: Held, host: string | null, names: Map<string, string>, holder: string): { name: string; short: string; custom: boolean } {
+  const kept = names.get(nameKey(holder, c.id))
+  if (kept) return { name: kept, short: kept.length > 14 ? `${kept.slice(0, 13)}.` : kept, custom: true }
+  const h = c.kind !== 'rented' && host ? host.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 30).toUpperCase() : ''
+  if (h) return { name: `PC ${h}`, short: h.length > 12 ? `${h.slice(0, 11)}.` : h, custom: false }
+  return { name: c.name, short: c.short ?? c.name, custom: false }
+}
+
+export { fits, purposeOf, type Purpose } from './purpose'
 const hostOf = (url: string) => {
   try {
     return new URL(url).host
@@ -95,16 +130,17 @@ async function target(env: Env, who: Who, job: Job = 'face', all?: Held[]): Prom
   all ??= await heldAll(env, who)
   const want = (await chosenJobs(env, who.holder))[job]
   const chosen = all.find((c) => c.id === want)
-  if (chosen && !(job === 'write' && chosen.rented)) return chosen
+  if (chosen && fits(chosen, job)) return chosen
   if (job === 'write') return all.find((c) => !c.rented) ?? null
   // Hearing: a rented GPU first when one is held (user, 2026-12-13: "listening back takes a long time": a text companion
   // hears on the PC's processor, a whole answer again at every pause); else the PC. A choice made in the companion box
   // wins; when the machine fails, the site's own Whisper hears it.
-  if (job === 'hear') return all.find((c) => c.rented) ?? all.find((c) => !c.rented) ?? null
-  // Splat training (user, 2026-12-13: "borrow a companion and assign it to splat training"): the one chosen for it, else
-  // the PC (a rented machine does not train yet).
-  if (job === 'splat') return all.find((c) => c.kind === 'pc') ?? all.find((c) => !c.rented) ?? null
-  return all[0] ?? null
+  if (job === 'hear') return all.find((c) => c.rented && fits(c, 'hear')) ?? all.find((c) => !c.rented) ?? null
+  // Splat training (user, 2026-12-13: "borrow a companion and assign it to splat training"; "id like to rent one for
+  // training splat"): the one chosen for it, else a rented machine set to Studio, else the PC.
+  if (job === 'splat') return all.find((c) => c.rented && fits(c, 'splat')) ?? all.find((c) => c.kind === 'pc') ?? all.find((c) => !c.rented) ?? null
+  // The face: a rented machine only while it gives one (Interview with the face on), else the next companion.
+  return all.find((c) => fits(c, 'face')) ?? null
 }
 
 const jobsKey = (holder: string) => `jobs:${holder}`
@@ -129,12 +165,24 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     }
   }
   const all = await heldAll(env, who)
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/name')) {
+    // Rename one of this member's companions ({id, name}; an empty name brings back the default).
+    const b = (await request.json().catch(() => null)) as { id?: unknown; name?: unknown } | null
+    const to = all.find((c) => c.id === b?.id)
+    if (!to || !who.holder) return json({ detail: 'Unknown companion.' }, 422)
+    const name = cleanName(b?.name)
+    if (name) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(nameKey(who.holder, to.id), name).run()
+    else await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(nameKey(who.holder, to.id)).run()
+    request = new Request(request.url, { method: 'GET' })
+  }
   if (request.method === 'POST') {
     const b = (await request.json().catch(() => null)) as { job?: unknown; id?: unknown } | null
     const job = JOBS.find((j) => j === b?.job)
     const to = all.find((c) => c.id === b?.id)
     if (!job || !to) return json({ detail: 'Unknown job or companion.' }, 422)
     if (job === 'write' && to.rented) return json({ detail: 'A rented machine does not write the lines.' }, 409)
+    if (job === 'splat' && to.rented && !fits(to, 'splat')) return json({ detail: 'That rented GPU is used for interviews. Switch it to Studio in its details first.' }, 409)
+    if (to.rented && !fits(to, job)) return json({ detail: 'That rented GPU is used for splat training, or that part of it is switched off.' }, 409)
     if (!who.holder) return json({ detail: 'Sign in on this device first.' }, 403)
     if (job === 'splat') {
       const h = (await to.fetch('/health', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null), () => null)) as { splat?: unknown } | null
@@ -143,6 +191,7 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     const jobs = { ...(await chosenJobs(env, who.holder)), [job]: to.id }
     await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(jobsKey(who.holder), JSON.stringify(jobs)).run()
   } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
+  const names = await namesOf(env, who.holder)
   const companions = await Promise.all(
     all.map(async (c) => {
       const h = await c
@@ -151,7 +200,11 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
         .catch(() => null)
       // duplex and voice: each companion's own live voice and voice, so a pill shows its machine's state whichever
       // companion the page itself talks to (user, 2026-12-13: hovering the GPU should state the GPU's status).
-      return { id: c.id, kind: c.kind, name: c.name, via: c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null, splat: h?.splat ?? null }
+      // purpose: what a rented machine's card is for, as kept here, with what the machine says is loaded and free.
+      const hp = (h as { purpose?: Record<string, unknown> } | null)?.purpose
+      const purpose = c.purpose ? { ...(hp ?? {}), ...c.purpose, reported: !!hp } : null
+      const n = named(c, (h as { host?: string } | null)?.host ?? null, names, who.holder)
+      return { id: c.id, kind: c.kind, name: n.name, short: n.short, custom: n.custom, via: c.kind === 'pc' && c.via ? c.via.replace('one for this PC', `one for ${n.name}`) : c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null, splat: h?.splat ?? null, purpose }
     }),
   )
   const doing: Record<string, string | null> = {}
@@ -202,7 +255,7 @@ export async function companionVoiceSample(request: Request, env: Env): Promise<
 
 /** The paths in PATHS, passed to this member's companion for that job with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
-  if (sub === 'jobs') return jobsRoute(request, env, who)
+  if (sub === 'jobs' || sub === 'name') return jobsRoute(request, env, who)
   if (sub.startsWith('splat/')) return splatRelay(sub, request, env, who)
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
@@ -273,7 +326,9 @@ export async function companionFace(request: Request, env: Env, who: Who): Promi
 /** A full-duplex conversation with the voice model on this device's companion (duplex_live.py), joined untouched. */
 export async function companionDuplex(request: Request, env: Env, who: Who): Promise<Response> {
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ detail: 'Expected a WebSocket' }, 426)
-  const reg = await target(env, who)
+  // The live voice: a rented machine for interviews with it switched on (also with its face off), else the face's companion.
+  const all = await heldAll(env, who)
+  const reg = all.find((c) => c.rented && fits(c, 'duplex')) ?? (await target(env, who, 'face', all))
   if (!reg) return json({ detail: 'No companion is connected to this device.' }, 503)
   if (reg.rented) await touch(env, reg)
   return reg.fetch('/duplex/talk', { headers: { Upgrade: 'websocket' } })

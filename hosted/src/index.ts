@@ -14,6 +14,8 @@ import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, s
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, companionVoiceSample, type Who } from './companion'
 import { holderFor, pairAnnounce, pairRoute } from './pair'
 import { isOperator, publicStatus } from './live'
+import { purposeRoute } from './machinepurpose'
+import { pcXfer, sweepTransfers, transferRoute } from './splatxfer'
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -1310,6 +1312,8 @@ export default {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
       if (path === '/api/companion') return await companionRegister(request, env)
+      // The PC companion carrying a splat project to or from a rented machine (operator key; splatxfer.ts).
+      if (path.startsWith('/api/splatxfer/')) return await pcXfer(path.slice(15), request, env)
       if (path === '/api/companion/voice-sample') return await companionVoiceSample(request, env)
       // A member's own companion saying it is there, with its pairing code (it has no account).
       if (path === '/api/pair' && (request.method === 'PUT' || request.method === 'DELETE')) return await pairAnnounce(request, env)
@@ -1381,6 +1385,11 @@ export default {
         if (got === 'in_use') return json({ detail: 'Someone is already using this companion.', in_use: true, id: pick.id }, 409)
         return json({ ok: true, id: pick.id })
       }
+      // What a rented machine is for (Interview or Studio, the face and live voice switches), the next rental's purpose,
+      // and bringing a machine to the newest code (machinepurpose.ts; the renter or the administrator).
+      if (path === '/api/rentals/wish' || path === '/api/rentals/purpose' || path === '/api/rentals/update') return await purposeRoute(path.slice(13), request, env, user)
+      // Splat projects between the PC and a rented machine set to Studio (splatxfer.ts; administrator).
+      if (path === '/api/splat/transfer') return await transferRoute(request, env, { holder: user.holder ?? '', isAdmin: user.is_admin })
       if (path === '/api/rentals/release' && request.method === 'POST') {
         await releaseRentals(env, user.holder ?? '')
         return json({ ok: true })
@@ -1510,5 +1519,6 @@ export default {
     const idle = (await loadSettings(env)).lifecycle.idle_minutes
     await enforceRental(env)
     await enforceRentals(env, idle)
+    await sweepTransfers(env).catch((e) => console.error('transfer sweep failed', e instanceof Error ? e.message : e))
   },
 } satisfies ExportedHandler<Env>

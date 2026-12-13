@@ -290,7 +290,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   work; the companion starts it when asked and relays `/splat/api/...` and `/splat/files/...` (`backend/midsentence/splatmaker.py`),
   and makes talking lines at `/splat/say` (Kokoro, then wav2arkit on the processor: 52 ARKit weights at 30 fps; 1.6 s a line).
   The site relays `/api/companion/splat/...` (administrator) to the companion given the new **Splat training** job
-  (Companion settings; only one whose `/health` has `splat`; default the PC; a rented machine does not train yet). A page on
+  (Companion settings; only one whose `/health` has `splat`; default a rented GPU set to Studio, else the PC). A page on
   the PC whose companion has the job asks it directly. Parts: Splats (rounds as cards with held-out likeness and mouth
   scores, Talk, Delete), Clips (play, delete, a new shot; clips a round used are greyed and always included later), New
   training (start from the base splat or a round, mark the hair on the first frame, whole-frame cut-out, mouth focus,
@@ -300,6 +300,27 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   smears). her_v2 (trained before) is round 1 of project her_v2. Seen in Chrome with a test companion; never on a phone
   or through the site's relay. Training was slow because LPIPS ran in float64 (likeness-metrics) on every step; the trainer
   now computes its training loss in float32 (`lpips_vgg_train`, 24 ms a step against about 550).
+- **Rented GPU for splat training** (user, 2026-12-13): each rented machine has a purpose, Interview (face, live voice,
+  Kokoro; Face and Live voice each switch off and unload at once) or Studio (splat training), chosen in the GPU pill's
+  details ("Used for", with the card's memory in use and free) or by the (+) panel's "Rent a GPU for interviews" / "for
+  splat training" (`/api/rentals/wish`, taken by `rent()` into the details and `MS_PURPOSE`). Kept as `purpose` in the
+  rental's details (`hosted/src/machinepurpose.ts`, `purpose.ts`: `fits` routes face, hearing and the live voice only to
+  an Interview machine, splats only to a Studio one; the PC's face is never unloaded by it); the machine follows it at
+  every registration (`backend/midsentence/machine_purpose.py`, companion `/purpose`, 409 while training unless forced).
+  Studio unpacks boot packs `splat-env` and `splat-files` (`remote/splat_setup.sh`; built by
+  `D:/ai_models/boot_packs/scripts/splat_build.sh`: torch cu130, gsplat for 8.9 and 12.0, static ffmpeg) and runs Splat
+  Studio there with `SPLAT_NO_CLIPS=1` (gsplat needs `NVCC_FLAGS` with both `-gencode`s: `TORCH_CUDA_ARCH_LIST` alone gave sm_89 only): clips are made on the PC only (ComfyUI and its video models). Projects travel
+  through the site (`hosted/src/splatxfer.ts`, `backend/midsentence/splatsync.py`): the PC packs a project, uploads it in
+  32 MB parts to R2 `midsentence-boot` under `xfer/<id>/`, the machine downloads it with its rental key; trained rounds
+  come back the same way and are added to the PC's project. Objects are deleted when placed, and the cron deletes any
+  older than a day. Interviewer > Generate shows "Training on", the switch between machines that can train, Send from
+  the PC, Bring results to the PC and the progress. Splat training running counts as use (`busy` in the report).
+  "Update this machine" (`/api/rentals/update`): the companion's `/update` (`remote/update.sh`: git fetch of the public
+  repository, `uv sync`, start again from `$DIR/companion_cmd.sh`; the tunnel stays), else a Vast reboot after the label,
+  budget and price checks, which reruns the site's `companion.sh` (packs already unpacked are kept; 30 minutes to be
+  ready; the download speed test is skipped for a machine that was ready before, since its byte counter restarts). The machine runs the public repository's main branch, so these changes reach it only once pushed. Tested:
+  backend unit tests, the transfer routes on a local wrangler dev (70 MB in parts, keys, range, clean-up). Never run on a
+  rented machine.
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
   `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers

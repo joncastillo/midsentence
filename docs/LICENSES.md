@@ -104,3 +104,17 @@ No real person's voice is cloned without their agreement.
 | `ict.ts` from `raincrash/likeness` (from its published source map) | MIT | The ICT face model loader the head is posed with |
 | ICT-FaceKit model files `frontend/public/splat/ict/` (`ict.json`, `ict.bin`) | MIT (USC Institute for Creative Technologies), `LICENSE-ICT-FaceKit` beside them | Served by the site for the talking splat |
 | `myned-ai/wav2arkit_cpu` on the companion (`backend/midsentence/splatmaker.py`, downloaded on first use) | Apache-2.0 (model card, read 2026-12-13) | Speech to the 52 face weights that move the talking splat |
+
+## Added 2026-12-13 (splat training on a rented GPU)
+
+The boot packs `splat-env` and `splat-files` (R2 bucket `midsentence-boot`, private; fetched only by a machine the site
+rented, with its rental key) hold the same tools as above, rebuilt for Linux: likeness-capture, likeness-splat and
+likeness-metrics (MIT), Splat Studio (the owner's own script), torch 2.14.1 for CUDA 13.0 (BSD-3-Clause, with NVIDIA's CUDA
+runtime libraries from PyPI under the NVIDIA CUDA EULA, as every torch wheel ships them), gsplat 1.5.3 (Apache-2.0, built
+from source for the RTX 4090 / 6000 Ada and the RTX 5090 / PRO 6000), the models listed above (SAM 2.1, Depth Anything V2
+small, ViTMatte, MediaPipe face landmarker, VGG16 / LPIPS) and her base splat.
+
+| Component | Licence | Use |
+| --- | --- | --- |
+| ffmpeg static build (johnvansickle.com, amd64) | GPL-3.0 (its `GPLv3.txt` is in the pack beside the binaries) | Joins the clips and reads frames on the rented machine. Run as a separate program, not linked. |
+| Mesa / libglvnd EGL and GLES libraries from Ubuntu 22.04 (`libgles2`, `libegl1`, `libglvnd0`, `libgl1`, `libglx0`, `libopengl0`) | MIT-style (Mesa, libglvnd) | MediaPipe's face landmarker needs them to load |

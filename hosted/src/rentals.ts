@@ -102,6 +102,10 @@ export function asRuntime(r: Rental): Runtime {
  * Who may use a machine (user, 2026-12-12): one rented on the site's key, anyone; one rented with a member's own Vast key,
  * only that member (they pay for it). The administrator also sees private ones, to destroy them, but does not use them.
  */
+const purposeIn = (r: Rental) => {
+  const p = ((JSON.parse(r.details || '{}') as { purpose?: Record<string, unknown> }).purpose ?? {}) as Record<string, unknown>
+  return { purpose: p.purpose === 'studio' ? 'studio' : 'interview', face: p.face !== false, duplex: p.duplex !== false }
+}
 export const canUse = (r: Rental, userId: number) => !r.own_key || r.owner === userId
 export const visibleTo = (r: Rental, who: { userId: number; isAdmin: boolean }) => who.isAdmin || canUse(r, who.userId)
 
@@ -126,6 +130,10 @@ export function describe(r: Rental, who: { holder: string; userId: number; isAdm
     site_key: !r.own_key,
     private: !!r.own_key, // rented with that member's own key: nobody else may use it
     size: (JSON.parse(r.details || '{}') as { duplex?: string }).duplex ?? null, // the duplex model chosen when it was rented
+    // What its card is for (user, 2026-12-13; machinepurpose.ts): interview with the face and live voice switches, or studio.
+    purpose: purposeIn(r),
+    busy: (JSON.parse(r.details || '{}') as { busy?: string | null }).busy ?? null, // splat training running there
+    updating: now() - Number((JSON.parse(r.details || '{}') as { updating_at?: number }).updating_at ?? 0) < 1800 && (JSON.parse(r.details || '{}') as { stage?: string }).stage !== 'ready',
   }
 }
 

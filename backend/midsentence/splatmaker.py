@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import threading
 import time
 import wave
@@ -45,8 +46,13 @@ MAX_BODY = 20_000
 
 
 class Studio:
-    def __init__(self, script: Callable[[], str], python: Callable[[], str]):
+    def __init__(self, script: Callable[[], str], python: Callable[[], str], env: dict[str, str] | None = None,
+                 allowed: Callable[[], str | None] | None = None):
+        """`env`: added to the studio's environment (on a rented machine: where Splat Studio lives, and that it makes no
+        clips there). `allowed`: None when the studio may run now, else why not (a rented machine used for interviews,
+        or still unpacking splat training)."""
         self._script, self._python = script, python
+        self.env, self.allowed = env, allowed
         self.proc = None
         self.lock = threading.Lock()
         self.state: dict[str, Any] = {"running": False}   # refreshed by the watcher, read by /health
@@ -67,6 +73,9 @@ class Studio:
         """Starts Splat Studio when it is not answering. Raises with a reason the page can show."""
         if self.up():
             return
+        why = self.allowed() if self.allowed else None
+        if why:
+            raise RuntimeError(why)
         with self.lock:
             if self.up():
                 return
@@ -78,7 +87,7 @@ class Studio:
                 logs.mkdir(parents=True, exist_ok=True)
                 out = open(logs / "splat_studio.log", "ab")
                 self.proc = tied.spawn([self._python() or "python", "-u", str(script)], cwd=str(script.parent), stdout=out,
-                                       stderr=out, stdin=None)
+                                       stderr=out, stdin=None, **({"env": {**os.environ, **self.env}} if self.env else {}))
                 log.info("splat: started Splat Studio (pid %s)", self.proc.pid)
             for _ in range(40):
                 if self.up(1):
@@ -102,6 +111,22 @@ class Studio:
         r = httpx.request(method, url, content=body, headers={"Content-Type": "application/json"} if body else None,
                           timeout=120 if path.startswith("files/") else 60)
         return r.status_code, r.headers.get("content-type", "application/octet-stream"), r.content
+
+    def pause_all(self) -> list[str]:
+        """Pauses whatever project is being worked on (its step stops and resumes from where it was when Run is pressed
+        again) and stops the studio this companion started. Returns what was paused."""
+        paused: list[str] = []
+        if self.up(1):
+            try:
+                busy = httpx.get(f"{STUDIO}/api/settings", timeout=3).json().get("busy")
+                if busy:
+                    httpx.post(f"{STUDIO}/api/project/{busy[0]}/run", json={"run": False}, timeout=40)
+                    paused.append(f"{busy[0]} ({busy[1]})")
+            except (httpx.HTTPError, ValueError, IndexError, TypeError):
+                pass
+        self.close()
+        self.state = {"running": False}
+        return paused
 
     def watch(self, stop: threading.Event, free: Callable[[], list[str]]) -> None:
         """Every few seconds: is Splat Studio there, what is it doing, and does a step wait for room on the card? With

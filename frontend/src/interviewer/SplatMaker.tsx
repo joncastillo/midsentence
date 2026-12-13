@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Modal } from '../Modal'
+import { SplatWhere } from './SplatWhere'
 import { TalkingSplat } from '../splat/TalkingSplat'
 import { splatApi, splatUrl, type SplatClip, type SplatProject, type SplatRound, type SplatSettings } from '../splat/splatApi'
 
@@ -152,6 +153,7 @@ export function SplatMaker() {
   const [plan, setPlan] = useState({ init: 'base', hair: '', full_frame: true, mouth: 1, iters: 20000 })
   const [hairFor, setHairFor] = useState<'plan' | 'recut' | null>(null)
   const [shot, setShot] = useState({ action: '', motion: 'turn' })
+  const [onRented, setOnRented] = useState(false) // training on a rented GPU: new clips are still made on the PC
   const busy = useRef(false)
 
   const load = useCallback(async () => {
@@ -204,7 +206,14 @@ export function SplatMaker() {
     setTalk({ round: r, limits })
   }
 
-  if (!projects) return <section className="pane-body splat-maker">{error ? <p className="error">{error}</p> : <p className="muted">Asking the splat trainer...</p>}</section>
+  const where = <SplatWhere project={slug} onMoved={() => (setProjects(null), setP(null), void load().catch((e: Error) => setError(e.message)))} onWhere={setOnRented} />
+  if (!projects)
+    return (
+      <section className="pane-body splat-maker">
+        {where}
+        {error ? <p className="error">{error}</p> : <p className="muted">Asking the splat trainer...</p>}
+      </section>
+    )
 
   const last = p?.rounds.at(-1)
   const working = !!last && !(last.avatar && last.train.pct >= 100)
@@ -216,6 +225,8 @@ export function SplatMaker() {
 
   return (
     <section className="pane-body splat-maker">
+      {where}
+      {projects.length === 0 && onRented && <p className="small-text muted">No project is on the rented GPU yet: send one from the PC above.</p>}
       <header className="studio-head">
         {projects.length > 1 && (
           <select value={slug} onChange={(e) => setSlug(e.target.value)} aria-label="Splat project">
@@ -295,6 +306,10 @@ export function SplatMaker() {
               />
             ))}
           </div>
+          {onRented ? (
+            // Clip generation stays on the PC (user, 2026-12-13): it needs ComfyUI with its video models, which a rented GPU does not have.
+            <p className="small-text muted">New clips are made on the PC (they need ComfyUI and its video models). Add a shot with Training on: This PC, then send the project here again.</p>
+          ) : (
           <form
             className="studio-shot"
             onSubmit={(e) => {
@@ -313,6 +328,7 @@ export function SplatMaker() {
             </select>
             <button disabled={!shot.action.trim()}>Add the shot</button>
           </form>
+          )}
         </div>
       )}
 

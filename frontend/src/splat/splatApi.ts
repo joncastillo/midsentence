@@ -53,6 +53,13 @@ function where(): Promise<string> {
   return base
 }
 
+/** Forgets where the requests go, after the splat job moved to another companion (Training on, in the splat maker). */
+export function resetSplatTarget(): void {
+  base = null
+  for (const u of urls.values()) URL.revokeObjectURL(u)
+  urls.clear()
+}
+
 export async function splatApi<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch((await where()) + path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const d = (await r.json().catch(() => ({}))) as T & { detail?: unknown; error?: unknown }

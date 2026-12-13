@@ -88,7 +88,12 @@ class DuplexRunner:
         folder().mkdir(parents=True, exist_ok=True)
         (folder() / "go").unlink(missing_ok=True)
         out = (folder() / "duplex.log").open("w", encoding="utf-8", errors="replace")
-        self.proc = subprocess.Popen(["bash", str(self.script), self.size, str(round(self.card_gb or 32))],
+        # On a rented machine remote/companion.sh leaves a wrapper that first unpacks the Normal model's packs (skipping
+        # those already unpacked), then becomes duplex.sh: used when the live voice starts later (switched on, or the
+        # machine switched from Studio to Interview), so it is not installed from scratch.
+        wrapper = folder().parent / "duplex_start.sh"
+        first = ["bash", str(wrapper), str(self.script)] if self.size == "small" and wrapper.exists() else ["bash", str(self.script)]
+        self.proc = subprocess.Popen([*first, self.size, str(round(self.card_gb or 32))],
                                      stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         log.info("duplex: setting up %s", self.size)
 
@@ -147,6 +152,28 @@ class DuplexRunner:
                 w.writeframes(pcm[: rate * 2 * 10])   # at most 10 s: the model wants 3 to 10
         self.voice = name
         return name
+
+    def stop(self) -> None:
+        """Unloads the live voice model from the card (user, 2026-12-13: switching it off frees the card for other
+        things); `start` sets it up again (installed and downloaded already, so it only loads)."""
+        self.close()
+        for pgid in (self.adopted, self.proc.pid if self.proc is not None else None):
+            if pgid is None or not hasattr(os, "killpg"):
+                continue
+            for _ in range(20):   # the server's processes take a moment to let go of the card
+                try:
+                    os.killpg(pgid, 0)
+                except OSError:
+                    break
+                time.sleep(0.5)
+            else:
+                try:
+                    os.killpg(pgid, 9)
+                except OSError:
+                    pass
+        self.proc, self.adopted, self.voice = None, None, None
+        for name in ("pid", "go", "stage"):
+            (folder() / name).unlink(missing_ok=True)
 
     def close(self) -> None:
         if self.adopted is not None and hasattr(os, "killpg"):

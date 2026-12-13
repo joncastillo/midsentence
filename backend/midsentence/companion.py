@@ -26,6 +26,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -41,7 +42,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import duplex as duplex_choice
-from . import duplex_live, splatmaker, tied
+from . import duplex_live, machine_purpose, splatmaker, splatsync, tied
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -104,6 +105,26 @@ class Describe(BaseModel):
 class Say(BaseModel):
     """A line for the talking splat (splatmaker.py)."""
     text: str = Field(min_length=1, max_length=600)
+
+
+class PurposeWish(BaseModel):
+    """A rented machine's card (machine_purpose.py): interview or studio, and the face and live voice under interview."""
+    purpose: str | None = Field(default=None, pattern="^(interview|studio)$")
+    face: bool | None = None
+    duplex: bool | None = None
+    force: bool = False   # also when splat training is running (it is paused and resumes later)
+
+
+class UpdateWish(BaseModel):
+    force: bool = False
+
+
+class Xfer(BaseModel):
+    """A splat project between the PC and a rented machine through the site (splatsync.py, hosted/src/splatxfer.ts)."""
+    id: str = Field(pattern="^[0-9a-f]{32}$")
+    project: str = Field(pattern="^[a-z0-9_]{1,60}$")
+    kind: str = Field(pattern="^(bundle|results)$")
+    sha256: str = Field(default="", pattern="^([0-9a-f]{64})?$")
 
 
 class Question(BaseModel):
@@ -429,8 +450,27 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     if rented:
         live.adopt()   # remote/companion.sh started it at the beginning, beside the face's set-up
 
-    # Splat training (splatmaker.py): Splat Studio on this computer, relayed; not on a rented machine (not built there).
-    studio = None if rented else splatmaker.Studio(lambda: cfg.avatar.splat_studio, lambda: cfg.avatar.splat_python)
+    # What a rented machine's card is for (user, 2026-12-13): interview (face, live voice) or studio (splat training).
+    purpose = machine_purpose.Purpose(os.environ.get("MS_PURPOSE", "interview")) if rented else None
+
+    def studio_allowed() -> str | None:
+        if purpose is None:
+            return None
+        if purpose.state["purpose"] != "studio":
+            return "This rented GPU is used for interviews. Switch it to Studio (its details in the header) to train splats there."
+        if not purpose.splat_ready():
+            s = purpose.setup_state()
+            return f"Splat training is being set up on the rented GPU: {s.get('detail') or s['state']}."
+        return None
+
+    # Splat training (splatmaker.py): Splat Studio, relayed. On the PC where avatar.splat_studio names it; on a rented
+    # machine where remote/splat_setup.sh unpacks it (user, 2026-12-13), only while the machine is used for it. There it
+    # makes no clips (they are made on the PC) and finds its tools under /root/splat_poc.
+    tools = machine_purpose.SPLAT_ROOT / "cache" / "tools" / "bin"
+    studio = splatmaker.Studio(lambda: cfg.avatar.splat_studio, lambda: cfg.avatar.splat_python,
+                               env={"SPLAT_POC": str(machine_purpose.SPLAT_ROOT), "SPLAT_NO_CLIPS": "1",
+                                    "PATH": f"{tools}{os.pathsep}{os.environ.get('PATH', '')}"} if rented else None,
+                               allowed=studio_allowed)
     mouth = splatmaker.Mouth(cfg.paths.resolve(cfg.avatar.wav2arkit_dir))
 
     def kokoro(text: str, voice: Any = None) -> tuple[bytes, int]:
@@ -493,7 +533,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
-        if studio is not None and studio.script is not None:
+        if studio is not None and (rented or studio.script is not None):
             def free_for_training() -> list[str]:
                 # Asked for on the page ("Free the card for training"): the companion's own models make room. ComfyUI
                 # is asked by Splat Studio to unload (never closed); nothing else on the computer is touched.
@@ -526,28 +566,53 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 said = ""
                 began = time.monotonic()
                 while True:
+                    # What the card is for, as the site keeps it (every registration answer carries it): followed when it
+                    # differs, so a restarted or updated machine comes back to what was chosen on the page.
+                    wish = told.get("purpose")
+                    if isinstance(wish, dict) and machine_purpose.clean(wish) != purpose.state:
+                        try:
+                            await asyncio.to_thread(apply_purpose, wish, True)
+                        except Exception as e:  # noqa: BLE001 - tried again at the next round
+                            log.warning("purpose: could not follow the site (%s)", e)
                     # The duplex model's size: the largest the card holds beside her face, up to the site's ceiling
                     # (sent back on the first registration; after a minute without it, the companion's own choice).
-                    if not live.started and ("max_duplex" in told or time.monotonic() - began > 60):
+                    if purpose.wants_duplex and not live.started and ("max_duplex" in told or time.monotonic() - began > 60):
                         size = duplex_choice.choose(duplex, card_gb, told.get("max_duplex"))["chosen"]
                         if size != "none" and shutil.which("bash"):
                             live.size = size
                             await asyncio.to_thread(live.start)
                     s = app.state.neural.status()
-                    if s["connected"]:
-                        live.face_ready()
-                    now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading the face"
+                    if s["connected"] or (purpose.wants_duplex and not purpose.wants_face):
+                        live.face_ready()   # the live voice may load now (after the face, or at once with the face off)
+                    # Ready once the face is there; with the face off, or for splat training, at once.
+                    if purpose.wants_face:
+                        now = "ready" if s["connected"] else f"failed: {s['error']}"[:60] if s["error"] else "loading the face"
+                    else:
+                        now = "ready"
+                    # Splat training counts as use: hosted_agent.sh sends this, and the site's idle rule leaves the machine on.
+                    busy = studio.state.get("busy") if studio is not None and purpose.state["purpose"] == "studio" else None
+                    marker = machine_purpose.machine_dir() / "busy"
+                    try:
+                        if busy:
+                            marker.write_text(f"splat training: {busy[0]} ({busy[1]})")
+                        else:
+                            marker.unlink(missing_ok=True)
+                    except (OSError, IndexError, TypeError):
+                        pass
                     if stage_file and now != said:
                         stage_file.write_text(now)
                         said = now
                     await asyncio.sleep(3)
             try:
-                app.state.neural.start_worker()
+                if purpose.wants_face:
+                    app.state.neural.start_worker()
             except FileNotFoundError as e:
                 log.error("face: %s", e)
                 if stage_file:
                     stage_file.write_text("failed: the face is not installed")
             else:
+                if purpose.state["purpose"] == "studio":
+                    purpose.prepare_splat(REPO_ROOT / "remote" / "splat_setup.sh")
                 watch = asyncio.create_task(report())
         yield
         if watch:
@@ -569,6 +634,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     app = FastAPI(title="MidSentence companion", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.duplex = live   # for tests: which model, and the folder its script reports in
+    app.state.studio = studio   # for tests: Splat Studio's state
 
     @app.middleware("http")
     async def only_our_pages(request: Request, call_next):
@@ -603,7 +669,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if engines is not None and not claude:
             engines["claude_code"] = None
         return {"ok": True, "model": model if writes else None, "models": names if writes else [],
-                "engines": engines, "face": None if text_only else face_state(),
+                "engines": engines,
+                # None also on a rented machine whose face is off or which trains splats: the site takes the face elsewhere.
+                "face": None if text_only or (purpose is not None and not purpose.wants_face) else face_state(),
                 "drawing_faces": portrait.drawing(),   # the page says the drawing, not another program, holds the card
                 "where": "vast" if rented else "pc", "replies": "claude" if writes else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
@@ -611,7 +679,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
                 "voice": spoken_voice()[1],
                 # Splat training (user, 2026-12-13): whether this companion can train, on which card, and what it is doing.
-                "splat": None if studio is None or studio.script is None else {**studio.state, "freed": studio.freed},
+                "splat": splat_health(),
+                # A rented machine: what its card is for, what is loaded and the card's memory (user, 2026-12-13).
+                **({"purpose": purpose_status()} if purpose is not None else {}),
                 # The pairing code, only for a page open on this computer (never through the tunnel): it is what lets
                 # another device use this companion.
                 **({"pair_code": pair_code} if pair_code and request.headers.get("origin") in bridge.ALLOWED else {})}
@@ -778,6 +848,92 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             log.info("interview: made room on the card: %s", ", ".join(freed))
         return {"freed": freed, "still": still}
 
+    def splat_health() -> dict[str, Any] | None:
+        if purpose is not None:   # a rented machine trains when the site's bucket has splat training's packs
+            if not purpose.splat_listed():
+                return None
+            return {**studio.state, "freed": studio.freed, "setup": purpose.setup_state(), "here": purpose.state["purpose"] == "studio"}
+        return None if studio.script is None else {**studio.state, "freed": studio.freed}
+
+    def purpose_status() -> dict[str, Any]:
+        assert purpose is not None
+        s = app.state.neural.status()
+        return {**purpose.state, "gpu": purpose.gpu(), "face_loaded": s["worker_running"], "face_connected": s["connected"],
+                "live": live.status(), "splat": purpose.setup_state(), "training": studio.state.get("busy")}
+
+    class TrainingRuns(Exception):
+        pass
+
+    def apply_purpose(wish: dict[str, Any], force: bool = False) -> list[str]:
+        """Loads and unloads what the card is for now. From studio to interview a running training is paused (only with
+        force; the page asks first). Returns what was let go of."""
+        assert purpose is not None
+        with purpose.lock:
+            new = machine_purpose.clean({**purpose.state, **{k: v for k, v in wish.items() if k in ("purpose", "face", "duplex") and v is not None}})
+            old = dict(purpose.state)
+            freed: list[str] = []
+            if old["purpose"] == "studio" and new["purpose"] != "studio":
+                busy = studio.state.get("busy")
+                if busy and not force:
+                    raise TrainingRuns(f"{busy[0]} ({busy[1]})")
+                freed += [f"splat training paused: {p}" for p in studio.pause_all()]
+            n = app.state.neural
+            if not (new["purpose"] == "interview" and new["face"]) and n.worker_running:
+                n.stop_worker()
+                freed.append("the moving face")
+            if not (new["purpose"] == "interview" and new["duplex"]) and live.started:
+                live.stop()
+                freed.append("the live voice")
+            if new["purpose"] == "studio":
+                from .practice.transcribe import release
+                if release():
+                    freed.append("hearing")
+            purpose.state = new
+            purpose.save()
+            told["purpose"] = dict(new)
+        if new["purpose"] == "studio":
+            purpose.prepare_splat(REPO_ROOT / "remote" / "splat_setup.sh")
+        elif new["face"] and not app.state.neural.worker_running:
+            try:
+                app.state.neural.start_worker()   # the live voice follows once the face holds its memory (report loop)
+            except FileNotFoundError as e:
+                log.error("face: %s", e)
+        if freed:
+            log.info("purpose: %s; let go of %s", new, ", ".join(freed))
+        return freed
+
+    @app.get("/purpose")
+    def purpose_now() -> dict[str, Any]:
+        if purpose is None:
+            raise HTTPException(409, detail="Only a rented machine has a purpose.")
+        return purpose_status()
+
+    @app.post("/purpose")
+    def purpose_set(body: PurposeWish) -> Response:
+        """Interview or Studio, and the face and the live voice (user, 2026-12-13: "disabling frees it for other things")."""
+        if purpose is None:
+            raise HTTPException(409, detail="Only a rented machine has a purpose.")
+        try:
+            freed = apply_purpose(body.model_dump(exclude={"force"}), body.force)
+        except TrainingRuns as e:
+            return JSONResponse({"detail": f"Splat training is running ({e}). Switching to Interview pauses it; it resumes from its last checkpoint when switched back.", "training": str(e)}, status_code=409)
+        return JSONResponse({**purpose_status(), "freed": freed})
+
+    @app.post("/update")
+    def update(body: UpdateWish) -> Response:
+        """Brings this rented machine to the newest code (user, 2026-12-13: without renting again): remote/update.sh
+        waits for this companion to stop, fetches the code, and starts it again. The tunnel stays up meanwhile."""
+        if not rented:
+            raise HTTPException(409, detail="Only a rented machine updates itself.")
+        busy = studio.state.get("busy")
+        if busy and not body.force:
+            return JSONResponse({"detail": f"Splat training is running ({busy[0]}); updating stops it until the machine is back.", "training": f"{busy[0]} ({busy[1]})"}, status_code=409)
+        script = REPO_ROOT / "remote" / "update.sh"
+        out = open(machine_purpose.machine_dir() / "update.log", "ab")
+        subprocess.Popen(["bash", str(script), str(os.getpid())], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        threading.Timer(1.5, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+        return JSONResponse({"ok": True, "restarting": True})
+
     @app.post("/prepare")
     def prepare() -> dict[str, Any]:
         """The page starts an interview or a question: unused models leave the card (make_room)."""
@@ -787,6 +943,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def face_start() -> dict[str, Any]:
         """Loads her face on the GPU (about 8 GB, about a minute). Safe to call again."""
         app.state.page_left = time.monotonic()
+        if purpose is not None and not purpose.wants_face:
+            raise HTTPException(409, detail="This rented GPU's face is switched off, or it is used for splat training.")
         # A ComfyUI that has finished its pictures still holds their models (15 GB and more): with them her face runs fifty
         # times too slowly and never connects. Unused models let go first (make_room).
         if not app.state.neural.worker_running:
@@ -801,6 +959,134 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def face_stop() -> dict[str, Any]:
         app.state.neural.stop_worker()
         return face_state()
+
+    # ---- Splat projects between the PC and a rented machine (splatsync.py; user, 2026-12-13). The site asks: the side that
+    # has the files packs them and uploads them to the site (its private bucket), the other side downloads and places them.
+    # The PC sends a project ("bundle") and takes back trained rounds ("results"); a rented machine the other way round.
+    def projects_root() -> Path:
+        if rented:
+            return machine_purpose.SPLAT_ROOT / "projects"
+        return Path(cfg.avatar.splat_studio).resolve().parent.parent.parent / "projects"
+
+    def xfer_http() -> httpx.Client:
+        if rented:
+            key, agent, base = os.environ.get("MS_REPORT_KEY", ""), "midsentence-machine/1", f"{site}/api/machine/xfer"
+        else:
+            key, agent, base = (REPO_ROOT / "data" / "keys" / "hosted_runtime_key.txt").read_text().strip(), "midsentence-companion", f"{site}/api/splatxfer"
+        return httpx.Client(base_url=base, timeout=300, headers={"Authorization": f"Bearer {key}", "User-Agent": agent})
+
+    def xfer_failed(http: httpx.Client, xid: str, why: str) -> None:
+        log.warning("splat transfer %s: %s", xid, why)
+        try:
+            http.post(f"/{xid}/failed", json={"why": why[:300]})
+        except httpx.HTTPError:
+            pass
+
+    def pause_here(slug: str) -> None:
+        """The PC stops working on a project it sends (the machine carries on with it)."""
+        try:
+            if studio.up(1):
+                httpx.post(f"{splatmaker.STUDIO}/api/project/{slug}/run", json={"run": False}, timeout=40)
+                return
+        except httpx.HTTPError:
+            pass
+        f = projects_root() / slug / "project.json"
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if data.get("run"):
+                data["run"] = False
+                f.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
+    def xfer_upload(x: Xfer) -> None:
+        tmp = REPO_ROOT / "data" / "splatxfer" / f"{x.id}.tar"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        with xfer_http() as http:
+            try:
+                http.post(f"/{x.id}/progress", json={"state": "packing"})
+                folder = splatsync.project_dir(projects_root(), x.project)
+                if x.kind == "bundle":
+                    pause_here(x.project)
+                    info = splatsync.bundle(folder, tmp)
+                else:
+                    info = splatsync.results(folder, tmp)
+                size, digest = tmp.stat().st_size, splatsync.sha256(tmp)
+                name = f"/{x.id}/{x.kind}.tar"
+                upload = http.post(name, params={"op": "create"}).raise_for_status().json()["upload"]
+                parts, n, sent = [], 1, 0
+                with open(tmp, "rb") as f:
+                    while chunk := f.read(splatsync.PART):
+                        parts.append(http.put(name, params={"op": "part", "upload": upload, "n": n}, content=chunk).raise_for_status().json())
+                        n, sent = n + 1, sent + len(chunk)
+                        http.post(f"/{x.id}/progress", json={"state": "uploading", "done": sent, "total": size})
+                http.post(name, params={"op": "complete", "upload": upload}, json={"parts": parts}).raise_for_status()
+                http.post(f"/{x.id}/sent", json={"bytes": size, "sha256": digest, **info}).raise_for_status()
+                log.info("splat transfer %s: %s of %s sent (%.1f MB)", x.id, x.kind, x.project, size / 1e6)
+            except splatsync.Refused as e:
+                xfer_failed(http, x.id, str(e))
+            except Exception as e:  # noqa: BLE001 - said to the site, which shows it on the page
+                xfer_failed(http, x.id, f"{type(e).__name__}: {e}")
+            finally:
+                tmp.unlink(missing_ok=True)
+
+    def xfer_download(x: Xfer) -> None:
+        tmp = REPO_ROOT / "data" / "splatxfer" / f"{x.id}.in.tar"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        with xfer_http() as http:
+            try:
+                http.post(f"/{x.id}/progress", json={"state": "downloading"})
+                with http.stream("GET", f"/{x.id}/{x.kind}.tar") as r:
+                    r.raise_for_status()
+                    total, got, told_at = int(r.headers.get("content-length") or 0), 0, 0
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_bytes(1 << 20):
+                            f.write(chunk)
+                            got += len(chunk)
+                            if got - told_at >= splatsync.PART:   # the page's progress bar, every 32 MB
+                                told_at = got
+                                http.post(f"/{x.id}/progress", json={"state": "downloading", "done": got, "total": total})
+                if x.sha256 and splatsync.sha256(tmp) != x.sha256:
+                    raise splatsync.Refused("The download did not arrive whole (its checksum differs). Try again.")
+                http.post(f"/{x.id}/progress", json={"state": "placing"})
+                if x.kind == "bundle":
+                    busy = studio.state.get("busy")
+                    if busy and busy[0] == x.project:
+                        raise splatsync.Refused(f"The machine is working on {x.project} right now ({busy[1]}). Pause it first.")
+                    done = splatsync.receive(tmp, projects_root(), x.project)
+                    try:
+                        studio.ensure()   # the studio picks the project up and carries on with a round still to do
+                    except RuntimeError as e:
+                        log.warning("splat transfer: the studio did not start (%s)", e)
+                else:
+                    done = splatsync.merge(tmp, splatsync.project_dir(projects_root(), x.project))
+                http.post(f"/{x.id}/received", json=done).raise_for_status()
+                log.info("splat transfer %s: %s of %s placed", x.id, x.kind, x.project)
+            except splatsync.Refused as e:
+                xfer_failed(http, x.id, str(e))
+            except Exception as e:  # noqa: BLE001
+                xfer_failed(http, x.id, f"{type(e).__name__}: {e}")
+            finally:
+                tmp.unlink(missing_ok=True)
+
+    def xfer_check(x: Xfer, upload: bool) -> None:
+        # The PC uploads projects and downloads results; a rented machine the other way round.
+        if (x.kind == "bundle") != (upload != rented):
+            raise HTTPException(409, detail="That transfer goes the other way.")
+        if rented and studio_allowed() and x.kind == "bundle":
+            raise HTTPException(409, detail=studio_allowed())
+
+    @app.post("/splat/xfer/upload")
+    def splat_xfer_upload(x: Xfer) -> dict[str, Any]:
+        xfer_check(x, True)
+        threading.Thread(target=xfer_upload, args=(x,), daemon=True).start()
+        return {"ok": True}
+
+    @app.post("/splat/xfer/download")
+    def splat_xfer_download(x: Xfer) -> dict[str, Any]:
+        xfer_check(x, False)
+        threading.Thread(target=xfer_download, args=(x,), daemon=True).start()
+        return {"ok": True}
 
     # ---- Splat training and the talking demo (splatmaker.py). The site relays these for the device the splat job is
     # given to; a page on this computer may also ask directly.
@@ -817,7 +1103,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.api_route("/splat/{rest:path}", methods=["GET", "POST"])
     async def splat_relay(rest: str, request: Request) -> Response:
-        if studio is None:
+        if not rented and studio.script is None:
             raise HTTPException(409, detail="This companion does not train splats.")
         body = await request.body() if request.method == "POST" else None
         try:

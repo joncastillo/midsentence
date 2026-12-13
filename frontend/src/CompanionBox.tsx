@@ -217,6 +217,11 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
     if (link.where === 'vast') sleepFace()
     void api.sophonStop(id).then(() => settle(), () => {})
   }
+  const rentFor = async (purpose: 'interview' | 'studio') => {
+    setAdding(false)
+    await fetch('/api/rentals/wish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose }) }).catch(() => null)
+    window.dispatchEvent(new Event('ms:rent'))
+  }
   const removeCompanion = async (c: TeamMember) => {
     if (c.kind === 'rented') {
       if (link.where === 'vast') sleepFace()
@@ -250,7 +255,9 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                   <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
                 </span>
                 {/* Text: Claude Code only, no face or voice (make text); Full: face and voice too (user, 2026-12-13). */}
-                {c.online && (
+                {c.online && c.purpose?.purpose === 'studio' ? (
+                  <span className="chip-tier studio" title="Used for splat training: no face or voice here">Studio</span>
+                ) : c.online && (
                   <span className={`chip-tier ${c.face ? 'full' : 'text'}`} title={c.face ? 'Full instance: Claude Code, the moving face and the voice' : 'Text instance: Claude Code only, with no face and no voice'}>
                     {c.face ? 'Full' : 'Text'}
                   </span>
@@ -299,7 +306,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                       {c.online ? (m?.activity && m.activity !== 'idle' ? m.activity : 'connected') : 'not answering'}
                     </span>
                   </span>
-                  {c.online && <span className={`chip-tier ${c.face ? 'full' : 'text'}`}>{c.face ? 'Full' : 'Text'}</span>}
+                  {c.online && (c.purpose?.purpose === 'studio' ? <span className="chip-tier studio">Studio</span> : <span className={`chip-tier ${c.face ? 'full' : 'text'}`}>{c.face ? 'Full' : 'Text'}</span>)}
                 </span>
                 <span className="pop-jobs" aria-label="What it does">
                   {(
@@ -344,8 +351,10 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                     </span>
                   </span>
                 )}
+                {/* What the card is for (user, 2026-12-13): Interview (face, live voice) or Studio (splat training). */}
+                {c.kind === 'rented' && m && c.online && <MachineUse c={c} id={m.id} canChange={!!m.can_destroy} onChanged={() => (reconnectCompanion(), void askTeam())} />}
                 <dl className="pop-rows">
-                  {c.kind === 'rented' && (
+                  {c.kind === 'rented' && c.purpose?.purpose !== 'studio' && (
                     <>
                       <dt>Live voice</dt>
                       <dd>{duplexText(c.duplex ?? (link.where === 'vast' ? link.duplex : null))}</dd>
@@ -489,9 +498,16 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           {/* Renting starts here (user, 2026-12-13: "Rent GPU should be inside (+)"); the dialog is RentalHud's. */}
           {/* Renting leaves this PC's face alone (user, 2026-12-13: "it shouldnt unload"): each job has its own machine
               (`jobs:<holder>`), and a machine rented for splat training never takes the face. */}
-          <button type="button" className="add-rent" title="Rent a GPU server" onClick={() => (setAdding(false), window.dispatchEvent(new Event('ms:rent')))}>
-            <Icon name="server" /> Rent a GPU
-          </button>
+          {/* Two ways (user, 2026-12-13): for interviews (face, live voice) or for splat training. The choice is kept on the
+              site for the next rental (/api/rentals/wish) and the rent dialog does the rest; it can be switched later. */}
+          <span className="add-rent-row">
+            <button type="button" className="add-rent" title="Rent a GPU server for the moving face and the live voice" onClick={() => void rentFor('interview')}>
+              <Icon name="server" /> Rent a GPU for interviews
+            </button>
+            <button type="button" className="add-rent" title="Rent a GPU server for splat training (Interviewer tab, Generate)" onClick={() => void rentFor('studio')}>
+              <Icon name="server" /> Rent a GPU for splat training
+            </button>
+          </span>
           <strong>This PC or another computer</strong>
           <p className="muted install-note">Paste into a terminal there. It checks the memory, the graphics card and whether Claude Code or Codex is signed in (asking which to use when both are), then installs and starts a companion that connects by itself.</p>
           <InstallLine />
@@ -627,6 +643,12 @@ type TeamMember = {
   duplex?: { chosen?: string; running?: boolean; stage?: string } | null // its own live voice (the site asks each one)
   voice?: { name?: string; cloned?: boolean } | null
   splat?: { running?: boolean; gpu?: string; busy?: [string, string] | null; waiting?: unknown } | null // can train splats (Splat Studio there)
+  purpose?: MachinePurpose | null // a rented machine: what its card is for (machinepurpose.ts on the site)
+}
+type MachinePurpose = {
+  purpose: 'interview' | 'studio'; face: boolean; duplex: boolean; reported?: boolean; live?: { running?: boolean; stage?: string | null } | null
+  gpu?: { total_gb: number; used_gb: number; free_gb: number } | null; face_loaded?: boolean
+  splat?: { state: string; detail?: string } | null; training?: [string, string] | null
 }
 type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null>; pc_off?: boolean }
 const JOB_ROWS: [JobName, string][] = [
@@ -659,3 +681,103 @@ const jobsOf = (t: Team, c: TeamMember) =>
   [t.jobs.write === c.id && c.writes ? 'Claude Code' : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '', t.jobs.splat === c.id && c.splat ? 'splats' : '']
     .filter(Boolean)
     .join(', ')
+
+/** POST to the site; the answer's JSON, with `status`. */
+async function post(path: string, body: unknown): Promise<Record<string, unknown> & { status: number }> {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  return { ...((await r.json().catch(() => ({}))) as Record<string, unknown>), status: r.status }
+}
+
+/**
+ * A rented GPU's use (user, 2026-12-13: "enable/disable face/voice in the gpu. disabling frees it for other things ... assign
+ * gpu for training splat ... or face and duplex voice"): Interview or Studio, the face and live voice switches, the card's
+ * memory, and Update this machine. The renter or the administrator changes them; others see them.
+ */
+function MachineUse({ c, id, canChange, onChanged }: { c: TeamMember; id: number; canChange: boolean; onChanged: () => void }) {
+  const p = c.purpose
+  const [note, setNote] = useState<string | null>(null)
+  const [working, setWorking] = useState(false)
+  if (!p) return null
+  const studio = p.purpose === 'studio'
+  const change = async (wish: Partial<Pick<MachinePurpose, 'purpose' | 'face' | 'duplex'>>, force = false) => {
+    setWorking(true)
+    setNote(wish.purpose === 'studio' ? 'Switching to Studio: the face and the live voice leave the card...' : wish.purpose === 'interview' ? 'Switching to Interview: the face loads (about a minute)...' : 'Changing...')
+    try {
+      const r = await post('/api/rentals/purpose', { id, ...wish, force })
+      if (r.status === 409 && r.training) {
+        if (window.confirm(`Splat training is running there (${String(r.training)}). Switching pauses it; it resumes from its last checkpoint when switched back to Studio. Switch now?`)) return void (await change(wish, true))
+        return setNote(null)
+      }
+      if (r.status >= 400) return setNote(String(r.detail ?? 'The site refused.'))
+      const freed = ((r.state as { freed?: string[] } | undefined)?.freed ?? []).join(', ')
+      setNote(r.old ? `This machine ran older software: it is being updated (${String((r.update as { detail?: string } | undefined)?.detail ?? 'a few minutes')}) and switches when it is back.` : r.pending ? 'Kept: the machine switches when it answers again.' : freed ? `Done. Freed: ${freed}.` : 'Done.')
+      onChanged()
+    } finally {
+      setWorking(false)
+    }
+  }
+  const update = async (force = false) => {
+    setWorking(true)
+    try {
+      const r = await post('/api/rentals/update', { id, force })
+      if (r.status === 409 && r.training) {
+        if (window.confirm(`Splat training is running there (${String(r.training)}). Updating stops it until the machine is back (it resumes from its last checkpoint). Update now?`)) return void (await update(true))
+        return
+      }
+      setNote(String(r.detail ?? (r.status >= 400 ? 'The site refused.' : 'Updating.')))
+      onChanged()
+    } finally {
+      setWorking(false)
+    }
+  }
+  const g = p.gpu
+  const live = p.live ?? null
+  const splatState = p.splat?.state === 'ready' ? 'ready' : p.splat?.state === 'unpacking' ? p.splat.detail || 'unpacking' : p.splat?.state === 'failed' ? `failed: ${p.splat.detail ?? ''}` : p.splat?.state === 'unavailable' ? 'not available (no splat packs on the site)' : 'set up when switched to Studio'
+  return (
+    <div className="machine-use">
+      <div className="machine-use-row">
+        <span className="pop-tile-label">Used for</span>
+        <span className="seg" role="radiogroup" aria-label="Used for">
+          {(['interview', 'studio'] as const).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={p.purpose === k} className={p.purpose === k ? 'on' : ''} disabled={!canChange || working || p.purpose === k} onClick={() => void change({ purpose: k })}
+              title={k === 'interview' ? 'The moving face, its voice and the live voice' : 'Splat training (Interviewer tab, Generate): the face and live voice leave the card'}>
+              {k === 'interview' ? 'Interview' : 'Studio'}
+            </button>
+          ))}
+        </span>
+      </div>
+      {!studio && (
+        <div className="machine-use-switches">
+          <label title="Off: the face leaves the card at once and the next companion gives it (or the still picture)">
+            <input type="checkbox" checked={p.face} disabled={!canChange || working || !p.reported} onChange={(e) => void change({ face: e.target.checked })} /> Face
+          </label>
+          <label title="Off: the live (full-duplex) voice model leaves the card at once">
+            <input type="checkbox" checked={p.duplex} disabled={!canChange || working || !p.reported} onChange={(e) => void change({ duplex: e.target.checked })} /> Live voice
+          </label>
+        </div>
+      )}
+      {g && (
+        <div className="machine-mem" title={`${g.used_gb} of ${g.total_gb} GB of the card's memory in use`}>
+          <span className="pop-meter">
+            <span style={{ width: `${Math.min(100, (g.used_gb / Math.max(1, g.total_gb)) * 100)}%` }} />
+          </span>
+          <span className="pop-tile-small">{g.used_gb} GB in use, {g.free_gb} GB free</span>
+        </div>
+      )}
+      {studio && (
+        <p className="pop-tile-small">
+          Splat training: {splatState}
+          {p.training ? `; training ${p.training[0]} (${p.training[1]})` : ''}. New clips are made on the PC.
+        </p>
+      )}
+      {!studio && live?.stage && <p className="pop-tile-small">Live voice: {live.stage}</p>}
+      {!p.reported && <p className="pop-tile-small">This machine runs older software: Update it to use these switches.</p>}
+      {canChange && (
+        <button type="button" className="chip-act" disabled={working} onClick={() => void update()} title="Fetches the newest MidSentence code on the machine and starts its companion again (about a minute; older machines restart, a few minutes)">
+          <Icon name="retry" /> Update this machine
+        </button>
+      )}
+      {note && <p className="pop-tile-small" role="status">{note}</p>}
+    </div>
+  )
+}

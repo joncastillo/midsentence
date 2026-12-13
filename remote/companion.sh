@@ -29,20 +29,34 @@ command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared
 # the Python interpreters, the face's and the app's environments, the face's model, Kokoro and Whisper, and the Normal
 # duplex model, each unpacked where the steps below would have put it (remote/bootpack.py: parallel ranged streams, sha256
 # per part). Any one that is missing or fails is installed or downloaded as before.
-mkdir -p "$DIR/packs"; rm -f "$DIR/packs"/*.ok
+mkdir -p "$DIR/packs"
+# A pack unpacked before (its .ok file, written by bootpack.py) is kept: a restart of the machine (the site's "Update
+# this machine") does not fetch 27 GB again.
 PACKS=0
 command -v zstd > /dev/null || { apt-get install -y -qq zstd || { apt-get update -qq && apt-get install -y -qq zstd; }; } > /dev/null 2>&1
 command -v zstd > /dev/null && command -v python3 > /dev/null \
   && curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/file/bootpack.py" -o "$DIR/bootpack.py" \
   && curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/pack/manifest.json" -o "$DIR/packs/manifest.json" && PACKS=1
 listed() { [ "$PACKS" = 1 ] && grep -q "\"name\": *\"$1\"" "$DIR/packs/manifest.json"; }
-unpack() { listed "$1" || return 1; job "pack_$1" "$2" python3 "$DIR/bootpack.py" "$1" "$DIR/tasks/pack_$1" >> "$DIR/packs.log" 2>&1; }   # name text
+unpack() { listed "$1" || return 1; [ -f "$DIR/packs/$1.ok" ] && return 0; job "pack_$1" "$2" python3 "$DIR/bootpack.py" "$1" "$DIR/tasks/pack_$1" >> "$DIR/packs.log" 2>&1; }   # name text
 echo "== boot packs: $([ "$PACKS" = 1 ] && echo "from the site" || echo "none, installing everything")"
 unpack python "unpacking Python"   # the interpreters the environments below point at (/.uv/python_install: the image sets UV_PYTHON_INSTALL_DIR)
 # The companion itself: the public repository, at the revision the site names when it has one.
 say "fetching the app's code"
-[ -d "$APP" ] || try git clone -q https://github.com/joncastillo/midsentence.git "$APP" || fail "clone of the app"
+if [ -d "$APP/.git" ]; then   # a restart (or "Update this machine"): the newest code, the machine's own files kept
+  (cd "$APP" && git fetch -q origin && git checkout -q -f -B main origin/main) || echo "== could not update the app's code; starting what is there"
+else
+  try git clone -q https://github.com/joncastillo/midsentence.git "$APP" || fail "clone of the app"
+fi
 cd "$APP" && { [ -z "${MS_REVISION:-}" ] || git checkout -q "$MS_REVISION" || fail "revision $MS_REVISION"; }
+# What the card is used for (user, 2026-12-13): interview (face, live voice) or studio (splat training), as the site keeps
+# it for this rental (chosen when it was rented, or switched since). The companion follows the site after this.
+MS_PURPOSE=$(curl -fsS -m 30 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/purpose" 2> /dev/null | grep -o '"purpose": *"[a-z]*"' | grep -o '[a-z]*"$' | tr -d '"')
+export MS_PURPOSE=${MS_PURPOSE:-interview}
+echo "== used for: $MS_PURPOSE"
+# Splat training's packs, beside everything else, only when the machine is for it (an interview rental does not wait for
+# them; switching to Studio later unpacks them then).
+[ "$MS_PURPOSE" = studio ] && listed splat-env && listed splat-files && { setsid nohup bash "$APP/remote/splat_setup.sh" > "$DIR/splat_setup.log" 2>&1 < /dev/null & }
 # Everything at once from the first minute (user, 2026-12-12: "i want to maximize bandwidth"): every download starts here,
 # many streams each, while the packages install beside them: her face's weights, wav2vec, her voice (Kokoro), the duplex
 # model (remote/duplex.sh, which also downloads before it installs), the app's packages and the face's packages. Nothing
@@ -92,6 +106,7 @@ SYNC=$!
 cat > "$DIR/duplex_start.sh" << 'EOF'
 D=/root/midsentence
 for n in duplex-env duplex-model; do
+  [ -f "$D/packs/$n.ok" ] && continue   # unpacked before this restart
   { [ $n = duplex-env ] && t="its environment" || t="its files"; echo "duplex voice model: unpacking $t" > "$D/tasks/pack_$n"
     python3 "$D/bootpack.py" "$n" "$D/tasks/pack_$n" >> "$D/packs.log" 2>&1; rm -f "$D/tasks/pack_$n"; } &
 done
@@ -99,7 +114,8 @@ wait
 exec bash "$@"
 EOF
 read -r SIZE CARD < <(uv run --no-project --python 3.12 python "$APP/backend/midsentence/duplex.py" auto "${MS_DUPLEX:-}" 2> /dev/null)
-if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
+# On a machine for splat training the live voice is not set up now: switching to Interview starts it then.
+if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ] && [ "$MS_PURPOSE" != studio ]; then
   mkdir -p "$DIR/duplex"; rm -f "$DIR/duplex/go"
   # The Normal model (small) is unpacked first when the bucket has it; duplex.sh then finds it installed and downloaded
   # and only checks it. The unpacking script ends by exec-ing duplex.sh, so the pid the companion adopts stays the same.
@@ -127,7 +143,8 @@ wait $VOICE || fail "her voice's files" voice_download.log
 wait $SYNC || fail "the app's packages" app_sync.log
 # Where the app finds her face model and her portrait. The owner's own face (Interviewer tab), when the site has one, wins.
 mkdir -p "$APP/data/avatar" "$APP/config"
-printf 'avatar:\n  worker_python: %s\n  worker_dir: %s\n' "$PY" "$FH" > "$APP/config/local.yaml"
+# Splat Studio where remote/splat_setup.sh unpacks it (started only while the machine is used for splat training).
+printf 'avatar:\n  worker_python: %s\n  worker_dir: %s\n  splat_studio: /root/splat_poc/src/clipgen/splat_studio.py\n  splat_python: /root/splat_poc/src/likeness-splat/trainer/.venv/bin/python\n' "$PY" "$FH" > "$APP/config/local.yaml"
 cp "$DIR/interviewer.png" "$APP/data/avatar/interviewer.png" || fail "no portrait"
 [ -s "$DIR/face.jpg" ] && cp "$DIR/face.jpg" "$APP/data/avatar/custom.jpg"
 cd "$APP"
@@ -136,7 +153,13 @@ say "loading her voice"
 try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice" voice.log
 say "loading the face"
 # From here the companion writes the stage itself: "ready" once her face is loaded and connected.
-MS_FACE_JPEG_QUALITY=72 nohup uv run --project backend --no-dev python -m midsentence.companion --replies none --rented --stage-file "$DIR/stage" --site "$MS_SITE" > "$DIR/companion.log" 2>&1 < /dev/null &
+# The same command again after "Update this machine" (remote/update.sh), so it is kept in a file.
+cat > "$DIR/companion_cmd.sh" << CMD
+cd "$APP"
+MS_FACE_JPEG_QUALITY=72 exec uv run --project backend --no-dev python -m midsentence.companion --replies none --rented --stage-file "$DIR/stage" --site "$MS_SITE" >> "$DIR/companion.log" 2>&1 < /dev/null
+CMD
+: > "$DIR/companion.log"
+setsid nohup bash "$DIR/companion_cmd.sh" > /dev/null 2>&1 < /dev/null &
 C=$!
 for i in $(seq 120); do
   [ "$(cat "$DIR/stage" 2> /dev/null)" = ready ] && { echo "== ready ($(date -u +%H:%M:%S))"; exit 0; }

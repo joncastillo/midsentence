@@ -17,6 +17,9 @@ import agentSh from '../../remote/hosted_agent.sh'
 import setupSh from '../../remote/companion.sh'
 import bootpackPy from '../../remote/bootpack.py'
 import { modelFile, packFile } from './machinefiles'
+import { purposeOf } from './companion'
+import { takeRentWish } from './machinepurpose'
+import { machineXfer } from './splatxfer'
 import watchdogSh from '../../remote/watchdog.sh'
 import portraitPng from '../assets/interviewer.png'
 
@@ -29,6 +32,7 @@ const SETUP_MINUTES = 40 // a machine not ready by then is destroyed and its hos
 // A machine that was ready once and is loading again (its companion restarted) gets this long from that moment, and its
 // host is not blocked (user, 2026-12-13: a restart counted from the rental's start and destroyed a working machine at once).
 const RELOAD_MINUTES = 15
+const UPDATE_MINUTES = 30 // after "Update this machine": the newest code, and any boot packs not unpacked before, fetched again
 const START_MINUTES = 12 // Vast must have started the machine, and our set-up reported once, by then (the image is 7.4 GB)
 const WARMUP_S = 90 // of downloading, before the speed is judged (the downloader starts with many small files)
 
@@ -301,13 +305,16 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const me = await vast<{ credit?: number }>(env, 'GET', '/users/current/')
   if (!me.ok || !(Number(me.data?.credit) >= hourlyRate(offer))) return fail(409, 'The Vast balance is below one hour of this machine.')
 
+  // What the machine is for (user, 2026-12-13): the (+) panel's "Rent a GPU for splat training" leaves a wish for the
+  // next rental of this member (rentWish); without one it is for interviews.
+  const purpose = await takeRentWish(env, userId)
   const reportKey = random()
   const label = `${LABEL}-${random(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
   const made = await vast<{ success?: boolean; new_contract?: number }>(env, 'PUT', `/asks/${offer.id}/`, {
     image: IMAGE, disk: settings.vast.disk_gb, label, runtype: 'ssh_direct', onstart: ONSTART, cancel_unavail: true, ...(bid ? { price: bid } : {}),
     // No tunnel key of ours: the machine opens a throwaway tunnel of its own. MS_DUPLEX: the duplex ceiling chosen now, so
     // the machine starts that model's install and download at once, beside the face's (user, 2026-12-12).
-    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, MS_DUPLEX: settings.companion.max_duplex },
+    env: { MS_SITE: SITE, MS_REPORT_KEY: reportKey, MS_DUPLEX: settings.companion.max_duplex, MS_PURPOSE: purpose.purpose },
   })
   if (!made.ok || !made.data?.success || !made.data.new_contract) {
     // Taken by someone else between the check and the rent: worded so the page tries the next machine.
@@ -317,7 +324,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const t = now()
   const details = JSON.stringify({
     gpu: offer.gpu_name, location: offer.geolocation, pricing: isBid ? 'interruptible' : 'on demand', download_usd_gb: offer.inet_down_cost ?? null, upload_usd_gb: offer.inet_up_cost ?? null,
-    kind: 'companion', duplex: settings.companion.max_duplex, stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
+    kind: 'companion', duplex: settings.companion.max_duplex, purpose, stage: 'starting', percent: null, machine_id: offer.machine_id, min_mbps: settings.vast.min_sustained_mbps, price_cap: isBid ? Math.min(settings.vast.max_dph_total, settings.vast.max_bid_dph) : settings.vast.max_dph_total,
   })
   // Whose machine it is, (for a member's own key) the key that can destroy it, and the renting device using it first.
   await env.DB.prepare(
@@ -344,9 +351,12 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     const b = (await request.json().catch(() => null)) as { url?: unknown; token?: unknown } | null
     const wrong = await registerCompanion(env, r, b?.url, b?.token)
     if (wrong) return fail(422, wrong)
-    const chosen = (JSON.parse(r.details || '{}') as { duplex?: string }).duplex
-    return json({ ok: true, max_duplex: chosen ?? (await loadSettings(env)).companion.max_duplex })
+    const d = JSON.parse(r.details || '{}') as { duplex?: string; purpose?: unknown }
+    // purpose: what the card is for, as kept here; the machine follows it (a restart comes back the same).
+    return json({ ok: true, max_duplex: d.duplex ?? (await loadSettings(env)).companion.max_duplex, purpose: purposeOf(d) })
   }
+  if (path === 'purpose') return json(purposeOf(JSON.parse(r.details || '{}') as { purpose?: unknown })) // remote/companion.sh at start
+  if (path.startsWith('xfer/')) return machineXfer(path.slice(5), request, env, r) // splat projects (splatxfer.ts)
   if (path === 'tunnel') {
     // One of the owner's own tunnels for this machine's companion (user, 2026-12-13); 404 when every one is in use.
     const s = await slotOf(env, r)
@@ -372,7 +382,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   // bytes: everything the machine has received (its network counter; all downloads and installs run at once from the
   // start since 2026-12-12): the line's speed.
   // face_bytes: her face's alone, for the percentage (machines set up before 2026-12-12 send bytes only).
-  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string; detail?: string }
+  // busy: splat training running there (user, 2026-12-13), which is use: the idle rule leaves the machine on meanwhile.
+  const p = (await request.json().catch(() => ({}))) as { stage?: string; bytes?: number; face_bytes?: number; face?: string; detail?: string; busy?: string }
   const d = JSON.parse(r.details || '{}') as Record<string, unknown>
   const stage = String(p.stage ?? 'starting').slice(0, 60)
   const t = now()
@@ -392,13 +403,16 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
   // What is running right now, listed by the machine (user, 2026-12-12: "Installing" alone said too little).
   // Kept after ready too (user, 2026-12-12): the duplex voice model loads after her face, and the page must say so.
   d.detail = typeof p.detail !== 'string' ? null : p.detail.slice(0, 400) || null
+  d.busy = typeof p.busy === 'string' && p.busy.trim() ? p.busy.trim().slice(0, 120) : null
   if (stage.startsWith('downloading') && typeof p.bytes === 'number') {
     const face = typeof p.face_bytes === 'number' ? p.face_bytes : p.bytes
     d.percent = Math.min(100, (face / MODEL_BYTES) * 100)
-    // The download is the speed test: sustained rate since the download began, judged after a warm-up.
+    // The download is the speed test: sustained rate since the download began, judged after a warm-up. Only for the first
+    // set-up: after a restart ("Update this machine") the machine's byte counter starts again from zero, so the first
+    // rental's starting point would read as a crawl and destroy a working machine.
     if (d.dl_t0 === undefined) Object.assign(d, { dl_t0: t, dl_b0: p.bytes })
     const seconds = t - Number(d.dl_t0)
-    if (seconds >= WARMUP_S) {
+    if (seconds >= WARMUP_S && d.ready_at === undefined) {
       d.mbps = Math.round(((p.bytes - Number(d.dl_b0)) * 8) / seconds / 1e6)
       if (Number(d.mbps) < Number(d.min_mbps ?? 0) && face < MODEL_BYTES * 0.97) {
         await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t).run()
@@ -411,7 +425,7 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     }
   }
   // Downloading and loading are not idleness: the idle rule starts counting once the model is ready.
-  await env.DB.prepare(`UPDATE midsentence_rentals SET details = ?, heartbeat_at = ?${stage === 'ready' ? '' : ', last_used_at = ' + t} WHERE id = ?`).bind(JSON.stringify(d), t, r.id).run()
+  await env.DB.prepare(`UPDATE midsentence_rentals SET details = ?, heartbeat_at = ?${stage === 'ready' && !d.busy ? '' : ', last_used_at = ' + t} WHERE id = ?`).bind(JSON.stringify(d), t, r.id).run()
   return json({ ok: true })
 }
 
@@ -457,7 +471,9 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
   const vastKey = await vastKeyOf(env, r)
   if (!vastKey) return
   env = { ...env, VAST_API_KEY: vastKey }
-  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number; ready_at?: number; reloading_at?: number }
+  const d = JSON.parse(r.details || '{}') as { stage?: string; price_cap?: number; vast_status?: string; vast_msg?: string; vast_checked?: number; ready_at?: number; reloading_at?: number; updating_at?: number }
+  // "Update this machine" (machinepurpose.ts): a restart for new code is given longer, and Vast's brief "exited" meanwhile is not a failure.
+  const updating = now() - (d.updating_at ?? 0) < UPDATE_MINUTES * 60
   const shown = await vast<{ instances?: { actual_status?: string; dph_total?: number; status_msg?: string | null } | null }>(env, 'GET', `/instances/${r.id}/`)
   const inst = shown.ok ? shown.data?.instances : undefined
   if (shown.ok && !inst) return void (await clearRental(env, r.id)) // gone (outbid, or destroyed elsewhere)
@@ -474,10 +490,10 @@ async function enforceOne(env: Env, r: Rental): Promise<void> {
         : `the machine had not started after ${START_MINUTES} minutes (Vast says ${status || 'nothing'})`))
     }
   }
-  if (inst && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
+  if (inst && !updating && ['exited', 'unknown', 'offline'].includes(String(inst.actual_status))) return void (await rentalFailed(env, r, `the machine is ${inst.actual_status}`))
   if (inst && d.price_cap && Number(inst.dph_total) > d.price_cap * 1.001) return void (await destroyRental(env, r, `billing $${inst.dph_total}/h, above the cap`))
   if (d.stage !== 'ready' && d.ready_at !== undefined) {
-    if (now() - (d.reloading_at ?? now()) > RELOAD_MINUTES * 60) return void (await destroyRental(env, r, `not ready again ${RELOAD_MINUTES} minutes after a restart (stuck at ${d.stage || 'starting'})`))
+    if (now() - (d.reloading_at ?? now()) > (updating ? UPDATE_MINUTES : RELOAD_MINUTES) * 60) return void (await destroyRental(env, r, `not ready again ${RELOAD_MINUTES} minutes after a restart (stuck at ${d.stage || 'starting'})`))
   } else if (d.stage !== 'ready' && now() - r.started_at > SETUP_MINUTES * 60) return void (await rentalFailed(env, r, `not ready after ${SETUP_MINUTES} minutes (stuck at ${d.stage || 'starting'})`))
   // A failed set-up is destroyed on its report; this catches one whose report was lost. Its reporter keeps running, so
   // waiting for it to go quiet (as before 2026-12-12) waited for the set-up time to run out.
