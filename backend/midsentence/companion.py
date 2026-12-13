@@ -723,14 +723,60 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(404, detail="That description is not known here (the companion may have restarted).")
         return {"id": job_id, "seconds": int(time.time() - job["started"]), **{k: v for k, v in job.items() if k != "started"}}
 
+    def make_room() -> dict[str, Any]:
+        """Before an interview or a practice question (user, 2026-12-13: "when an interview starts it must evict unused
+        models so it works in full"): what holds the graphics card and is not part of the interview lets go. An idle
+        ComfyUI unloads its models (one the companion started is closed); Ollama unloads what it holds (it loads again on
+        its next request); splat training is paused (resumed from Generate (Splat)). Nothing is closed that the person
+        started, and a ComfyUI still drawing is left alone and named."""
+        freed: list[str] = []
+        still: list[str] = []
+        if rented:
+            return {"freed": freed, "still": still}
+        try:
+            q = json.loads(portrait._get("/queue"))
+            drawing = bool(q.get("queue_running") or q.get("queue_pending"))
+        except (OSError, ValueError):
+            drawing = None  # not running
+        if drawing:
+            still.append("ComfyUI (still drawing)")
+        elif drawing is False and portrait.release():
+            freed.append("ComfyUI's models")
+        ollama = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
+        ollama = ollama if ollama.startswith("http") else f"http://{ollama}"
+        try:
+            for m in httpx.get(f"{ollama}/api/ps", timeout=2).json().get("models") or []:
+                name = m.get("name") or m.get("model")
+                if name:
+                    httpx.post(f"{ollama}/api/generate", json={"model": name, "keep_alive": 0}, timeout=15)
+                    freed.append(f"Ollama {name}")
+        except (httpx.HTTPError, ValueError):
+            pass
+        if studio is not None and studio.up(1):
+            try:
+                busy = httpx.get(f"{splatmaker.STUDIO}/api/settings", timeout=3).json().get("busy")
+                if busy:
+                    httpx.post(f"{splatmaker.STUDIO}/api/project/{busy[0]}/run", json={"run": False}, timeout=10)
+                    freed.append("splat training (paused)")
+            except (httpx.HTTPError, ValueError, IndexError, TypeError):
+                pass
+        if freed:
+            log.info("interview: made room on the card: %s", ", ".join(freed))
+        return {"freed": freed, "still": still}
+
+    @app.post("/prepare")
+    def prepare() -> dict[str, Any]:
+        """The page starts an interview or a question: unused models leave the card (make_room)."""
+        return make_room()
+
     @app.post("/face/start")
     def face_start() -> dict[str, Any]:
         """Loads her face on the GPU (about 8 GB, about a minute). Safe to call again."""
         app.state.page_left = time.monotonic()
         # A ComfyUI that has finished its pictures still holds their models (15 GB and more): with them her face runs fifty
-        # times too slowly and never connects. Idle, it is asked to let go first.
-        if not app.state.neural.worker_running and portrait.release():
-            log.info("face: the idle ComfyUI gave its memory back (closed if the companion started it)")
+        # times too slowly and never connects. Unused models let go first (make_room).
+        if not app.state.neural.worker_running:
+            make_room()
         try:
             app.state.neural.start_worker()
         except FileNotFoundError as e:

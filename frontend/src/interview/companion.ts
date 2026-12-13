@@ -325,6 +325,21 @@ export function wakeFace(): Promise<CompanionFace | null> {
     .finally(() => (waking = null))
   return waking
 }
+/**
+ * An interview or a practice question starts (user, 2026-12-13: "when an interview starts it must evict unused models so
+ * it works in full"): the companion's unused models leave the graphics card (an idle ComfyUI's, Ollama's, a running splat
+ * training is paused), then the face loads when `face` is asked and this device has not switched the companion off.
+ * Returns what was let go, in words, or null when nothing answered.
+ */
+export async function readyForInterview(face: boolean): Promise<{ freed: string[]; still: string[] } | null> {
+  if (companionOff() || !link.found || link.where === 'vast') {
+    if (face && link.found && link.hasFace && !link.face && !companionOff()) await wakeFace().catch(() => null)
+    return null
+  }
+  const room = await post<{ freed: string[]; still: string[] }>('/prepare').catch(() => null)
+  if (face && link.hasFace && !link.face) await wakeFace().catch(() => null)
+  return room
+}
 /** Lets her go and gives the graphics memory back. */
 const OFF = 'midsentence_companion_off'
 /** This device was told not to use the companion: nothing is asked of it, and the site's own models write and score. */

@@ -32,8 +32,12 @@ SIZE = 1024   # the original portrait is 1024 x 1024
 # The face worker needs one front-facing head and shoulders; the description only fills in who she or he is.
 # The description comes first and the framing after it, kept short: with the long framing first the turbo model drew
 # nearly the same face every time and ignored age and build (user, 2026-12-13: three draws looked the same).
-FRAME = ("Head-and-shoulders studio portrait photograph, facing the camera squarely, looking into the lens, mouth closed with a "
-         "slight friendly smile, eyes open, face evenly lit and fully visible, softly blurred office background, sharp focus. "
+# Added after the description, every draw (user, 2026-12-13: "append a description of the portrait, front facing, head in
+# view, calm attentive expression", "define plain background too"): with no blockout this alone sets the framing the face worker needs.
+FRAME = ("Full-colour head-and-shoulders portrait photograph filling the whole frame, framed from the upper chest up, front facing, head centred and entirely "
+         "in view with a little space above the hair, shoulders visible, facing the camera squarely, looking straight into "
+         "the lens, calm attentive expression, mouth closed with a slight friendly smile, eyes open, face evenly lit and fully "
+         "visible, natural skin tones, plain smooth light grey studio background with nothing else in it, sharp focus. "
          "An invented person who resembles no real or famous person.")
 # A few words of face structure picked at random each draw, so one description gives different people. They describe
 # only what a description rarely fixes; the description is still read first and wins where it says otherwise.
@@ -44,7 +48,11 @@ VARY = (
     ("thick eyebrows", "thin arched eyebrows", "straight eyebrows", "soft natural eyebrows"),
     ("full lips", "thin lips", "wide mouth", "small mouth"),
 )
-BLOCKOUT_DENOISE = 0.9   # how much the grey blockout is drawn over: it fixes only the framing, never a face
+# Off (user, 2026-12-13: "photo is so small", "why is it drawing in black and white"): Krea 2 read the blurred blockout as
+# a canvas and painted a small photo in its middle, left it blank, or kept its grey. Tested on the same seeds: without it
+# every draw filled the frame in colour, and Raw with the random features still gave different faces.
+USE_BLOCKOUT = False
+BLOCKOUT_DENOISE = 0.92   # how much the blockout is drawn over: it fixes only the framing, never a face
 KEEP = 24   # candidates kept on disk: the history the Interviewer tab shows
 
 
@@ -126,8 +134,10 @@ def close(force: bool = False) -> bool:
 
 
 def _blockout(seed: int) -> bytes:
-    """A blurred grey head and shoulders as a PNG, slightly different each draw: the pose and framing the face worker needs,
-    with no face in it (user, 2026-12-13: "reference photo should be just like a blockout not a face")."""
+    """A blurred head and shoulders in colour as a PNG, slightly different each draw: the pose and framing the face worker
+    needs, with no face in it (user, 2026-12-13: "reference photo should be just like a blockout not a face"). In colour
+    (user, 2026-12-13: "why is it drawing in black and white"): at this denoise the picture keeps the blockout's colours,
+    so a grey one gave grey portraits. An office-like background, a mid skin tone, dark hair and a random outfit colour."""
     import struct
     import zlib
 
@@ -136,26 +146,35 @@ def _blockout(seed: int) -> bytes:
     rng = np.random.default_rng(seed)
     n = 256   # drawn small and blurred; ComfyUI scales it to SIZE
     y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
-    img = np.full((n, n), 0.72 + rng.uniform(-0.06, 0.06), np.float32) - 0.12 * y   # background, darker toward the foot
+    backs = [(0.62, 0.70, 0.74), (0.78, 0.74, 0.66), (0.55, 0.63, 0.58), (0.70, 0.72, 0.78), (0.80, 0.78, 0.74), (0.48, 0.55, 0.62)]
+    outfits = [(0.16, 0.20, 0.32), (0.55, 0.18, 0.22), (0.92, 0.90, 0.86), (0.20, 0.36, 0.34), (0.42, 0.30, 0.48), (0.12, 0.12, 0.14), (0.70, 0.55, 0.42), (0.30, 0.42, 0.62)]
+    back = np.array(backs[rng.integers(len(backs))], np.float32) + rng.uniform(-0.04, 0.04, 3).astype(np.float32)
+    outfit = np.array(outfits[rng.integers(len(outfits))], np.float32)
+    skin = np.array((0.72, 0.53, 0.42), np.float32) + rng.uniform(-0.05, 0.05)
+    hair = np.array((0.16, 0.11, 0.08), np.float32)
+    img = np.empty((n, n, 3), np.float32)
+    img[:] = back
+    img -= (0.10 * y)[:, :, None]   # darker toward the foot
     cx, cy = 0.5 + rng.uniform(-0.02, 0.02), 0.40 + rng.uniform(-0.03, 0.03)
     hw, hh = rng.uniform(0.15, 0.19), rng.uniform(0.20, 0.24)
     shoulders = ((x - 0.5) / rng.uniform(0.40, 0.48)) ** 2 + ((y - 1.12) / 0.42) ** 2 < 1
     neck = (abs(x - cx) < hw * 0.55) & (y > cy) & (y < cy + hh + 0.12)
     head = ((x - cx) / hw) ** 2 + ((y - cy) / hh) ** 2 < 1
-    img[shoulders] = 0.30
-    img[neck] = 0.55
-    img[head] = 0.62
-    for _ in range(3):   # a wide blur: only the shapes remain
+    hair_cap = (((x - cx) / (hw * 1.12)) ** 2 + ((y - cy + 0.02) / (hh * 1.08)) ** 2 < 1) & ~(head & (y > cy - hh * 0.55))
+    img[shoulders] = outfit
+    img[neck] = skin * 0.9
+    img[hair_cap] = hair
+    img[head & (y > cy - hh * 0.55)] = skin
+    for _ in range(3):   # a wide blur: only the shapes and colours remain
         k = 9
-        img = np.cumsum(np.pad(img, ((k, k), (0, 0)), mode="edge"), axis=0)
+        img = np.cumsum(np.pad(img, ((k, k), (0, 0), (0, 0)), mode="edge"), axis=0)
         img = (img[2 * k:] - img[:-2 * k]) / (2 * k)
-        img = np.cumsum(np.pad(img, ((0, 0), (k, k)), mode="edge"), axis=1)
+        img = np.cumsum(np.pad(img, ((0, 0), (k, k), (0, 0)), mode="edge"), axis=1)
         img = (img[:, 2 * k:] - img[:, :-2 * k]) / (2 * k)
-    g = (np.clip(img, 0, 1) * 255).astype(np.uint8)
-    rgb = np.repeat(g[:, :, None], 3, axis=2)
+    rgb = (np.clip(img, 0, 1) * 255).astype(np.uint8)
     raw = b"".join(b"\x00" + row.tobytes() for row in rgb)
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", g.shape[1], g.shape[0], 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", rgb.shape[1], rgb.shape[0], 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
 
 
 def _upload(png: bytes, name: str) -> str:
@@ -272,10 +291,12 @@ def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Pa
 
 def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool, client: str, job_box: list[str]) -> tuple[str, Path]:
     try:
-        try:
-            blockout = _upload(_blockout(seed), "midsentence_blockout.png")
-        except (urllib.error.HTTPError, KeyError, ValueError):
-            blockout = None   # an older ComfyUI without uploads: drawn from the text alone, as before
+        blockout = None
+        if USE_BLOCKOUT:
+            try:
+                blockout = _upload(_blockout(seed), "midsentence_blockout.png")
+            except (urllib.error.HTTPError, KeyError, ValueError):
+                blockout = None   # an older ComfyUI without uploads: drawn from the text alone, as before
         body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, blockout, raw), "client_id": client}).encode()
         req = urllib.request.Request(COMFY + "/prompt", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as r:

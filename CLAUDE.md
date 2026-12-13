@@ -308,6 +308,14 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   after loading the companion's list, and shows the site's copies when no companion answers (choosing one there changes
   only her still picture). Routes tried with curl on a local copy; the tab's syncing was never run against a companion. Only from a browser on the PC (not through the
   tunnel). A rented machine still gets the built-in portrait.
+  Drawing (user, 2026-12-13): three a click, Krea 2 Raw when ComfyUI has it, the description first, then random face
+  features, then a fixed framing text (front facing, head in view, calm attentive expression, plain light grey
+  background). No blockout picture any more (`USE_BLOCKOUT`): Krea read it as a canvas and drew a small photo on grey,
+  blank grey, or black and white. Faces stay square (FlashHead renders 512 x 512).
+  **Before an interview** (user, 2026-12-13: "evict unused models so it works in full"): Practice's Start and the
+  Interview's start call the companion's `/prepare` (`make_room` in `companion.py`, also before the face loads): an idle
+  ComfyUI unloads (one still drawing is left and named), Ollama unloads its models, a running splat training is paused;
+  then the face loads by itself (`readyForInterview` in `interview/companion.ts`). Tried on a test app only.
   The companion starts ComfyUI itself when a face is asked for and none is open (`avatar.comfy_start`, `comfy_dir` in
   `config/local.yaml`; log in `data/logs/comfyui.log`), and closes **only the one it started**: before her face loads if
   it is idle, and when the companion exits. One the user opened is only asked to unload (`portrait.release`).

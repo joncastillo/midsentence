@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Icon } from '../Icons'
 import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
-import { AWAY, bridge, companionLink, duplexText, findCompanion, useCompanion, wakeFace } from './companion'
+import { AWAY, bridge, companionLink, duplexText, findCompanion, readyForInterview, useCompanion, wakeFace } from './companion'
 import { startLive } from './liveTalk'
 import { NeuralInterviewer } from './NeuralInterviewer'
 
@@ -378,6 +378,8 @@ export function TurnInterview() {
     }
     mic.current = stream
     let animated = false
+    await readyForInterview(false) // unused models leave the companion's graphics card first (user, 2026-12-13)
+    if (mine !== run.current) return
     if (faceOffered && faceOn) {
       // Her face stays loaded after the interview, for the next one or for Practice: the header switches it off.
       setPhase('face')

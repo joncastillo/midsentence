@@ -14,7 +14,7 @@ const PC = 'http://127.0.0.1:8001' // as seen from the PC, at the far end of the
 const KEY = 'companion'
 const FRESH_S = 150
 // voice, voice/list, voice/use: the administrator choosing her voice from a phone (her faces stay on the PC's own page).
-const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe', 'speak'])
+const PATHS = new Set(['duplex', 'health', 'warm', 'reply', 'ask', 'prepare', 'face/start', 'face/stop', 'voice', 'voice/list', 'voice/use', 'describe', 'speak'])
 const DESCRIBED = /^describe\/[0-9a-f]{16}$/ // GET: how a project description from its code is getting on
 const READS = new Set(['duplex', 'health', 'voice', 'voice/list'])
 const RENTED_PATHS = new Set(['duplex', 'health', 'face/start', 'face/stop']) // a rented machine writes no replies

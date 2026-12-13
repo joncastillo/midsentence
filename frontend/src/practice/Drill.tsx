@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
-import { duplexText, useCompanion } from '../interview/companion'
+import { duplexText, readyForInterview, useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
 import { TalkingSplat } from '../splat/TalkingSplat'
 import { setSplatSpeaker, splatSpeaker, useSplatChoice } from '../splat/interviewerSplat'
@@ -183,6 +183,7 @@ export function Drill({
 }) {
   const [phase, setPhase] = useState<Phase>('ready')
   const [result, setResult] = useState<AttemptResult | null>(null)
+  const [roomNote, setRoomNote] = useState('') // what the companion let go of on the graphics card when Start was pressed
   const [answerFace, setAnswerFace] = useState<ReturnType<typeof face.endAnswer> | null>(null) // the camera's summary of the scored answer, for the trackers
   const [history, setHistory] = useState<number[]>([])
   // Follow-ups (user, 2026-12-12): after every answer, spoken or written, the interviewer asks two follow-up questions
@@ -474,6 +475,12 @@ export function Drill({
   const start = () => {
     setBegun(true)
     begunNow.current = true
+    // Unused models leave the companion's graphics card and the moving face loads (user, 2026-12-13); the question is
+    // asked meanwhile with the still picture, and the face fades in when it is ready. Not with a splat interviewer.
+    void readyForInterview(browserVoice && !splatFace).then((room) => {
+      const said = [...(room?.freed.length ? [`Made room on the graphics card: ${room.freed.join(', ')}.`] : []), ...(room?.still.length ? [`Still using it: ${room.still.join(', ')}.`] : [])]
+      setRoomNote(said.join(' '))
+    })
     ask() // Start is the tap the microphone and the sound need; ask() opens the live voice first when it is wanted
   }
   const hush = () => {
@@ -1304,7 +1311,7 @@ export function Drill({
               </p>
             )}
             <p className="muted small-text">
-              Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For a moving face and its own voice, press "Connect companion" at the top.' : ''}
+              Aim for {lo}-{hi} seconds.{browserVoice && link.hasFace && !moving ? ' For a moving face and its own voice, press "Connect companion" at the top.' : ''}{roomNote ? ` ${roomNote}` : ''}
             </p>
                 <button className="link to-main" onClick={() => goTo(0)}>
                 <Icon name="back" />
