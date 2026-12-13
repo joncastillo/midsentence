@@ -182,7 +182,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   `POST /api/practice/advice`; the device's companion first, then Llama; details not found are left in
   square brackets). Tried once with the free Llama on a made-up profile; not in the PC app. The advice is kept with the account
   (table `midsentence_advice`, one row a question; `again: true` writes it anew); the button shows the kept one (green then) and the dialog has
-  Regenerate and Read it aloud (her voice reads the points and the model answer; never heard). The user wants a person's data in the database, not on the device (2026-12-11). Regenerating a group deletes the advice kept
+  Regenerate and Read it aloud (her voice reads the points and the model answer; never heard). A second Advice button, a
+  round one beside "Your question" (user, 2026-12-13), advises on whatever is asked now: during follow-ups the follow-up
+  itself, written with the answer it digs into (`followup`, `answer` in the request; kept under its own key
+  `.../fu/<hash>`); the one in Options stays the main question's. Never run with a model. The user wants a person's data in the database, not on the device (2026-12-11). Regenerating a group deletes the advice kept
   for it; a different resume (`resumeChanged`) removes every written question and all kept advice. Saved answers stay.
 - **Advice drawn** (user, 2026-12-13: "mostly graphical, less text", a memory map with cute pictures, "more diagrams and
   images"; `practice/AdviceVisual.tsx`): the writer also returns `map` (`cleanMap` in `coach.ts`): the answer's core in a
@@ -307,6 +310,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   rental's details (`hosted/src/machinepurpose.ts`, `purpose.ts`: `fits` routes face, hearing and the live voice only to
   an Interview machine, splats only to a Studio one; the PC's face is never unloaded by it); the machine follows it at
   every registration (`backend/midsentence/machine_purpose.py`, companion `/purpose`, 409 while training unless forced).
+  A machine rented for Studio sets up none of the face, voice or hearing (user, 2026-12-13: "are those necessary"; `FACE=0`
+  in `remote/companion.sh`); switched to Interview, its companion answers 426 and the site restarts it through Vast so the
+  script sets them up.
   Studio unpacks boot packs `splat-env` and `splat-files` (`remote/splat_setup.sh`; built by
   `D:/ai_models/boot_packs/scripts/splat_build.sh`: torch cu130, gsplat for 8.9 and 12.0, static ffmpeg) and runs Splat
   Studio there with `SPLAT_NO_CLIPS=1` (gsplat needs `NVCC_FLAGS` with both `-gencode`s: `TORCH_CUDA_ARCH_LIST` alone gave sm_89 only): clips are made on the PC only (ComfyUI and its video models). Projects travel

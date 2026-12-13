@@ -913,6 +913,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         """Interview or Studio, and the face and the live voice (user, 2026-12-13: "disabling frees it for other things")."""
         if purpose is None:
             raise HTTPException(409, detail="Only a rented machine has a purpose.")
+        # A machine rented for splat training never set up the face, voice or hearing (remote/companion.sh): the site
+        # restarts it through Vast for Interview, and the set-up script then puts them in place (426).
+        if body.purpose == "interview" and not Path(cfg.avatar.worker_python).exists():
+            return JSONResponse({"detail": "This machine was set up for splat training only: it restarts to set up the face, voice and hearing.", "setup": True}, status_code=426)
         try:
             freed = apply_purpose(body.model_dump(exclude={"force"}), body.force)
         except TrainingRuns as e:

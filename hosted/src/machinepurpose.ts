@@ -80,8 +80,9 @@ export async function purposeRoute(sub: string, request: Request, env: Env, user
     return fail(502, 'The rented machine did not answer.')
   }
   if (answer.status === 409) return new Response(answer.body, { status: 409, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) // training runs: the page asks first
-  if (answer.status === 404 || answer.status === 405) {
-    // A companion from before purposes: kept, and the machine is brought to the newest code (which then follows it).
+  if (answer.status === 404 || answer.status === 405 || answer.status === 426) {
+    // A companion from before purposes, or (426) a machine set up for splat training only that has no face yet: kept, and
+    // the machine is restarted with the newest set-up, which follows the purpose (and sets up the face for Interview).
     await savePurpose(env, r, next)
     const up = await updateMachine(env, r, true)
     const said = (await up.json().catch(() => ({}))) as Record<string, unknown>

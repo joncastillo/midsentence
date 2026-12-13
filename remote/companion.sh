@@ -70,8 +70,11 @@ hfget() { uvx --from "huggingface_hub==2.7.0" hf download "$@"; }   # the downlo
 # release changed how --include reads its patterns and every machine failed its download (2026-12-12); move it on purpose.
 # About 8.5 GB. The site measures this download (with the packages beside it): a machine that is too slow is destroyed.
 # The face's Python environment from the bucket, beside everything else; installed below when it is not there.
-FE=""; listed face-env && { unpack face-env "unpacking the face's Python environment" & FE=$!; }
-{ unpack face-models "unpacking the face's model" && exit 0   # FlashHead Lite and wav2vec, else both from Hugging Face
+# A machine for splat training sets up none of the face, voice or hearing (user, 2026-12-13: "are those necessary"):
+# switching it to Interview later restarts it through the site, and this script then sets them up.
+FACE=1; [ "$MS_PURPOSE" = studio ] && FACE=0 && echo "== splat training: the face, voice and hearing are not set up"
+FE=""; [ $FACE = 1 ] && listed face-env && { unpack face-env "unpacking the face's Python environment" & FE=$!; }
+{ [ $FACE = 0 ] && exit 0; unpack face-models "unpacking the face's model" && exit 0   # FlashHead Lite and wav2vec, else both from Hugging Face
   job wav2vec "downloading the speech features model" try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 & W=$!
   job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" --include "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16; R=$?
   wait $W && exit $R; exit 1; } > "$DIR/face_download.log" 2>&1 &
@@ -98,7 +101,7 @@ pget() {   # url out streams: a file in parallel byte ranges, one plain stream w
 }
 KOKORO="$APP/data/models/kokoro"; mkdir -p "$KOKORO"
 K="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
-{ unpack speech "unpacking the voice and hearing models (Kokoro, Whisper)" && exit 0; task voice "downloading her voice (Kokoro)"; try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; r=$?; untask voice; exit $r; } > "$DIR/voice_download.log" 2>&1 &
+{ [ $FACE = 0 ] && exit 0; unpack speech "unpacking the voice and hearing models (Kokoro, Whisper)" && exit 0; task voice "downloading her voice (Kokoro)"; try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; r=$?; untask voice; exit $r; } > "$DIR/voice_download.log" 2>&1 &
 VOICE=$!
 { unpack app-env "unpacking the app's packages"; job app "installing the app's packages" try uv sync --project backend --no-dev; } > "$DIR/app_sync.log" 2>&1 &
 SYNC=$!
@@ -130,7 +133,8 @@ fi
 # Her face: SoulX-FlashHead at the revision tested on the PC (cloned above), in its own Python 3.10 environment.
 cd "$FH" || fail "no face model folder"
 PY="$V/bin/python"
-if [ -n "$FE" ] && wait "$FE"; then echo "== the face's environment came from the bucket"
+if [ $FACE = 0 ]; then :
+elif [ -n "$FE" ] && wait "$FE"; then echo "== the face's environment came from the bucket"
 else
 [ -d "$V" ] || job face_env "making the face's Python environment" uv venv --python 3.10 "$V" || fail "venv"
 job torch "installing PyTorch for the face (about 3 GB)" try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
@@ -150,7 +154,7 @@ cp "$DIR/interviewer.png" "$APP/data/avatar/interviewer.png" || fail "no portrai
 cd "$APP"
 # Her voice: the Kokoro files are already here (downloaded above); one sentence now loads it once.
 say "loading her voice"
-try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice" voice.log
+[ $FACE = 0 ] || try uv run --project backend --no-dev python -c "from pathlib import Path; from midsentence.practice import tts; tts.synthesise('Hello.', Path('data/models/kokoro'), 'bf_emma')" > "$DIR/voice.log" 2>&1 || fail "her voice" voice.log
 say "loading the face"
 # From here the companion writes the stage itself: "ready" once her face is loaded and connected.
 # The same command again after "Update this machine" (remote/update.sh), so it is kept in a file.
