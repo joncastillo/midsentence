@@ -313,16 +313,23 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
             <div className="table-wrap">
             <table className="compact">
               <tbody>
-                {blocked.map((b) => (
+                {blocked.map((b) => {
+                  // Its country (user, 2026-12-13: "show flag in blocked machines"): kept since then, else from the offers listed now.
+                  const seen = data?.offers.find((o) => o.machine_id === b.machine_id)
+                  const cc = (b.location?.match(/\b([A-Z]{2})\s*$/)?.[1] ?? seen?.country ?? '').toUpperCase()
+                  const where = b.location || seen?.geolocation || ''
+                  return (
                   <tr key={b.machine_id}>
-                    <td>{b.machine_id}</td>
-                    <td>{b.median_mbps} Mb/s median</td>
+                    <td>{/^[A-Z]{2}$/.test(cc) ? <span className={`fi fi-${cc.toLowerCase()} flag`} role="img" aria-label={where || cc} title={where || cc} /> : <span className="muted" title="Country not known">?</span>}</td>
+                    <td title={b.reason}>{b.machine_id}{b.gpu || seen?.gpu_name ? <span className="muted"> {b.gpu || seen?.gpu_name}</span> : null}</td>
+                    <td>{b.median_mbps ? `${b.median_mbps} Mb/s` : 'failed set-up'}</td>
                     <td className="muted">{new Date(b.created_at).toLocaleDateString()}</td>
                     <td>
                       <button onClick={() => void api.unblock(b.machine_id).then(refresh)}>Unblock</button>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             </div>

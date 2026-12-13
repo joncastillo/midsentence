@@ -73,7 +73,8 @@ CREATE TABLE IF NOT EXISTS midsentence_projects (
     description TEXT NOT NULL DEFAULT '', readme TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS midsentence_projects_user ON midsentence_projects (user_id);
-CREATE TABLE IF NOT EXISTS midsentence_blocklist (machine_id INTEGER PRIMARY KEY, mbps REAL NOT NULL, at INTEGER NOT NULL);
+-- location, gpu and reason (user, 2026-12-13: "show flag in blocked machines"; migrations/blocklist_where_2026-12-13.sql).
+CREATE TABLE IF NOT EXISTS midsentence_blocklist (machine_id INTEGER PRIMARY KEY, mbps REAL NOT NULL, at INTEGER NOT NULL, location TEXT, gpu TEXT, reason TEXT);
 -- Saved versions of a person's resume or job description (the one in use stays in midsentence_profiles).
 CREATE TABLE IF NOT EXISTS midsentence_documents (
     id INTEGER PRIMARY KEY,

@@ -415,9 +415,9 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     if (seconds >= WARMUP_S && d.ready_at === undefined) {
       d.mbps = Math.round(((p.bytes - Number(d.dl_b0)) * 8) / seconds / 1e6)
       if (Number(d.mbps) < Number(d.min_mbps ?? 0) && face < MODEL_BYTES * 0.97) {
-        await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t).run()
         // The reason goes to the page like any other failure (user, 2026-12-12: the machine just vanished).
         const why = `download too slow: ${d.mbps} Mb/s, minimum ${d.min_mbps}`
+        await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at, location, gpu, reason) VALUES (?,?,?,?,?,?)').bind(Number(d.machine_id), Number(d.mbps), t, String(d.location ?? ''), String(d.gpu ?? ''), why).run()
         await kv(env, 'rental_failure', JSON.stringify({ reason: why, at: t, gpu: String(d.gpu ?? ''), location: String(d.location ?? '') }))
         await destroyRental(env, r, why)
         return fail(410, 'Too slow; destroyed.')
@@ -436,7 +436,7 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
 async function rentalFailed(env: Env, r: Rental, reason: string): Promise<void> {
   const d = JSON.parse(r.details || '{}') as { gpu?: string; location?: string; machine_id?: number }
   await kv(env, 'rental_failure', JSON.stringify({ reason, at: now(), gpu: d.gpu ?? '', location: d.location ?? '' }))
-  if (d.machine_id) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at) VALUES (?, 0, ?)').bind(d.machine_id, now()).run()
+  if (d.machine_id) await env.DB.prepare('INSERT OR REPLACE INTO midsentence_blocklist (machine_id, mbps, at, location, gpu, reason) VALUES (?, 0, ?, ?, ?, ?)').bind(d.machine_id, now(), d.location ?? '', d.gpu ?? '', reason.slice(0, 200)).run()
   await destroyRental(env, r, reason)
 }
 
@@ -534,7 +534,7 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
     if (path === '/api/vast/unlock' && request.method === 'POST') return await unlock(request, env)
     if (path === '/api/vast/offers') return await offers(env, new URL(request.url).searchParams.get('size'))
     if (path === '/api/vast/history') return json((await env.DB.prepare('SELECT * FROM midsentence_price_history ORDER BY fetched_at DESC LIMIT 600').all()).results.reverse())
-    if (path === '/api/vast/blocklist') return json(((await env.DB.prepare('SELECT machine_id, mbps, at FROM midsentence_blocklist').all<{ machine_id: number; mbps: number; at: number }>()).results ?? []).map((b) => ({ machine_id: b.machine_id, median_mbps: b.mbps, p10_mbps: b.mbps, reason: 'model download too slow', created_at: new Date(b.at * 1000).toISOString() })))
+    if (path === '/api/vast/blocklist') return json(((await env.DB.prepare('SELECT machine_id, mbps, at, location, gpu, reason FROM midsentence_blocklist ORDER BY at DESC').all<{ machine_id: number; mbps: number; at: number; location: string | null; gpu: string | null; reason: string | null }>()).results ?? []).map((b) => ({ machine_id: b.machine_id, median_mbps: b.mbps, p10_mbps: b.mbps, reason: b.reason || 'model download too slow', location: b.location || '', gpu: b.gpu || '', created_at: new Date(b.at * 1000).toISOString() })))
     if (path.startsWith('/api/vast/blocklist/') && request.method === 'DELETE') {
       await env.DB.prepare('DELETE FROM midsentence_blocklist WHERE machine_id = ?').bind(Number(path.split('/').pop())).run()
       return json({ ok: true })

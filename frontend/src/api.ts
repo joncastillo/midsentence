@@ -109,7 +109,7 @@ export type AvatarStatus = {
 }
 
 export type Orphan = { id: number; label: string; actual_status: string; gpu_name: string; dph_total: number }
-export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; created_at: string }
+export type Blocked = { machine_id: number; median_mbps: number; p10_mbps: number; reason: string; location?: string; gpu?: string; created_at: string }
 
 // On the site, prices and renting need the member's own Vast key or the access code, sent only with the renting requests.
 // The access code is remembered by this browser (user, 2026-12-12; `ms.rentcode`, forgotten when the site refuses it);
