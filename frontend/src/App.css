@@ -4033,3 +4033,4 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 /* The three faces one Draw makes, side by side under the description (user, 2026-12-13). */
 .face-fresh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .face-fresh .face-wait { aspect-ratio: 1; }
+.draw-progress { display: grid; gap: 0.3rem; }

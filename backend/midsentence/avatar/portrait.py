@@ -208,28 +208,92 @@ def _get(path: str, timeout: float = 20) -> bytes:
         return r.read()
 
 
-def create(description: str, folder: Path, wait_s: float = 240) -> tuple[str, Path]:
+# What the drawing in progress is doing, for the page's progress bar (user, 2026-12-13: "Drawing 1 of 3" said too little).
+# stage: starting, queued, loading, drawing, finishing, done; frac: 0..1 for this one picture.
+_progress: dict = {"stage": "idle", "frac": 0.0, "step": 0, "steps": 0, "ahead": 0, "raw": False}
+_progress_lock = threading.Lock()
+
+
+def progress() -> dict:
+    with _progress_lock:
+        return dict(_progress)
+
+
+def _set(**kw) -> None:
+    with _progress_lock:
+        _progress.update(kw)
+
+
+def starting() -> None:
+    """ComfyUI is being started for this drawing (the companion calls this before start())."""
+    _set(stage="starting", frac=0.0, step=0, steps=0, ahead=0)
+
+
+def _listen(client: str, job: list[str], stop: threading.Event) -> None:
+    """Follows ComfyUI's own websocket for this client's job: model loading, each sampler step, the decode."""
+    try:
+        from websockets.sync.client import connect
+        with connect(COMFY.replace("http", "ws", 1) + "/ws?clientId=" + client, open_timeout=5, max_size=None) as ws:
+            while not stop.is_set():
+                try:
+                    msg = ws.recv(timeout=1)
+                except TimeoutError:
+                    continue
+                if not isinstance(msg, str):
+                    continue   # preview images
+                m = json.loads(msg)
+                d = m.get("data") or {}
+                if job and d.get("prompt_id") not in (None, job[0]):
+                    continue
+                if m.get("type") == "execution_start":
+                    _set(stage="loading", frac=0.03, ahead=0)
+                elif m.get("type") == "progress" and d.get("max"):
+                    _set(stage="drawing", step=d["value"], steps=d["max"], frac=0.05 + 0.9 * d["value"] / d["max"])
+                elif m.get("type") == "executing" and d.get("node") == "8":
+                    _set(stage="finishing", frac=0.97)
+    except Exception:   # progress is a nicety: the drawing itself never depends on it
+        pass
+
+
+def create(description: str, folder: Path, wait_s: float = 600) -> tuple[str, Path]:
     """Asks ComfyUI for one portrait and saves it as a candidate. Returns (id, file). Waits behind whatever is queued there."""
     folder.mkdir(parents=True, exist_ok=True)
     seed = secrets.randbelow(2**31)
+    raw = _have_raw()
+    _set(stage="queued", frac=0.0, step=0, steps=0, ahead=0, raw=raw)
+    client, job_box, stop = secrets.token_hex(8), [], threading.Event()
+    threading.Thread(target=_listen, args=(client, job_box, stop), daemon=True).start()
+    try:
+        return _create(description, folder, wait_s, seed, raw, client, job_box)
+    finally:
+        stop.set()
+        _set(stage="done", frac=1.0)
+
+
+def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool, client: str, job_box: list[str]) -> tuple[str, Path]:
     try:
         try:
             blockout = _upload(_blockout(seed), "midsentence_blockout.png")
         except (urllib.error.HTTPError, KeyError, ValueError):
             blockout = None   # an older ComfyUI without uploads: drawn from the text alone, as before
-        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, blockout, _have_raw())}).encode()
+        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, blockout, raw), "client_id": client}).encode()
         req = urllib.request.Request(COMFY + "/prompt", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as r:
             job = json.load(r)["prompt_id"]
+        job_box.append(job)
     except urllib.error.HTTPError as e:
         raise PortraitError(f"ComfyUI refused the request ({e.code}): are the Krea 2 models installed?") from e
     except OSError as e:
         raise PortraitError(f"ComfyUI is not running at {COMFY}.") from e
     end = time.time() + wait_s
     while time.time() < end:
-        time.sleep(1.5)
+        time.sleep(1.0)
         done = json.loads(_get("/history/" + job)).get(job)
         if not done:
+            if progress()["stage"] == "queued":   # how many pictures ComfyUI does before this one
+                q = json.loads(_get("/queue"))
+                pending = [r[1] for r in q.get("queue_pending", [])]
+                _set(ahead=len(q.get("queue_running", [])) + (pending.index(job) if job in pending else 0))
             continue
         images = (done.get("outputs", {}).get("29") or {}).get("images")
         if not images:

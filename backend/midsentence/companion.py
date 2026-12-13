@@ -959,12 +959,19 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             # ComfyUI is started here when nobody has it open (avatar.comfy_start); it is closed again before her face
             # loads and when the companion exits. One that was already open is used as it is and never closed.
             a = cfg.avatar
+            if not portrait.running():
+                portrait.starting()
             if await asyncio.to_thread(portrait.start, a.comfy_start, a.comfy_dir, a.comfy_wait_s, cfg.paths.resolve("data/logs/comfyui.log")):
                 log.info("face: started ComfyUI for a new portrait")
             name, path = await asyncio.to_thread(portrait.create, body.description, candidates)
         except portrait.PortraitError as e:
             raise HTTPException(502, detail=str(e)) from e
         return {"id": name, **picture(path)}
+
+    @app.get("/face/progress")
+    def face_progress() -> dict[str, Any]:
+        """What the portrait being drawn is doing (queued, loading, step k of n, finishing), for the page's progress bar."""
+        return portrait.progress()
 
     @app.get("/face/history")
     def face_history() -> dict[str, Any]:

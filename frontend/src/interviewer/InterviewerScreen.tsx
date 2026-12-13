@@ -5,6 +5,19 @@ import { facePictureChanged, HerPicture } from './face'
 import { SplatMaker } from './SplatMaker'
 
 type Picture = { id?: string; png: string; custom: boolean }
+type DrawProgress = { stage: string; frac: number; step: number; steps: number; ahead: number; raw: boolean }
+/** One line under the bar: what ComfyUI is doing with face n right now. */
+function drawNote(p: DrawProgress | null, n: number): string {
+  const which = `Face ${n}`
+  if (!p || p.stage === 'done' || p.stage === 'idle') return `${which}: sending the description to ComfyUI`
+  if (p.stage === 'starting') return 'Starting ComfyUI on the PC (up to a minute the first time)'
+  if (p.stage === 'queued') return p.ahead > 0 ? `${which}: waiting behind ${p.ahead} other picture${p.ahead > 1 ? 's' : ''} in ComfyUI` : `${which}: about to start`
+  if (p.stage === 'loading') return `${which}: loading ${p.raw ? 'Krea 2 Raw' : 'Krea 2 Turbo'} onto the graphics card`
+  if (p.stage === 'drawing') return `${which}: drawing, step ${p.step} of ${p.steps}${p.raw ? ' (Krea 2 Raw)' : ''}`
+  if (p.stage === 'finishing') return `${which}: turning it into a picture`
+  return which
+}
+
 type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string }
 const DEFAULT = 'default' // the built-in portrait, always offered first
 
@@ -239,6 +252,18 @@ export function InterviewerScreen() {
   const [busy, setBusy] = useState<'create' | 'use' | null>(null)
   const [fresh, setFresh] = useState<string[]>([]) // the faces the last Draw made, offered side by side
   const [drawing, setDrawing] = useState(0) // which of the three is being drawn
+  const [step, setStep] = useState<DrawProgress | null>(null) // what ComfyUI is doing with it, asked every second
+  useEffect(() => {
+    if (!drawing) return setStep(null)
+    let gone = false
+    const ask = () => companion<DrawProgress>('/face/progress').then((p) => !gone && setStep(p), () => undefined)
+    const t = setInterval(ask, 1000)
+    void ask()
+    return () => {
+      gone = true
+      clearInterval(t)
+    }
+  }, [drawing])
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
@@ -387,9 +412,17 @@ export function InterviewerScreen() {
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
-              {busy === 'create' ? `Drawing ${drawing} of ${DRAWS}...` : made.length ? 'Draw three more' : 'Draw three faces'}
+              {busy === 'create' ? `Drawing ${drawing} of ${DRAWS}: ${Math.round((100 * (drawing - 1 + (step?.stage === 'done' ? 0 : (step?.frac ?? 0)))) / DRAWS)}%` : made.length ? 'Draw three more' : 'Draw three faces'}
             </button>
           </div>
+          {busy === 'create' && drawing > 0 && (
+            <div className="draw-progress" role="status">
+              <span className="studio-bar">
+                <i style={{ width: `${(100 * (drawing - 1 + (step?.stage === 'done' ? 0 : (step?.frac ?? 0)))) / DRAWS}%` }} />
+              </span>
+              <span className="small-text muted">{drawNote(step, drawing)}</span>
+            </div>
+          )}
           {fresh.length > 0 && (
             <div className="face-fresh" aria-label="The faces just drawn">
               {made
