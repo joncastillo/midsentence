@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Modal } from '../Modal'
 import { api, usd, type Blocked, type HistoryRow, type Offer, type OffersResponse, type RentalStatus } from '../api'
 import { rentOrNext, type RentTry } from './rentNext'
 import { HistoryChart, OfferChart } from './charts'
@@ -325,7 +326,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
       </div>
 
       {confirm && (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <Modal open labelledBy="confirm-title">
           <div className="panel">
             <h2 id="confirm-title">Confirm first rental</h2>
             <p>
@@ -343,7 +344,7 @@ export function VastScreen({ status, onStatus, size, pushed }: { status: RentalS
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

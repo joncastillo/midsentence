@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { Modal } from './Modal'
 import { findCompanion } from './interview/companion'
 import { api, clock, hasRentPass, unlockRent, usd, type AppConfig, type Offer, type OffersResponse, type Orphan, type RentalStatus, type SophonStatus } from './api'
 import { Icon } from './Icons'
@@ -87,7 +88,7 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
   const list = orphans.filter((o) => o.id !== activeId)
   if (list.length === 0) return null
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="orphan-title">
+    <Modal open labelledBy="orphan-title">
       <div className="panel">
         <h2 id="orphan-title">Instances left running</h2>
         <p>These Vast instances were created by MidSentence and are not part of an active session. They may still be billing.</p>
@@ -123,7 +124,7 @@ export function OrphanCheck({ activeId }: { activeId: number | null }) {
           <button onClick={() => setOrphans([])}>Leave them running</button>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -708,8 +709,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
             </button>
           </div>
         )}
-        {open && (
-          <div className="modal rent-modal" role="dialog" aria-modal="true" aria-labelledby="rent-title" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+        <Modal open={open} onClose={() => setOpen(false)} className="rent-modal" labelledBy="rent-title">
             <div className="panel">
               <div className="rent-head">
                 <h2 id="rent-title">Rent a GPU server</h2>
@@ -743,8 +743,7 @@ function RentButton({ status, onStatus, gate = false, limits = true, failure = n
                 </>
               )}
             </div>
-          </div>
-        )}
+        </Modal>
       </>
   )
 }

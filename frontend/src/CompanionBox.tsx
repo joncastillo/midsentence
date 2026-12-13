@@ -3,6 +3,7 @@ import { Icon } from './Icons'
 import { InfoTip } from './InfoTip'
 import { WritersPanel, WritesWith } from './WritersPanel'
 import { VoicesPanel } from './VoicesPanel'
+import { usePresence } from './Modal'
 import { PairBox } from './PairBox'
 import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
@@ -56,6 +57,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   }
   const [open, setOpen] = useState(false) // pinned open by the button: a phone has no hover
   const [adding, setAdding] = useState(false) // the Add a companion panel
+  const addFade = usePresence(adding, 180) // the (+) panel fades out too
   const [peek, setPeek] = useState<string | null>(null) // the pill whose details a tap opened (a phone has no hover)
   const boxRef = useRef<HTMLDivElement>(null)
   // A tap anywhere outside the box closes it (user, 2026-12-12: on an iPhone the panel could not be closed).
@@ -443,8 +445,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           {!link.found && <span className="btn-text">Add companion</span>}
         </button>
       )}
-      {adding && (
-        <div className="add-pop" role="dialog" aria-label="Add a companion">
+      {addFade.mounted && (
+        <div className={`add-pop pop-fades${addFade.shown && adding ? ' is-shown' : ''}`} role="dialog" aria-label="Add a companion">
           <div className="companion-heading-row">
             <strong className="companion-heading">Add a companion</strong>
             <button type="button" className="link companion-close" onClick={() => setAdding(false)}>

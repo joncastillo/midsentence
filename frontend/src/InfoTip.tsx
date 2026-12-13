@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { usePresence } from './Modal'
 import { Icon } from './Icons'
 
 /**
@@ -18,6 +19,7 @@ export function InfoTip({ label, children, wide, size }: { label: string; childr
   const enter = () => (clearTimeout(timer.current), setHover(true))
   const leave = () => (clearTimeout(timer.current), (timer.current = window.setTimeout(() => setHover(false), 180)))
   const shown = open || hover
+  const fade = usePresence(shown, 180) // kept a moment after closing, to fade out
 
   useLayoutEffect(() => {
     if (!shown || !btn.current) return
@@ -62,10 +64,10 @@ export function InfoTip({ label, children, wide, size }: { label: string; childr
       >
         <Icon name="info" />
       </button>
-      {shown &&
+      {fade.mounted &&
         at &&
         createPortal(
-          <div ref={pop} className={`info-pop${size ? ` ${size}` : ''}`} role="tooltip" style={{ top: at.top, left: at.left, width: at.width }} onPointerEnter={(e) => e.pointerType === 'mouse' && enter()} onPointerLeave={(e) => e.pointerType === 'mouse' && leave()}>
+          <div ref={pop} className={`info-pop pop-fades${fade.shown && shown ? ' is-shown' : ''}${size ? ` ${size}` : ''}`} role="tooltip" style={{ top: at.top, left: at.left, width: at.width }} onPointerEnter={(e) => e.pointerType === 'mouse' && enter()} onPointerLeave={(e) => e.pointerType === 'mouse' && leave()}>
             {children}
           </div>,
           document.body,

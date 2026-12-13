@@ -91,6 +91,13 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - "Could you repeat that?" (user, 2026-12-13; `hosted/src/repeat.ts`, copy in `practice/repeatAsk.ts`): a short reply asking
   to repeat or rephrase is not scored or kept; the attempt answers `repeat` and the page asks the same question again as the
   same round, also for follow-ups. The interviewer's instructions (`INTERVIEWER`, `session.py`) say the same.
+- Dialogs (user, 2026-12-13; `Modal.tsx`): drawn on the page itself through a portal (the advice ran past its card and
+  would not scroll on an iPhone: the swiped question panels held its `position: fixed`) and cross-fade in and out (`.fades`,
+  `usePresence`): the advice, the Rent dialog, the left-running instances, the first-rental confirmation (that one and the
+  instances list fade in only). Popups fade too: the (i) notes and the (+) panel in and out (`.pop-fades`), a pill's card,
+  the GPU box and Companion settings through `display` as a discrete transition (`@starting-style`). Companion settings on
+  a phone is held to the screen (it ran 14 px off an iPhone). Checked in iPhone-size WebKit (fade values, the advice's
+  size and scrolling by script); a finger's drag on a real iPhone not tried.
 - Portrait only on a phone (user, 2026-12-13: landscape does not work): Safari lets no page lock the orientation, so a
   phone-sized touch screen held sideways is covered by "Turn the phone upright" (`#upright` in `index.html`, rules at the
   end of `index.css`); the page keeps running underneath. Seen in iPhone-size WebKit only.

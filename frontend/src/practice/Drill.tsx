@@ -17,6 +17,7 @@ import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroV
 import { useFaceSignals } from './useFaceSignals'
 import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
+import { Modal } from '../Modal'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
 
@@ -951,8 +952,7 @@ export function Drill({
 
   return (
     <div className={`drill is-${phase}`}>
-      {adviceOpen && (
-        <div className="modal advice-modal" role="dialog" aria-modal="true" aria-label="Advice for this question" onClick={(e) => e.target === e.currentTarget && closeAdvice()}>
+      <Modal open={adviceOpen} onClose={closeAdvice} className="advice-modal" label="Advice for this question">
           <div className="panel advice-panel">
             <header className="advice-head">
               <h2>Advice</h2>
@@ -1009,8 +1009,7 @@ export function Drill({
               </div>
             )}
           </div>
-        </div>
-      )}
+      </Modal>
       <button className="link back" onClick={onBack}>
         <Icon name="back" />
         <Marquee>

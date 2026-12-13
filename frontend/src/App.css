@@ -3652,3 +3652,31 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .sw-count { fill: var(--sw); font-weight: 800; paint-order: stroke; stroke: var(--on-graphic); stroke-width: 3px; }
 .sw-tag text { fill: var(--on-graphic); font-size: 13px; font-weight: 800; letter-spacing: 0.02em; paint-order: stroke; stroke: var(--sw); stroke-width: 5px; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .stage-warnings * { animation: none !important; } }
+
+/* Dialogs cross-fade in and out (Modal.tsx; user, 2026-12-13), drawn on the page itself so nothing around them clips or
+   holds them. The panel scrolls by itself, and a finger's drag stays in it. */
+.modal.fades { opacity: 0; transition: opacity var(--dur-2) var(--ease); }
+.modal.fades.is-shown { opacity: 1; }
+.modal.fades:not(.is-shown) { pointer-events: none; }
+.modal.fades .panel { animation: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+
+/* Popups fade in and out too (user, 2026-12-13: "check all panels"). Those the page adds and removes (the (i) notes, the
+   (+) panel) are kept a moment by usePresence; those CSS shows and hides (a pill's card, the GPU box, Companion settings)
+   fade through `display` as a discrete transition: opacity 0 when hidden, 1 in every rule that shows them. */
+.pop-fades { opacity: 0; transition: opacity 180ms var(--ease); }
+.pop-fades.is-shown { opacity: 1; }
+.pop-fades:not(.is-shown) { pointer-events: none; }
+.rental-pop, .companion-chip .chip-pop {
+  opacity: 0;
+  transition: opacity 180ms var(--ease), display 180ms allow-discrete;
+}
+.rental-box:hover .rental-pop, .rental-box:focus .rental-pop, .rental-box:focus-within .rental-pop, .rental-box.open .rental-pop,
+.companion-chip.peek .chip-pop { opacity: 1; }
+@media (hover: hover) { .companion-chip:hover .chip-pop { opacity: 1; } }
+@starting-style {
+  .rental-box:hover .rental-pop, .rental-box:focus .rental-pop, .rental-box:focus-within .rental-pop, .rental-box.open .rental-pop,
+  .companion-chip.peek .chip-pop, .companion-chip:hover .chip-pop { opacity: 0; }
+}
+/* Companion settings on a phone: held to the screen like a pill's card (it was pinned to the companion box's left edge,
+   which ran it 14 px past the right of an iPhone once the pills moved the box over). */
+@media (max-width: 34em) { .companion-box .companion-pop { position: fixed; top: 5.4rem; left: 0.5rem; right: 0.5rem; width: auto; max-height: calc(100dvh - 6.5rem); } }
