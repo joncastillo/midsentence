@@ -3874,16 +3874,43 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .machine-use p { margin: 0; }
 .companion-chip .chip-tier.studio, .pop-card .chip-tier.studio { color: var(--accent); }
 .add-pop .add-rent-row { display: flex; flex-wrap: wrap; gap: 6px; }
-/* Interviewer > Generate: where training runs, and projects carried to and from a rented GPU. */
-.splat-where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.splat-where select { max-width: 22rem; }
-.splat-xfer { display: flex; flex-direction: column; gap: 6px; }
-.splat-xfer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.splat-xfer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.85em; }
-.splat-xfer li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-.splat-xfer li .pop-meter { grid-column: 1 / -1; }
+/* Interviewer > Generate: where training runs, and projects carried to and from a rented GPU (SplatWhere.tsx). One card
+   (user, 2026-12-13: "fix the layout under Generate (Splat) it is hideous"). */
+.splat-where-box { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-bottom: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.sw-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sw-badge { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; flex: none; border-radius: var(--radius-md); background: var(--sunken); color: var(--muted); }
+.sw-badge.rented { color: var(--accent); }
+.sw-badge svg { width: 1.15rem; height: 1.15rem; }
+.sw-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; margin-right: auto; }
+.sw-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.sw-chip { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.sw-chip.ok { color: var(--success, var(--accent)); border-color: currentColor; }
+.sw-chip.bad { color: var(--danger); border-color: currentColor; }
+.sw-select { min-height: 2.4rem; min-width: 0; max-width: 16rem; font: inherit; font-size: var(--fs-sm); padding: 0 0.6rem; border: 1px solid var(--edge, var(--border)); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.sw-carry { display: grid; grid-template-columns: minmax(7rem, 12rem) auto auto; gap: 8px; align-items: center; justify-content: start; }
+.sw-carry .sw-select { max-width: none; width: 100%; }
+.sw-carry button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 2.4rem; white-space: nowrap; font-size: var(--fs-sm); }
+.sw-carry button svg { width: 1rem; height: 1rem; }
+.sw-finish { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--sunken); cursor: pointer; }
+.sw-finish input { margin-top: 3px; flex: none; }
+.sw-finish-text { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-sm); }
+.sw-sub { font-size: var(--fs-xs); color: var(--muted); }
+.sw-sub.error { color: var(--danger); }
+.sw-note { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.sw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sw-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 8px; font-size: var(--fs-xs); color: var(--muted); }
+.sw-list li svg { width: 0.9rem; height: 0.9rem; }
+.sw-list li .sw-what { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-list li.failed .sw-what, .sw-list li.failed .sw-state { color: var(--danger); white-space: normal; }
+.sw-list li .pop-meter { grid-column: 1 / -1; }
+@media (max-width: 34em) {
+  .sw-carry { grid-template-columns: 1fr 1fr; }
+  .sw-carry .sw-select { grid-column: 1 / -1; }
+  .sw-carry button { white-space: normal; }
+  .sw-head .sw-select { flex-basis: 100%; max-width: none; }
+}
 /* Advice beside the question itself: for whatever is asked now, a follow-up included (Drill.tsx; user, 2026-12-13). */
 .drill .q-advice { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; margin-left: var(--space-1); border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
 .drill .q-advice svg { width: 1.05rem; height: 1.05rem; }
 .drill .q-advice.has-advice { color: var(--accent); border-color: var(--accent-graphic); }
-.splat-finish { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-2); }

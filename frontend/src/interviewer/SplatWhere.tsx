@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Icon } from '../Icons'
 import { resetSplatTarget } from '../splat/splatApi'
 
 // Where splat training runs (user, 2026-12-13: "nicely done in UI"): a line naming the machine ("Training on: Rented RTX
@@ -74,15 +75,25 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
   const pcProjects = xfer?.pc_projects?.projects ?? []
   const which = send || (pcProjects.some((x) => x.slug === project) ? project : pcProjects[0]?.slug) || project
   const studioState = doing?.kind === 'rented' ? doing.purpose?.splat : null
+  // One card (user, 2026-12-13: "fix the layout under Generate (Splat) it is hideous"): the machine that trains, as a badge
+  // with a Change drop-down only when there is a choice; the project and its two carries as one row; the auto-destroy as a
+  // switch with its state; the carries below as small rows.
+  const where = doing ? label(doing) : 'nothing set'
+  const status = studioState && studioState.state !== 'ready' ? (studioState.state === 'unpacking' ? studioState.detail || 'being unpacked' : studioState.state) : doing?.online === false ? 'not answering' : 'ready'
+  const finishText = finish ? (finish.note ? finish.note : finish.xfer ? 'bringing the results to the PC' : finish.seen_busy ? 'waiting for training to finish' : 'waiting for training to start') : ''
   return (
     <div className="splat-where-box">
-      <div className="splat-where small-text">
-        <span>
-          Training on: <b>{doing ? label(doing) : 'nothing set'}</b>
-          {studioState && studioState.state !== 'ready' ? ` (splat training is ${studioState.state === 'unpacking' ? studioState.detail || 'being unpacked' : studioState.state})` : ''}
+      <div className="sw-head">
+        <span className={`sw-badge ${rented ? 'rented' : ''}`} aria-hidden="true">
+          <Icon name={rented ? 'cloud' : 'pc'} />
         </span>
+        <span className="sw-title">
+          <span className="sw-label">Training on</span>
+          <strong>{where}</strong>
+        </span>
+        {doing && <span className={`sw-chip ${status === 'ready' ? 'ok' : status === 'not answering' ? 'bad' : ''}`}>{status}</span>}
         {able.length > 1 && (
-          <select value={doing?.id ?? ''} onChange={(e) => void move(e.target.value)} aria-label="Where splat training runs">
+          <select className="sw-select" value={doing?.id ?? ''} onChange={(e) => void move(e.target.value)} aria-label="Where splat training runs" title="Where splat training runs">
             {able.map((c) => (
               <option key={c.id} value={c.id}>
                 {label(c)}
@@ -90,33 +101,33 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
             ))}
           </select>
         )}
-        {!xfer?.machine && <span className="muted">A rented GPU trains here once it is switched to Studio (its details in the header), or rented for splat training from the (+).</span>}
       </div>
+      {!xfer?.machine && <p className="sw-note">A rented GPU trains here once it is switched to Studio (its details in the header), or rented for splat training from the (+).</p>}
       {xfer?.machine && (
-        <div className="splat-xfer">
-          <div className="splat-xfer-row small-text">
-            <span>To {gpuText}:</span>
-            <select value={which} onChange={(e) => setSend(e.target.value)} aria-label="Project on the PC to send">
+        <>
+          <div className="sw-carry">
+            <select className="sw-select" value={which} onChange={(e) => setSend(e.target.value)} aria-label="Project on the PC to send" title="Project">
               {(pcProjects.length ? pcProjects : project ? [{ slug: project, name: project }] : []).map((x) => (
                 <option key={x.slug} value={x.slug}>
                   {x.name}
                 </option>
               ))}
             </select>
-            <button type="button" disabled={working || !xfer.pc || !which} onClick={() => void carry('send', which)}
-              title="Packs the project on the PC (clips, the starting splat, earlier rounds, the hair mark) and places it on the rented GPU, where training carries on">
-              Send from the PC
+            <button type="button" className="primary" disabled={working || !xfer.pc || !which} onClick={() => void carry('send', which)}
+              title={`Packs the project on the PC (clips, the starting splat, earlier rounds, the hair mark) and places it on ${gpuText}, where training carries on`}>
+              <Icon name="upload" />
+              Send to the GPU
             </button>
             <button type="button" disabled={working || !xfer.pc || !project || !rented} onClick={() => void carry('fetch', project)}
-              title="Copies the rounds trained on the rented GPU into the PC's copy of this project (its splat, scores and previews)">
+              title={`Copies the rounds trained on ${gpuText} into the PC's copy of this project (its splat, scores and previews)`}>
+              <Icon name="pc" />
               Bring results to the PC
             </button>
           </div>
-          <label className="splat-finish small-text" title="When training stops on the rented GPU, the site brings the trained rounds to the PC, then destroys the machine. If they cannot be brought back, the machine is left running and this says why.">
+          <label className="sw-finish" title="When training stops on the rented GPU, the site brings the trained rounds to the PC, then destroys the machine. If they cannot be brought back, the machine is left running and this says why.">
             <input
               type="checkbox"
               checked={!!finish}
-              disabled={!xfer.machine}
               onChange={(e) => {
                 const on = e.target.checked
                 void fetch('/api/splat/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rental: xfer.machine?.id, project, on }) })
@@ -124,29 +135,25 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
                   .then((d: { finish?: typeof finish; detail?: string }) => (d.detail ? setError(d.detail) : setFinish(d.finish ?? null)))
               }}
             />
-            <span>
-              Destroy {gpuText} when training is done (results are brought to the PC first)
-              {finish && (
-                <span className={finish.note ? 'error' : 'muted'}>
-                  {' '}
-                  {finish.note ? finish.note : finish.xfer ? '- bringing the results to the PC' : finish.seen_busy ? '- waiting for training to finish' : '- waiting for training to start'}
-                </span>
-              )}
+            <span className="sw-finish-text">
+              <span>Destroy the GPU when training is done</span>
+              <span className={`sw-sub ${finish?.note ? 'error' : ''}`}>{finish ? finishText : 'The results are brought to the PC first.'}</span>
             </span>
           </label>
-          {!xfer.pc && <p className="small-text muted">The PC companion is not running: projects live on the PC.</p>}
+          {!xfer.pc && <p className="sw-note">The PC companion is not running: projects live on the PC.</p>}
           {xfer.transfers.length > 0 && (
-            <ul aria-label="Projects carried">
-              {xfer.transfers.slice(0, 5).map((x) => (
-                <li key={x.id}>
-                  <span>
-                    {x.way === 'send' ? `${x.project}: PC to ${gpuText}` : `${x.project}: ${gpuText} to PC`}
+            <ul className="sw-list" aria-label="Projects carried">
+              {xfer.transfers.slice(0, 3).map((x) => (
+                <li key={x.id} className={x.state === 'failed' ? 'failed' : x.state === 'received' ? 'done' : 'going'}>
+                  <Icon name={x.way === 'send' ? 'upload' : 'pc'} />
+                  <span className="sw-what">
+                    {x.project} {x.way === 'send' ? 'sent to the GPU' : 'brought to the PC'}
                     {x.state === 'failed' && x.note ? `: ${x.note}` : ''}
-                    {x.state === 'received' && x.way === 'fetch' ? `: ${x.result?.added?.length ? `round ${x.result.added.join(', ')} added` : 'nothing new'}` : ''}
+                    {x.state === 'received' && x.way === 'fetch' ? (x.result?.added?.length ? `, round ${x.result.added.join(', ')} added` : ', nothing new') : ''}
                   </span>
-                  <span className={x.state === 'failed' ? 'error' : 'muted'}>
+                  <span className="sw-state">
                     {STATES[x.state] ?? x.state}
-                    {x.total ? ` ${mb(x.done)} of ${mb(x.total)}` : x.bytes ? ` ${mb(x.bytes)}` : ''}
+                    {x.total ? ` ${mb(x.done)} of ${mb(x.total)}` : x.bytes ? `, ${mb(x.bytes)}` : ''}
                   </span>
                   {(x.state === 'uploading' || x.state === 'downloading') && x.total > 0 && (
                     <span className="pop-meter">
@@ -157,7 +164,7 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
               ))}
             </ul>
           )}
-        </div>
+        </>
       )}
       {error && <p className="error small-text">{error}</p>}
     </div>
