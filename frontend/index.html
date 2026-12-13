@@ -11,6 +11,17 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- A phone held sideways (user, 2026-12-13: the screens do not work in landscape, and Safari lets no page lock the
+         orientation): a cover asking to turn it upright. CSS only (index.css); the page underneath keeps running. -->
+    <div id="upright" aria-live="polite">
+      <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true">
+        <rect class="upright-phone" x="22" y="8" width="20" height="36" rx="4" />
+        <path class="upright-arrow" d="M14 52 A 22 22 0 0 0 50 52" />
+        <path class="upright-arrow" d="M44 47 L50 52 L44 56" />
+      </svg>
+      <p>Turn the phone upright</p>
+      <p class="upright-small">MidSentence works in portrait only for now.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

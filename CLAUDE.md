@@ -84,6 +84,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - "Could you repeat that?" (user, 2026-12-13; `hosted/src/repeat.ts`, copy in `practice/repeatAsk.ts`): a short reply asking
   to repeat or rephrase is not scored or kept; the attempt answers `repeat` and the page asks the same question again as the
   same round, also for follow-ups. The interviewer's instructions (`INTERVIEWER`, `session.py`) say the same.
+- Portrait only on a phone (user, 2026-12-13: landscape does not work): Safari lets no page lock the orientation, so a
+  phone-sized touch screen held sideways is covered by "Turn the phone upright" (`#upright` in `index.html`, rules at the
+  end of `index.css`); the page keeps running underneath. Seen in iPhone-size WebKit only.
 - Warnings drawn on the interviewer while an answer is recorded (user, 2026-12-13; `practice/StageWarnings.tsx`) replace
   the row of signal lights: dashed boxes on the face's eyes ("Eyes drifting"), orange hands on the shoulders (a hand at the
   face, busy hands), rising arrows on the shoulders (sinking or tilted), a speedometer in the red (each fast stretch, 4 s),

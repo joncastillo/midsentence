@@ -219,3 +219,21 @@ canvas {
 :root[data-theme='dark'][data-screen='Mock interview'] { --window-art: url('/art/bg_interview_dark.jpg'); }
 :root[data-screen='Progress'] { --window-art: url('/art/bg_progress_light.jpg'); }
 :root[data-theme='dark'][data-screen='Progress'] { --window-art: url('/art/bg_progress_dark.jpg'); }
+
+/* A phone held sideways: cover the page and ask for portrait (index.html #upright; user, 2026-12-13). Phone-sized and
+   touch only, so a short desktop window is never covered. */
+#upright { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  #upright {
+    position: fixed; inset: 0; z-index: 2147483647; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.4rem; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--solid, var(--bg)); color: var(--text); font-family: Inter, system-ui, sans-serif; text-align: center;
+  }
+  #upright p { margin: 0; font-size: 1.1rem; font-weight: 700; }
+  #upright .upright-small { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+  #upright svg { animation: upright-turn 2.4s ease-in-out infinite; }
+  .upright-phone { fill: none; stroke: var(--accent); stroke-width: 3.5; }
+  .upright-arrow { fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  @keyframes upright-turn { 0%, 30% { rotate: -90deg; } 60%, 100% { rotate: 0deg; } }
+  html, body { overflow: hidden; }
+}
