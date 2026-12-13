@@ -641,10 +641,13 @@ const whyNot = (model: string, own: unknown, e?: unknown): string =>
     : `no writer answered usably (${e instanceof Error ? e.message.slice(0, 300) : 'error'})`
 
 async function advise(request: Request, env: Env, user: User): Promise<Response> {
-  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; again?: unknown } | null
+  const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; again?: unknown; followup?: unknown; answer?: unknown } | null
   if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
+  // A follow-up's own advice (user, 2026-12-13): the follow-up's words and the answer it digs into; kept under its own key.
+  const followup = typeof b.followup === 'string' ? b.followup.trim().slice(0, 600) : ''
+  const answered = typeof b.answer === 'string' ? b.answer.trim().slice(0, 4000) : ''
   // Kept with the account (user, 2026-12-11): the stored one is returned unless the page asks for it to be written again.
-  const key = `${b.section}/${b.group}/${b.question}`
+  const key = `${b.section}/${b.group}/${b.question}${followup ? `/fu/${(await sha256(followup)).slice(0, 16)}` : ''}`
   if (b.again !== true) {
     const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
     if (kept) return json({ ...(JSON.parse(kept.body_json) as object), saved: true })
@@ -653,7 +656,9 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
   if (!profile.resume && !profile.job_description) return fail(409, 'Add your resume or the job description in Profile first: the advice is written from them.')
-  const asked = { question: withCode(found.question), section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000) }
+  const main = withCode(found.question)
+  const question: Question = followup ? { ...main, text: followup, listen_for: [], target_seconds: [30, 75] } : main
+  const asked = { question, section: found.section.title, rubric: COURSE.rubrics[found.section.rubric].criteria, projects: await projectsContext(env, user.id, 4000), ...(followup ? { follows: { main: main.text, answer: answered } } : {}) }
   const own = await companionCoach(env, asking(user), typeof b.model === 'string' ? b.model : '', 90000).catch(() => null)
   try {
     let made: Awaited<ReturnType<typeof adviseAnswer>> | null = null

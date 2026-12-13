@@ -280,11 +280,20 @@ export function cleanMap(raw: unknown): AdviceMap | null {
  */
 export async function adviseAnswer(
   ai: Runner,
-  asked: { question: Question; section: string; rubric: Criterion[]; projects: string },
+  asked: { question: Question; section: string; rubric: Criterion[]; projects: string; follows?: { main: string; answer: string } },
   profile: { resume: string; job_description: string; context?: string },
 ): Promise<{ advice: string[]; ideal: string; map: AdviceMap | null; neurons: number }> {
   const [lo, hi] = asked.question.target_seconds
-  const user = `The interview question (section: ${asked.section}): "${asked.question.text}"
+  // A follow-up (user, 2026-12-13: an Advice button beside the question itself): advice for the follow-up the interviewer
+  // just asked, which digs into the candidate's own answer to the main question.
+  const follows = asked.follows
+    ? `This is a FOLLOW-UP the interviewer asked after the candidate answered the main question "${asked.follows.main}".
+The candidate's answer to the main question was: "${asked.follows.answer.slice(0, 3000)}"
+The follow-up digs into that answer: advise on answering the follow-up itself, consistent with what they already said.
+
+`
+    : ''
+  const user = `${follows}The interview question (section: ${asked.section}): "${asked.question.text}"
 A strong answer contains: ${JSON.stringify(asked.question.listen_for)}
 It is scored on: ${asked.rubric.map((c) => `${c.title} (${c.description})`).join('; ')}
 Spoken length to aim for: ${lo} to ${hi} seconds (about ${Math.round((lo * 2.4) / 10) * 10} to ${Math.round((hi * 2.4) / 10) * 10} words).

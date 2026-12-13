@@ -3881,3 +3881,7 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .splat-xfer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.85em; }
 .splat-xfer li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
 .splat-xfer li .pop-meter { grid-column: 1 / -1; }
+/* Advice beside the question itself: for whatever is asked now, a follow-up included (Drill.tsx; user, 2026-12-13). */
+.drill .q-advice { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; margin-left: var(--space-1); border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
+.drill .q-advice svg { width: 1.05rem; height: 1.05rem; }
+.drill .q-advice.has-advice { color: var(--accent); border-color: var(--accent-graphic); }

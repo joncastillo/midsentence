@@ -143,11 +143,12 @@ export const practiceApi = {
   say: (text: string) => call<{ ok: boolean; seconds: number }>('/api/practice/say', jsonBody('POST', { text })),
   models: () => call<ModelsInfo>(`/api/practice/models?model=${encodeURIComponent(coachModel())}`),
   /** How to approach this question and a model answer from your own profile. Hosted site only. */
-  advice: (sectionId: string, groupId: string, questionId: string, again = false) =>
+  // `follow`: advice for a follow-up the interviewer asked, with the answer it digs into (user, 2026-12-13).
+  advice: (sectionId: string, groupId: string, questionId: string, again = false, follow?: { followup: string; answer: string }) =>
     call<{ advice: string[]; ideal: string; map?: import('./AdviceVisual').AdviceMap; written_by: string; writer?: string; fallback_reason?: string }>('/api/practice/advice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
+      body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again, ...(follow ?? {}) }),
     }),
   /** The capabilities the job description or notes say are assessed (the behavioural groups follow them). Hosted only. */
   capabilities: () => call<{ names: string[]; fresh: boolean }>(`/api/practice/capabilities?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),

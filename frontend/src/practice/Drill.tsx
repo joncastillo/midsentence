@@ -317,14 +317,21 @@ export function Drill({
       box.classList.remove('tight', 'tightest')
     }
   }, [question.id, question.text, writing, follow?.asking, roomH, hideQ])
-  const askAdvice = async (again = false) => {
+  // Which advice the dialog shows: the main question's (Options, user 2026-12-11), or, from the button beside the question
+  // (user, 2026-12-13), the one for whatever is being asked now, a follow-up included. A follow-up's key carries its words.
+  const [adviceKey, setAdviceKey] = useState('')
+  const adviceFollow = adviceKey.startsWith(`${question.id}::`) ? adviceKey.slice(question.id.length + 2) : ''
+  const askAdvice = async (again = false, current = false) => {
+    const fu = current ? (follow?.asking ?? '') : ''
+    const key = fu ? `${question.id}::${fu}` : question.id
+    setAdviceKey(key)
     setAdviceOpen(true)
-    if (adviceBusy || (!again && advice?.id === question.id)) return
+    if (adviceBusy || (!again && advice?.id === key)) return
     setAdviceBusy(true)
     setAdviceError(null)
     try {
-      const made = await practiceApi.advice(section.id, group.id, question.id, again)
-      setAdvice({ id: question.id, ...made, followups: [] })
+      const made = await practiceApi.advice(section.id, group.id, question.id, again, fu ? { followup: fu, answer: follow?.answer ?? '' } : undefined)
+      setAdvice({ id: key, ...made, followups: [] })
     } catch (e) {
       setAdviceError((e as Error).message)
     } finally {
@@ -1040,7 +1047,7 @@ export function Drill({
               <h2 title={advice?.written_by === 'llama' && advice.fallback_reason ? `Claude Code did not write it: ${advice.fallback_reason}` : undefined}>
                 Advice
               </h2>
-              {advice?.id === question.id && !adviceBusy && <WriterPill by={advice.written_by === 'companion' ? advice.writer || 'Claude Code' : 'llama'} />}
+              {advice?.id === adviceKey && !adviceBusy && <WriterPill by={advice.written_by === 'companion' ? advice.writer || 'Claude Code' : 'llama'} />}
               {narrating && (
                 <button className="advice-stop" onClick={() => narrate()}>
                   Stop narration
@@ -1050,7 +1057,8 @@ export function Drill({
                 <Icon name="close" />
               </button>
             </header>
-            <p className="advice-question">{question.text}</p>
+            {adviceFollow && <p className="advice-follows muted small-text">Follow-up to: {question.text}</p>}
+            <p className="advice-question">{adviceFollow || question.text}</p>
             {question.code && (
               <pre className="question-code">
                 <code>{question.code}</code>
@@ -1063,10 +1071,10 @@ export function Drill({
               </p>
             )}
             {adviceError && <p className="error" role="alert">{adviceError}</p>}
-            {advice?.id === question.id && !adviceBusy && (
+            {advice?.id === adviceKey && !adviceBusy && (
               <div className="advice-body">
                 {/* Pictures first, words folded away (user, 2026-12-13: "mostly graphical, less text"). */}
-                <AdviceVisual map={advice.map} advice={advice.advice} listenFor={question.listen_for ?? []} target={question.target_seconds} />
+                <AdviceVisual map={advice.map} advice={advice.advice} listenFor={adviceFollow ? [] : (question.listen_for ?? [])} target={adviceFollow ? [30, 75] : question.target_seconds} />
                 <details className="advice-more">
                   <summary>The points and the model answer in words</summary>
                 <div ref={adviceText} className="advice-text" onDoubleClick={narrateFromWord} title="Double click a word to have it read from there">
@@ -1087,11 +1095,11 @@ export function Drill({
                     <Icon name="sound" />
                     {narrating ? 'Stop reading' : 'Read it aloud'}
                   </button>
-                  <button onClick={() => (narrating && narrate(), void askAdvice(true))} title="Write the advice again, for instance after changing your profile">
+                  <button onClick={() => (narrating && narrate(), void askAdvice(true, !!adviceFollow))} title="Write the advice again, for instance after changing your profile">
                     Regenerate
                   </button>
                 </p>
-                <AdviceChat sectionId={section.id} groupId={group.id} questionId={question.id} initial={advice.followups ?? NO_TURNS} />
+                {!adviceFollow && <AdviceChat sectionId={section.id} groupId={group.id} questionId={question.id} initial={advice.followups ?? NO_TURNS} />}
               </div>
             )}
           </div>
@@ -1107,6 +1115,17 @@ export function Drill({
           <div className="drill-question">
             <p className="eyebrow">
               {follow?.asking ? `Follow-up ${follow.turns.length + 1} of 2` : 'Your question'} <ModelInfo />
+              {browserVoice && (
+                <button
+                  type="button"
+                  className={`q-advice ${advice?.id === (follow?.asking ? `${question.id}::${follow.asking}` : question.id) ? 'has-advice' : ''}`}
+                  onClick={() => void askAdvice(false, true)}
+                  aria-label={follow?.asking ? 'Advice for this follow-up' : 'Advice for this question'}
+                  title={follow?.asking ? 'How to answer this follow-up, given the answer just given' : 'How to answer this question, and a model answer'}
+                >
+                  <Icon name="spark" />
+                </button>
+              )}
               <button type="button" className="q-toggle" onClick={toggleQ} aria-pressed={hideQ} aria-label={hideQ ? 'Show the question' : 'Hide the question'} title={hideQ ? 'Show the question' : 'Hide the question (Hear the question still reads it)'}>
                 <Icon name={hideQ ? 'eyeOff' : 'eye'} />
               </button>
