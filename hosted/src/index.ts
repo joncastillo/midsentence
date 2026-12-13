@@ -9,6 +9,8 @@ import installSh from '../../scripts/install/companion.sh'
 import course from './course.json'
 import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
+import { wantsRepeat } from './repeat'
+import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, companionVoiceSample, type Who } from './companion'
 import { holderFor, pairAnnounce, pairRoute } from './pair'
 import { enforceLimits, isOperator, loadRuntime, publicStatus, relay, runtimeRoute } from './live'
@@ -77,7 +79,7 @@ function sameText(a: string, b: string): boolean {
 type User = { id: number; name: string; is_admin: boolean; holder?: string }
 
 /** Who is asking the companion: this signed-in device, and whether it is the administrator's. */
-const asking = (user: User): Who => ({ holder: user.holder ?? '', isAdmin: user.is_admin })
+const asking = (user: User): Who => ({ holder: user.holder ?? '', isAdmin: user.is_admin, userId: user.id })
 
 const cookieToken = (request: Request) => /(?:^|;\s*)midsentence_session=([^;]+)/.exec(request.headers.get('Cookie') ?? '')?.[1]
 
@@ -233,6 +235,7 @@ tone. Do not give feedback during the interview itself; the coaching system hand
 You are speaking aloud in a live conversation. Keep each turn short: one to three sentences, then stop and listen.
 Never read out lists or headings. Never answer as the candidate. If the candidate greets you, greet them back in one
 sentence and ask your first question.
+If the candidate asks you to repeat or rephrase the question, or says they did not hear it, ask the same question again (in other words only if they asked for that) and wait: that is not an answer, so do not move on or follow up.
 `
 const NEEDS_SESSION = 'The live conversation and the animated interviewer are not available at this address yet.'
 // Workers AI gives 10,000 neurons a day free and bills beyond that on a paid plan. This ceiling is checked before every
@@ -508,7 +511,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   if (path === 'writer' && request.method === 'GET') {
     // Who would write the customized questions if the button were pressed now: the companion is asked, not assumed.
     const model = await companionWriter(env, asking(user), new URL(request.url).searchParams.get('model') ?? '')
-    return json(model ? { by: 'companion', model } : { by: 'llama', model: short(COACH_MODEL) })
+    return json(model ? { by: 'companion', model, label: model } : { by: 'llama', model: short(COACH_MODEL) })
   }
   if (path === 'models' && request.method === 'GET') {
     const cf = 'Cloudflare'
@@ -572,8 +575,62 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
  * notes. Written by the device's companion when it answers, else by the free Llama. Nothing is stored.
  */
 /** Why the free model did the job and not Claude Code on the companion, in words the page can show (never the content). */
+/**
+ * GET /api/writers: the member's writers in their order, what each offers now (the companion's Claude Code and Codex models,
+ * asked of it; the API models, asked of the service with the member's key) and which keys are stored (never the keys).
+ * POST /api/writers: a new order, the writers switched off, a model for each. POST /api/writers/key: { kind, key }, checked
+ * with the service before it is kept; an empty key forgets it.
+ */
+async function writersRoute(sub: string, request: Request, env: Env, user: User): Promise<Response> {
+  if (sub === '/key' && request.method === 'POST') {
+    const b = (await request.json().catch(() => null)) as { kind?: unknown; key?: unknown } | null
+    const kind = b?.kind === 'claude' || b?.kind === 'openai' ? b.kind : null
+    const key = typeof b?.key === 'string' ? b.key.trim() : ''
+    if (!kind) return fail(422, 'Which key?')
+    if (key && !/^[\w-]{20,300}$/.test(key)) return fail(422, 'That does not look like an API key.')
+    if (key) {
+      try {
+        await listApiModels(kind, key)
+      } catch (e) {
+        return fail(422, e instanceof Error && e.message === 'refused' ? `${kind === 'claude' ? 'Anthropic' : 'OpenAI'} refused that key.` : `Could not check the key with ${kind === 'claude' ? 'Anthropic' : 'OpenAI'}; try again.`)
+      }
+    }
+    await storeApiKey(env, kind, user.id, key)
+    return json({ ok: true, saved: !!key })
+  }
+  if (sub === '' && request.method === 'POST') {
+    const prefs = cleanPrefs(await request.json().catch(() => null))
+    await savePrefs(env, user.id, prefs)
+    return json(prefs)
+  }
+  if (sub !== '' || request.method !== 'GET') return fail(404, 'Not found')
+  const [prefs, h, ck, ok] = await Promise.all([loadPrefs(env, user.id), companionHealth(env, asking(user), 'write'), apiKey(env, 'claude', user.id), apiKey(env, 'openai', user.id)])
+  const [cm, om] = await Promise.all([ck ? listApiModels('claude', ck).catch(() => null) : null, ok ? listApiModels('openai', ok).catch(() => null) : null])
+  type Eng = { default?: string; models?: { id: string; label: string }[] } | null
+  const hh = h as { replies?: string; model?: string | null; models?: string[]; engines?: { claude_code?: Eng; codex?: Eng } | null } | null
+  const writes = hh?.replies === 'claude'
+  // An older companion lists only names.
+  const codeOld = (hh?.models ?? []).filter((m) => !m.startsWith('codex')).map((m) => ({ id: m, label: m }))
+  const codexOld = (hh?.models ?? []).filter((m) => m.startsWith('codex')).map((m) => ({ id: m, label: m === 'codex' ? 'Codex (its own default)' : m }))
+  const code = writes ? (hh?.engines?.claude_code ?? { default: hh?.model ?? '', models: codeOld }) : null
+  const codex = writes ? (hh?.engines?.codex ?? (codexOld.length ? { default: 'codex', models: codexOld } : null)) : null
+  const none = !h ? 'no companion is connected' : !writes ? 'this companion does not write (a rented machine, or one started without Claude Code)' : ''
+  return json({
+    ...prefs,
+    providers: {
+      codex: codex ? { ready: true, ...codex } : { ready: false, models: [], why: none || 'Codex is not signed in on the companion (codex login)' },
+      claude_code: code ? { ready: true, ...code } : { ready: false, models: [], why: none },
+      api_claude: ck ? { ready: !!cm, models: cm ?? [], default: API_DEFAULT.api_claude, ...(cm ? {} : { why: 'Anthropic did not answer with its model list' }) } : { ready: false, models: [], why: 'no Claude API key stored' },
+      api_openai: ok ? { ready: !!om, models: om ?? [], default: API_DEFAULT.api_openai, ...(om ? {} : { why: 'OpenAI did not answer with its model list' }) } : { ready: false, models: [], why: 'no OpenAI API key stored' },
+    },
+    keys: { claude: !!ck, openai: !!ok },
+  })
+}
+
 const whyNot = (model: string, own: unknown, e?: unknown): string =>
-  !own ? (model === 'off' ? 'this device pressed Disconnect' : 'no companion is connected for this device') : `Claude Code did not answer usably (${e instanceof Error ? e.message.slice(0, 140) : 'error'})`
+  !own
+    ? model === 'off' ? 'this device pressed Disconnect, and no API key is stored' : 'no writer is set up: no companion that writes, and no API key stored'
+    : `no writer answered usably (${e instanceof Error ? e.message.slice(0, 300) : 'error'})`
 
 async function advise(request: Request, env: Env, user: User): Promise<Response> {
   const b = (await request.json().catch(() => null)) as { section?: unknown; group?: unknown; question?: unknown; model?: unknown; again?: unknown } | null
@@ -606,7 +663,7 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
     }
     if (!made) made = await adviseAnswer(await freeModel(env), asked, profile)
     await spend(env, made.neurons)
-    const body = { advice: made.advice, ideal: made.ideal, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) }
+    const body = { advice: made.advice, ideal: made.ideal, written_by: by, ...(by === 'companion' && own?.by ? { writer: own.by } : {}), ...(by === 'llama' ? { fallback_reason: why } : {}) }
     await env.DB.prepare('INSERT INTO midsentence_advice (user_id, question_key, body_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, question_key) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at')
       .bind(user.id, key, JSON.stringify(body), new Date().toISOString())
       .run()
@@ -912,6 +969,9 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     if (made instanceof Response) return made
     heard = made
   }
+  // "Could you repeat that?" is no answer (user, 2026-12-13): nothing is scored or kept, the page asks it again.
+  const again = wantsRepeat(heard.text)
+  if (again) return json({ repeat: again, transcript: heard.text })
   const spoken = analyse(heard.words, question.target_seconds)
   if (spoken.words < 5) return fail(422, written ? 'Write a few sentences first.' : 'I could not hear an answer. Speak after pressing Answer, then press Done.')
 
@@ -982,7 +1042,8 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
     max_attempts: COURSE.max_attempts,
     pass_average: COURSE.pass_average,
     written: !!written,
-    coached_by: coachedBy, // 'companion' (Claude Code on the owner's PC) or 'llama' (the free model)
+    coached_by: coachedBy, // 'companion' (one of the member's writers) or 'llama' (the free model)
+    ...(coachedBy === 'companion' && own?.by ? { writer: own.by } : {}),
     ...(coachedBy === 'llama' ? { fallback_reason: coachWhy } : {}),
     transcript: heard.text,
     scores,
@@ -1364,6 +1425,7 @@ export default {
         return await companionRoute(path.slice(15), request, env, asking(user))
       }
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
+      if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
       if (path === '/api/interview/models') return json({ ...modelList(env), live: liveAvailable(env) })

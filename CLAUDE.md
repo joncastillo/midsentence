@@ -68,6 +68,24 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   that opens its details; Disconnect and Destroy are inside the details, not on the pill (on an iPhone a tap meant for the
   24 px pill landed on the unconfirmed Disconnect beside it). `.companion-chip` no longer clips (`overflow: visible`), so
   the details show under the pill on a wide screen. Checked in iPhone-size WebKit and desktop Chrome with made-up data.
+- Writers (user, 2026-12-13; `hosted/src/writers.ts`, `WritersPanel.tsx`, `/api/writers`, `/api/writers/key`): each member
+  drags their writers into order in Companion settings: OpenAI Codex, Claude Code (both on the member's companion), Claude
+  API, OpenAI API (the member's own keys, sealed as `apikey:<kind>:<user id>`, checked by listing models before saving, never
+  returned), then the free Llama always last. A tap on one picks its model (Claude Code: `CLAUDE_MODELS` in
+  `scripts/claude_bridge.py`; Codex: `codex:<model>` from its config and cache; the APIs: the service's own list for that
+  key). `companionCoach` walks the order for every writing job and names who wrote (`writer` in attempt and advice). A pill's
+  "Writes with" is a drop-down of that companion's Claude Code and Codex models; choosing one puts that writer first. The API
+  route and the drag were tried with made-up data only; no real key has been used.
+- (i) popups (`InfoTip.tsx`, a portal so a scrolling panel does not cut it): the companion address (with Default), lip sync,
+  "Use Kokoro as fallback", the Writers, "Keep the GPU on", and the illustrated guide beside "Companions / model servers"
+  (`CompanionGuide.tsx`; the start-up instructions moved there from Companion settings). Pill details are a card: kind badge,
+  job tokens, tiles for running time, cost (with a meter against the cap), idle time and place, "Reached by" (which tunnel;
+  the PC's `midsentence-gpu` is shared by every device of the administrator), Keep the GPU on, then Disconnect and Destroy.
+- "Could you repeat that?" (user, 2026-12-13; `hosted/src/repeat.ts`, copy in `practice/repeatAsk.ts`): a short reply asking
+  to repeat or rephrase is not scored or kept; the attempt answers `repeat` and the page asks the same question again as the
+  same round, also for follow-ups. The interviewer's instructions (`INTERVIEWER`, `session.py`) say the same.
+- On a phone the signal lights are a strip at the top of the screen by the camera (portal, `.lights-top`), and a crowded
+  question keeps a small picture of the interviewer instead of none (`.tightest`).
 - Bespoke Questions are written for the role, never from the resume (user, 2026-12-13): the writer (`generateQuestions` in
   `coach.ts`, `generate_questions` in `coach.py`) gets only the job description and the notes, so any candidate for that job
   could be asked them, and each is short and direct (one or two sentences, under about 30 words). The follow-ups after an

@@ -44,7 +44,54 @@ RULE = (
 
 # What the page may pick. Claude Code takes the short names itself; Fable has no short name there, so its full id is given.
 MODELS = {"sonnet": "sonnet", "opus": "opus", "fable": "claude-fable-5-2", "haiku": "haiku"}
-CODEX = "codex"  # OpenAI's Codex command-line tool, signed in with the owner's ChatGPT account (`codex login`)
+# Anthropic's models by their full ids (user, 2026-12-13: "Writes with" lists the offerings); Claude Code takes these as they are.
+CLAUDE_MODELS = [("claude-fable-5-2", "Claude Fable 5.2"), ("claude-opus-5-5", "Claude Opus 5.5"), ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+                 ("claude-haiku-5-5", "Claude Haiku 5.5"), ("claude-opus-5", "Claude Opus 5"), ("claude-sonnet-5", "Claude Sonnet 5"),
+                 ("claude-opus-4-8", "Claude Opus 4.8")]
+MODELS.update({m: m for m, _ in CLAUDE_MODELS})
+SHORT = {"sonnet": "Claude Sonnet (newest)", "opus": "Claude Opus (newest)", "fable": "Claude Fable 5.2", "haiku": "Claude Haiku (newest)"}
+CODEX = "codex"  # OpenAI's Codex command-line tool, signed in with the owner's ChatGPT account (`codex login`); "codex:<model>" picks its model
+
+
+def is_codex(name: str | None) -> bool:
+    return bool(name) and (name == CODEX or name.startswith(CODEX + ":"))
+
+
+def codex_models() -> list[str]:
+    """The models Codex offers here: its own cache of OpenAI's list when it has one, and the one its config names."""
+    home = Path.home() / ".codex"
+    found: list[str] = []
+    try:
+        data = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))
+        items = data.get("models", data) if isinstance(data, dict) else data
+        for m in items if isinstance(items, list) else []:
+            slug = m.get("slug") or m.get("id") if isinstance(m, dict) else m
+            if isinstance(slug, str) and slug not in found:
+                found.append(slug)
+    except (OSError, ValueError):
+        pass
+    try:
+        m = re.search(r'(?m)^\s*model\s*=\s*"([^"]+)"', (home / "config.toml").read_text(encoding="utf-8"))
+        if m and m.group(1) not in found:
+            found.insert(0, m.group(1))
+    except OSError:
+        pass
+    return found
+
+
+def model_names(codex_ok: bool) -> list[str]:
+    """Every name /ask and /reply accept."""
+    return [*MODELS, *([CODEX, *(f"{CODEX}:{m}" for m in codex_models())] if codex_ok else [])]
+
+
+def engines(default: str, codex_ok: bool) -> dict:
+    """What /health lists for the page's "Writes with" (user, 2026-12-13): Claude Code's models, and Codex's when signed in."""
+    return {
+        "claude_code": {"default": default, "models": [{"id": m, "label": label} for m, label in CLAUDE_MODELS]
+                        + [{"id": k, "label": v} for k, v in SHORT.items()]},
+        "codex": {"default": CODEX, "models": [{"id": CODEX, "label": "Codex (its own default)"}]
+                  + [{"id": f"{CODEX}:{m}", "label": m} for m in codex_models()]} if codex_ok else None,
+    }
 
 
 def find_codex() -> str | None:
@@ -65,14 +112,14 @@ def codex_ready(codex: str | None) -> bool:
         return False
 
 
-def codex_answer(codex: str, instructions: str, prompt: str) -> str:
+def codex_answer(codex: str, instructions: str, prompt: str, name: str = CODEX) -> str:
     """One answer from Codex: read-only, in the empty folder, nothing kept. It has no separate instructions, so they lead the request."""
     out = workdir / f"codex_{threading.get_ident()}.txt"
     out.unlink(missing_ok=True)
     try:
         done = subprocess.run(
             [codex, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
-             "-c", 'model_reasoning_effort="low"', "-o", str(out), "-"],
+             "-c", 'model_reasoning_effort="low"', *(["-m", name.split(":", 1)[1]] if ":" in name else []), "-o", str(out), "-"],
             input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=workdir)
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(str(e)[:300]) from None
@@ -204,7 +251,8 @@ def next_line(claude: str, model: str, instructions: str, history: list[dict]) -
 
 def make_handler(claude: str, model: str):
     codex = find_codex()
-    names = [*MODELS, *([CODEX] if codex_ready(codex) else [])]
+    codex_ok = codex_ready(codex)
+    names = model_names(codex_ok)
 
     class Handler(BaseHTTPRequestHandler):
         def origin(self) -> str | None:
@@ -231,7 +279,7 @@ def make_handler(claude: str, model: str):
         def do_GET(self) -> None:
             if not self.origin():
                 return self.answer(403, {"detail": "This page may not use the bridge."})
-            self.answer(200, {"ok": True, "model": model, "models": names}) if self.path == "/health" else self.answer(404)
+            self.answer(200, {"ok": True, "model": model, "models": names, "engines": engines(model, codex_ok)}) if self.path == "/health" else self.answer(404)
 
         def do_POST(self) -> None:
             # A page from any other site could otherwise spend the owner's Claude allowance: no listed Origin, no reply.
@@ -254,7 +302,7 @@ def make_handler(claude: str, model: str):
                     if not all(isinstance(v, str) and v.strip() for v in (instructions, prompt)) or len(instructions) > MAX_ASK or len(prompt) > MAX_ASK:
                         raise ValueError
                     try:
-                        text = codex_answer(codex, instructions, prompt) if chosen == CODEX and codex else answer_once(claude, run, instructions, prompt)
+                        text = codex_answer(codex, instructions, prompt, chosen) if is_codex(chosen) and codex else answer_once(claude, run, instructions, prompt)
                         return self.answer(200, {"reply": text})
                     except RuntimeError as e:
                         return self.answer(502, {"detail": f"The model on this computer could not answer: {e}"})
@@ -269,12 +317,12 @@ def make_handler(claude: str, model: str):
             except (ValueError, KeyError, TypeError):
                 return self.answer(422, {"detail": "That request is not in the expected shape."})
             if self.path == "/warm":  # the page says an interview is about to start: have Claude Code waiting
-                if chosen != CODEX:
+                if not is_codex(chosen):
                     threading.Thread(target=make_ready, args=(claude, run, instructions), daemon=True).start()
                 return self.answer(200, {"ok": True})
             try:
-                if chosen == CODEX and codex:
-                    return self.answer(200, {"reply": codex_answer(codex, instructions + RULE, conversation(history))})
+                if is_codex(chosen) and codex:
+                    return self.answer(200, {"reply": codex_answer(codex, instructions + RULE, conversation(history), chosen)})
                 self.answer(200, {"reply": next_line(claude, run, instructions, history)})
             except RuntimeError as e:
                 self.answer(502, {"detail": f"The model on this computer could not answer: {e}"})

@@ -11,6 +11,7 @@ export type CourseResponse = { course: Course; progress: Progress; profile: Prof
 export type TimedWord = { text: string; start: number; end: number }
 export type Score = { id: string; title: string; score: number }
 export type AttemptResult = {
+  repeat?: 'repeat' | 'rephrase' // the answer only asked to hear the question again: nothing else is filled in
   attempt: number
   max_attempts: number
   pass_average: number

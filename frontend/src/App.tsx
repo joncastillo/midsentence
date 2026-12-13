@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import './App.css'
 import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
+import { CompanionGuide } from './CompanionGuide'
 import { CompanionBox } from './CompanionBox'
 import { DEVICE_BUSY, GPU_BUSY, gpuBusyRented, useCompanion } from './interview/companion'
 import { Icon, Logo, type IconName } from './Icons'
@@ -169,7 +170,10 @@ export default function App() {
           {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
           <div className="account companion-bar">
             {/* One caption over everything in the panel, a GPU still setting up included (user, 2026-12-13). */}
-            <span className="chip-caption bar-caption" aria-hidden="true">Companions / model servers</span>
+            <span className="bar-caption-row">
+              <span className="chip-caption bar-caption" aria-hidden="true">Companions / model servers</span>
+              <CompanionGuide />
+            </span>
             <div className="companion-row">
               {(health as { hosted?: boolean } | null)?.hosted ? <CompanionBox gpu={<HostedRentalBox canDestroy={!!user?.is_admin} />} /> : admin && <PcRentalBox status={status} onStatus={setStatus} />}
             </div>

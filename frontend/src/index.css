@@ -34,6 +34,8 @@
   --accent-ink: #17633a; /* "passed" text */
   --accent-graphic: #2a9159;
   --accent-soft: #e3f4ea;
+  --on-graphic: #ffffff; /* lines and words on a filled graphic circle or token */
+  --pairing: #6d4fd6; /* a pairing code in play, and paired companions */
   --good: #1d7a47;
   --warn: #a35c00;
   --bad: #b3261e;
@@ -109,6 +111,7 @@
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
   --accent: #f0803c; --accent-hover: #f59355; --on-accent: #1a1006; --accent-edge: #f0803c;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;
+  --pairing: #a78bfa; --on-graphic: #ffffff;
   --danger: #ff8a80; --danger-soft: #3a1614; --rec: #ff5a4d; --notice-bg: rgb(128 152 255 / 0.1); --stage: #000000; --scrim: rgb(0 0 0 / 0.7);
   --shadow-rgb: 0 0 0;
   --shadow-1: inset 0 1px 0 var(--glass-shine), inset 0 0 0 1px var(--glass-rim), 0 2px 4px rgb(0 0 0 / 0.45), 0 20px 38px -12px rgb(0 0 4 / 0.75), 0 50px 90px -36px rgb(0 0 10 / 0.85);

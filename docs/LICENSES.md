@@ -13,6 +13,7 @@ Status as of 2026-12-10. "Verified" means read on the primary source that day.
 | ECharts | Apache-2.0 | Standard | npm |
 | FastAPI, Pydantic, Uvicorn, httpx, PyYAML | MIT / BSD | Standard | PyPI |
 | React, Vite | MIT | Standard | npm |
+| @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities (the writers order is dragged) | MIT | Standard | npm |
 
 Animation, clothing and set assets are added to this table when they are brought in (Phase 7), each with its source and licence.
 

@@ -416,7 +416,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         return tts.synthesise(text, cfg.paths.resolve(p.tts_dir), p.tts_voice if voice is None else voice, p.tts_speed)
 
     codex = bridge.find_codex()
-    names = [*bridge.MODELS, *([bridge.CODEX] if bridge.codex_ready(codex) else [])]
+    codex_ok = bridge.codex_ready(codex)
+    names = bridge.model_names(codex_ok)
 
     def pick(wanted: str | None) -> tuple[str, str]:
         """(the name the page uses, what the command line is given). An unknown name is refused."""
@@ -556,7 +557,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def health(request: Request) -> dict[str, Any]:
         # "where" and "replies" let the site say what this companion is: a PC with Claude Code, or a rented machine that
         # only speaks and moves her face while the site writes her lines.
-        return {"ok": True, "model": model if claude else None, "models": names if claude else [], "face": None if text_only else face_state(),
+        return {"ok": True, "model": model if claude else None, "models": names if claude else [],
+                "engines": bridge.engines(model, codex_ok) if claude else None, "face": None if text_only else face_state(),
                 "where": "vast" if rented else "pc", "replies": "claude" if claude else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
@@ -569,7 +571,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/warm")
     async def warm(body: Ask) -> dict[str, bool]:
         chosen, run = pick(body.model)
-        if claude and chosen != bridge.CODEX:
+        if claude and not bridge.is_codex(chosen):
             asyncio.get_running_loop().run_in_executor(None, bridge.make_ready, claude, run, body.instructions)
         return {"ok": True}
 
@@ -580,8 +582,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         try:
             chosen, run = pick(body.model)
             history = [t.model_dump() for t in body.history]
-            if chosen == bridge.CODEX and codex:
-                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions + bridge.RULE, bridge.conversation(history))}
+            if bridge.is_codex(chosen) and codex:
+                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions + bridge.RULE, bridge.conversation(history), chosen)}
             return {"reply": await asyncio.to_thread(bridge.next_line, claude, run, body.instructions, history)}
         except RuntimeError as e:
             raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
@@ -619,8 +621,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(409 if replies != "claude" else 502, detail=NO_REPLIES if replies != "claude" else "Claude Code (the `claude` command) was not found on this computer.")
         try:
             chosen, run = pick(body.model)
-            if chosen == bridge.CODEX and codex:
-                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions, body.prompt)}
+            if bridge.is_codex(chosen) and codex:
+                return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions, body.prompt, chosen)}
             return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt)}
         except RuntimeError as e:
             raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e

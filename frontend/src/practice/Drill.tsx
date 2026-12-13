@@ -2,6 +2,7 @@ import { Panes } from '../Panes'
 import { listenForCutIn, playback, recording } from '../phoneAudio'
 import { openDuplex, PRACTICE_INSTRUCTIONS, type DuplexSession } from './duplexSession'
 import { useEffect, useRef, useState, type CSSProperties, useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { HerPicture } from '../interviewer/face'
 import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
@@ -15,6 +16,7 @@ const NO_TURNS: FollowUp[] = []
 import { speak, stopSpeaking, systemVoiceName } from './speak'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice } from './kokoroVoice'
 import { useFaceSignals } from './useFaceSignals'
+import { wantsRepeat } from './repeatAsk'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
@@ -320,6 +322,14 @@ export function Drill({
     }
   }, [])
   const [typed, setTyped] = useState('')
+  // A phone: the signal lights move to the top of the screen, next to the camera.
+  const [phoneTop, setPhoneTop] = useState(() => matchMedia('(max-width: 44.99em)').matches)
+  useEffect(() => {
+    const q = matchMedia('(max-width: 44.99em)')
+    const on = () => setPhoneTop(q.matches)
+    q.addEventListener('change', on)
+    return () => q.removeEventListener('change', on)
+  }, [])
   const scoreWritten = async () => {
     recorder.current?.cancel()
     turn.current++ // a microphone about to open by itself stays shut
@@ -327,14 +337,27 @@ export function Drill({
     setError(null)
     setPhase('scoring')
     const f = followNow.current
+    const again = wantsRepeat(typed)
+    if (f?.asking && again) return askAgain(f.asking, again)
     if (f?.asking) return void nextFollow(f.answer, [...f.turns, { q: f.asking, a: typed.trim() }])
     try {
       const r = await practiceApi.attemptWritten(section.id, group.id, question.id, typed)
+      if (r.repeat) return askAgain(question.text, r.repeat)
       scored(r, typed.trim())
     } catch (e) {
       setError((e as Error).message)
       setPhase('ready')
     }
+  }
+  /**
+   * "Sorry, could you repeat that?" (user, 2026-12-13): not an answer. The same question is said again and this round goes
+   * on; nothing was scored or kept.
+   */
+  const askAgain = (text: string, how: 'repeat' | 'rephrase') => {
+    setTyped('')
+    setError(null)
+    setPhase('ready')
+    askAndListen(text, `${how === 'rephrase' ? 'Let me ask it again.' : 'Of course.'} ${text}`)
   }
   /** The answer is scored: on the site the follow-ups come first, then the feedback (the PC app goes straight to it). */
   const scored = (r: AttemptResult, answer: string) => {
@@ -834,6 +857,8 @@ export function Drill({
       try {
         const words = drafted ? await drafted : null
         const text = words?.length ? words.map((w) => w.text).join(' ') : (await practiceApi.transcribe(blob)).text
+        const again = wantsRepeat(text)
+        if (again) return askAgain(f.asking, again)
         return void nextFollow(f.answer, [...f.turns, { q: f.asking, a: text.trim() }])
       } catch (e) {
         setError((e as Error).message)
@@ -843,6 +868,7 @@ export function Drill({
     }
     try {
       const r = await practiceApi.attempt(section.id, group.id, question.id, blob, summary, drafted ? await drafted : null)
+      if (r.repeat) return askAgain(question.text, r.repeat)
       scored(r, r.transcript)
     } catch (e) {
       setError((e as Error).message)
@@ -1006,16 +1032,23 @@ export function Drill({
                 <code>{question.code}</code>
               </pre>
             )}
-            {phase !== 'feedback' && (
-              <p className="lights" aria-label="Live signals">
-                {lights.map((l) => (
-                  <span key={l.label} className={`light ${l.state}`} title={l.title}>
-                    <i aria-hidden="true" />
-                    {l.label}
-                  </span>
-                ))}
-              </p>
-            )}
+            {phase !== 'feedback' &&
+              (() => {
+                const row = (
+                  <p className={`lights${phoneTop ? ' lights-top' : ''}`} aria-label="Live signals">
+                    {lights.map((l) => (
+                      <span key={l.label} className={`light ${l.state}`} title={l.title}>
+                        <i aria-hidden="true" />
+                        {l.label}
+                      </span>
+                    ))}
+                  </p>
+                )
+                // On a phone they sit at the very top of the screen, by the camera (user, 2026-12-13: down in the panel
+                // they could not be read while looking at the camera). Drawn on the page itself: the swiped panels would
+                // otherwise hold them in place.
+                return phoneTop ? createPortal(row, document.body) : row
+              })()}
             {error && <p className="error" role="alert">{error}</p>}
             {stopped && phase !== 'feedback' && <p className="coach-stopped" role="status">Stopped for: {stopped}</p>}
             {phase !== 'feedback' && !writing && (

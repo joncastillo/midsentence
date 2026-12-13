@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
+import { InfoTip } from './InfoTip'
+import { WritersPanel, WritesWith } from './WritersPanel'
 import { PairBox } from './PairBox'
 import { browserVoiceWanted, setBrowserVoice } from './practice/kokoroVoice'
 import { chosenDeviceVoice, deviceVoices, setDeviceVoice } from './practice/speak'
@@ -72,6 +74,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   useEffect(() => {
     if (!open && !adding && !peek) return
     const away = (e: Event) => {
+      // An (i)'s popup is drawn on the page, outside this box: a tap in it keeps the panel open.
+      if ((e.target as Element | null)?.closest?.('.info-pop')) return
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) (close(), setAdding(false), setPeek(null))
     }
     for (const type of ['pointerdown', 'touchstart', 'mousedown']) document.addEventListener(type, away, { passive: true })
@@ -135,7 +139,6 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
     sleepFace()
     if (rentedHere) void api.releaseRental().then(() => findCompanion(1500)).catch(() => {})
   }
-  const [chosen, setChosen] = useState(() => (localStorage.getItem('ms.talk.model') ?? '').replace(/^code:/, '')) // the Claude Code model for her lines and the scoring
   const [pairing, setPairing] = useState(false) // a pairing code is in play: this computer's companion has one, or this device holds one
   // Her voice, asked once she is on: the Fish Audio voice chosen for this face, or Kokoro. A rented machine does not say.
   const [voice, setVoice] = useState<string | null>(null)
@@ -146,7 +149,6 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
       .catch(() => read('/api/companion'))
       .then((d) => setVoice(d.chosen?.title ? `${d.chosen.title} (Fish Audio, Kokoro if it fails)` : 'Kokoro (Emma)'), () => setVoice('Kokoro (Emma)'))
   }, [on])
-  const cap = (m: string) => m.replace(/^./, (c) => c.toUpperCase())
   // The companions this device uses and which does each job (user, 2026-12-12: "+ add a companion", "keep adding even more
   // than two"), asked of the site every half minute and after each change.
   const [team, setTeam] = useState<Team | null>(null)
@@ -294,20 +296,66 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                   </span>
                 )}
               </button>
-              <span className="chip-pop" role="group" aria-label={`${c.name}: details`}>
-                <strong>{c.name}</strong>
-                <span className="muted">{c.online ? 'Connected' : 'Not answering'}</span>
-                <dl>
-                  {c.online && (
-                    <>
-                      <dt>Instance</dt>
-                      <dd>{c.face ? 'Full: Claude Code, face and voice' : 'Text: Claude Code only'}</dd>
-                    </>
-                  )}
+              <span className={`chip-pop pop-card ${c.kind}`} role="group" aria-label={`${c.name}: details`}>
+                {/* A small card (user, 2026-12-13: "graphical and fun"): who it is, what it does as tokens, the numbers as tiles. */}
+                <span className="pop-hero">
+                  <span className={`pop-badge ${c.online ? 'on' : 'off'}`} aria-hidden="true">
+                    <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
+                  </span>
+                  <span className="pop-title">
+                    <strong>{c.name}</strong>
+                    <span className={`pop-state ${c.online ? 'on' : 'off'}`}>
+                      <span className="pop-dot" />
+                      {c.online ? (m?.activity && m.activity !== 'idle' ? m.activity : 'connected') : 'not answering'}
+                    </span>
+                  </span>
+                  {c.online && <span className={`chip-tier ${c.face ? 'full' : 'text'}`}>{c.face ? 'Full' : 'Text'}</span>}
+                </span>
+                <span className="pop-jobs" aria-label="What it does">
+                  {(
+                    [
+                      ['claude', 'Writes', team.jobs.write === c.id && !!c.writes, !!c.writes],
+                      ['mic', 'Hears', team.jobs.hear === c.id, c.online],
+                      ['profile', 'Face', team.jobs.face === c.id && !!c.face, !!c.face],
+                      ['sound', 'Voice', team.jobs.face === c.id && !!c.face, !!c.face],
+                      ...(c.kind === 'rented' ? [['interview', 'Live voice', team.jobs.face === c.id && !!c.face, !!c.face] as const] : []),
+                    ] as const
+                  ).map(([icon, word, doing, can]) => (
+                    <span key={word} className={`pop-job ${doing ? 'doing' : can ? 'can' : 'cannot'}`} title={doing ? `${word}: doing it now` : can ? `${word}: could, another companion does it now` : `${word}: not on this one`}>
+                      <Icon name={icon} />
+                      {word}
+                    </span>
+                  ))}
+                </span>
+                {r && (
+                  <span className="pop-tiles">
+                    <span className="pop-tile">
+                      <span className="pop-tile-label">Running</span>
+                      <span className="pop-tile-big">{clock(nowS - r.started_at)}</span>
+                    </span>
+                    <span className="pop-tile">
+                      <span className="pop-tile-label">Cost</span>
+                      <span className="pop-tile-big">{usd(((nowS - r.started_at) / 3600) * r.dph)}</span>
+                      <span className="pop-meter" title={`of the ${usd(r.budget_usd, 0)} cap`}>
+                        <span style={{ width: `${Math.min(100, ((((nowS - r.started_at) / 3600) * r.dph) / Math.max(0.01, r.budget_usd)) * 100)}%` }} />
+                      </span>
+                      <span className="pop-tile-small">of {usd(r.budget_usd, 0)}, {usd(r.dph)}/h</span>
+                    </span>
+                    <span className="pop-tile">
+                      <span className="pop-tile-label">When idle</span>
+                      <span className="pop-tile-big">{r.keep ? 'kept on' : r.idle_destroy_in_s != null ? `${Math.ceil(r.idle_destroy_in_s / 60)} min` : '15 min'}</span>
+                      <span className="pop-tile-small">{r.keep ? 'until the cap' : 'then destroyed'}</span>
+                    </span>
+                    <span className="pop-tile">
+                      <span className="pop-tile-label">Where</span>
+                      <span className="pop-tile-big pop-where">{(r.location || 'unknown').replace(/,\s*[A-Z]{2}$/, '')}</span>
+                      <span className="pop-tile-small">{/,\s*([A-Z]{2})$/.exec(r.location || '')?.[1] ?? ''}</span>
+                    </span>
+                  </span>
+                )}
+                <dl className="pop-rows">
                   {c.kind === 'rented' && (
                     <>
-                      <dt>Status</dt>
-                      <dd>{m?.activity ?? (c.online ? 'ready' : 'not answering')}</dd>
                       <dt>Live voice</dt>
                       <dd>{duplexText(c.duplex ?? (link.where === 'vast' ? link.duplex : null))}</dd>
                     </>
@@ -318,29 +366,32 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                       <dd>{c.voice.name + (c.voice.cloned ? ' (cloned)' : '')}</dd>
                     </>
                   )}
-                  {r && (
-                    <>
-                      <dt>Where</dt>
-                      <dd>{r.location || 'unknown'}</dd>
-                      <dt>Running</dt>
-                      <dd>{clock(nowS - r.started_at)}</dd>
-                      <dt>Cost</dt>
-                      <dd>
-                        {usd(((nowS - r.started_at) / 3600) * r.dph)} of the {usd(r.budget_usd, 0)} cap, {usd(r.dph)}/h
-                      </dd>
-                      <dt>When idle</dt>
-                      <dd>{r.keep ? 'kept running' : r.idle_destroy_in_s != null ? `destroyed in ${Math.ceil(r.idle_destroy_in_s / 60)} min` : 'destroyed after 15 min'}</dd>
-                    </>
-                  )}
-                  <dt>Does</dt>
-                  <dd>{jobsOf(team, c) || 'nothing just now'}</dd>
                   {c.writes && (
                     <>
                       <dt>Writes with</dt>
-                      <dd>Claude {cap(link.models.includes(chosen) ? chosen : (c.model ?? 'sonnet'))} (Claude Code)</dd>
+                      <dd>
+                        <WritesWith />
+                      </dd>
+                    </>
+                  )}
+                  {c.via && (
+                    <>
+                      <dt>Reached by</dt>
+                      <dd className="chip-via">{c.via}</dd>
                     </>
                   )}
                 </dl>
+                {/* Keep it on sits with the machine, just above Destroy (user, 2026-12-13). */}
+                {m?.can_destroy && r && (
+                  <label className="pop-keep">
+                    <input type="checkbox" checked={!!r.keep} onChange={(e) => void api.sophonKeep(e.target.checked, m.id).then(() => askTeam())} />
+                    <span>Keep the GPU on when idle</span>
+                    <InfoTip label="About keeping the GPU on">
+                      <p>Normally a rented machine is destroyed after 15 minutes with nobody using it, so it stops billing.</p>
+                      <p>Ticked, it stays on while idle. It is still destroyed at the {usd(r.budget_usd, 0)} cap, if its price changes, or by Destroy.</p>
+                    </InfoTip>
+                  </label>
+                )}
                 {/* Disconnect and Destroy live here, not on the pill (user, 2026-12-13: on an iPhone a tap meant for the small
                     pill landed on its Disconnect beside it). The whole pill opens this. */}
                 <span className="chip-actions">
@@ -476,25 +527,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
             Close
           </button>
         </div>
-        {link.models.length > 0 && (
-          <label className="companion-model">
-            <strong>Model</strong>
-            <select
-              value={link.models.includes(chosen) ? chosen : (link.model ?? link.models[0])}
-              onChange={(e) => {
-                setChosen(e.target.value)
-                localStorage.setItem('ms.talk.model', `code:${e.target.value}`)
-              }}
-            >
-              {link.models.map((m) => (
-                <option key={m} value={m}>
-                  {m === 'codex' ? 'Codex' : `Claude ${cap(m)}`}
-                </option>
-              ))}
-            </select>
-            <span className="muted">Writes the interviewer's lines in the interview and scores practice answers, through Claude Code on the PC.</span>
-          </label>
-        )}
+        <WritersPanel />
         <PairBox onState={setPairing} />
         {team && team.companions.length > 0 && (
           <>
@@ -540,46 +573,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                 Fallback voice: {voice ?? 'Kokoro (Emma)'}
               </p>
             )}
-            {team.companions
-              .map((c) => pool.machines.find((p) => `rental:${p.id}` === c.id))
-              .filter((m) => m?.can_destroy && m.rental)
-              .map((m) => (
-                <label key={m!.id} className="companion-voice">
-                  <input type="checkbox" checked={!!m!.rental!.keep} onChange={(e) => void api.sophonKeep(e.target.checked, m!.id).then(() => askTeam())} />
-                  Keep the rented GPU running when idle (billing goes on until the {usd(m!.rental!.budget_usd, 0)} cap or Destroy)
-                </label>
-              ))}
           </>
         )}
-        <strong>The companion</strong>
-        <p>A program on a home computer: Claude Code there writes the interviewer's lines and scores answers, and a graphics card gives the interviewer a moving face and a voice of their own.</p>
-        <ul className="companion-how">
-          <li>
-            <b>Get it:</b> <code>git clone https://github.com/joncastillo/midsentence.git</code>, then <code>make install</code>.
-          </li>
-          <li>
-            <b>Start:</b> <code>make companion</code>, leave it open, press Connect companion (the face loads in about twenty seconds; Disconnect frees the memory).
-          </li>
-          <li>
-            <b>Claude Code only:</b> <code>make text</code> starts it with no face and no voice, so the graphics card is not used. For written answers, question writing and advice. Add <code>ARGS=--pair</code> for a pairing code.
-          </li>
-          <li>
-            <b>From another device:</b> <code>make pair</code> (or <code>make companion ARGS=--pair</code>) prints an 8-letter pairing code, also shown above on that computer. Enter it
-            above on the phone. On a computer that is not the owner's, plain <code>make companion</code> pairs by itself.
-          </li>
-          <li>
-            <b>Other options:</b> <code>ARGS="--replies none"</code> (the site writes the lines), <code>--no-tunnel</code> (this computer only), <code>--port 8767</code>.
-          </li>
-          <li>
-            <b>Needs:</b> Claude Code (or Codex) signed in for the lines. The face and voice need an NVIDIA card with about 8 GB free; on a Mac or an AMD card they are not
-            built yet, so the interviewer stays a still picture with the device's voice.
-          </li>
-          <li>
-            <b>Or rent one:</b> "Rent GPU server now" runs the same companion on a rented machine for the face, its voice and the live voice; the lines are still written by
-            Claude Code on the PC (or a companion paired by code), and transcription goes where Who does what says. With no other companion,
-            the site's models write.
-          </li>
-        </ul>
         <form
           className="companion-address"
           onSubmit={(e) => {
@@ -588,30 +583,50 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
             else setBadAddress(true)
           }}
         >
-          <label>
-            <b>Address</b> of the companion, from this device
-            <input value={address} onChange={(e) => (setAddress(e.target.value), setBadAddress(false))} placeholder={DEFAULT_HERE} spellCheck={false} autoCapitalize="off" />
-          </label>
-          <button type="submit" disabled={address.trim() === HERE}>
-            Save
-          </button>
+          <span className="setting-label">
+            <b>Companion address</b>
+            <InfoTip label="About the companion address">
+              <p>Where this browser looks for a companion running on the same computer (or on its home network). The page talks to it directly, which is quicker than going through the site.</p>
+              <p>It is used when this browser opens the site on the computer that runs the companion. A phone or another device never uses it: it reaches companions through the site's tunnels.</p>
+              <p>Change it only when the companion was started on another port (<code>--port 8767</code>) or another computer on this network. Default: {DEFAULT_HERE}.</p>
+            </InfoTip>
+          </span>
+          <input aria-label="Companion address" value={address} onChange={(e) => (setAddress(e.target.value), setBadAddress(false))} placeholder={DEFAULT_HERE} spellCheck={false} autoCapitalize="off" />
+          <span className="address-buttons">
+            <button type="submit" disabled={address.trim() === HERE}>
+              Save
+            </button>
+            <button type="button" className="link" disabled={HERE === DEFAULT_HERE && address.trim() === DEFAULT_HERE} onClick={() => (setAddress(DEFAULT_HERE), setBadAddress(false), saveCompanionAddress(DEFAULT_HERE) && HERE !== DEFAULT_HERE && location.reload())}>
+              Default
+            </button>
+          </span>
           {badAddress && <p className="error" role="alert">Write it as http://address:port, for example {DEFAULT_HERE}.</p>}
         </form>
-        <p className="companion-sync">
-          <b>Lip sync on this device</b>
-          <button type="button" onClick={() => nudge(-40)} aria-label="Mouth earlier">
-            Mouth earlier
-          </button>
-          <span>{sync > 0 ? `+${sync}` : sync} ms</span>
-          <button type="button" onClick={() => nudge(40)} aria-label="Mouth later">
-            Mouth later
-          </button>
-        </p>
+        <div className="companion-sync">
+          <span className="setting-label">
+            <b>Lip sync</b>
+            <InfoTip label="About lip sync">
+              <p>Moves the face's mouth earlier or later against the voice, on this device only, 40 ms a tap.</p>
+              <p>Use it when the lips visibly lead or trail the words (a slow phone or Bluetooth headphones add delay). 0 is the usual setting.</p>
+            </InfoTip>
+          </span>
+          <span className="sync-stepper">
+            <button type="button" onClick={() => nudge(-40)} aria-label="Mouth earlier" title="Mouth earlier">
+              -
+            </button>
+            <span>{sync > 0 ? `+${sync}` : sync} ms</span>
+            <button type="button" onClick={() => nudge(40)} aria-label="Mouth later" title="Mouth later">
+              +
+            </button>
+          </span>
+        </div>
         <label className="companion-voice">
           <input type="checkbox" checked={ownVoice} onChange={(e) => (setBrowserVoice(e.target.checked), setOwnVoice(e.target.checked))} />
-          <span>
-            <b>Without the companion</b>, make the interviewer's own voice (Kokoro) in this browser: a 90 to 310 MB download, once. Where the device is too slow for it, the system's voice speaks.
-          </span>
+          <span>Use Kokoro as fallback</span>
+          <InfoTip label="About Kokoro in the browser">
+            <p>When no companion gives the interviewer a voice, this browser makes it with Kokoro, the same voice the companion uses.</p>
+            <p>It is a 90 to 310 MB download, once. Where the device is too slow for it (most phones), the device's own voice speaks instead.</p>
+          </InfoTip>
         </label>
         {voices.length > 0 && (
           <label className="device-voice">
@@ -637,7 +652,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
 
 type JobName = 'write' | 'hear' | 'face'
 type TeamMember = {
-  id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
+  id: string; kind: 'pc' | 'paired' | 'rented'; name: string; via?: string | null; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
   duplex?: { chosen?: string; running?: boolean; stage?: string } | null // its own live voice (the site asks each one)
   voice?: { name?: string; cloned?: boolean } | null
 }
