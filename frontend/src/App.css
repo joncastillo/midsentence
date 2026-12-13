@@ -1801,7 +1801,7 @@ dd input[type='number'] {
   position: absolute;
   inset: -0.625rem;
 }
-.info-pop {
+.model-info > .info-pop { /* the old in-place popup; InfoTip's popups (portal, fixed) must not inherit display: none */
   display: none;
   position: absolute;
   z-index: 15; /* above the sticky answer button, below the tab bar */
@@ -1817,8 +1817,8 @@ dd input[type='number'] {
   font-size: 0.875rem;
   font-weight: 400;
 }
-.model-info:hover .info-pop,
-.model-info:focus-within .info-pop {
+.model-info:hover > .info-pop,
+.model-info:focus-within > .info-pop {
   display: grid;
   gap: var(--space-2);
 }
@@ -4034,3 +4034,18 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .face-fresh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .face-fresh .face-wait { aspect-ratio: 1; }
 .draw-progress { display: grid; gap: 0.3rem; }
+/* Flash or Splat on each face (user, 2026-12-13): which engine moves it, in two colours. */
+.face-pick { position: relative; }
+.kind-pill { position: absolute; top: 0.35rem; left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.02em; box-shadow: var(--shadow-1); }
+.kind-pill.flash { background: var(--brand); color: var(--on-brand); }
+.kind-pill.splat { background: var(--accent); color: var(--on-accent); }
+.splat-face-pic { display: block; width: 100%; aspect-ratio: 1; background-color: var(--stage); background-size: 200% 600%; background-position: 100% 0; }
+/* Flash or Splat on each face (user, 2026-12-13): which engine moves it, in two colours. */
+.face-pick { position: relative; }
+.kind-pill { position: absolute; top: 0.35rem; left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.02em; box-shadow: var(--shadow-1); }
+.kind-pill.flash { background: var(--brand); color: var(--on-brand); }
+.kind-pill.splat { background: var(--accent); color: var(--on-accent); }
+.splat-face-pic { display: block; width: 100%; aspect-ratio: 1; background-color: var(--stage); background-size: 200% 600%; background-position: 100% 0; }
+/* The models (i) beside "Your question" now opens through InfoTip's popup (fixed, placed by script). */
+.info-rows { display: grid; gap: var(--space-2); }
+.splat-face-pic { justify-self: stretch; min-width: 100%; }

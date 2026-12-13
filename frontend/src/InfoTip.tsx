@@ -8,7 +8,7 @@ import { Icon } from './Icons'
  * there is a mouse, a tap shows or hides it anywhere. Drawn on the page itself (a portal, fixed) so a scrolling panel
  * does not cut it off; it stays inside the window.
  */
-export function InfoTip({ label, children, wide, size }: { label: string; children: ReactNode; wide?: boolean; size?: 'guide' }) {
+export function InfoTip({ label, children, wide, size, dot }: { label: string; children: ReactNode; wide?: boolean; size?: 'guide'; dot?: boolean }) {
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState(false)
   const [at, setAt] = useState<{ top: number; left: number; width: number } | null>(null)
@@ -55,14 +55,14 @@ export function InfoTip({ label, children, wide, size }: { label: string; childr
       <button
         ref={btn}
         type="button"
-        className={`info-tip${open ? ' on' : ''}`}
+        className={`${dot ? 'info-dot' : 'info-tip'}${open ? ' on' : ''}`} // dot: the round 'i' beside 'Your question'
         aria-label={label}
         aria-expanded={open}
         onClick={(e) => (e.stopPropagation(), e.preventDefault(), setOpen((o) => !o))}
         onPointerEnter={(e) => e.pointerType === 'mouse' && enter()}
         onPointerLeave={(e) => e.pointerType === 'mouse' && leave()}
       >
-        <Icon name="info" />
+        {dot ? 'i' : <Icon name="info" />}
       </button>
       {fade.mounted &&
         at &&

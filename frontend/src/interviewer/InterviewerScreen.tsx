@@ -3,6 +3,40 @@ import { AWAY, HERE } from '../interview/companion'
 import { Panes } from '../Panes'
 import { facePictureChanged, HerPicture } from './face'
 import { SplatMaker } from './SplatMaker'
+import { Modal } from '../Modal'
+import { TalkingSplat } from '../splat/TalkingSplat'
+import { splatApi, splatUrl, type SplatProject } from '../splat/splatApi'
+
+/** A trained splat head, shown among the faces with a Splat pill (user, 2026-12-13). */
+type SplatFace = { key: string; project: string; n: number; avatar: string; previews: string; psnr?: number; made?: number }
+
+/** Every trained splat round the companion's Splat Studio knows; none when no companion trains splats. */
+async function loadSplats(): Promise<SplatFace[]> {
+  const all = await splatApi<{ projects: { slug: string }[] }>('api/projects')
+  const out: SplatFace[] = []
+  for (const { slug } of all.projects) {
+    const p = await splatApi<SplatProject>(`api/project/${slug}`)
+    for (const r of p.rounds)
+      if (r.avatar && r.train.pct >= 100) out.push({ key: `${slug}/${r.n}`, project: slug, n: r.n, avatar: r.avatar, previews: r.previews, psnr: r.metrics.test_psnr, made: r.made })
+  }
+  return out.reverse()
+}
+
+/** The splat's own render from the round's comparison sheet (right column, first row), as the tile's picture. */
+function SplatThumb({ previews }: { previews: string }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (previews) splatUrl(previews, 'image/png').then(setSrc, () => undefined)
+  }, [previews])
+  return src ? <span className="splat-face-pic" style={{ backgroundImage: `url(${src})` }} role="img" aria-label="The splat head" /> : <span className="face-wait" />
+}
+
+/** Which engine moves this face: a drawn portrait animated by FlashHead, or a trained Gaussian splat head. */
+const KindPill = ({ kind }: { kind: 'flash' | 'splat' }) => (
+  <span className={`kind-pill ${kind}`} title={kind === 'flash' ? 'A drawn portrait, moved by FlashHead on a graphics card' : 'A trained 3D splat head, drawn in the browser'}>
+    {kind === 'flash' ? 'Flash' : 'Splat'}
+  </span>
+)
 
 type Picture = { id?: string; png: string; custom: boolean }
 type DrawProgress = { stage: string; frac: number; step: number; steps: number; ahead: number; raw: boolean }
@@ -250,6 +284,11 @@ export function InterviewerScreen() {
   const [made, setMade] = useState<Made[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState<'create' | 'use' | null>(null)
+  const [splats, setSplats] = useState<SplatFace[]>([])
+  const [talking, setTalking] = useState<{ face: SplatFace; limits: Record<string, number> | null } | null>(null)
+  useEffect(() => {
+    loadSplats().then(setSplats, () => setSplats([]))
+  }, [])
   const [fresh, setFresh] = useState<string[]>([]) // the faces the last Draw made, offered side by side
   const [drawing, setDrawing] = useState(0) // which of the three is being drawn
   const [step, setStep] = useState<DrawProgress | null>(null) // what ComfyUI is doing with it, asked every second
@@ -447,9 +486,12 @@ export function InterviewerScreen() {
       </section>
           ),
         },
+        { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
+        // A Gaussian-splat head trained from generated clips (user, 2026-12-13), and a talking demo of each one.
+        { id: 'splat', label: 'Splat head', node: <SplatMaker /> },
         {
           id: 'faces',
-          label: 'Faces',
+          label: 'Selection', // was Faces; the last part (user, 2026-12-13)
           node: (
       <section className="panel face-maker">
         <div className="face-made">
@@ -457,6 +499,7 @@ export function InterviewerScreen() {
           <div className="face-grid">
             <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
               <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
+              <KindPill kind="flash" />
               <span className="face-cap">Default{inUse === DEFAULT ? ' | in use' : ''}</span>
               <span className="face-voice">{defaultVoice ?? 'Emma'}</span>
             </button>
@@ -472,6 +515,7 @@ export function InterviewerScreen() {
                 }}
               >
                 {m.src ? <img src={m.src} alt={m.description || 'A drawn portrait'} width={1024} height={1024} /> : <span className="face-wait" />}
+                <KindPill kind="flash" />
                 <span className="face-cap">
                   {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                   {inUse === m.id ? ' | in use' : ''}
@@ -479,26 +523,60 @@ export function InterviewerScreen() {
                 <span className="face-voice">{m.voice ?? 'Emma'}</span>
               </button>
             ))}
+            {splats.map((f) => (
+              <button key={f.key} className={`face-pick ${picked === `splat:${f.key}` ? 'on' : ''}`} aria-pressed={picked === `splat:${f.key}`} title={`Splat head ${f.project}, round ${f.n}`} onClick={() => setPicked(`splat:${f.key}`)}>
+                <SplatThumb previews={f.previews} />
+                <KindPill kind="splat" />
+                <span className="face-cap">
+                  Round {f.n}
+                  {f.psnr ? ` | ${f.psnr.toFixed(1)} dB` : ''}
+                </span>
+                <span className="face-voice">{f.project}</span>
+              </button>
+            ))}
           </div>
           {custom === null && <p className="muted small-text">No faces are kept yet. Drawing one needs the companion on this computer.</p>}
           {fromSite && <p className="muted small-text">These are the copies kept on the site. Drawing, deleting and the moving face need the companion on the PC.</p>}
+          {picked?.startsWith('splat:') ? (
+            <>
+              <button
+                className="primary"
+                onClick={() => {
+                  const face = splats.find((f) => `splat:${f.key}` === picked)
+                  if (face) void splatApi<Record<string, number>>(`api/project/${face.project}/limits/${face.n}`).catch(() => null).then((limits) => setTalking({ face, limits }))
+                }}
+              >
+                Talk with it
+              </button>
+              <p className="muted small-text">The interviewer cannot be a splat head yet: it can talk here, and training is in Splat head.</p>
+            </>
+          ) : (
           <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
             {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
-          </button>{' '}
-          {picked && picked !== DEFAULT && (
+          </button>
+          )}{' '}
+          {picked && picked !== DEFAULT && !picked.startsWith('splat:') && (
             <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>
               {sure === picked ? (picked === inUse ? 'Delete it? The interviewer keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
             </button>
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {note && <p className="notice" role="status">{note}</p>}
+          <Modal open={!!talking} onClose={() => setTalking(null)} label="Talking splat" className="studio-modal">
+            {talking && (
+              <div className="studio-dialog talking">
+                <h3>Round {talking.face.n}</h3>
+                <TalkingSplat avatar={talking.face.avatar} limits={talking.limits} />
+                <div className="studio-actions">
+                  <button onClick={() => setTalking(null)}>Close</button>
+                </div>
+              </div>
+            )}
+          </Modal>
         </div>
       </section>
           ),
         },
-        { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
-        // A Gaussian-splat head trained from generated clips (user, 2026-12-13), and a talking demo of each one.
-        { id: 'splat', label: 'Splat head', node: <SplatMaker /> },
       ]}
     />
   )

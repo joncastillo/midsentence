@@ -1,3 +1,4 @@
+import { InfoTip } from '../InfoTip'
 import { Panes } from '../Panes'
 import { listenForCutIn, playback, recording } from '../phoneAudio'
 import { openDuplex, PRACTICE_INSTRUCTIONS, type DuplexSession } from './duplexSession'
@@ -98,7 +99,7 @@ const JOBS: [keyof ModelsInfo, string][] = [
 ]
 
 /** A small (i): which model does each job. Opens on hover, on keyboard focus and on tap. */
-function ModelInfo() {
+export function ModelInfo() {
   const [site, setInfo] = useState<ModelsInfo | null>(null)
   useEffect(() => {
     practiceApi.models().then(setInfo).catch(() => {})
@@ -128,11 +129,11 @@ function ModelInfo() {
             ? { ...site, speech: { ...site.speech, model: `system voice, ${systemVoiceName()} (Kokoro here: ${browserVoiceNote()})` } }
             : site
   return (
+    // Through InfoTip's popup since 2026-12-13: a later `.info-pop { position: fixed }` rule (for InfoTip) had pushed this
+    // one, positioned below its dot, off the foot of the window, so a tap seemed to do nothing (user, 2026-12-13).
     <span className="model-info">
-      <button type="button" className="info-dot" aria-label="Which models are used">
-        i
-      </button>
-      <span className="info-pop" role="tooltip">
+      <InfoTip label="Which models are used" wide dot>
+        <span className="info-rows">
         {info
           ? JOBS.map(([key, label]) => (
               <span key={key} className="info-row">
@@ -144,7 +145,8 @@ function ModelInfo() {
               </span>
             ))
           : 'Loading...'}
-      </span>
+        </span>
+      </InfoTip>
     </span>
   )
 }
