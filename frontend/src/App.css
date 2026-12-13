@@ -3243,6 +3243,8 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .companion-chip .chip-destroy { padding: 2px 6px; background: var(--danger); color: var(--danger-soft); }
 .companion-chip .chip-off svg, .companion-chip .chip-destroy svg { width: 14px; height: 14px; }
 .companion-chip .chip-jobs { color: var(--muted); }
+.companion-chip .chip-tier { font-size: 0.72em; font-weight: 600; letter-spacing: 0.02em; padding: 0 5px; border-radius: 999px; border: 1px solid currentColor; line-height: 1.5; }
+.companion-chip .chip-tier.text { color: var(--muted); }
 .companion-chip .claude-mark { margin-left: 0; }
 @media (max-width: 720px) { .companion-chip .chip-jobs { display: none; } .companion-chip { padding: 2px 5px; } }
 /* Add a companion (user, 2026-12-12): your PC, a rented GPU or a pairing code, from one small panel under the header. */
@@ -3455,3 +3457,30 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .install-os button.on { background: var(--brand-soft); color: var(--text); }
 .install-command { display: block; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.4; padding: 0.5rem 0.6rem; border-radius: var(--radius-sm); background: var(--solid); color: var(--text); word-break: break-all; user-select: all; }
 .install-line > button { align-self: flex-start; }
+
+/* Pills are one button each (user, 2026-12-13): a tap anywhere on a pill opens its details, and Disconnect and Destroy
+   are inside them, for the PC, paired companions and rented GPUs alike. On an iPhone a tap meant for the small pill used
+   to land on the red Disconnect beside it. */
+.companion-chip { padding-right: 0; }
+.app-header .companion-chip .chip-main { min-height: 1.9rem; padding: 3px 10px; }
+@media (max-width: 34em) { .app-header .companion-chip .chip-main { min-height: 2.4rem; min-width: 2.6rem; padding: 2px 10px; justify-content: center; } }
+.companion-chip .chip-pop::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; } /* hover bridge */
+.chip-actions { display: flex; gap: var(--space-2, 8px); margin-top: 10px; }
+.chip-act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 2.4rem; padding: 0 12px;
+  font: inherit; font-weight: 600; border-radius: var(--radius-md, 6px); cursor: pointer;
+  border: 1px solid var(--danger); background: transparent; color: var(--danger); }
+.app-header .chip-act svg, .rental-pop .chip-act svg { width: 16px; height: 16px; flex: none; stroke: currentColor !important; color: inherit; }
+.chip-act.danger { background: var(--danger); color: var(--danger-soft); }
+.app-header .companion-chip .chip-act { min-height: 2.4rem; }
+.rental-pop .rental-destroy-in { width: 100%; margin-top: 10px; }
+@media (max-width: 34em) { .companion-chip .chip-pop { top: 5.4rem; } }
+
+/* Country and GPU filters in the rental panel (user, 2026-12-13). */
+.offer-filter { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.offer-filter label { display: inline-flex; gap: 4px; align-items: center; }
+.offer-filter label > span { color: var(--muted); font-size: 0.85em; }
+.rent-quick .offer-filter { margin: 6px 0; }
+/* The pill no longer clips (it held the red bin's corners): its details hang below it on a wide screen. */
+.companion-chip { overflow: visible; }
+.app-header .chip-act:hover:not(:disabled), .rental-pop .chip-act:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.app-header .chip-act.danger:hover:not(:disabled), .rental-pop .chip-act.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 82%, black); color: var(--danger-soft); }

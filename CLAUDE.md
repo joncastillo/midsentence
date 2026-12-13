@@ -64,6 +64,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - The app opens on Customized questions (user, 2026-12-12), also after signing out and in.
 - The two question tabs are named **Generic Questions** and **Bespoke Questions** (user, 2026-12-13; screens `Practice` and
   `Custom` in `App.tsx`); older notes below still say "Customized questions" for Bespoke Questions.
+- Header pills (user, 2026-12-13): each companion pill (PC, paired, rented GPU) and the setting-up GPU pill is one button
+  that opens its details; Disconnect and Destroy are inside the details, not on the pill (on an iPhone a tap meant for the
+  24 px pill landed on the unconfirmed Disconnect beside it). `.companion-chip` no longer clips (`overflow: visible`), so
+  the details show under the pill on a wide screen. Checked in iPhone-size WebKit and desktop Chrome with made-up data.
 - Bespoke Questions are written for the role, never from the resume (user, 2026-12-13): the writer (`generateQuestions` in
   `coach.ts`, `generate_questions` in `coach.py`) gets only the job description and the notes, so any candidate for that job
   could be asked them, and each is short and direct (one or two sentences, under about 30 words). The follow-ups after an

@@ -257,6 +257,12 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                 <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'This PC' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
                   <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
                 </span>
+                {/* Text: Claude Code only, no face or voice (make text); Full: face and voice too (user, 2026-12-13). */}
+                {c.online && (
+                  <span className={`chip-tier ${c.face ? 'full' : 'text'}`} title={c.face ? 'Full instance: Claude Code, the moving face and the voice' : 'Text instance: Claude Code only, with no face and no voice'}>
+                    {c.face ? 'Full' : 'Text'}
+                  </span>
+                )}
                 {/* Its jobs in words where the header has room, as icons where it has not (user, 2026-12-13). */}
                 <span className="chip-jobs">{jobsOf(team, c) || 'idle'}</span>
                 {/* Each small icon says what it is on hover (user, 2026-12-13). */}
@@ -288,10 +294,16 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                   </span>
                 )}
               </button>
-              <span className="chip-pop" role="tooltip">
+              <span className="chip-pop" role="group" aria-label={`${c.name}: details`}>
                 <strong>{c.name}</strong>
                 <span className="muted">{c.online ? 'Connected' : 'Not answering'}</span>
                 <dl>
+                  {c.online && (
+                    <>
+                      <dt>Instance</dt>
+                      <dd>{c.face ? 'Full: Claude Code, face and voice' : 'Text: Claude Code only'}</dd>
+                    </>
+                  )}
                   {c.kind === 'rented' && (
                     <>
                       <dt>Status</dt>
@@ -329,27 +341,20 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                     </>
                   )}
                 </dl>
-                {/* On a phone the pill has no room for the bin: Destroy is here instead. */}
-                {m?.can_destroy && (
-                  <button type="button" className="chip-pop-destroy" onClick={() => destroy(c.name, m.id)}>
-                    <Icon name="trash" /> Destroy it
+                {/* Disconnect and Destroy live here, not on the pill (user, 2026-12-13: on an iPhone a tap meant for the small
+                    pill landed on its Disconnect beside it). The whole pill opens this. */}
+                <span className="chip-actions">
+                  <button type="button" className="chip-act" onClick={() => (setPeek(null), void removeCompanion(c))}
+                    title={c.kind === 'rented' ? 'Let go of the rented machine so someone else may use it (it keeps running and billing)' : c.kind === 'pc' ? 'Stop using this PC for these jobs' : 'Let go of the paired companion'}>
+                    <Icon name="power" /> Disconnect
                   </button>
-                )}
+                  {m?.can_destroy && (
+                    <button type="button" className="chip-act danger" onClick={() => (setPeek(null), destroy(c.name, m.id))} title={`Stops billing (${usd(r?.dph)}/h); the machine is gone for good`}>
+                      <Icon name="trash" /> Destroy
+                    </button>
+                  )}
+                </span>
               </span>
-              {m?.can_destroy && (
-                <button
-                  type="button"
-                  className="chip-destroy"
-                  aria-label={`Destroy ${c.name}`}
-                  title={`Destroy the rented machine: it stops billing (${usd(r?.dph)}/h) and is gone for good`}
-                  onClick={() => destroy(c.name, m.id)}
-                >
-                  <Icon name="trash" />
-                </button>
-              )}
-              <button type="button" className="chip-off" aria-label={`Disconnect ${c.name}`} title={c.kind === 'rented' ? 'Disconnect: let go of the rented machine so someone else may use it (it keeps running)' : `Disconnect ${c.name}`} onClick={() => void removeCompanion(c)}>
-                <Icon name="power" />
-              </button>
             </span>
           )
         })}
