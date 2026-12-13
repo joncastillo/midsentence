@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../Icons'
-import { practiceApi, type CourseResponse, type SavedDocument } from '../practice/practiceApi'
+import { coachModel, practiceApi, type CourseResponse, type SavedDocument } from '../practice/practiceApi'
 
 type Project = { id: number; name: string; url: string; description: string; readme_chars: number; readme_note?: string }
 type Draft = { id: number; name: string; url: string; description: string } // id 0 = a new project
@@ -51,84 +51,243 @@ export function ProfileScreen() {
   )
 }
 
-type Story = { id: number; title: string; story: string }
+type StoryPart = { ok: boolean; note: string }
+type StoryAdvice = {
+  score: number
+  parts: { situation: StoryPart; task: StoryPart; action: StoryPart; result: StoryPart }
+  fits: string[]
+  tips: string[]
+  better: string
+  for: string // a hash of the words it was written for
+  written_by?: string
+  writer?: string
+  fallback_reason?: string
+}
+type Story = { id: number; title: string; story: string; advice: StoryAdvice | null }
+const PARTS_STAR = [
+  ['situation', 'Situation'],
+  ['task', 'Task'],
+  ['action', 'Action'],
+  ['result', 'Result'],
+] as const
+const hashOf = async (text: string) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+/** Four dots, one each for situation, task, action and result: filled when the coach found it in the story. */
+function StarDots({ advice }: { advice: StoryAdvice | null }) {
+  return (
+    <span className="star-dots" aria-label={advice ? `Has ${PARTS_STAR.filter(([k]) => advice.parts[k].ok).map(([, l]) => l).join(', ') || 'none of situation, task, action, result'}` : 'Not coached yet'}>
+      {PARTS_STAR.map(([k, l]) => (
+        <i key={k} className={!advice ? 'unknown' : advice.parts[k].ok ? 'ok' : 'missing'} title={l} />
+      ))}
+    </span>
+  )
+}
 
 /**
- * The candidate's own stories (user, 2026-12-13): real situations in their words, any number, each with a short title.
- * The advice builds on one that fits a question; the coach, the follow-ups, the hints and the interviewer read them too.
+ * The candidate's own stories (user, 2026-12-13): real situations in their words, any number. A list beside the open
+ * story; each can be coached (what it has of situation, task, action and result, what it answers, what to change, and a
+ * stronger telling that can replace the words). The advice builds on them; the coach, follow-ups and hints read them too.
  */
-function StoriesEditor() {
+export function StoriesEditor() {
   const [stories, setStories] = useState<Story[] | null>(null) // null = this address does not keep stories
-  const [draft, setDraft] = useState<Story | null>(null) // id 0 = a new story
+  const [openId, setOpenId] = useState<number | null>(null) // 0 = a new story
+  const [draft, setDraft] = useState({ title: '', story: '' })
   const [note, setNote] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [open, setOpen] = useState<number | null>(null)
+  const [coaching, setCoaching] = useState<number | null>(null) // when the coach was asked (ms), for the clock
+  const [, tick] = useState(0)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [fresh, setFresh] = useState(true) // whether the kept advice was written for these words
+  // The box grows to the whole story, so nothing is hidden inside it (Safari has no field-sizing).
+  const words = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const t = words.current
+    if (!t) return
+    t.style.height = 'auto'
+    t.style.height = `${t.scrollHeight + 2}px`
+  }, [draft.story, openId])
   useEffect(() => {
     call<{ stories: Story[] }>('/api/profile/stories')
       .then((d) => setStories(d.stories))
       .catch(() => setStories(null))
   }, [])
+  useEffect(() => {
+    if (!coaching) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [coaching])
+  const open = stories?.find((s) => s.id === openId) ?? null
+  const dirty = openId === 0 ? !!draft.story.trim() : !!open && (draft.title !== open.title || draft.story !== open.story)
+  useEffect(() => {
+    if (!open?.advice) return setFresh(true)
+    let live = true
+    void hashOf(open.story).then((h) => live && setFresh(h === open.advice?.for))
+    return () => {
+      live = false
+    }
+  }, [open?.story, open?.advice])
+  const choose = (id: number | null) => {
+    if (dirty && !confirm('Leave this story without saving the changes?')) return
+    const s = stories?.find((x) => x.id === id)
+    setOpenId(id)
+    setDraft({ title: s?.title ?? '', story: s?.story ?? '' })
+    setNote(null)
+    setConfirmRemove(false)
+  }
   const save = async () => {
-    if (!draft) return
     setSaving(true)
     setNote(null)
     try {
-      const body = { title: draft.title, story: draft.story }
-      const d = draft.id ? await call<{ stories: Story[] }>(`/api/profile/stories/${draft.id}`, body, 'PUT') : await call<{ stories: Story[] }>('/api/profile/stories', body)
+      const d = openId ? await call<{ stories: Story[] }>(`/api/profile/stories/${openId}`, draft, 'PUT') : await call<{ stories: Story[] }>('/api/profile/stories', draft)
       setStories(d.stories)
-      setDraft(null)
+      const made = openId ? d.stories.find((s) => s.id === openId) : d.stories[d.stories.length - 1]
+      if (made) (setOpenId(made.id), setDraft({ title: made.title, story: made.story }))
     } catch (e) {
       setNote((e as Error).message)
     } finally {
       setSaving(false)
     }
   }
-  const remove = (id: number) =>
-    call<{ stories: Story[] }>(`/api/profile/stories/${id}`, {}, 'DELETE')
-      .then((d) => setStories(d.stories))
-      .catch((e: Error) => setNote(e.message))
+  const remove = async () => {
+    if (!openId) return
+    try {
+      const d = await call<{ stories: Story[] }>(`/api/profile/stories/${openId}`, {}, 'DELETE')
+      setStories(d.stories)
+      setOpenId(null)
+    } catch (e) {
+      setNote((e as Error).message)
+    }
+  }
+  const coach = async () => {
+    if (!openId) return
+    setCoaching(Date.now())
+    setNote(null)
+    try {
+      const d = await call<{ stories: Story[] }>(`/api/profile/stories/${openId}/advice`, { model: coachModel() })
+      setStories(d.stories)
+    } catch (e) {
+      setNote((e as Error).message)
+    } finally {
+      setCoaching(null)
+    }
+  }
   if (!stories) return null
+  const advice = open?.advice ?? null
   return (
-    <section className="panel profile projects stories">
-      <h4>Stories</h4>
-      <p className="muted">
-        Real situations in plain words, the way they would be told to a friend: what happened, what was done, how it ended. The advice builds its model answer on one that fits the question, and the coach
-        and the follow-up questions know them. Questions are never written from them.
-      </p>
-      {stories.map((s) => (
-        <div key={s.id} className="project story">
-          <div className="project-text">
-            <strong>{s.title}</strong>
-            <p className="muted small-text story-text" onClick={() => setOpen(open === s.id ? null : s.id)}>
-              {open === s.id || s.story.length <= 220 ? s.story : s.story.slice(0, 220) + '...'}
-            </p>
-          </div>
-          <div className="actions">
-            <button onClick={() => setDraft({ ...s })}>Edit</button>
-            <button onClick={() => void remove(s.id)}>Remove</button>
-          </div>
-        </div>
-      ))}
-      {draft ? (
-        <div className="project-form">
-          <input aria-label="Story title" placeholder="A short title, e.g. The 2 am outage at AMD (optional)" maxLength={80} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+    <section className={`panel profile stories ${openId !== null ? 'has-open' : ''}`}>
+      <div className="stories-list" role="listbox" aria-label="Stories">
+        <button className="primary story-new" onClick={() => choose(0)}>
+          + New story
+        </button>
+        {stories.map((s) => (
+          <button key={s.id} role="option" aria-selected={s.id === openId} className={`story-item ${s.id === openId ? 'on' : ''}`} onClick={() => choose(s.id)}>
+            <span className="story-item-title">{s.title}</span>
+            <span className="story-item-meta">
+              <StarDots advice={s.advice} />
+              {s.advice && <b className={`story-score s${s.advice.score}`}>{s.advice.score}/5</b>}
+            </span>
+          </button>
+        ))}
+        {!stories.length && (
+          <p className="muted small-text">
+            Real situations in plain words, the way they would be told to a friend. The advice builds its model answers on them; questions are never written from them.
+          </p>
+        )}
+      </div>
+
+      {openId === null ? (
+        <div className="story-open story-empty muted">{stories.length ? 'Choose a story, or start a new one.' : 'Start with one moment that went wrong, or one that went well.'}</div>
+      ) : (
+        <div className="story-open">
+          <input className="story-title" aria-label="Story title" placeholder="A short title, e.g. The 2 am outage at AMD" maxLength={80} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
           <textarea
+            ref={words}
+            className="story-words"
             aria-label="The story"
-            placeholder="Back when I was working at AMD, I received a call at around 2 am..."
-            rows={8}
+            placeholder={'Back when I was working at AMD, I received a call at around 2 am...\n\nWhat was happening, what needed doing, what was done (by whom), and how it ended.'}
             maxLength={6000}
             value={draft.story}
             onChange={(e) => setDraft({ ...draft, story: e.target.value })}
           />
-          <div className="actions">
-            <button className="primary" disabled={saving || !draft.story.trim()} onClick={() => void save()}>
-              {saving ? 'Saving...' : draft.id ? 'Save changes' : 'Add story'}
+          <div className="actions story-actions">
+            <button className="primary" disabled={saving || !dirty || !draft.story.trim()} onClick={() => void save()}>
+              {saving ? 'Saving...' : openId ? 'Save' : 'Add story'}
             </button>
-            <button onClick={() => setDraft(null)}>Cancel</button>
+            {dirty && openId !== 0 && <button onClick={() => open && setDraft({ title: open.title, story: open.story })}>Undo changes</button>}
+            {openId !== 0 &&
+              (confirmRemove ? (
+                <button className="danger" onClick={() => void remove()}>
+                  <Icon name="trash" /> Remove it
+                </button>
+              ) : (
+                <button onClick={() => setConfirmRemove(true)} title="Remove this story">
+                  <Icon name="trash" />
+                </button>
+              ))}
+            <span className="muted small-text story-count">{draft.story.length} / 6000</span>
           </div>
+
+          {openId !== 0 && (
+            <div className="story-coach">
+              <div className="story-coach-head">
+                <h5>How to make it better</h5>
+                <button className={advice ? '' : 'primary'} disabled={!!coaching || dirty} onClick={() => void coach()} title={dirty ? 'Save the story first' : 'The coach reads the story and the job description'}>
+                  {coaching ? `Reading it... ${Math.floor((Date.now() - coaching) / 1000)} s` : advice ? 'Coach again' : 'Coach this story'}
+                </button>
+              </div>
+              {advice && !fresh && <p className="story-stale small-text">Written for an earlier version of the story. Coach again for this one.</p>}
+              {advice && (
+                <>
+                  <div className="star-tiles">
+                    <div className={`story-ring s${advice.score}`} aria-label={`Ready to tell: ${advice.score} of 5`}>
+                      <b>{advice.score}</b>
+                      <small>of 5</small>
+                    </div>
+                    {PARTS_STAR.map(([k, l]) => (
+                      <div key={k} className={`star-tile ${advice.parts[k].ok ? 'ok' : 'missing'}`}>
+                        <span className="star-tile-head">
+                          <Icon name={advice.parts[k].ok ? 'check' : 'info'} /> {l}
+                        </span>
+                        <span className="small-text">{advice.parts[k].note}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {!!advice.fits.length && (
+                    <div className="story-fits">
+                      <span className="eyebrow">Answers questions about</span>
+                      {advice.fits.map((f) => (
+                        <span key={f} className="chip">
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <ol className="story-tips">
+                    {advice.tips.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ol>
+                  <details className="story-better">
+                    <summary>A stronger telling (about 90 seconds)</summary>
+                    <p>{advice.better}</p>
+                    <div className="actions">
+                      <button onClick={() => setDraft({ ...draft, story: advice.better })} title="Puts this telling in the box above; fill in the [brackets], then Save">
+                        Use this telling
+                      </button>
+                    </div>
+                  </details>
+                  <p className="muted small-text">
+                    Written by {advice.written_by === 'companion' ? `Claude Code on the companion${advice.writer ? ` (${advice.writer})` : ''}` : `the free Llama${advice.fallback_reason ? ` (${advice.fallback_reason})` : ''}`}.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+          <button className="link story-back" onClick={() => choose(null)}>
+            <Icon name="back" /> All stories
+          </button>
         </div>
-      ) : (
-        <button onClick={() => setDraft({ id: 0, title: '', story: '' })}>Add a story</button>
       )}
       {note && <p className="error small-text" role="alert">{note}</p>}
     </section>
@@ -228,7 +387,7 @@ function ProjectsEditor() {
                         {p.url.replace(/^https?:\/\//, '')}
                       </a>
                     )}
-                    {p.description && <p className="muted small-text">{p.description.length > 160 ? p.description.slice(0, 160) + '...' : p.description}</p>}
+                    {p.description && <p className="muted small-text project-desc">{p.description}</p>}
                     {/^https:\/\/github\.com\//.test(p.url) && (
                       <p className="muted small-text">{p.readme_chars ? 'README read.' : (p.readme_note ?? 'README could not be read (private or missing): only your description is used. A GitHub token below lets the site read private ones.')}</p>
                     )}

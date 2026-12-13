@@ -7,7 +7,7 @@ import installSh from '../../scripts/install/companion.sh'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
@@ -19,7 +19,7 @@ import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineR
 import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
-import { storiesRoute } from './stories'
+import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { savedRoute } from './saved'
 
 export interface Env {
@@ -670,6 +670,43 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
       .bind(user.id, key, JSON.stringify(body), new Date().toISOString())
       .run()
     return json(body)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+}
+
+/**
+ * POST /api/profile/stories/<id>/advice: the coach reads one of the member's stories and says which of situation, task,
+ * action and result it has, what questions it answers, what to change, and tells it better (user, 2026-12-13). Kept with
+ * the story, with a hash of the words it was written for. Claude Code on the companion first, else the free Llama.
+ */
+async function storyAdvice(request: Request, env: Env, user: User, id: number): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { model?: unknown } | null
+  const story = await storyOf(env, user.id, id)
+  if (!story) return fail(404, 'Unknown story')
+  const profile = await loadProfile(env, user.id)
+  const model = typeof b?.model === 'string' ? b.model : ''
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  try {
+    let made: Awaited<ReturnType<typeof coachStory>> | null = null
+    let by = 'llama'
+    let why = whyNot(model, own)
+    if (own) {
+      try {
+        made = await coachStory(own as never, story, profile)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+        made = null
+      }
+    }
+    if (!made) made = await coachStory(await freeModel(env), story, profile)
+    await spend(env, made.neurons)
+    const { neurons: _n, ...advice } = made
+    const words = await sha256(story.story)
+    const body = { ...advice, for: words, at: new Date().toISOString(), written_by: by, ...(by === 'companion' && own?.by ? { writer: own.by } : {}), ...(by === 'llama' ? { fallback_reason: why } : {}) }
+    return json({ stories: await keepStoryAdvice(env, user.id, id, body), advice: body })
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
@@ -1440,6 +1477,10 @@ export default {
         return await answer(env, body.model, await interviewerPrompt(env, user.id), turns)
       }
       if (path === '/api/interview/projects' || path.startsWith('/api/interview/projects/')) return await projectsRoute(path.slice(23), request, env, user.id)
+      {
+        const sa = /^\/api\/profile\/stories\/(\d+)\/advice$/.exec(path)
+        if (sa && request.method === 'POST') return await storyAdvice(request, env, user, Number(sa[1]))
+      }
       if (path === '/api/profile/stories' || path.startsWith('/api/profile/stories/')) return await storiesRoute(path.slice(20), request, env, user.id)
       if (path === '/api/interview/help' && request.method === 'POST') {
         // Hints for the question she has just asked. `prepare` returns the instructions for a model on the visitor's own computer.

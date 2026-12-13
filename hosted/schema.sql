@@ -137,6 +137,6 @@ CREATE TABLE IF NOT EXISTS midsentence_regen (
 -- The candidate's own stories: situations in their words, read by the advice and the coach (user, 2026-12-13).
 CREATE TABLE IF NOT EXISTS midsentence_stories (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, story TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL, advice TEXT NOT NULL DEFAULT '' -- the coach's advice on it (JSON), with a hash of the words it was for
 );
 CREATE INDEX IF NOT EXISTS midsentence_stories_user ON midsentence_stories (user_id);

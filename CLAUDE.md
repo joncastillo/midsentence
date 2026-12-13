@@ -148,7 +148,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   words ("Back when I was working at AMD, I got a call at around 2 am..."), added, edited and removed. `projectsContext`
   puts them first (up to 40% of its room), so the advice (told to build on a story that fits and add no facts), the coach,
   the follow-ups, the hints and the interviewer all read them; Bespoke Questions are never written from them. Kept advice
-  is not redrawn when a story is added (Regenerate). Hosted only; never run with a model.
+  is not redrawn when a story is added (Regenerate). Hosted only; never run with a model. The tab is a list (title, four
+  dots for situation, task, action, result, the score) beside the open story, whose box grows to the whole text; each story
+  has "How to make it better" (`POST /api/profile/stories/<id>/advice`, `coachStory` in `coach.ts`, Claude Code first, else
+  Llama, kept in the row's `advice` with a hash of the words, "written for an earlier version" when they changed): a 1 to 5
+  ring, a tile per part with a note, what questions it answers, tips, and a stronger telling that "Use this telling" puts in
+  the box. Seen with made-up advice in Chrome and iPhone-size WebKit; never written by a model.
 - **Technical and Role Questions** (user, 2026-12-12): groups From your notes, Resume deep-dive, Language know-how (C++
   first when named), Data structures, Algorithms, Find the bug, Make it faster, System design, Troubleshooting. A written
   question may carry `code` (shown in a monospace block on the question screen and in Advice, never read aloud; the face is
