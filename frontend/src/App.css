@@ -3869,3 +3869,4 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .tip-words b { font-size: 1.02rem; }
 .tip-words small { color: var(--text); opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) { .tip-cards .tip-card { transform: none; transition: none; } }
+.advice-by { font-size: 0.6em; font-weight: 600; color: var(--muted); }

@@ -141,7 +141,7 @@ export const practiceApi = {
   models: () => call<ModelsInfo>(`/api/practice/models?model=${encodeURIComponent(coachModel())}`),
   /** How to approach this question and a model answer from your own profile. Hosted site only. */
   advice: (sectionId: string, groupId: string, questionId: string, again = false) =>
-    call<{ advice: string[]; ideal: string; map?: import('./AdviceVisual').AdviceMap; written_by: string; fallback_reason?: string }>('/api/practice/advice', {
+    call<{ advice: string[]; ideal: string; map?: import('./AdviceVisual').AdviceMap; written_by: string; writer?: string; fallback_reason?: string }>('/api/practice/advice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ section: sectionId, group: groupId, question: questionId, model: coachModel(), again }),
@@ -153,7 +153,7 @@ export const practiceApi = {
   adviceAsk: (sectionId: string, groupId: string, questionId: string, ask: string) =>
     call<FollowUp>('/api/practice/advice/ask', jsonBody('POST', { section: sectionId, group: groupId, question: questionId, ask, model: coachModel() })),
   keptAdvice: (sectionId: string, groupId: string, questionId: string) =>
-    call<{ saved: boolean; advice?: string[]; ideal?: string; map?: import('./AdviceVisual').AdviceMap; written_by?: string; fallback_reason?: string; followups?: FollowUp[] }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
+    call<{ saved: boolean; advice?: string[]; ideal?: string; map?: import('./AdviceVisual').AdviceMap; written_by?: string; writer?: string; fallback_reason?: string; followups?: FollowUp[] }>(`/api/practice/advice?key=${encodeURIComponent(`${sectionId}/${groupId}/${questionId}`)}`),
   /** Who would write the customized questions right now (the site asks the companion). */
   writer: () => call<{ by: 'companion' | 'llama'; model: string }>(`/api/practice/writer?model=${encodeURIComponent(coachModel())}`),
 }

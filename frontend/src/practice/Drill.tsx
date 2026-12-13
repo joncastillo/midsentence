@@ -209,7 +209,7 @@ export function Drill({
   const writingNow = useRef(false)
   writingNow.current = writing
   // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
-  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; map?: AdviceMap; written_by: string; fallback_reason?: string; followups?: FollowUp[] } | null>(null)
+  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; map?: AdviceMap; written_by: string; writer?: string; fallback_reason?: string; followups?: FollowUp[] } | null>(null)
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
@@ -224,7 +224,7 @@ export function Drill({
     let live = true
     practiceApi
       .keptAdvice(section.id, group.id, question.id)
-      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, map: k.map, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason, followups: k.followups ?? [] }))
+      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, map: k.map, written_by: k.written_by ?? 'llama', writer: k.writer, fallback_reason: k.fallback_reason, followups: k.followups ?? [] }))
       .catch(() => {}) // the PC app has no such route: the button stays plain
     return () => {
       live = false
@@ -979,7 +979,11 @@ export function Drill({
       <Modal open={adviceOpen} onClose={closeAdvice} className="advice-modal" label="Advice for this question">
           <div className="panel advice-panel">
             <header className="advice-head">
-              <h2>Advice</h2>
+              {/* Who wrote it, in a few words (user, 2026-12-13); why the free model did it is in the hover text only. */}
+              <h2 title={advice?.written_by === 'llama' && advice.fallback_reason ? `Claude Code did not write it: ${advice.fallback_reason}` : undefined}>
+                Advice
+                {advice?.id === question.id && !adviceBusy && <small className="advice-by"> (by {advice.written_by === 'companion' ? byWhom(advice.writer) : 'Llama'})</small>}
+              </h2>
               {narrating && (
                 <button className="advice-stop" onClick={() => narrate()}>
                   Stop narration
@@ -1021,10 +1025,6 @@ export function Drill({
                 ))}
                 </div>
                 </details>
-                <p className="muted small-text">
-                  Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : `the free Llama${advice.fallback_reason ? ` (not Claude Code: ${advice.fallback_reason})` : ''}`} from your resume, job description, projects and notes. Parts in [square
-                  brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.
-                </p>
                 <p className="actions">
                   <button onClick={() => narrate()} title="The interviewer reads the advice and the model answer aloud. Double click a word to start there.">
                     <Icon name="sound" />
@@ -1462,3 +1462,6 @@ function CameraPick({ on, restart }: { on: boolean; restart: () => void }) {
     </label>
   )
 }
+
+/** "Claude Code (opus)" as "Claude Code (Opus)"; no name: "Claude Code". */
+const byWhom = (writer?: string) => (writer ? writer.replace(/\(([a-z])/, (_, c: string) => `(${c.toUpperCase()}`) : 'Claude Code')
