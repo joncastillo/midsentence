@@ -92,6 +92,11 @@ avatar:
   comfy_start: ""                # e.g. D:/Tools/ComfyUI/.venv/Scripts/python.exe -s ComfyUI/main.py --port 8188
   comfy_dir: ""
   comfy_wait_s: 240
+  # Splat training (backend/midsentence/splatmaker.py): Splat Studio's splat_studio.py on this computer, started by the
+  # companion when the Interviewer tab asks for it. Empty: this companion does not train splats. Set in local.yaml.
+  splat_studio: ""
+  splat_python: python
+  wav2arkit_dir: data/models/wav2arkit
 
 auth:
   registration: local            # local = accounts can only be created on this computer | closed

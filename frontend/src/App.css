@@ -3970,3 +3970,63 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
   .fv-kc { grid-template-columns: 1fr; }
   .fv-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---- Splat head (Interviewer tab; interviewer/SplatMaker.tsx, splat/TalkingSplat.tsx; user, 2026-12-13) ---- */
+.splat-maker { display: grid; gap: var(--space-3); align-content: start; }
+.studio-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; }
+.studio-head select { width: auto; }
+.studio-where { color: var(--muted); }
+.studio-free { display: inline-flex; gap: var(--space-2); align-items: center; margin-left: auto; }
+.studio-parts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.studio-parts button { border-radius: var(--radius-pill); }
+.studio-parts button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.studio-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.studio-bar { display: block; height: 0.45rem; border-radius: var(--radius-pill); background: var(--sunken); overflow: hidden; min-width: 6rem; }
+.studio-bar i { display: block; height: 100%; background: var(--accent); }
+.studio-bar.ok i { background: var(--good); }
+.studio-wait { display: block; width: 100%; height: 100%; min-height: 3rem; background: var(--sunken); }
+.studio-check { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--surface-strong); }
+.studio-check h4, .splat-card h4 { margin: 0; }
+.studio-sheet { width: 100%; max-height: 22rem; object-fit: contain; border-radius: var(--radius-sm); background: var(--sunken); }
+.splat-cards { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.splat-card { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.splat-card.live { border-color: var(--accent); }
+.splat-thumb { width: 7rem; height: 7rem; overflow: hidden; border-radius: var(--radius-sm); background: var(--sunken); }
+.splat-thumb img { width: 100%; height: auto; display: block; } /* the first row of the comparison: a real frame beside the splat */
+.splat-body { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.splat-body p { margin: 0; }
+.splat-scores { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.splat-scores span { padding: 0.1rem 0.5rem; border-radius: var(--radius-pill); background: var(--accent-soft); }
+.splat-progress { display: grid; grid-template-columns: auto minmax(5rem, 1fr); gap: 0.2rem var(--space-2); align-items: center; }
+.splat-progress .muted { grid-column: 1 / -1; margin-bottom: 0.2rem; }
+.clip-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
+.clip-tile { position: relative; display: grid; gap: 0.2rem; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.clip-tile.on { border-color: var(--accent); }
+.clip-tile.used { opacity: 0.72; }
+.clip-peek { position: relative; padding: 0; border: 0; min-width: 0; width: 100%; aspect-ratio: 4 / 7; overflow: hidden; border-radius: var(--radius-sm); background: var(--sunken); }
+.clip-peek img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip-play { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translate(-35%, -50%); border-style: solid; border-width: 0.7rem 0 0.7rem 1.1rem; border-color: transparent transparent transparent var(--on-art); filter: drop-shadow(0 1px 2px var(--on-art-shadow)); }
+.clip-pick { display: flex; gap: 0.35rem; align-items: center; font-size: var(--fs-sm); text-transform: capitalize; }
+.clip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-delete { position: absolute; top: 0.3rem; right: 0.3rem; min-width: 0; padding: 0.05rem 0.45rem; font-size: var(--fs-xs); background: var(--surface-strong); }
+.studio-shot { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.studio-shot input { flex: 1 1 16rem; }
+.studio-shot select { width: auto; }
+.studio-train { display: grid; gap: var(--space-3); justify-items: start; max-width: 36rem; }
+.studio-train label { display: inline-flex; gap: var(--space-2); align-items: center; }
+.studio-train select { width: auto; }
+.studio-modal .studio-dialog { display: grid; gap: var(--space-3); width: min(46rem, 94vw); max-height: 92vh; overflow: auto; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface-strong); box-shadow: var(--shadow-3); }
+.studio-dialog h3 { margin: 0; }
+.studio-video { width: 100%; max-height: 70vh; border-radius: var(--radius-sm); background: var(--stage); }
+.hair-pick { position: relative; width: min(100%, 22rem); justify-self: center; cursor: crosshair; }
+.hair-pick img { width: 100%; height: 100%; display: block; border-radius: var(--radius-sm); }
+.hair-dot { position: absolute; width: 1rem; height: 1rem; margin: -0.5rem 0 0 -0.5rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--on-accent); pointer-events: none; }
+.talking-splat { display: grid; gap: var(--space-2); }
+.talking-stage { position: relative; height: min(62vh, 34rem); border-radius: var(--radius-md); background: var(--stage); overflow: hidden; }
+.talking-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.talking-caption { min-height: 2.6em; margin: 0; text-align: center; font-weight: 600; }
+.talking-lines { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.talking-say { display: flex; gap: var(--space-2); }
+.talking-say input { flex: 1; }
+.talking-knobs { display: flex; gap: var(--space-4); flex-wrap: wrap; justify-content: center; font-size: var(--fs-sm); }
+.talking-knobs label { display: inline-flex; gap: var(--space-2); align-items: center; }

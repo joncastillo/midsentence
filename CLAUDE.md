@@ -277,6 +277,22 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   eyes, posture, hands, one main button) and Options (hands-free, live coach, camera, write instead, tip). On a phone they
   sit side by side, swiped between, each sized to the room left (`--drill-h`) so nothing scrolls. Advice is spoken after a
   written answer too. Lip sync can be nudged per device (`midsentence_lipsync_ms`, companion box).
+- **Splat head** (Interviewer tab, administrator; user, 2026-12-13; `interviewer/SplatMaker.tsx`, `splat/TalkingSplat.tsx`,
+  `splat/splatApi.ts`, `splat/lsplat/` vendored from likeness-splat, ICT model in `public/splat/ict/`): Splat Studio
+  (`D:/ai_models/splat_poc/src/clipgen/splat_studio.py`, outside the repo, `avatar.splat_studio` in local.yaml) does the
+  work; the companion starts it when asked and relays `/splat/api/...` and `/splat/files/...` (`backend/midsentence/splatmaker.py`),
+  and makes talking lines at `/splat/say` (Kokoro, then wav2arkit on the processor: 52 ARKit weights at 30 fps; 1.6 s a line).
+  The site relays `/api/companion/splat/...` (administrator) to the companion given the new **Splat training** job
+  (Companion settings; only one whose `/health` has `splat`; default the PC; a rented machine does not train yet). A page on
+  the PC whose companion has the job asks it directly. Parts: Splats (rounds as cards with held-out likeness and mouth
+  scores, Talk, Delete), Clips (play, delete, a new shot; clips a round used are greyed and always included later), New
+  training (start from the base splat or a round, mark the hair on the first frame, whole-frame cut-out, mouth focus,
+  steps), and a check of the cut-outs (sheet on magenta) that must be approved before training. "Free the card for
+  training": ComfyUI is asked to unload (never closed) and the companion unloads its face and hearing when a step waits
+  for room. The talking splat holds each weight to the training frames' 99th percentile (driven past them the mouth
+  smears). her_v2 (trained before) is round 1 of project her_v2. Seen in Chrome with a test companion; never on a phone
+  or through the site's relay. Training was slow because LPIPS ran in float64 (likeness-metrics) on every step; the trainer
+  now computes its training loss in float32 (`lpips_vgg_train`, 24 ms a step against about 550).
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
   `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers

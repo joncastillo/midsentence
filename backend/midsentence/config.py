@@ -133,6 +133,10 @@ class AvatarCfg(_Strict):
     comfy_start: str = ""                                     # the whole command line
     comfy_dir: str = ""                                       # its working directory
     comfy_wait_s: int = Field(240, ge=10, le=900)             # how long to wait for it to answer
+    # Splat training (splatmaker.py): Splat Studio's script and the python that runs it. Empty: this companion does not train.
+    splat_studio: str = ""
+    splat_python: str = "python"
+    wav2arkit_dir: str = "data/models/wav2arkit"              # the talking demo's mouth model (downloaded on first use)
 
 
 class AppConfig(_Strict):

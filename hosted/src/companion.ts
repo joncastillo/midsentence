@@ -84,8 +84,8 @@ const pcLetGo = async (env: Env, holder: string) => !!holder && !!(await env.DB.
  * (the live voice feeds the face there), the lines to the first companion that is not rented (Claude Code never goes to a
  * rented machine), hearing to the device's own companion first.
  */
-type Job = 'face' | 'write' | 'hear'
-const JOBS: Job[] = ['write', 'hear', 'face']
+type Job = 'face' | 'write' | 'hear' | 'splat'
+const JOBS: Job[] = ['write', 'hear', 'face', 'splat']
 type Kind = 'pc' | 'paired' | 'rented'
 /** `via`: how the site reaches it, for its details (user, 2026-12-13: say when a tunnel is shared). */
 type Held = Target & { id: string; kind: Kind; name: string; via?: string }
@@ -107,6 +107,9 @@ async function target(env: Env, who: Who, job: Job = 'face', all?: Held[]): Prom
   // hears on the PC's processor, a whole answer again at every pause); else the PC. A choice made in the companion box
   // wins; when the machine fails, the site's own Whisper hears it.
   if (job === 'hear') return all.find((c) => c.rented) ?? all.find((c) => !c.rented) ?? null
+  // Splat training (user, 2026-12-13: "borrow a companion and assign it to splat training"): the one chosen for it, else
+  // the PC (a rented machine does not train yet).
+  if (job === 'splat') return all.find((c) => c.kind === 'pc') ?? all.find((c) => !c.rented) ?? null
   return all[0] ?? null
 }
 
@@ -139,6 +142,10 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     if (!job || !to) return json({ detail: 'Unknown job or companion.' }, 422)
     if (job === 'write' && to.rented) return json({ detail: 'A rented machine does not write the lines.' }, 409)
     if (!who.holder) return json({ detail: 'Sign in on this device first.' }, 403)
+    if (job === 'splat') {
+      const h = (await to.fetch('/health', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null), () => null)) as { splat?: unknown } | null
+      if (!h?.splat) return json({ detail: 'That companion cannot train splats (Splat Studio is not set up there).' }, 409)
+    }
     const jobs = { ...(await chosenJobs(env, who.holder)), [job]: to.id }
     await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(jobsKey(who.holder), JSON.stringify(jobs)).run()
   } else if (request.method !== 'GET') return json({ detail: 'Method not allowed' }, 405)
@@ -146,11 +153,11 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     all.map(async (c) => {
       const h = await c
         .fetch('/health', { signal: AbortSignal.timeout(4000) })
-        .then((r) => (r.ok ? (r.json() as Promise<{ face?: unknown; replies?: string; model?: string | null; duplex?: unknown; voice?: unknown }>) : null))
+        .then((r) => (r.ok ? (r.json() as Promise<{ face?: unknown; replies?: string; model?: string | null; duplex?: unknown; voice?: unknown; splat?: unknown }>) : null))
         .catch(() => null)
       // duplex and voice: each companion's own live voice and voice, so a pill shows its machine's state whichever
       // companion the page itself talks to (user, 2026-12-13: hovering the GPU should state the GPU's status).
-      return { id: c.id, kind: c.kind, name: c.name, via: c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null }
+      return { id: c.id, kind: c.kind, name: c.name, via: c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null, splat: h?.splat ?? null }
     }),
   )
   const doing: Record<string, string | null> = {}
@@ -202,6 +209,7 @@ export async function companionVoiceSample(request: Request, env: Env): Promise<
 /** health | warm | reply | face/start | face/stop, passed to the PC with its token. The caller has checked who is asking. */
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (sub === 'jobs') return jobsRoute(request, env, who)
+  if (sub.startsWith('splat/')) return splatRelay(sub, request, env, who)
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
   const reads = READS.has(sub) || DESCRIBED.test(sub)
@@ -229,6 +237,33 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } })
   } catch {
     return isHealth ? json({ ok: false }) : json({ detail: reg.rented ? 'The rented machine did not answer.' : 'The PC did not answer.' }, 502)
+  }
+}
+
+/**
+ * The splat maker in the Interviewer tab (administrator): Splat Studio on the companion given the splat job, relayed
+ * (splatmaker.py there). splat/say is a line for the talking splat; splat/api/... and splat/files/... are the studio's
+ * own requests and files (clips, cut-out sheets, the splats themselves, up to about 25 MB).
+ */
+const SPLAT = /^splat\/(say|api\/[\w./-]{1,160}|files\/[\w./-]{1,200})$/
+async function splatRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
+  if (!who.isAdmin) return json({ detail: 'Only the administrator makes splats.' }, 403)
+  if (!SPLAT.test(sub) || sub.includes('..')) return json({ detail: 'Not found' }, 404)
+  if (request.method !== 'GET' && request.method !== 'POST') return json({ detail: 'Method not allowed' }, 405)
+  const reg = await target(env, who, 'splat')
+  if (!reg) return json({ detail: 'No companion is set to train splats. Start one on a computer with Splat Studio.' }, 503)
+  const body = request.method === 'POST' ? await request.text() : undefined
+  if (body && body.length > 20_000) return json({ detail: 'Too large' }, 413)
+  try {
+    const r = await reg.fetch(`/${sub}${new URL(request.url).search.slice(0, 200)}`, {
+      method: request.method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body,
+      signal: AbortSignal.timeout(120000),
+    })
+    return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? 'application/octet-stream', 'Cache-Control': 'no-store' } })
+  } catch {
+    return json({ detail: 'The companion training splats did not answer.' }, 502)
   }
 }
 

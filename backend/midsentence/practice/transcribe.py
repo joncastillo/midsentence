@@ -57,6 +57,18 @@ def _get_model(name: str, device: str):
         return _model
 
 
+def release() -> bool:
+    """Lets go of the loaded model (splat training asked for the card). True if one was loaded."""
+    global _model, _loaded
+    with _lock:
+        had = _model is not None
+        _model, _loaded = None, None
+    if had:
+        import gc  # noqa: PLC0415
+        gc.collect()
+    return had
+
+
 def decode(audio: bytes) -> "np.ndarray":
     """Any container PyAV reads (webm/opus from the browser, wav, mp4) -> float32 mono at 16 kHz.
 

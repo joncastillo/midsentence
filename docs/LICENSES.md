@@ -94,3 +94,12 @@ No real person's voice is cloned without their agreement.
 ## unpdf (hosted site, reading uploaded PDFs)
 
 `unpdf` 3.0.0 (MIT), which bundles Mozilla pdf.js (Apache-2.0). Used by the Worker to read the text of an uploaded resume or job description.
+
+## Added 2026-12-13 (splat maker in the Interviewer tab)
+
+| Component | Licence | Use |
+| --- | --- | --- |
+| `likeness-splat` source files in `frontend/src/splat/lsplat/` (`splatAvatar.ts` as `splatHead.ts`, `splatRenderer.ts`, `binding.ts`, `format.ts`) | MIT (Sricharan Chiruvolu) | Draws a trained `.lsplat` head in the page; copied with its LICENSE |
+| `ict.ts` from `raincrash/likeness` (from its published source map) | MIT | The ICT face model loader the head is posed with |
+| ICT-FaceKit model files `frontend/public/splat/ict/` (`ict.json`, `ict.bin`) | MIT (USC Institute for Creative Technologies), `LICENSE-ICT-FaceKit` beside them | Served by the site for the talking splat |
+| `myned-ai/wav2arkit_cpu` on the companion (`backend/midsentence/splatmaker.py`, downloaded on first use) | Apache-2.0 (model card, read 2026-12-13) | Speech to the 52 face weights that move the talking splat |

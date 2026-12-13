@@ -309,6 +309,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                       ['profile', 'Face', team.jobs.face === c.id && !!c.face, !!c.face],
                       ['sound', 'Voice', team.jobs.face === c.id && !!c.face, !!c.face],
                       ...(c.kind === 'rented' ? [['interview', 'Live voice', team.jobs.face === c.id && !!c.face, !!c.face] as const] : []),
+                      ...(c.splat ? [['profile', 'Splats', team.jobs.splat === c.id, true] as const] : []),
                     ] as const
                   ).map(([icon, word, doing, can]) => (
                     <span key={word} className={`pop-job ${doing ? 'doing' : can ? 'can' : 'cannot'}`} title={doing ? `${word}: doing it now` : can ? `${word}: could, another companion does it now` : `${word}: not on this one`}>
@@ -618,28 +619,30 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   )
 }
 
-type JobName = 'write' | 'hear' | 'face'
+type JobName = 'write' | 'hear' | 'face' | 'splat'
 type TeamMember = {
   id: string; kind: 'pc' | 'paired' | 'rented'; name: string; via?: string | null; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
   duplex?: { chosen?: string; running?: boolean; stage?: string } | null // its own live voice (the site asks each one)
   voice?: { name?: string; cloned?: boolean } | null
+  splat?: { running?: boolean; gpu?: string; busy?: [string, string] | null; waiting?: unknown } | null // can train splats (Splat Studio there)
 }
 type Team = { companions: TeamMember[]; jobs: Record<JobName, string | null>; pc_off?: boolean }
 const JOB_ROWS: [JobName, string][] = [
   ['write', 'Writes the lines'],
   ['hear', 'Transcription'],
   ['face', 'Face and voice'],
+  ['splat', 'Splat training'],
 ]
 /** Why a companion cannot take a job, for the dash's hover text. */
 const whyNot = (c: TeamMember, job: JobName) =>
-  !c.online ? 'Not answering' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on a home computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
+  !c.online ? 'Not answering' : job === 'splat' ? 'Splat Studio is not set up there' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on a home computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
 const NAMES: Record<TeamMember['kind'], string> = { pc: 'The PC', paired: 'The paired companion', rented: 'The rented GPU' }
 /** One plain sentence: who does each job, e.g. "The PC writes the lines and transcribes. The rented GPU gives the face and voice." */
 function sentence(t: Team): string {
   const by = (job: JobName) => t.companions.find((c) => c.id === t.jobs[job])
   const parts = t.companions
     .map((c) => {
-      const does = [by('write') === c && c.writes ? 'writes the lines' : '', by('hear') === c ? 'transcribes' : '', by('face') === c && c.face ? 'gives the face and voice' : ''].filter(Boolean)
+      const does = [by('write') === c && c.writes ? 'writes the lines' : '', by('hear') === c ? 'transcribes' : '', by('face') === c && c.face ? 'gives the face and voice' : '', by('splat') === c && c.splat ? 'trains splats' : ''].filter(Boolean)
       const name = c.kind === 'paired' ? c.name : NAMES[c.kind]
       return does.length ? `${name} ${does.length > 1 ? `${does.slice(0, -1).join(', ')} and ${does.at(-1)}` : does[0]}.` : `${name} is connected but idle.`
     })
@@ -648,9 +651,9 @@ function sentence(t: Team): string {
   return parts.join(' ')
 }
 /** Whether this companion can take the job: lines need Claude Code (never a rented machine), the face needs a face. */
-const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : true)
+const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : job === 'splat' ? !!c.splat : true)
 const shortName = (c: TeamMember) => (c.kind === 'rented' ? 'GPU' : c.kind === 'pc' ? 'PC' : c.name.replace('Paired companion', 'Paired'))
 const jobsOf = (t: Team, c: TeamMember) =>
-  [t.jobs.write === c.id && c.writes ? 'Claude Code' : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '']
+  [t.jobs.write === c.id && c.writes ? 'Claude Code' : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '', t.jobs.splat === c.id && c.splat ? 'splats' : '']
     .filter(Boolean)
     .join(', ')

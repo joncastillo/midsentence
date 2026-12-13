@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AWAY, HERE } from '../interview/companion'
 import { Panes } from '../Panes'
 import { facePictureChanged, HerPicture } from './face'
+import { SplatMaker } from './SplatMaker'
 
 type Picture = { id?: string; png: string; custom: boolean }
 type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string }
@@ -426,6 +427,8 @@ export function InterviewerScreen() {
           ),
         },
         { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
+        // A Gaussian-splat head trained from generated clips (user, 2026-12-13), and a talking demo of each one.
+        { id: 'splat', label: 'Splat head', node: <SplatMaker /> },
       ]}
     />
   )

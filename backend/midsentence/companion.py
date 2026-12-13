@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import duplex as duplex_choice
-from . import duplex_live, tied
+from . import duplex_live, splatmaker, tied
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -88,6 +88,11 @@ class Describe(BaseModel):
     url: str = Field("", max_length=300)
     folder: str = Field("", max_length=500)
     model: str | None = None
+
+
+class Say(BaseModel):
+    """A line for the talking splat (splatmaker.py)."""
+    text: str = Field(min_length=1, max_length=600)
 
 
 class Question(BaseModel):
@@ -412,6 +417,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     if rented:
         live.adopt()   # remote/companion.sh started it at the beginning, beside the face's set-up
 
+    # Splat training (splatmaker.py): Splat Studio on this computer, relayed; not on a rented machine (not built there).
+    studio = None if rented else splatmaker.Studio(lambda: cfg.avatar.splat_studio, lambda: cfg.avatar.splat_python)
+    mouth = splatmaker.Mouth(cfg.paths.resolve(cfg.avatar.wav2arkit_dir))
+
     def kokoro(text: str, voice: Any = None) -> tuple[bytes, int]:
         """Kokoro on this machine; `voice` a cloned pack (clonevoice.py) or None for the built-in voice."""
         p = cfg.practice
@@ -471,6 +480,19 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
+        if studio is not None and studio.script is not None:
+            def free_for_training() -> list[str]:
+                # Asked for on the page ("Free the card for training"): the companion's own models make room. ComfyUI
+                # is asked by Splat Studio to unload (never closed); nothing else on the computer is touched.
+                gone = []
+                if app.state.neural.worker_running:
+                    app.state.neural.stop_worker()
+                    gone.append("the moving face")
+                from .practice.transcribe import release
+                if release():
+                    gone.append("hearing")
+                return gone
+            threading.Thread(target=studio.watch, args=(stop, free_for_training), daemon=True).start()
         idle = None
         if not rented:
             # A page that reloads keeps her loaded and comes straight back; one that never comes back (a closed tab) must
@@ -526,6 +548,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         await asyncio.sleep(0.5 if door else 0)   # time for the thread to tell the site and stop cloudflared
         await app.state.neural.close()   # also stops the face worker if this process started it
         await asyncio.to_thread(portrait.close, True)   # only a ComfyUI this process started
+        if studio is not None:
+            await asyncio.to_thread(studio.close)   # only a Splat Studio this process started
         proc = bridge.warm["proc"]
         if proc and proc.poll() is None:
             proc.kill()
@@ -572,6 +596,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
                 # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
                 "voice": spoken_voice()[1],
+                # Splat training (user, 2026-12-13): whether this companion can train, on which card, and what it is doing.
+                "splat": None if studio is None or studio.script is None else {**studio.state, "freed": studio.freed},
                 # The pairing code, only for a page open on this computer (never through the tunnel): it is what lets
                 # another device use this companion.
                 **({"pair_code": pair_code} if pair_code and request.headers.get("origin") in bridge.ALLOWED else {})}
@@ -715,6 +741,32 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     def face_stop() -> dict[str, Any]:
         app.state.neural.stop_worker()
         return face_state()
+
+    # ---- Splat training and the talking demo (splatmaker.py). The site relays these for the device the splat job is
+    # given to; a page on this computer may also ask directly.
+    @app.post("/splat/say")
+    def splat_say(body: Say) -> dict[str, Any]:
+        """A line for the talking splat: the voice (WAV, base64) and its face weights, 30 a second (ARKit names)."""
+        try:
+            pcm, rate = kokoro(body.text)
+            frames = mouth.curves(pcm, rate)
+        except Exception as e:  # noqa: BLE001 - the page says it could not
+            raise HTTPException(502, detail=f"Could not make that line here: {type(e).__name__}") from e
+        return {"audio": base64.b64encode(splatmaker.wav_bytes(pcm, rate)).decode(), "fps": splatmaker.FPS,
+                "names": splatmaker.ARKIT, "frames": frames}
+
+    @app.api_route("/splat/{rest:path}", methods=["GET", "POST"])
+    async def splat_relay(rest: str, request: Request) -> Response:
+        if studio is None:
+            raise HTTPException(409, detail="This companion does not train splats.")
+        body = await request.body() if request.method == "POST" else None
+        try:
+            code, kind, data = await asyncio.to_thread(studio.relay, request.method, rest, request.url.query, body)
+        except RuntimeError as e:
+            raise HTTPException(409, detail=str(e)) from e
+        except httpx.HTTPError as e:
+            raise HTTPException(502, detail="Splat Studio did not answer.") from e
+        return Response(data, status_code=code, media_type=kind.split(";")[0], headers={"Cache-Control": "no-store"})
 
     # ---- A new face, drawn by Krea 2 in the owner's ComfyUI (avatar/portrait.py). Only a page on this computer may ask:
     # the site's tunnel passes none of these.
