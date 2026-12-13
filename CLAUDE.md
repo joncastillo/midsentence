@@ -349,6 +349,16 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   ready; the download speed test is skipped for a machine that was ready before, since its byte counter restarts). The machine runs the public repository's main branch, so these changes reach it only once pushed. Tested:
   backend unit tests, the transfer routes on a local wrangler dev (70 MB in parts, keys, range, clean-up). Never run on a
   rented machine.
+  **Clips on the rented GPU** (user, 2026-12-14: "download h3 on demand like with a checkbox", "reuse whats already in r2"):
+  Generate's "Make clips on this GPU" (`SplatWhere.tsx`, companion `GET/POST /splat/clips`, relayed as
+  `/api/companion/splat/clips`; `clipsetup.py`, kept in `$DIR/clips.json`, off by default) runs `remote/clips_setup.sh`:
+  boot pack `comfy-env` (ComfyUI 0.47.3, torch 2.12.1+cu130 as on the PC; `scripts/comfy_build.sh` in boot_packs, 3.3 GB)
+  and MiniMax H3's six files through `/api/machine/model/` (kinetic-models read only, the LoRA from midsentence-boot;
+  about 50 GB, 16 ranges each, after a disk check); then ComfyUI starts on 127.0.0.1:8188 and Splat Studio is restarted
+  while idle with `SPLAT_NO_CLIPS=0` (portraits stay on the PC: `SPLAT_NO_PICTURES=1`). A rental for splat training gets a
+  150 GB disk (`STUDIO_DISK_GB` in `rent.ts`, from the rent wish). Tested: the switch (WSL), the script against a stand-in
+  site, the pack's nodes in a clean container; never run on a rented machine. splat-files now carries YuNet
+  (`cache/yunet`) and the wide-guide clip maker.
 - **Interviewer** (administrator): her face. A description goes to the companion (`/face/create`, `/face/use`,
   `/face/original`, `/face/picture`, `/face/history`, `/face/delete`, `/face/made/<id>`: the last 24 drawn are kept with their descriptions; `backend/midsentence/avatar/portrait.py`), which has Krea 2 draw a portrait in the
   owner's ComfyUI (127.0.0.1:8188, `COMFY_URL`). The chosen one becomes `data/avatar/custom.png` (the face worker prefers

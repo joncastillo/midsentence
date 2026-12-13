@@ -8,6 +8,7 @@ import { resetSplatTarget } from '../splat/splatApi'
 
 type Companion = { id: string; kind: 'pc' | 'paired' | 'rented'; name: string; online: boolean; splat?: unknown; purpose?: { purpose?: string; splat?: { state?: string; detail?: string } | null } | null }
 type Transfer = { id: string; project: string; way: 'send' | 'fetch'; state: string; done: number; total: number; bytes: number; note: string; at: number; result?: { added?: number[] } }
+type Clips = { on: boolean; available: boolean; state: string; detail?: string; pc?: boolean }
 type TransferState = { machine: { id: number; gpu: string | null; location: string | null } | null; pc: boolean; pc_projects: { projects?: { slug: string; name: string }[] } | null; transfers: Transfer[] }
 
 const STATES: Record<string, string> = {
@@ -25,10 +26,15 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
   // Destroy the rented GPU when training is done (user, 2026-12-13), after the trained rounds have reached the PC: kept by
   // the site (hosted/src/splatxfer.ts, `finish`), so it happens with the page closed too.
   const [finish, setFinish] = useState<{ project: string; seen_busy?: boolean; xfer?: string; note?: string } | null>(null)
+  // Clips made on the rented GPU (user, 2026-12-14: "download h3 on demand like with a checkbox"): off, MiniMax H3 is not
+  // fetched; on, the machine sets up ComfyUI and H3 once (clipsetup.py there) and Splat Studio makes the clips there.
+  const [clips, setClips] = useState<Clips | null>(null)
 
   const ask = useCallback(async () => {
     const t = await fetch('/api/companion/jobs').then((r) => (r.ok ? r.json() : null), () => null)
     if (t) setTeam(t)
+    const onRented = (t?.companions as Companion[] | undefined)?.find((c) => c.id === t?.jobs?.splat)?.kind === 'rented'
+    setClips(onRented ? await fetch('/api/companion/splat/clips').then((r) => (r.ok ? r.json() : null), () => null) : null)
     const x = (await fetch('/api/splat/transfer?pc=1').then((r) => (r.ok ? r.json() : null), () => null)) as TransferState | null
     if (x) setXfer(x)
     if (x?.machine) {
@@ -140,6 +146,34 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
               <span className={`sw-sub ${finish?.note ? 'error' : ''}`}>{finish ? finishText : 'The results are brought to the PC first.'}</span>
             </span>
           </label>
+          {rented && clips && !clips.pc && (clips.available || clips.on) && (
+            <label className="sw-finish" title="Sets up ComfyUI and the MiniMax H3 video model on the rented GPU, once (about 50 GB, from the site's store), so the project's clips are made there. Portraits are still drawn on the PC. Switched off, ComfyUI stops and the files stay.">
+              <input
+                type="checkbox"
+                checked={clips.on}
+                onChange={(e) => {
+                  const on = e.target.checked
+                  setClips({ ...clips, on, state: on ? 'setting up' : 'off', detail: '' })
+                  void fetch('/api/companion/splat/clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) })
+                    .then((r) => r.json())
+                    .then((d: Clips & { detail?: string }) => (typeof d.on === 'boolean' ? (setError(''), setClips(d)) : (setError(d.detail ?? 'The GPU refused.'), void ask())))
+                    .catch(() => setError('The GPU did not answer.'))
+                }}
+              />
+              <span className="sw-finish-text">
+                <span>Make clips on this GPU</span>
+                <span className={`sw-sub ${clips.state === 'failed' ? 'error' : ''}`}>
+                  {!clips.on
+                    ? 'Downloads the H3 video model once, about 50 GB.'
+                    : clips.state === 'ready'
+                      ? 'Ready: clips are made here.'
+                      : clips.state === 'failed'
+                        ? `Failed: ${clips.detail ?? ''}`
+                        : clips.detail || 'Setting up ComfyUI and H3.'}
+                </span>
+              </span>
+            </label>
+          )}
           {!xfer.pc && <p className="sw-note">The PC companion is not running: projects live on the PC.</p>}
           {xfer.transfers.length > 0 && (
             <ul className="sw-list" aria-label="Projects carried">

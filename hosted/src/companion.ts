@@ -296,7 +296,7 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
  * (splatmaker.py there). splat/say is a line for the talking splat; splat/api/... and splat/files/... are the studio's
  * own requests and files (clips, cut-out sheets, the splats themselves, up to about 25 MB).
  */
-const SPLAT = /^splat\/(say|api\/[\w./-]{1,160}|files\/[\w./-]{1,200})$/
+const SPLAT = /^splat\/(say|clips|api\/[\w./-]{1,160}|files\/[\w./-]{1,200})$/
 async function splatRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!who.isAdmin) return json({ detail: 'Only the administrator makes splats.' }, 403)
   if (!SPLAT.test(sub) || sub.includes('..')) return json({ detail: 'Not found' }, 404)

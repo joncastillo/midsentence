@@ -18,7 +18,7 @@ import setupSh from '../../remote/companion.sh'
 import bootpackPy from '../../remote/bootpack.py'
 import { modelFile, packFile } from './machinefiles'
 import { purposeOf } from './companion'
-import { takeRentWish } from './machinepurpose'
+import { peekRentWish, takeRentWish } from './machinepurpose'
 import { machineXfer } from './splatxfer'
 import watchdogSh from '../../remote/watchdog.sh'
 import portraitPng from '../assets/interviewer.png'
@@ -113,12 +113,17 @@ async function kv(env: Env, key: string, value?: string): Promise<string | null>
 }
 
 /** `size`: the duplex model the person chose for this rental (any member may choose; the other limits stay the administrator's). */
-export async function loadSettings(env: Env, size?: string | null): Promise<Settings> {
+// A machine rented for splat training keeps room for clips (user, 2026-12-14: MiniMax H3 fetched on demand, about 50 GB,
+// beside ComfyUI, the splat packs and the projects).
+const STUDIO_DISK_GB = 150
+
+export async function loadSettings(env: Env, size?: string | null, studio = false): Promise<Settings> {
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
   const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
   if (size && CARDS[size]) companion.max_duplex = size as Settings['companion']['max_duplex']
   const { min_mbps, ...card } = CARDS[companion.max_duplex] ?? CARDS.small
   const vast = { ...DEFAULTS.vast, ...saved.vast, ...card, pricing_mode: 'on_demand' } as Settings['vast']
+  if (studio) vast.disk_gb = Math.max(vast.disk_gb, STUDIO_DISK_GB)
   // For a rental of a given size (offers, rent; not the limits editor, which must show the administrator's own values):
   // a size that needs a faster line raises both the declared speed an offer must list and the speed test's minimum.
   if (size !== undefined && min_mbps) {
@@ -182,8 +187,8 @@ async function blocklist(env: Env): Promise<Set<number>> {
   return new Set(((await env.DB.prepare('SELECT machine_id FROM midsentence_blocklist').all<{ machine_id: number }>()).results ?? []).map((r) => r.machine_id))
 }
 
-async function offers(env: Env, size: string | null): Promise<Response> {
-  const settings = await loadSettings(env, size)
+async function offers(env: Env, size: string | null, userId: number): Promise<Response> {
+  const settings = await loadSettings(env, size, (await peekRentWish(env, userId)).purpose === 'studio')
   // Vast's search answers differently seconds apart, so two looks are merged.
   const seen = new Map<string, Offer>()
   for (let look = 0; look < 4; look++) for (const o of await search(env, settings.vast)) seen.set(offerKey(o), o)
@@ -284,7 +289,8 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
   const known = JSON.parse((await kv(env, 'last_offers')) ?? '{}') as Record<string, [number, unknown]>
   const picked = body?.offer_key ? known[body.offer_key] : undefined
   if (!body?.offer_key || !picked) return fail(409, 'That offer is no longer listed.')
-  const settings = await loadSettings(env, body.size ?? null) // null, not undefined: the size's speed minimum applies
+  // null, not undefined: the size's speed minimum applies. A rental for splat training gets the larger disk.
+  const settings = await loadSettings(env, body.size ?? null, (await peekRentWish(env, userId)).purpose === 'studio')
   // Several machines may run at once (user, 2026-12-12); on the site's key no more than the ceiling.
   if (!own && (await siteKeyRentals(env)) >= settings.vast.max_site_machines)
     return fail(409, `${settings.vast.max_site_machines} machines are already running on the site's Vast key. Connect to one of them, or wait until one is destroyed.`)
@@ -532,7 +538,7 @@ export async function vastRoute(path: string, request: Request, env: Env, who: {
       env = { ...env, VAST_API_KEY: pass.key }
     }
     if (path === '/api/vast/unlock' && request.method === 'POST') return await unlock(request, env)
-    if (path === '/api/vast/offers') return await offers(env, new URL(request.url).searchParams.get('size'))
+    if (path === '/api/vast/offers') return await offers(env, new URL(request.url).searchParams.get('size'), who.userId)
     if (path === '/api/vast/history') return json((await env.DB.prepare('SELECT * FROM midsentence_price_history ORDER BY fetched_at DESC LIMIT 600').all()).results.reverse())
     if (path === '/api/vast/blocklist') return json(((await env.DB.prepare('SELECT machine_id, mbps, at, location, gpu, reason FROM midsentence_blocklist ORDER BY at DESC').all<{ machine_id: number; mbps: number; at: number; location: string | null; gpu: string | null; reason: string | null }>()).results ?? []).map((b) => ({ machine_id: b.machine_id, median_mbps: b.mbps, p10_mbps: b.mbps, reason: b.reason || 'model download too slow', location: b.location || '', gpu: b.gpu || '', created_at: new Date(b.at * 1000).toISOString() })))
     if (path.startsWith('/api/vast/blocklist/') && request.method === 'DELETE') {

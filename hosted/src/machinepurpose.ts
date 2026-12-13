@@ -24,6 +24,13 @@ type User = { id: number; is_admin: boolean }
 
 const wishKey = (userId: number) => `rentwish:${userId}`
 
+/** What this member's next rental is for, without forgetting it: the offer search sizes the disk by it. */
+export async function peekRentWish(env: Env, userId: number): Promise<Purpose> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(wishKey(userId)).first<{ value: string }>()
+  const w = row ? (JSON.parse(row.value) as { purpose?: string; at?: number }) : {}
+  return row && now() - Number(w.at ?? 0) < WISH_S ? purposeOf({ purpose: { purpose: w.purpose } }) : purposeOf({})
+}
+
 /** What this member's next rental is for, taken (and forgotten) by rent(). */
 export async function takeRentWish(env: Env, userId: number): Promise<Purpose> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(wishKey(userId)).first<{ value: string }>()

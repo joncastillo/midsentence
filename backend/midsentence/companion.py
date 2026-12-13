@@ -41,8 +41,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from . import clipsetup, duplex_live, machine_purpose, splatmaker, splatsync, tied
 from . import duplex as duplex_choice
-from . import duplex_live, machine_purpose, splatmaker, splatsync, tied
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
@@ -468,10 +468,32 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     # makes no clips (they are made on the PC) and finds its tools under /root/splat_poc.
     tools = machine_purpose.SPLAT_ROOT / "cache" / "tools" / "bin"
     studio = splatmaker.Studio(lambda: cfg.avatar.splat_studio, lambda: cfg.avatar.splat_python,
-                               env={"SPLAT_POC": str(machine_purpose.SPLAT_ROOT), "SPLAT_NO_CLIPS": "1",
+                               env={"SPLAT_POC": str(machine_purpose.SPLAT_ROOT), "SPLAT_NO_CLIPS": "1", "SPLAT_NO_PICTURES": "1",
                                     "PATH": f"{tools}{os.pathsep}{os.environ.get('PATH', '')}"} if rented else None,
                                allowed=studio_allowed)
     mouth = splatmaker.Mouth(cfg.paths.resolve(cfg.avatar.wav2arkit_dir))
+    # Clips on a rented Studio machine (clipsetup.py; user, 2026-12-14): off until the page switches them on; then ComfyUI
+    # and MiniMax H3 are set up once and Splat Studio is restarted to make clips (at a moment it is not working).
+    clips = clipsetup.Clips() if rented else None
+    clips_script = REPO_ROOT / "remote" / "clips_setup.sh"
+
+    def sync_clips() -> None:
+        """Splat Studio's clip switch follows whether clips can be made here; it is restarted only while idle."""
+        if clips is None or studio.env is None:
+            return
+        want = "0" if clips.making() and purpose is not None and purpose.state["purpose"] == "studio" else "1"
+        if studio.env.get("SPLAT_NO_CLIPS") == want or studio.state.get("busy"):
+            return
+        studio.env["SPLAT_NO_CLIPS"] = want
+        studio.close()   # started again, with the new switch, at the page's next request
+        log.info("clips: Splat Studio %s clips now", "makes" if want == "0" else "makes no")
+
+    def clips_loop(done: threading.Event) -> None:
+        while not done.wait(10):
+            try:
+                sync_clips()
+            except Exception:  # the next turn tries again
+                log.exception("clips: sync")
 
     def kokoro(text: str, voice: Any = None) -> tuple[bytes, int]:
         """Kokoro on this machine; `voice` a cloned pack (clonevoice.py) or None for the built-in voice."""
@@ -546,6 +568,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                     gone.append("hearing")
                 return gone
             threading.Thread(target=studio.watch, args=(stop, free_for_training), daemon=True).start()
+        if clips is not None:
+            threading.Thread(target=clips_loop, args=(stop,), daemon=True).start()
         idle = None
         if not rented:
             # A page that reloads keeps her loaded and comes straight back; one that never comes back (a closed tab) must
@@ -613,6 +637,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             else:
                 if purpose.state["purpose"] == "studio":
                     purpose.prepare_splat(REPO_ROOT / "remote" / "splat_setup.sh")
+                    if clips is not None and clips.on:
+                        clips.prepare(clips_script)
                 watch = asyncio.create_task(report())
         yield
         if watch:
@@ -628,6 +654,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         await asyncio.to_thread(portrait.close, True)   # only a ComfyUI this process started
         if studio is not None:
             await asyncio.to_thread(studio.close)   # only a Splat Studio this process started
+        if clips is not None:
+            await asyncio.to_thread(clips.close)   # the ComfyUI this process started for clips
         proc = bridge.warm["proc"]
         if proc and proc.poll() is None:
             proc.kill()
@@ -852,7 +880,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if purpose is not None:   # a rented machine trains when the site's bucket has splat training's packs
             if not purpose.splat_listed():
                 return None
-            return {**studio.state, "freed": studio.freed, "setup": purpose.setup_state(), "here": purpose.state["purpose"] == "studio"}
+            return {**studio.state, "freed": studio.freed, "setup": purpose.setup_state(), "here": purpose.state["purpose"] == "studio",
+                    "clips": clips.state() if clips is not None else None}
         return None if studio.script is None else {**studio.state, "freed": studio.freed}
 
     def purpose_status() -> dict[str, Any]:
@@ -877,6 +906,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 if busy and not force:
                     raise TrainingRuns(f"{busy[0]} ({busy[1]})")
                 freed += [f"splat training paused: {p}" for p in studio.pause_all()]
+                if clips is not None and clips.comfy is not None:
+                    clips.stop_comfy()
+                    freed.append("ComfyUI (clips)")
             n = app.state.neural
             if not (new["purpose"] == "interview" and new["face"]) and n.worker_running:
                 n.stop_worker()
@@ -893,6 +925,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             told["purpose"] = dict(new)
         if new["purpose"] == "studio":
             purpose.prepare_splat(REPO_ROOT / "remote" / "splat_setup.sh")
+            if clips is not None and clips.on:
+                clips.prepare(clips_script)
         elif new["face"] and not app.state.neural.worker_running:
             try:
                 app.state.neural.start_worker()   # the live voice follows once the face holds its memory (report loop)
@@ -1104,6 +1138,28 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             raise HTTPException(502, detail=f"Could not make that line here: {type(e).__name__}") from e
         return {"audio": base64.b64encode(splatmaker.wav_bytes(pcm, rate)).decode(), "fps": splatmaker.FPS,
                 "names": splatmaker.ARKIT, "frames": frames}
+
+    class ClipsSwitch(BaseModel):
+        on: bool
+
+    @app.get("/splat/clips")
+    def splat_clips() -> dict[str, Any]:
+        """Whether clips are made on this machine (a rented GPU for Studio only; the PC makes them with its own ComfyUI)."""
+        if clips is None:
+            return {"on": True, "available": True, "state": "ready", "pc": True}
+        return clips.state()
+
+    @app.post("/splat/clips")
+    def splat_clips_set(body: ClipsSwitch) -> dict[str, Any]:
+        if clips is None:
+            raise HTTPException(409, detail="The PC makes clips with its own ComfyUI.")
+        if body.on and (purpose is None or purpose.state["purpose"] != "studio"):
+            raise HTTPException(409, detail="This rented GPU is used for interviews. Switch it to Studio first.")
+        if body.on and not clips.listed():
+            raise HTTPException(409, detail="The site's bucket has no ComfyUI pack yet.")
+        clips.set(body.on, clips_script)
+        threading.Thread(target=sync_clips, daemon=True).start()
+        return clips.state()
 
     @app.api_route("/splat/{rest:path}", methods=["GET", "POST"])
     async def splat_relay(rest: str, request: Request) -> Response:
