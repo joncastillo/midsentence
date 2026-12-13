@@ -25,6 +25,20 @@ export PATH="$HOME/.local/bin:$PATH" UV_HTTP_TIMEOUT=300
 try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 10; done; return 1; }   # package servers time out on slow hosts (seen 2026-12-11)
 command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh || fail "uv"
 command -v cloudflared > /dev/null || { curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared; } || fail "cloudflared"
+# Ready-made parts from the site's bucket midsentence-boot (user, 2026-12-13: "ensure it is used everytime for interviews"):
+# the Python interpreters, the face's and the app's environments, the face's model, Kokoro and Whisper, and the Normal
+# duplex model, each unpacked where the steps below would have put it (remote/bootpack.py: parallel ranged streams, sha256
+# per part). Any one that is missing or fails is installed or downloaded as before.
+mkdir -p "$DIR/packs"; rm -f "$DIR/packs"/*.ok
+PACKS=0
+command -v zstd > /dev/null || { apt-get install -y -qq zstd || { apt-get update -qq && apt-get install -y -qq zstd; }; } > /dev/null 2>&1
+command -v zstd > /dev/null && command -v python3 > /dev/null \
+  && curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/file/bootpack.py" -o "$DIR/bootpack.py" \
+  && curl -fsS -m 60 -H "Authorization: Bearer $MS_REPORT_KEY" "$MS_SITE/api/machine/pack/manifest.json" -o "$DIR/packs/manifest.json" && PACKS=1
+listed() { [ "$PACKS" = 1 ] && grep -q "\"name\": *\"$1\"" "$DIR/packs/manifest.json"; }
+unpack() { listed "$1" || return 1; job "pack_$1" "$2" python3 "$DIR/bootpack.py" "$1" "$DIR/tasks/pack_$1" >> "$DIR/packs.log" 2>&1; }   # name text
+echo "== boot packs: $([ "$PACKS" = 1 ] && echo "from the site" || echo "none, installing everything")"
+unpack python "unpacking Python"   # the interpreters the environments below point at (/.uv/python_install: the image sets UV_PYTHON_INSTALL_DIR)
 # The companion itself: the public repository, at the revision the site names when it has one.
 say "fetching the app's code"
 [ -d "$APP" ] || try git clone -q https://github.com/joncastillo/midsentence.git "$APP" || fail "clone of the app"
@@ -41,10 +55,13 @@ export HF_XET_HIGH_PERFORMANCE=1
 hfget() { uvx --from "huggingface_hub==2.7.0" hf download "$@"; }   # the download tool, needs no install of ours. Pinned: a new
 # release changed how --include reads its patterns and every machine failed its download (2026-12-12); move it on purpose.
 # About 8.5 GB. The site measures this download (with the packages beside it): a machine that is too slow is destroyed.
-job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" --include "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16 > "$DIR/face_download.log" 2>&1 &
+# The face's Python environment from the bucket, beside everything else; installed below when it is not there.
+FE=""; listed face-env && { unpack face-env "unpacking the face's Python environment" & FE=$!; }
+{ unpack face-models "unpacking the face's model" && exit 0   # FlashHead Lite and wav2vec, else both from Hugging Face
+  job wav2vec "downloading the speech features model" try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 & W=$!
+  job face "downloading her face's model" try hfget Soul-AILab/SoulX-FlashHead-1_3B --include "Model_Lite/*" --include "VAE_LTX/*" --local-dir "$FH/models/SoulX-FlashHead-1_3B" --max-workers 16; R=$?
+  wait $W && exit $R; exit 1; } > "$DIR/face_download.log" 2>&1 &
 A=$!
-job wav2vec "downloading the speech features model" try hfget facebook/wav2vec2-base-960h --local-dir "$FH/models/wav2vec2-base-960h" --max-workers 16 > "$DIR/face_download2.log" 2>&1 &
-B=$!
 # Her voice: Kokoro's two files from its GitHub release (about 340 MB), each in 8 ranged streams; tts.py skips files present.
 pget() {   # url out streams: a file in parallel byte ranges, one plain stream when the server gives no size
   local url=$1 out=$2 n=$3 size real part i s e
@@ -62,26 +79,45 @@ pget() {   # url out streams: a file in parallel byte ranges, one plain stream w
 }
 KOKORO="$APP/data/models/kokoro"; mkdir -p "$KOKORO"
 K="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
-{ task voice "downloading her voice (Kokoro)"; try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; r=$?; untask voice; exit $r; } > "$DIR/voice_download.log" 2>&1 &
+{ unpack speech "unpacking the voice and hearing models (Kokoro, Whisper)" && exit 0; task voice "downloading her voice (Kokoro)"; try pget "$K/kokoro-v1.0.onnx" "$KOKORO/kokoro-v1.0.onnx" 8 && try pget "$K/voices-v1.0.bin" "$KOKORO/voices-v1.0.bin" 8; r=$?; untask voice; exit $r; } > "$DIR/voice_download.log" 2>&1 &
 VOICE=$!
-job app "installing the app's packages" try uv sync --project backend --no-dev > "$DIR/app_sync.log" 2>&1 &
+{ unpack app-env "unpacking the app's packages"; job app "installing the app's packages" try uv sync --project backend --no-dev; } > "$DIR/app_sync.log" 2>&1 &
 SYNC=$!
+# Unpacks the Normal duplex model's environment and files (both at once), then becomes remote/duplex.sh (same pid).
+cat > "$DIR/duplex_start.sh" << 'EOF'
+D=/root/midsentence
+for n in duplex-env duplex-model; do
+  { [ $n = duplex-env ] && t="its environment" || t="its files"; echo "duplex voice model: unpacking $t" > "$D/tasks/pack_$n"
+    python3 "$D/bootpack.py" "$n" "$D/tasks/pack_$n" >> "$D/packs.log" 2>&1; rm -f "$D/tasks/pack_$n"; } &
+done
+wait
+exec bash "$@"
+EOF
 read -r SIZE CARD < <(uv run --no-project --python 3.12 python "$APP/backend/midsentence/duplex.py" auto "${MS_DUPLEX:-}" 2> /dev/null)
 if [ -n "${SIZE:-}" ] && [ "$SIZE" != none ]; then
   mkdir -p "$DIR/duplex"; rm -f "$DIR/duplex/go"
-  setsid nohup bash "$APP/remote/duplex.sh" "$SIZE" "$CARD" > "$DIR/duplex/duplex.log" 2>&1 < /dev/null &
+  # The Normal model (small) is unpacked first when the bucket has it; duplex.sh then finds it installed and downloaded
+  # and only checks it. The unpacking script ends by exec-ing duplex.sh, so the pid the companion adopts stays the same.
+  if [ "$SIZE" = small ] && listed duplex-env && listed duplex-model; then
+    setsid nohup bash "$DIR/duplex_start.sh" "$APP/remote/duplex.sh" "$SIZE" "$CARD" > "$DIR/duplex/duplex.log" 2>&1 < /dev/null &
+  else
+    setsid nohup bash "$APP/remote/duplex.sh" "$SIZE" "$CARD" > "$DIR/duplex/duplex.log" 2>&1 < /dev/null &
+  fi
   echo "$! $SIZE" > "$DIR/duplex/pid"
   echo "== duplex: $SIZE on a $CARD GB card, setting up beside the face"
 fi
 # Her face: SoulX-FlashHead at the revision tested on the PC (cloned above), in its own Python 3.10 environment (as remote/face.sh).
 cd "$FH" || fail "no face model folder"
-[ -d "$V" ] || job face_env "making the face's Python environment" uv venv --python 3.10 "$V" || fail "venv"
 PY="$V/bin/python"
+if [ -n "$FE" ] && wait "$FE"; then echo "== the face's environment came from the bucket"
+else
+[ -d "$V" ] || job face_env "making the face's Python environment" uv venv --python 3.10 "$V" || fail "venv"
 job torch "installing PyTorch for the face (about 3 GB)" try uv pip install --python "$PY" torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || fail "torch"
 # mediapipe 0.10.9 is no longer published, the nccl pin contradicts torch 2.7.1, and the newest xfuser needs a newer torch.
 grep -v -i -E "^(gradio|flask|nvidia-nccl|# )" requirements.txt | sed -e "s/^mediapipe==.*/mediapipe>=0.10.9/" -e "s/^xfuser.*/xfuser==0.4.3/" > /tmp/fh-req.txt
 job face_pkgs "installing the face's packages" try uv pip install --python "$PY" -r /tmp/fh-req.txt websockets "huggingface_hub[cli]" || fail "requirements"
-wait $A || fail "weights" face_download.log; wait $B || fail "wav2vec" face_download2.log
+fi
+wait $A || { grep -q -i error "$DIR/face_download2.log" 2> /dev/null && fail "wav2vec" face_download2.log; fail "weights" face_download.log; }
 wait $VOICE || fail "her voice's files" voice_download.log
 wait $SYNC || fail "the app's packages" app_sync.log
 # Where the app finds her face model and her portrait. The owner's own face (Interviewer tab), when the site has one, wins.

@@ -684,6 +684,14 @@ Say so when relevant; do not describe these as working.
 - Cloudflare refuses new throwaway tunnels (429, "Tunnelstore request failed") after a few restarts in minutes, leaving a
   rented machine unreachable for 10 minutes or more. On a rented machine the tunnel now outlives the companion (own session,
   pid in `data/logs/companion_pair.pid`) and the next run adopts it (user, 2026-12-13); not yet seen across a real restart.
+- **Boot packs** (user, 2026-12-13; R2 bucket `midsentence-boot`, binding `BOOT`, `hosted/src/machinefiles.ts`,
+  `remote/bootpack.py`): ready-made environments and model files (python, face-env, face-models, app-env, speech, duplex-env
+  and duplex-model for Normal only; 27.7 GB, about $0.45 a month) that `remote/companion.sh` streams and unpacks
+  (`/api/machine/pack/<name>`, the rental's key, sha256 checked) instead of installing; a missing or bad pack falls back to
+  the old install. Rebuilt from `D:/ai_models/boot_packs` (scripts there) only when an install recipe changes. Machines may
+  also fetch allow-listed model files from kinetic's bucket `kinetic-models` (`SHARED`, read only: get and head only,
+  `MACHINE_MODELS`; never write there). Never run on a rented machine; R2 to Vast speed unmeasured, and the 400 Mb/s speed
+  test now measures these downloads.
 - Rented machines now run one of the owner's own tunnels (user, 2026-12-13): `midsentence-rent-1..3` on the account, reached
   privately by the Worker as `RENT1..3` (VPC services to 127.0.0.1:8001 there), run tokens in the Worker secrets
   `RENT_TUNNEL_1..3` and git-ignored `data/keys/rent_tunnel_<n>_token.txt`. A machine asks `GET /api/machine/tunnel` (its

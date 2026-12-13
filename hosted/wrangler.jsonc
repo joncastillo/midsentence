@@ -29,6 +29,13 @@
     { "type": "Text", "globs": ["**/*.sh", "**/*.py", "**/*.ps1"], "fallthrough": true },
     { "type": "Data", "globs": ["**/*.wav", "**/*.png"], "fallthrough": true }
   ],
+  // Ready-made environments and model files for rented machines, fetched through /api/machine/pack/<name> with the rental's key.
+  // SHARED: kinetic's models, read only (user, 2026-12-13): never written, deleted, renamed or uploaded to; the code holds
+  // it as get and head only (machinefiles.ts), and only allow-listed keys are served.
+  "r2_buckets": [
+    { "binding": "BOOT", "bucket_name": "midsentence-boot" },
+    { "binding": "SHARED", "bucket_name": "kinetic-models" }
+  ],
   "triggers": { "crons": ["*/5 * * * *"] },
   "ai": { "binding": "AI", "remote": true },
   "observability": { "enabled": true }

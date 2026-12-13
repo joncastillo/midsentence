@@ -22,6 +22,8 @@ import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
 
+import type { ReadBucket } from './machinefiles'
+
 export interface Env {
   DB: D1Database
   REGEN: Workflow<{ user: User; model: string }> // writes all due question groups on the server, page or no page
@@ -36,6 +38,12 @@ export interface Env {
   RENT_TUNNEL_1?: string
   RENT_TUNNEL_2?: string
   RENT_TUNNEL_3?: string
+  // Ready-made environments and model files for rented machines (bucket midsentence-boot): remote/companion.sh unpacks
+  // them instead of installing and downloading, and falls back to the old path when one is missing or wrong.
+  BOOT?: R2Bucket
+  // kinetic's bucket kinetic-models, READ ONLY (user, 2026-12-13): typed with get and head only, and reached through
+  // readOnly() in machinefiles.ts; only the keys in MACHINE_MODELS there are ever served.
+  SHARED?: ReadBucket
   RUNTIME_KEY?: string // secret shared with the PC that rents the GPU: lets it register the rented model here
   VAST_API_KEY?: string // secret; rents (administrator's button) and destroys, always inside the limits in rent.ts
   ANTHROPIC_API_KEY?: string // secret; Claude as the interviewer's language model (billed to the owner)

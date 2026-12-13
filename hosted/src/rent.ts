@@ -15,6 +15,8 @@ import { clearRental, destroyRental, listRentals, registerCompanion, rentalById,
 import { annotate, estimatedSessionCost, evaluate, hourlyRate, offerKey, offerType, rank, type Limits, type Offer } from './offers'
 import agentSh from '../../remote/hosted_agent.sh'
 import setupSh from '../../remote/companion.sh'
+import bootpackPy from '../../remote/bootpack.py'
+import { modelFile, packFile } from './machinefiles'
 import watchdogSh from '../../remote/watchdog.sh'
 import portraitPng from '../assets/interviewer.png'
 
@@ -329,7 +331,7 @@ async function rent(request: Request, env: Env, own: boolean, userId: number): P
 
 // ---- the machine talks to the site ----------------------------------------------------------------------------------
 
-const FILES: Record<string, string | ArrayBuffer> = { 'companion.sh': setupSh, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'interviewer.png': portraitPng }
+const FILES: Record<string, string | ArrayBuffer> = { 'companion.sh': setupSh, 'bootpack.py': bootpackPy, 'watchdog.sh': watchdogSh, 'hosted_agent.sh': agentSh, 'interviewer.png': portraitPng }
 
 const machineOf = (request: Request, env: Env): Promise<Rental | null> => rentalByReportKey(env, /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1])
 
@@ -360,6 +362,8 @@ export async function machineRoute(path: string, request: Request, env: Env): Pr
     const kept = await kv(env, 'voice_sample')
     return kept ? new Response(kept, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) : fail(404, 'No such file')
   }
+  if (path.startsWith('pack/')) return packFile(path.slice(5), request, env)
+  if (path.startsWith('model/')) return modelFile(path.slice(6), request, env)
   if (path.startsWith('file/')) {
     const f = FILES[path.slice(5)]
     return f === undefined ? fail(404, 'No such file') : new Response(f, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })
