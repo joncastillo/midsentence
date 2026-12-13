@@ -3854,3 +3854,18 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .tip-cards .tip-card:hover { transform: none; }
 .tip-words { display: grid; gap: 2px; min-width: 0; }
 .tip-words small { font-size: var(--fs-sm); line-height: 1.4; }
+/* How to answer it: a hand of bright cards, one per kind of point, slightly tilted, each with its own drawing. */
+.tip-cards ol { grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 12px; padding: 4px 2px; }
+.tip-cards .tip-card { --k: var(--brand); position: relative; grid-template-columns: auto 1fr; gap: 12px; padding: 12px 14px; border-radius: 14px;
+  border: 0; background: color-mix(in srgb, var(--k) 18%, var(--surface-strong)); box-shadow: inset 0 3px 0 var(--k), var(--shadow-1);
+  transform: rotate(var(--tilt, 0deg)); transition: transform 0.2s ease; }
+.tip-cards .tip-card:hover { transform: rotate(0deg) translateY(-3px); }
+.tip-card.k-bring { --k: var(--good); } .tip-card.k-listen { --k: var(--pairing); } .tip-card.k-avoid { --k: var(--danger); }
+.tip-badge { width: 2.9rem; height: 2.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--k); box-shadow: var(--shadow-1); }
+.tip-badge svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: var(--on-graphic); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.tip-card.k-bring .tip-badge svg { fill: var(--on-graphic); stroke-width: 1.5; }
+.tip-kind { font-style: normal; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--k); }
+.tip-card.k-shape .tip-kind { color: color-mix(in srgb, var(--k) 70%, var(--text)); }
+.tip-words b { font-size: 1.02rem; }
+.tip-words small { color: var(--text); opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .tip-cards .tip-card { transform: none; transition: none; } }

@@ -187,7 +187,8 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   images"; `practice/AdviceVisual.tsx`): the writer also returns `map` (`cleanMap` in `coach.ts`): the answer's core in a
   few words, its 3 to 5 beats in order (title, one-line cue, seconds, a picture) and a headline and picture per advice
   point. The dialog shows a memory map (radial when wide, a winding trail on a phone), a time budget bar, the points as
-  picture cards that open to their sentence, and what the interviewer listens for (`listen_for`, no model); the points and
+  cards under "How to answer it" (since 2026-12-13, user: "concise... fun and graphical": four one-sentence points, each a
+  bright tilted card by `kind`: shape, bring, listen, avoid, with its colour, drawing and label), and what the interviewer listens for (`listen_for`, no model); the points and
   the model answer in words are folded under them. Pictures come from a fixed list (`frontend/src/stickers.json`) painted
   once by `scripts/paint_stickers.py` into `public/art/stickers/` (listed in `stickerList.json`; a number shows where one is
   missing). Advice kept from before has no map (Regenerate draws one). Seen with a made-up map only; never written by a

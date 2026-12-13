@@ -8,7 +8,7 @@ import painted from '../stickerList.json'
  * each with a sticker and a one-line cue), a time budget for the beats, the advice points as picture cards that open to
  * their sentence, and what the interviewer listens for as a checklist.
  */
-export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds?: number; picture: string; part?: string }[]; tips?: { headline: string; picture: string }[] }
+export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds?: number; picture: string; part?: string }[]; tips?: { headline: string; picture: string; kind?: string }[] }
 
 const PAINTED = new Set<string>((painted as { names?: string[] }).names ?? [])
 const ABOUT = (stickerList as { stickers: Record<string, string> }).stickers
@@ -185,23 +185,38 @@ function TimeBudget({ map, target }: { map: AdviceMap; target: [number, number] 
   )
 }
 
-/**
- * The advice points as cards: a number and picture, the short headline, and the whole point under it (user, 2026-12-13:
- * headlines alone, as buttons that opened to the sentence, read like actions to press).
- */
+/** The four kinds of advice point, each its own colour, drawing and label (user, 2026-12-13: "concise... fun and graphical"). */
+const KINDS = {
+  shape: { label: 'The shape', draw: <path d="M6 30h8v-8h8v-8h8V6" />, extra: <circle cx="30" cy="6" r="3" /> },
+  bring: { label: 'Bring this', draw: <path d="M18 4l4.2 8.6 9.4 1.4-6.8 6.6 1.6 9.4L18 25.6 9.6 30l1.6-9.4L4.4 14l9.4-1.4z" /> },
+  listen: { label: 'They listen for', draw: <path d="M22 8a10 10 0 0 0-14 9c0 5 4 5 4 10a4 4 0 0 0 8 0M28 6a14 14 0 0 1 0 22M24.5 10a8 8 0 0 1 0 14" /> },
+  avoid: { label: 'Skip this', draw: <path d="M8 8l20 20M28 8L8 28" />, extra: <circle cx="18" cy="18" r="14" /> },
+} as const
+type TipKind = keyof typeof KINDS
+const ORDER: TipKind[] = ['shape', 'bring', 'listen', 'avoid'] // the order the writer was asked for, for advice kept from before
+
+/** The advice points as bright cards, one per kind: a drawing, a label, the headline and the one-line point. */
 function TipCards({ map, advice }: { map: AdviceMap; advice: string[] }) {
   if (!advice.length) return null
   const tips = map.tips ?? []
   return (
-    <section className="tip-cards" aria-label="Tips">
-      <span className="listen-head">Tips</span>
+    <section className="tip-cards" aria-label="How to answer it">
+      <span className="listen-head">How to answer it</span>
       <ol>
         {advice.map((text, i) => {
           const t = tips[i]
+          const kind: TipKind = (t?.kind && t.kind in KINDS ? t.kind : ORDER[i] ?? 'bring') as TipKind
+          const k = KINDS[kind]
           return (
-            <li key={i} className="tip-card">
-              <Sticker name={t?.picture ?? ''} n={i + 1} size="sm" />
+            <li key={i} className={`tip-card k-${kind}`} style={{ ['--tilt' as string]: `${i % 2 ? 1 : -1}deg` }}>
+              <span className="tip-badge" aria-hidden="true">
+                <svg viewBox="0 0 36 36">
+                  {k.draw}
+                  {'extra' in k && k.extra}
+                </svg>
+              </span>
               <span className="tip-words">
+                <i className="tip-kind">{k.label}</i>
                 {t?.headline && <b>{t.headline}</b>}
                 <small>{text}</small>
               </span>

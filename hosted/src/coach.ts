@@ -249,12 +249,13 @@ Return JSON with exactly these keys:
  * they gave (resume, job description, their projects, their notes about this interview). Hosted only.
  */
 /** The memory map drawn above the advice (user, 2026-12-13): the answer's core, then its beats in order, each with a picture. */
-export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string; part?: string }[]; tips: { headline: string; picture: string }[] }
+export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string; part?: string }[]; tips: { headline: string; picture: string; kind?: string }[] }
 export const STICKER_NAMES = Object.keys(stickers.stickers)
 const pictureOf = (v: unknown) => (STICKER_NAMES.includes(String(v)) ? String(v) : 'star')
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
 /** A map as the writer gave it, trimmed; an unknown picture becomes the star; null when it is not usable. */
 const STAR_PARTS = ['situation', 'task', 'action', 'result']
+const TIP_KINDS = ['shape', 'bring', 'listen', 'avoid']
 export function cleanMap(raw: unknown): AdviceMap | null {
   const m = raw as { center?: unknown; steps?: unknown; tips?: unknown } | null
   if (!m || typeof m !== 'object') return null
@@ -270,8 +271,8 @@ export function cleanMap(raw: unknown): AdviceMap | null {
     .filter((x) => x.title)
     .slice(0, 6)
   const tips = (Array.isArray(m.tips) ? m.tips : [])
-    .map((x) => x as { headline?: unknown; picture?: unknown })
-    .map((x) => ({ headline: clip(x.headline, 48), picture: pictureOf(x.picture) }))
+    .map((x) => x as { headline?: unknown; picture?: unknown; kind?: unknown })
+    .map((x) => ({ headline: clip(x.headline, 48), picture: pictureOf(x.picture), ...(TIP_KINDS.includes(x.kind as string) ? { kind: x.kind as string } : {}) }))
     .slice(0, 5)
   const center = clip(m.center, 60)
   return center && steps.length >= 2 ? { center, steps, tips } : null
@@ -304,9 +305,10 @@ When one of the candidate's own stories fits this question, build the advice and
 in the structure the question needs; keep its facts as they told them and add none.
 
 Write two things.
-1. "advice": three to five short points on how to answer this question well: the structure to use, which of this
-   candidate's own stories, experiences or projects to draw on (name them), what this employer is likely listening for, and one
-   mistake to avoid. Each point one or two sentences, addressed to the candidate as "you".
+1. "advice": four short points on how to answer this question well, in this order: the structure to use, which of this
+   candidate's own stories, experiences or projects to draw on (name them), what this employer is likely listening for, and
+   one mistake to avoid. Each point ONE short sentence of at most 16 words, addressed to the candidate as "you", concrete
+   and specific to this candidate (no generic advice).
 2. "ideal": a model answer in the first person, as this candidate would say it aloud, inside the length above. Use only
    facts found in the resume, the stories, the projects and the additional context: never invent an employer, a number, a result or a
    date. Where a strong answer needs a detail that is not given, write it in square brackets for the candidate to fill
@@ -324,9 +326,10 @@ Write two things.
    "picture" chosen from this list: ${STICKER_NAMES.join(', ')}, and a "part": for a STAR answer, which of "situation",
    "task", "action", "result" the beat belongs to (every part used at least once, in that order: four to six beats, two
    for Action when it is long); for any other answer, "". "tips": one for each advice point, in the same order,
-   each a "headline" of at most five words that sums that point up, and a "picture" from the same list.
+   each a "headline" of at most five words that sums that point up, a "picture" from the same list, and a "kind": "shape"
+   (the structure), "bring" (what to draw on), "listen" (what they listen for) or "avoid" (the mistake).
 
-Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps": [{"title": "...", "cue": "...", "seconds": 20, "picture": "...", "part": "situation"}], "tips": [{"headline": "...", "picture": "..."}]}}`
+Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps": [{"title": "...", "cue": "...", "seconds": 20, "picture": "...", "part": "situation"}], "tips": [{"headline": "...", "picture": "...", "kind": "shape"}]}}`
   const { data, neurons } = await chat(ai, 'You are an interview coach preparing a candidate for one question. You are specific and honest. Reply with one JSON object and nothing else.', user, 0.5, 1700, {
     type: 'object',
     properties: {
@@ -337,7 +340,7 @@ Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps
         properties: {
           center: { type: 'string' },
           steps: { type: 'array', minItems: 3, maxItems: 6, items: { type: 'object', properties: { title: { type: 'string' }, cue: { type: 'string' }, seconds: { type: 'integer' }, picture: { type: 'string', enum: STICKER_NAMES }, part: { type: 'string', enum: ['situation', 'task', 'action', 'result', ''] } }, required: ['title', 'cue', 'seconds', 'picture', 'part'] } },
-          tips: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { headline: { type: 'string' }, picture: { type: 'string', enum: STICKER_NAMES } }, required: ['headline', 'picture'] } },
+          tips: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { headline: { type: 'string' }, picture: { type: 'string', enum: STICKER_NAMES }, kind: { type: 'string', enum: TIP_KINDS } }, required: ['headline', 'picture', 'kind'] } },
         },
         required: ['center', 'steps', 'tips'],
       },
