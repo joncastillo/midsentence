@@ -407,7 +407,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
   lock it). The page keeps it in memory only. A member's own key is stored sealed (AES-GCM, `own_key` in
   `midsentence_rentals`) only while their machine exists, so the cron can destroy it; the site key must never stand in
   for it (`vastKeyOf`). Limits stay the administrator's. The renter or the administrator can destroy.
-- Rent is disabled while the companion's face is connected; Connect is disabled only while this device's own machine is still setting up.
+- Renting leaves the PC's face loaded (user, 2026-12-13: each job has its own machine); Connect is disabled only while this device's own machine is still setting up.
 - Accounts: shared `users` table, anyone may join (the user removed the invite code 2026-12-11, and its
   code and local copy 2026-12-12; the PC app's accounts are local or closed; the Worker secret `INVITE_CODE` is unused), first member is the administrator, cookie
   `midsentence_session`.
