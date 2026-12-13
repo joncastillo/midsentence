@@ -6,6 +6,7 @@ import { SplatMaker } from './SplatMaker'
 import { Modal } from '../Modal'
 import { TalkingSplat } from '../splat/TalkingSplat'
 import { splatApi, splatUrl, type SplatProject } from '../splat/splatApi'
+import { setSplatChoice, useSplatChoice } from '../splat/interviewerSplat'
 
 /** A trained splat head, shown among the faces with a Splat pill (user, 2026-12-13). */
 type SplatFace = { key: string; project: string; n: number; avatar: string; previews: string; psnr?: number; made?: number }
@@ -285,6 +286,8 @@ export function InterviewerScreen() {
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState<'create' | 'use' | null>(null)
   const [splats, setSplats] = useState<SplatFace[]>([])
+  const splatInUse = useSplatChoice() // a splat head chosen as the interviewer (on this device)
+  const splatKey = splatInUse ? `splat:${splatInUse.project}/${splatInUse.n}` : null
   const [talking, setTalking] = useState<{ face: SplatFace; limits: Record<string, number> | null } | null>(null)
   useEffect(() => {
     loadSplats().then(setSplats, () => setSplats([]))
@@ -432,7 +435,7 @@ export function InterviewerScreen() {
       items={[
         {
           id: 'face',
-          label: 'Face',
+          label: 'Generate (Flash)', // user, 2026-12-13: parts are Generate (Flash), Generate (Splat), Voice, Selection
           node: (
       <section className="panel face-maker">
         <div className="face-now">
@@ -486,9 +489,9 @@ export function InterviewerScreen() {
       </section>
           ),
         },
-        { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
         // A Gaussian-splat head trained from generated clips (user, 2026-12-13), and a talking demo of each one.
-        { id: 'splat', label: 'Splat head', node: <SplatMaker /> },
+        { id: 'splat', label: 'Generate (Splat)', node: <SplatMaker /> },
+        { id: 'voice', label: 'Voice', node: <VoicePicker face={inUse} changed={() => void loadHistory().catch(() => undefined)} /> },
         {
           id: 'faces',
           label: 'Selection', // was Faces; the last part (user, 2026-12-13)
@@ -500,7 +503,7 @@ export function InterviewerScreen() {
             <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
               <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
               <KindPill kind="flash" />
-              <span className="face-cap">Default{inUse === DEFAULT ? ' | in use' : ''}</span>
+              <span className="face-cap">Default{inUse === DEFAULT && !splatKey ? ' | in use' : ''}</span>
               <span className="face-voice">{defaultVoice ?? 'Emma'}</span>
             </button>
             {made.map((m) => (
@@ -518,7 +521,7 @@ export function InterviewerScreen() {
                 <KindPill kind="flash" />
                 <span className="face-cap">
                   {new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-                  {inUse === m.id ? ' | in use' : ''}
+                  {inUse === m.id && !splatKey ? ' | in use' : ''}
                 </span>
                 <span className="face-voice">{m.voice ?? 'Emma'}</span>
               </button>
@@ -530,6 +533,7 @@ export function InterviewerScreen() {
                 <span className="face-cap">
                   Round {f.n}
                   {f.psnr ? ` | ${f.psnr.toFixed(1)} dB` : ''}
+                  {splatKey === `splat:${f.key}` ? ' | in use' : ''}
                 </span>
                 <span className="face-voice">{f.project}</span>
               </button>
@@ -541,6 +545,21 @@ export function InterviewerScreen() {
             <>
               <button
                 className="primary"
+                disabled={splatKey === picked}
+                onClick={() => {
+                  const face = splats.find((f) => `splat:${f.key}` === picked)
+                  if (!face) return
+                  void splatApi<Record<string, number>>(`api/project/${face.project}/limits/${face.n}`)
+                    .catch(() => null)
+                    .then((limits) => {
+                      setSplatChoice({ project: face.project, n: face.n, avatar: face.avatar, limits })
+                      setNote('This splat head is the interviewer on this device now. It speaks with its own voice (Kokoro on the companion that trains splats).')
+                    })
+                }}
+              >
+                {splatKey === picked ? 'This splat is the interviewer' : 'Use this splat as the interviewer'}
+              </button>{' '}
+              <button
                 onClick={() => {
                   const face = splats.find((f) => `splat:${f.key}` === picked)
                   if (face) void splatApi<Record<string, number>>(`api/project/${face.project}/limits/${face.n}`).catch(() => null).then((limits) => setTalking({ face, limits }))
@@ -548,10 +567,10 @@ export function InterviewerScreen() {
               >
                 Talk with it
               </button>
-              <p className="muted small-text">The interviewer cannot be a splat head yet: it can talk here, and training is in Splat head.</p>
+              <p className="muted small-text">Practice questions show the splat and it speaks them. The Interview tab still uses the drawn face.</p>
             </>
           ) : (
-          <button className="primary" disabled={busy !== null || !picked || picked === inUse} onClick={() => void use()}>
+          <button className="primary" disabled={busy !== null || !picked || (picked === inUse && !splatKey)} onClick={() => (setSplatChoice(null), void use())}>
             {busy === 'use' ? 'Setting...' : picked === DEFAULT ? 'Use the default face' : 'Use the selected face'}
           </button>
           )}{' '}

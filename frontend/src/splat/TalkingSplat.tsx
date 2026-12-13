@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { IctModel } from './lsplat/ict'
 import { SplatHead } from './lsplat/splatHead'
 import { splatApi, splatBytes } from './splatApi'
+import type { SplatSpeaker } from './interviewerSplat'
 
 // A trained splat head speaking interview lines (user, 2026-12-13: "demo midsentence using this avatar", "including this
 // demo" inside MidSentence). The companion makes each line (Kokoro, then wav2arkit for the face weights, 30 a second);
@@ -38,7 +39,22 @@ function toIct(names: string[], ictNames: readonly string[]): number[][] {
   })
 }
 
-export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Record<string, number> | null }) {
+/** Long text in pieces the companion takes (600 characters at most): whole sentences, up to about 300 characters each. */
+function pieces(text: string): string[] {
+  const out: string[] = []
+  for (const s of text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*\s*/g) ?? []) {
+    const last = out.at(-1)
+    if (last !== undefined && last.length + s.length <= 300) out[out.length - 1] = last + s
+    else out.push(s.slice(0, 590))
+  }
+  return out.map((p) => p.trim()).filter(Boolean)
+}
+
+/**
+ * The talking splat. `bare`: only the head (the question screen, where it is the interviewer); it then hands a speaker
+ * to `onSpeaker` once loaded, and null when it goes.
+ */
+export function TalkingSplat({ avatar, limits, bare, onSpeaker }: { avatar: string; limits: Record<string, number> | null; bare?: boolean; onSpeaker?: (s: SplatSpeaker | null) => void }) {
   const stage = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [error, setError] = useState('')
@@ -157,6 +173,29 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
         renderer.render(scene, camera)
       })
       setState('ready')
+      if (onSpeaker) {
+        // Each piece is made on the companion while the one before it plays; hush() drops whatever is still coming.
+        let token = 0
+        onSpeaker({
+          async say(text) {
+            const mine = ++token
+            const parts = pieces(text)
+            let next = parts.length ? splatApi<Line>('say', { text: parts[0] }) : null
+            for (let i = 0; i < parts.length && next; i++) {
+              const line = await next
+              next = i + 1 < parts.length ? splatApi<Line>('say', { text: parts[i + 1] }) : null
+              next?.catch(() => undefined)
+              if (mine !== token) return
+              await talk.current?.say(line)
+              if (mine !== token) return
+            }
+          },
+          hush() {
+            token++
+            talk.current?.hush()
+          },
+        })
+      }
     })().catch((e: Error) => {
       if (gone) return
       setError(e.message)
@@ -164,6 +203,7 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
     })
     return () => {
       gone = true
+      onSpeaker?.(null)
       watch?.disconnect()
       talk.current?.hush()
       talk.current = null
@@ -173,7 +213,7 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
       head?.dispose()
       void audio?.close()
     }
-  }, [avatar, limits])
+  }, [avatar, limits, onSpeaker])
 
   const say = async (words: string) => {
     if (!talk.current || !words.trim()) return
@@ -191,6 +231,13 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
     }
   }
 
+  if (bare)
+    return (
+      <div className="talking-stage bare" ref={stage} title={state === 'failed' ? error : undefined}>
+        {state === 'loading' && <p className="talking-note muted">Loading the splat...</p>}
+        {state === 'failed' && <p className="talking-note muted">The splat did not load: {error}</p>}
+      </div>
+    )
   return (
     <div className="talking-splat">
       <div className="talking-stage" ref={stage}>

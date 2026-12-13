@@ -8,6 +8,8 @@ import { Icon } from '../Icons'
 import { artUrl, useDark } from '../Art'
 import { duplexText, useCompanion } from '../interview/companion'
 import { NeuralInterviewer } from '../interview/NeuralInterviewer'
+import { TalkingSplat } from '../splat/TalkingSplat'
+import { setSplatSpeaker, splatSpeaker, useSplatChoice } from '../splat/interviewerSplat'
 import { practiceApi, type AttemptResult, type FollowTurn, type FollowUp, type Group, type ModelsInfo, type Question, type Section, type TimedWord } from './practiceApi'
 import { AdviceChat } from './AdviceChat'
 import { Marquee } from '../Marquee'
@@ -422,6 +424,8 @@ export function Drill({
   // Her animated face and own voice, when the companion is connected from the header (the hosted address only).
   const link = useCompanion()
   const moving = browserVoice ? link.face : null
+  const chosenSplat = useSplatChoice()
+  const splatFace = browserVoice ? chosenSplat : null // a trained splat head chosen as the interviewer (Selection)
   const movingNow = useRef(moving)
   movingNow.current = moving
   // Live voice (user, 2026-12-12): the full-duplex model on the companion, offered only where the card holds it beside her
@@ -474,6 +478,7 @@ export function Drill({
   }
   const hush = () => {
     stopSpeaking()
+    splatSpeaker()?.hush()
     movingNow.current?.hush()
     duplex.current?.cancel()
   }
@@ -488,6 +493,14 @@ export function Drill({
   /** She says it aloud. Resolves when she has finished, as nearly as can be known. */
   const say = async (text: string): Promise<void> => {
     if (duplex.current) return duplex.current.say(text)
+    const splat = splatSpeaker()
+    if (splat) {
+      try {
+        return await splat.say(text) // the splat speaks its own lines (Kokoro on the companion), its mouth moving with them
+      } catch {
+        /* the companion did not make the line: the usual voices say it */
+      }
+    }
     if (movingNow.current) return movingNow.current.say(text)
     if (browserVoice) return speak(text)
     try {
@@ -1152,7 +1165,11 @@ export function Drill({
             )}
           </div>
           <div className="drill-stage" aria-label="The interviewer" ref={stageRef}>
-            {browserVoice ? (
+            {splatFace ? (
+              <div className="stream neural stage-splat">
+                <TalkingSplat bare avatar={splatFace.avatar} limits={splatFace.limits} onSpeaker={setSplatSpeaker} />
+              </div>
+            ) : browserVoice ? (
               <>
                 {/* Her still picture stays underneath; her moving face fades in over it and out again (user, 2026-12-11). */}
                 <div className="stream neural stage-still">

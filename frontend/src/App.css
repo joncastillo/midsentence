@@ -4080,3 +4080,6 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .fv-post-bar { height: 0.5rem; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
 .fv-post-bar i { display: block; height: 100%; background: var(--good); }
 .fv-post-row.improve .fv-post-bar i { background: var(--warn); }
+/* A splat head as the interviewer on the question screen (user, 2026-12-13). */
+.stage-splat { position: relative; overflow: hidden; background: var(--stage); }
+.talking-stage.bare { position: absolute; inset: 0; height: auto; border-radius: inherit; }
