@@ -185,24 +185,31 @@ function TimeBudget({ map, target }: { map: AdviceMap; target: [number, number] 
   )
 }
 
-/** The advice points as picture cards; a tap opens the full sentence. */
+/**
+ * The advice points as cards: a number and picture, the short headline, and the whole point under it (user, 2026-12-13:
+ * headlines alone, as buttons that opened to the sentence, read like actions to press).
+ */
 function TipCards({ map, advice }: { map: AdviceMap; advice: string[] }) {
-  const [open, setOpen] = useState<number | null>(null)
-  const tips = map.tips?.length ? map.tips : null
-  if (!tips) return null
+  if (!advice.length) return null
+  const tips = map.tips ?? []
   return (
-    <div className="tip-cards">
-      {advice.map((text, i) => {
-        const t = tips[i] ?? { headline: text.split(/[.:;]/)[0].slice(0, 40), picture: 'star' }
-        return (
-          <button key={i} type="button" className={`tip-card${open === i ? ' open' : ''}`} aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
-            <Sticker name={t.picture} size="md" />
-            <b>{t.headline}</b>
-            {open === i && <small>{text}</small>}
-          </button>
-        )
-      })}
-    </div>
+    <section className="tip-cards" aria-label="Tips">
+      <span className="listen-head">Tips</span>
+      <ol>
+        {advice.map((text, i) => {
+          const t = tips[i]
+          return (
+            <li key={i} className="tip-card">
+              <Sticker name={t?.picture ?? ''} n={i + 1} size="sm" />
+              <span className="tip-words">
+                {t?.headline && <b>{t.headline}</b>}
+                <small>{text}</small>
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 
