@@ -316,6 +316,12 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   default face with Megan's voice, and an Indian face (`07d7b2a7c417`) with "indian Lady Voice". `portrait.seed` puts them
   in place at start where missing (a fresh install gets both); they are labelled Built in, never deleted or pruned, and a
   voice chosen for them since is kept. The voices are Fish ids only.
+  **Names, export, import** (user, 2026-12-13): each face can be named (Selection: the box under the faces; `<id>.name`
+  beside the picture, the default's `default.name`; `/face/name`), exported as one `.face.json` (picture, name,
+  description, tied Fish voice; `/face/export?id=`) and imported as a new face (`/face/import`, PNG only, 12 MB). PC only:
+  the site's copies of the faces carry no name. Unit-tested; never clicked in a page.
+  **GPU busy while drawing**: `/health` says `drawing_faces`; when the face falls behind during a draw the page says the
+  drawing holds the card (`GPU_DRAWING`), not another program.
   **Before an interview** (user, 2026-12-13: "evict unused models so it works in full"): Practice's Start and the
   Interview's start call the companion's `/prepare` (`make_room` in `companion.py`, also before the face loads): an idle
   ComfyUI unloads (one still drawing is left and named), Ollama unloads its models, a running splat training is paused;

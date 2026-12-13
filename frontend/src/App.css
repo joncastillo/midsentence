@@ -3856,3 +3856,6 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .face-look label:first-child { flex-direction: column; align-items: start; gap: 0.2rem; }
 /* Practise this question, in Progress (SavedScreen.tsx; user, 2026-12-13). */
 .practise-again { justify-self: start; margin: var(--space-2) 0; }
+/* A face's name, Export and Import (InterviewerScreen.tsx; user, 2026-12-13). */
+.face-name { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); }
+.face-name input { flex: 1 1 12rem; min-width: 0; }

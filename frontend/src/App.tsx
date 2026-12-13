@@ -6,7 +6,7 @@ import { api, type AppConfig, type Health, type RentalStatus } from './api'
 import { authApi, SignIn, type User } from './auth/SignIn'
 import { CompanionGuide } from './CompanionGuide'
 import { CompanionBox } from './CompanionBox'
-import { DEVICE_BUSY, GPU_BUSY, gpuBusyRented, useCompanion } from './interview/companion'
+import { DEVICE_BUSY, GPU_BUSY, GPU_DRAWING, gpuBusyRented, useCompanion } from './interview/companion'
 import { Icon, Logo, type IconName } from './Icons'
 import { InterviewScreen } from './interview/InterviewScreen'
 import { InterviewerScreen } from './interviewer/InterviewerScreen'
@@ -204,7 +204,7 @@ export default function App() {
           <h2 className="page-title">{screen === "Practice" || screen === "Custom" ? TAB[screen].label : screen}</h2>
           {companion.face && companion.slow && (
             <p className="notice gpu-busy" role="alert">
-              {companion.slowHere ? DEVICE_BUSY : companion.where === 'vast' ? gpuBusyRented(!!companion.duplex && companion.duplex.chosen !== 'none' && !companion.duplex.running && !/^failed/.test(companion.duplex.stage ?? ''), !!companion.duplex?.running) : GPU_BUSY}
+              {companion.slowHere ? DEVICE_BUSY : companion.where === 'vast' ? gpuBusyRented(!!companion.duplex && companion.duplex.chosen !== 'none' && !companion.duplex.running && !/^failed/.test(companion.duplex.stage ?? ''), !!companion.duplex?.running) : companion.drawing ? GPU_DRAWING : GPU_BUSY}
             </p>
           )}
           {error && (

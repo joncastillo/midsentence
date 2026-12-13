@@ -53,7 +53,7 @@ function drawNote(p: DrawProgress | null, n: number): string {
   return which
 }
 
-type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string; built_in?: boolean }
+type Made = { id: string; description: string; made: number; current: boolean; voice?: string | null; src?: string; built_in?: boolean; name?: string }
 const DEFAULT = 'default' // the built-in portrait, always offered first
 
 async function companion<T>(path: string, body?: unknown): Promise<T> {
@@ -320,6 +320,11 @@ export function InterviewerScreen() {
   const [error, setError] = useState<string | null>(null)
   const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
   const [defaultVoice, setDefaultVoice] = useState<string | null>(null)
+  // Names, export and import (user, 2026-12-13: "names for interview faces (modifiable, exportable) there should be an
+  // import button too"). Kept on the PC beside each picture; an exported face is one .face.json file.
+  const [defaultName, setDefaultName] = useState('')
+  const [nameDraft, setNameDraft] = useState('')
+  const importer = useRef<HTMLInputElement>(null)
 
   // The faces are also kept on the site (user, 2026-12-11): away from the PC, or while its companion is not running, the
   // tab shows the site's copies; choosing one there changes her still picture only.
@@ -348,10 +353,11 @@ export function InterviewerScreen() {
 
   // Everything drawn before and still kept on the PC, newest first. The pictures arrive one by one.
   const loadHistory = async () => {
-    const h = await companion<{ made: Made[]; custom: boolean; default_voice?: string | null }>('/face/history')
+    const h = await companion<{ made: Made[]; custom: boolean; default_voice?: string | null; default_name?: string }>('/face/history')
     setFromSite(false)
     setCustom(h.custom)
     setDefaultVoice(h.default_voice ?? null)
+    setDefaultName(h.default_name ?? '')
     setMade((old) => h.made.map((m) => ({ ...m, src: old.find((o) => o.id === m.id)?.src })))
     for (const m of h.made) {
       const r = await fetch(`${HERE}/face/made/${m.id}`).catch(() => null)
@@ -427,6 +433,39 @@ export function InterviewerScreen() {
     })
   const inUse = custom === false ? DEFAULT : (made.find((m) => m.current)?.id ?? null)
   const [sure, setSure] = useState<string | null>(null) // the picture whose Delete was pressed once
+  const nameOf = (id: string | null) => (id === DEFAULT ? defaultName : (made.find((m) => m.id === id)?.name ?? ''))
+  useEffect(() => setNameDraft(nameOf(picked)), [picked, defaultName, made]) // eslint-disable-line react-hooks/exhaustive-deps
+  const faceId = (id: string | null) => (id === DEFAULT ? '' : (id ?? ''))
+  const saveName = () =>
+    run('use', async () => {
+      await companion('/face/name', { id: faceId(picked), name: nameDraft })
+      await loadHistory()
+      return nameDraft.trim() ? `Named "${nameDraft.trim()}".` : 'Name cleared.'
+    })
+  const exportFace = () =>
+    run('use', async () => {
+      const r = await fetch(`${HERE}/face/export?id=${faceId(picked)}`)
+      if (!r.ok) throw new Error(r.status === 404 ? 'The companion running on this PC is an older version. Start it again (make companion).' : 'The companion could not export that face.')
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(await r.blob())
+      a.download = `${(nameOf(picked) || 'interviewer').replace(/[^\w -]+/g, '').trim() || 'interviewer'}.face.json`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      return 'Exported: the picture, its name, its description and its voice in one file.'
+    })
+  const importFace = (file: File) =>
+    run('use', async () => {
+      let data: unknown
+      try {
+        data = JSON.parse(await file.text())
+      } catch {
+        throw new Error('That file is not an exported face.')
+      }
+      const d = await companion<{ imported: string }>('/face/import', data)
+      await loadHistory()
+      setPicked(d.imported)
+      return 'Imported. Press Use the selected face to make it the interviewer.'
+    })
   const remove = () =>
     run('use', async () => {
       if (fromSite) throw new Error('Delete it on the PC with the companion running: the picture itself is kept there.')
@@ -532,7 +571,7 @@ export function InterviewerScreen() {
             <button className={`face-pick ${picked === DEFAULT ? 'on' : ''}`} aria-pressed={picked === DEFAULT} onClick={() => setPicked(DEFAULT)}>
               <img src="/interviewer.jpg" alt="The default face" width={768} height={768} />
               <KindPill kind="flash" />
-              <span className="face-cap">Default{inUse === DEFAULT && !splatKey ? ' | in use' : ''}</span>
+              <span className="face-cap">{defaultName || 'Default'}{inUse === DEFAULT && !splatKey ? ' | in use' : ''}</span>
               <span className="face-voice">{defaultVoice ?? 'Emma'}</span>
             </button>
             {made.map((m) => (
@@ -549,7 +588,7 @@ export function InterviewerScreen() {
                 {m.src ? <img src={m.src} alt={m.description || 'A drawn portrait'} width={1024} height={1024} /> : <span className="face-wait" />}
                 <KindPill kind="flash" />
                 <span className="face-cap">
-                  {m.built_in ? 'Built in' : new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                  {m.name || (m.built_in ? 'Built in' : new Date(m.made * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}
                   {inUse === m.id && !splatKey ? ' | in use' : ''}
                 </span>
                 <span className="face-voice">{m.voice ?? 'Emma'}</span>
@@ -607,6 +646,42 @@ export function InterviewerScreen() {
             <button disabled={busy !== null} onClick={() => (sure === picked ? void remove() : setSure(picked))} onBlur={() => setSure(null)}>
               {sure === picked ? (picked === inUse ? 'Delete it? The interviewer keeps this face' : 'Delete it? This cannot be undone') : 'Delete the selected picture'}
             </button>
+          )}
+          {!fromSite && custom !== null && (
+            <div className="face-name">
+              {picked && !picked.startsWith('splat:') && (
+                <>
+                  <input
+                    aria-label="Name of the selected face"
+                    placeholder="Name this face"
+                    maxLength={60}
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && nameDraft !== nameOf(picked) && void saveName()}
+                  />
+                  <button disabled={busy !== null || nameDraft === nameOf(picked)} onClick={() => void saveName()}>
+                    Save name
+                  </button>
+                  <button disabled={busy !== null} title="One file with the picture, its name, its description and its voice" onClick={() => void exportFace()}>
+                    Export
+                  </button>
+                </>
+              )}
+              <button disabled={busy !== null} title="Add a face exported from MidSentence (.face.json)" onClick={() => importer.current?.click()}>
+                Import
+              </button>
+              <input
+                ref={importer}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void importFace(f)
+                }}
+              />
+            </div>
           )}
           {error && <p className="error" role="alert">{error}</p>}
           {note && <p className="notice" role="status">{note}</p>}

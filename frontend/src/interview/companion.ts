@@ -24,7 +24,7 @@ export const AWAY = '/api/companion' // the same companion, asked through the si
 export const bridge = { base: HERE }
 export const faceSocket = () => (bridge.base === AWAY ? `${location.origin.replace(/^http/, 'ws')}/ws/companion/face` : `${bridge.base.replace('http', 'ws')}/face`)
 export type Duplex = { chosen?: string; running?: boolean; stage?: string }
-export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site'; duplex?: Duplex; voice?: CompanionVoice }
+export type BridgeHealth = { ok?: boolean; model?: string | null; models?: string[]; face?: object; where?: 'pc' | 'vast'; replies?: 'claude' | 'site'; duplex?: Duplex; voice?: CompanionVoice; drawing_faces?: number }
 /** The voice the companion speaks with when no face is loaded (`/speak`): a clone of the chosen Fish voice, or Emma. */
 export type CompanionVoice = { name: string; cloned: boolean; clone?: string }
 
@@ -66,6 +66,9 @@ export type CompanionFace = {
   close(unload?: boolean): void
 }
 
+/** Her face falls behind on the PC while the companion itself is drawing new faces in ComfyUI (user, 2026-12-13: the
+ * other-program wording showed while only the drawing used the card). */
+export const GPU_DRAWING = "GPU busy: new faces are being drawn on the PC's graphics card, so the interviewer's face and voice cannot keep up until the drawing finishes. It passes by itself; press Disconnect to carry on with this device's voice and the still picture meanwhile."
 /** Her face falls behind on the PC: another program is using its graphics card. */
 export const GPU_BUSY = "GPU busy: another program is using the PC's graphics card, so the interviewer's face and voice cannot keep up. Stop the other program (ComfyUI, a game, another model), or press Disconnect to carry on with this device's voice and the still picture."
 /** The same on a rented machine (user, 2026-12-12: the PC's wording showed there): nothing of the person's to stop. */
@@ -212,11 +215,12 @@ export type Link = {
   waking: boolean
   slow: boolean // her face is connected but far behind: the graphics card is busy with something else
   slowHere: boolean // ...and this device's own page was running late when that was judged
+  drawing: boolean // ...and the companion was drawing faces then (GPU_DRAWING)
   note: string | null // why the last try failed, in words for the person
   duplex: Duplex | null // the full-duplex voice model on the companion (a rented machine only): which, and whether it is running
   voice: CompanionVoice | null // its own voice without the face (older companions have none)
 }
-let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, slowHere: false, note: null, duplex: null, voice: null }
+let link: Link = { found: false, model: null, models: [], hasFace: false, where: null, face: null, waking: false, slow: false, slowHere: false, drawing: false, note: null, duplex: null, voice: null }
 const watchers = new Set<() => void>()
 const set = (next: Partial<Link>) => {
   link = { ...link, ...next }
@@ -312,7 +316,11 @@ export function wakeFace(): Promise<CompanionFace | null> {
       // device still wants her (user, 2026-12-12: no face and no voice after a restart until Connect was pressed).
       if (!why) reconnectSoon()
     },
-    (slow) => set({ slow, slowHere: slow && deviceBusy() }),
+    (slow) => {
+      set({ slow, slowHere: slow && deviceBusy(), drawing: false })
+      // Is it the companion's own drawing that holds the card? Asked once each time the face falls behind.
+      if (slow) void bridgeHealth(3000).then((h) => link.slow && set({ drawing: (h.drawing_faces ?? 0) > 0 })).catch(() => {})
+    },
   )
     .then((face) => {
       set({ face, waking: false })

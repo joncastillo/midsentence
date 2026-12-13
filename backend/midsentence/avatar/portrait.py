@@ -247,8 +247,23 @@ def _listen(client: str, job: list[str], stop: threading.Event) -> None:
         log.debug("portrait: progress socket ended: %s", type(e).__name__)
 
 
+_drawing = [0]   # portraits being drawn now: /health says so, and the page names the drawing as what holds the card
+
+
+def drawing() -> int:
+    return _drawing[0]
+
+
 def create(description: str, folder: Path, wait_s: float = 600, look: dict | None = None) -> tuple[str, Path]:
     """Asks ComfyUI for one portrait and saves it as a candidate. Returns (id, file). Waits behind whatever is queued there."""
+    _drawing[0] += 1
+    try:
+        return _create_one(description, folder, wait_s, look)
+    finally:
+        _drawing[0] -= 1
+
+
+def _create_one(description: str, folder: Path, wait_s: float, look: dict | None) -> tuple[str, Path]:
     folder.mkdir(parents=True, exist_ok=True)
     seed = secrets.randbelow(2**31)
     raw = _have_raw()
@@ -295,6 +310,7 @@ def _create(description: str, folder: Path, wait_s: float, seed: int, raw: bool,
             old.unlink(missing_ok=True)
             old.with_suffix(".txt").unlink(missing_ok=True)
             old.with_suffix(".voice.json").unlink(missing_ok=True)   # the voice tied to that face (companion.py)
+            old.with_suffix(".name").unlink(missing_ok=True)
         return name, path
     raise PortraitError("ComfyUI did not finish in time: it may be busy with other pictures. Try again.")
 
@@ -311,6 +327,7 @@ def forget(folder: Path, name: str) -> None:
         raise PortraitError("This is a built-in interviewer: it cannot be deleted.")
     png = candidate(folder, name)
     png.with_suffix(".txt").unlink(missing_ok=True)
+    png.with_suffix(".name").unlink(missing_ok=True)
     png.unlink()
 
 
@@ -332,8 +349,76 @@ def history(folder: Path, custom: Path) -> list[dict]:
             "made": int(png.stat().st_mtime),
             "current": custom.exists() and filecmp.cmp(png, custom, shallow=False),
             "built_in": png.stem in BUILT_IN_IDS,
+            "name": name_of(folder, png.stem),
         })
     return made
+
+
+# ---- Names, export and import (user, 2026-12-13: "names for interview faces (modifiable, exportable) there should be an
+# import button too"). A name is kept beside the picture (<id>.name; the default face's in default.name in the folder
+# above). An exported face is one JSON file: the picture, its name, what was asked for and the voice tied to it.
+EXPORT_KIND = "midsentence-face"
+MAX_NAME = 60
+MAX_PICTURE = 12 * 1024 * 1024
+
+
+def _name_file(folder: Path, face: str) -> Path:
+    return folder.parent / "default.name" if not face else folder / f"{face}.name"
+
+
+def name_of(folder: Path, face: str) -> str:
+    f = _name_file(folder, face)
+    if f.exists():
+        return f.read_text(encoding="utf-8").strip()
+    return next((b["name"] for b in BUILT_IN if b["id"] == face), "Default" if not face else "")
+
+
+def rename(folder: Path, face: str, name: str) -> None:
+    if face and not (folder / f"{face}.png").exists():
+        raise PortraitError("That picture is no longer kept.")
+    name = " ".join(name.split())[:MAX_NAME]
+    f = _name_file(folder, face)
+    if name:
+        f.write_text(name, encoding="utf-8")
+    else:
+        f.unlink(missing_ok=True)
+
+
+def export(folder: Path, original: Path, face: str, voice: dict | None) -> dict:
+    """One face as a JSON-ready dict: kind, name, description, voice (Fish id and title, or null), png (base64)."""
+    import base64
+
+    png = original if not face else candidate(folder, face)
+    note = png.with_suffix(".txt") if face else None
+    return {"kind": EXPORT_KIND, "version": 1, "name": name_of(folder, face),
+            "description": note.read_text(encoding="utf-8") if note and note.exists() else "",
+            "voice": voice, "png": base64.b64encode(png.read_bytes()).decode()}
+
+
+def import_face(folder: Path, data: dict, choose: Callable[[Path, str, str], None]) -> str:
+    """Adds an exported face to the history with its name, description and voice. Returns its new id."""
+    import base64
+    import binascii
+
+    if not isinstance(data, dict) or data.get("kind") != EXPORT_KIND:
+        raise PortraitError("That file is not an exported MidSentence face.")
+    try:
+        png = base64.b64decode(str(data.get("png", "")), validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise PortraitError("The picture in that file is damaged.") from e
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > MAX_PICTURE:
+        raise PortraitError("The picture in that file is not a PNG of a usable size.")
+    folder.mkdir(parents=True, exist_ok=True)
+    face = secrets.token_hex(6)
+    (folder / f"{face}.png").write_bytes(png)
+    if isinstance(data.get("description"), str) and data["description"].strip():
+        (folder / f"{face}.txt").write_text(data["description"].strip()[:600], encoding="utf-8")
+    if isinstance(data.get("name"), str):
+        rename(folder, face, data["name"])
+    v = data.get("voice")
+    if isinstance(v, dict) and isinstance(v.get("id"), str) and re.fullmatch(r"[0-9a-f]{32}", v["id"]):
+        choose(folder / f"{face}.voice.json", v["id"], str(v.get("title", ""))[:80])
+    return face
 
 
 def seed(folder: Path, original: Path, voice_of: Callable[[str], Path], choose: Callable[[Path, str, str], None]) -> None:

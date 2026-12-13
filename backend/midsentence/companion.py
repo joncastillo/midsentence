@@ -90,6 +90,11 @@ class FaceChoice(BaseModel):
     id: str = Field(min_length=12, max_length=12)
 
 
+class FaceName(BaseModel):
+    id: str = Field("", pattern=r"^([0-9a-f]{12})?$")   # "" = the default face
+    name: str = Field("", max_length=120)
+
+
 class Describe(BaseModel):
     url: str = Field("", max_length=300)
     folder: str = Field("", max_length=500)
@@ -599,6 +604,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             engines["claude_code"] = None
         return {"ok": True, "model": model if writes else None, "models": names if writes else [],
                 "engines": engines, "face": None if text_only else face_state(),
+                "drawing_faces": portrait.drawing(),   # the page says the drawing, not another program, holds the card
                 "where": "vast" if rented else "pc", "replies": "claude" if writes else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
@@ -866,7 +872,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         made = portrait.history(candidates, custom)
         for m in made:
             m["voice"] = (fishvoice.chosen(voice_of(m["id"])) or {}).get("title")
-        return {"made": made, "custom": custom.exists(), "default_voice": (fishvoice.chosen(voice_of("")) or {}).get("title")}
+        return {"made": made, "custom": custom.exists(), "default_voice": (fishvoice.chosen(voice_of("")) or {}).get("title"),
+                "default_name": portrait.name_of(candidates, "")}
 
     def voice_state() -> dict[str, Any]:
         return {"available": bool(fishvoice.key()), "chosen": fishvoice.chosen(voice_file), "built_in": cfg.practice.tts_voice}
@@ -1054,6 +1061,38 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         wear(body.id)
         app.state.neural.stop_worker()
         return picture(custom)
+
+    # Names, export and import (user, 2026-12-13). The default face's name sits beside the candidates folder.
+    @app.post("/face/name")
+    def face_name(body: FaceName) -> dict[str, Any]:
+        try:
+            portrait.rename(candidates, body.id, body.name)
+        except portrait.PortraitError as e:
+            raise HTTPException(404, detail=str(e)) from e
+        return faces()
+
+    @app.get("/face/export")
+    def face_export(id: str = "") -> dict[str, Any]:
+        if id and not re.fullmatch(r"[0-9a-f]{12}", id):
+            raise HTTPException(422, detail="Which face?")
+        try:
+            return portrait.export(candidates, original, id, fishvoice.chosen(voice_of(id)))
+        except portrait.PortraitError as e:
+            raise HTTPException(404, detail=str(e)) from e
+
+    @app.post("/face/import")
+    async def face_import(request: Request) -> dict[str, Any]:
+        raw = await request.body()
+        if len(raw) > 20 * 1024 * 1024:
+            raise HTTPException(413, detail="That file is too big for a face.")
+        try:
+            data = json.loads(raw)
+            made = portrait.import_face(candidates, data, fishvoice.choose)
+        except ValueError as e:
+            raise HTTPException(422, detail="That file is not an exported MidSentence face.") from e
+        except portrait.PortraitError as e:
+            raise HTTPException(422, detail=str(e)) from e
+        return {**faces(), "imported": made}
 
     @app.post("/face/delete")
     def face_delete(body: FaceChoice) -> dict[str, Any]:
