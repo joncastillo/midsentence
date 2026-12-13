@@ -24,11 +24,27 @@ from .. import tied
 COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 # The owner's Krea 2 set-up (names of files in ComfyUI's model folders).
 UNET, CLIP, VAE = "krea2_turbo_int8_convrot.safetensors", "qwen3vl_4b_fp8_scaled.safetensors", "qwen_image_vae.safetensors"
+# The full (non-distilled) Krea 2, used when ComfyUI has it (user, 2026-12-13: the turbo drew the same face every time and
+# missed the age and build asked for). Slower: real guidance and more steps, with a negative prompt.
+RAW = "krea2_raw_int8_convrot.safetensors"
+NEGATIVE = "deformed, blurry, cartoon, illustration, plastic skin, airbrushed, extra fingers, text, watermark, sunglasses, hands on face"
 SIZE = 1024   # the original portrait is 1024 x 1024
 # The face worker needs one front-facing head and shoulders; the description only fills in who she or he is.
-FRAME = ("Studio portrait photograph of an invented character (a person, or whatever the description says) who resembles no real or famous person, head and shoulders, facing the camera "
-         "squarely, looking into the lens, mouth closed with a slight friendly smile, both eyes open, face evenly lit and fully "
-         "visible, nothing covering the face, plain softly blurred office background, sharp focus. The character: ")
+# The description comes first and the framing after it, kept short: with the long framing first the turbo model drew
+# nearly the same face every time and ignored age and build (user, 2026-12-13: three draws looked the same).
+FRAME = ("Head-and-shoulders studio portrait photograph, facing the camera squarely, looking into the lens, mouth closed with a "
+         "slight friendly smile, eyes open, face evenly lit and fully visible, softly blurred office background, sharp focus. "
+         "An invented person who resembles no real or famous person.")
+# A few words of face structure picked at random each draw, so one description gives different people. They describe
+# only what a description rarely fixes; the description is still read first and wins where it says otherwise.
+VARY = (
+    ("oval face", "round face", "heart-shaped face", "square jaw", "long face", "soft rounded jaw", "high cheekbones", "full cheeks"),
+    ("almond eyes", "wide-set eyes", "deep-set eyes", "hooded eyes", "large round eyes", "narrow eyes"),
+    ("straight nose", "broad nose", "small button nose", "aquiline nose", "rounded nose"),
+    ("thick eyebrows", "thin arched eyebrows", "straight eyebrows", "soft natural eyebrows"),
+    ("full lips", "thin lips", "wide mouth", "small mouth"),
+)
+BLOCKOUT_DENOISE = 0.9   # how much the grey blockout is drawn over: it fixes only the framing, never a face
 KEEP = 24   # candidates kept on disk: the history the Interviewer tab shows
 
 
@@ -109,16 +125,79 @@ def close(force: bool = False) -> bool:
         return True
 
 
-def _workflow(text: str, seed: int) -> dict:
+def _blockout(seed: int) -> bytes:
+    """A blurred grey head and shoulders as a PNG, slightly different each draw: the pose and framing the face worker needs,
+    with no face in it (user, 2026-12-13: "reference photo should be just like a blockout not a face")."""
+    import struct
+    import zlib
+
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    n = 256   # drawn small and blurred; ComfyUI scales it to SIZE
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    img = np.full((n, n), 0.72 + rng.uniform(-0.06, 0.06), np.float32) - 0.12 * y   # background, darker toward the foot
+    cx, cy = 0.5 + rng.uniform(-0.02, 0.02), 0.40 + rng.uniform(-0.03, 0.03)
+    hw, hh = rng.uniform(0.15, 0.19), rng.uniform(0.20, 0.24)
+    shoulders = ((x - 0.5) / rng.uniform(0.40, 0.48)) ** 2 + ((y - 1.12) / 0.42) ** 2 < 1
+    neck = (abs(x - cx) < hw * 0.55) & (y > cy) & (y < cy + hh + 0.12)
+    head = ((x - cx) / hw) ** 2 + ((y - cy) / hh) ** 2 < 1
+    img[shoulders] = 0.30
+    img[neck] = 0.55
+    img[head] = 0.62
+    for _ in range(3):   # a wide blur: only the shapes remain
+        k = 9
+        img = np.cumsum(np.pad(img, ((k, k), (0, 0)), mode="edge"), axis=0)
+        img = (img[2 * k:] - img[:-2 * k]) / (2 * k)
+        img = np.cumsum(np.pad(img, ((0, 0), (k, k)), mode="edge"), axis=1)
+        img = (img[:, 2 * k:] - img[:, :-2 * k]) / (2 * k)
+    g = (np.clip(img, 0, 1) * 255).astype(np.uint8)
+    rgb = np.repeat(g[:, :, None], 3, axis=2)
+    raw = b"".join(b"\x00" + row.tobytes() for row in rgb)
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", g.shape[1], g.shape[0], 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
+def _upload(png: bytes, name: str) -> str:
+    """Puts a picture in ComfyUI's input folder (its own /upload/image) and returns the name to load it by."""
+    edge = "----ms" + secrets.token_hex(8)
+    body = (f"--{edge}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\nContent-Type: image/png\r\n\r\n").encode() + png + \
+        f"\r\n--{edge}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n--{edge}--\r\n".encode()
+    req = urllib.request.Request(COMFY + "/upload/image", data=body, headers={"Content-Type": f"multipart/form-data; boundary={edge}"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)["name"]
+
+
+def _prompt(description: str, seed: int) -> str:
+    """The description first, then a few random face-structure words, then the framing."""
+    rng = secrets.SystemRandom(seed)
+    traits = ", ".join(rng.choice(group) for group in VARY)
+    return f"{description.strip().rstrip('.')}. Features: {traits}. {FRAME}"
+
+
+def _have_raw() -> bool:
+    try:
+        names = json.loads(_get("/object_info/UNETLoader"))["UNETLoader"]["input"]["required"]["unet_name"][0]
+        return RAW in names
+    except (OSError, KeyError, ValueError, IndexError):
+        return False
+
+
+def _workflow(text: str, seed: int, blockout: str | None = None, raw: bool = False) -> dict:
+    start = {"5": {"class_type": "EmptyLatentImage", "inputs": {"width": SIZE, "height": SIZE, "batch_size": 1}}} if not blockout else {
+        "20": {"class_type": "LoadImage", "inputs": {"image": blockout}},
+        "21": {"class_type": "ImageScale", "inputs": {"image": ["20", 0], "upscale_method": "bilinear", "width": SIZE, "height": SIZE, "crop": "disabled"}},
+        "5": {"class_type": "VAEEncode", "inputs": {"pixels": ["21", 0], "vae": ["12", 0]}},
+    }
     return {
-        "10": {"class_type": "UNETLoader", "inputs": {"unet_name": UNET, "weight_dtype": "default"}},
+        **start,
+        "10": {"class_type": "UNETLoader", "inputs": {"unet_name": RAW if raw else UNET, "weight_dtype": "default"}},
         "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": CLIP, "type": "krea2", "device": "default"}},
         "12": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["11", 0]}},
-        "13": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
-        "5": {"class_type": "EmptyLatentImage", "inputs": {"width": SIZE, "height": SIZE, "batch_size": 1}},
-        "3": {"class_type": "KSampler", "inputs": {"seed": seed, "steps": 8, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple",
-                                                   "denoise": 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["13", 0], "latent_image": ["5", 0]}},
+        "13": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIVE, "clip": ["11", 0]}} if raw else {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
+        "3": {"class_type": "KSampler", "inputs": {"seed": seed, "steps": 28 if raw else 8, "cfg": 4.0 if raw else 1.0, "sampler_name": "euler", "scheduler": "simple",
+                                                   "denoise": BLOCKOUT_DENOISE if blockout else 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["13", 0], "latent_image": ["5", 0]}},
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
         "29": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "midsentence_face"}},
     }
@@ -132,8 +211,13 @@ def _get(path: str, timeout: float = 20) -> bytes:
 def create(description: str, folder: Path, wait_s: float = 240) -> tuple[str, Path]:
     """Asks ComfyUI for one portrait and saves it as a candidate. Returns (id, file). Waits behind whatever is queued there."""
     folder.mkdir(parents=True, exist_ok=True)
-    body = json.dumps({"prompt": _workflow(FRAME + description.strip(), secrets.randbelow(2**31))}).encode()
+    seed = secrets.randbelow(2**31)
     try:
+        try:
+            blockout = _upload(_blockout(seed), "midsentence_blockout.png")
+        except (urllib.error.HTTPError, KeyError, ValueError):
+            blockout = None   # an older ComfyUI without uploads: drawn from the text alone, as before
+        body = json.dumps({"prompt": _workflow(_prompt(description, seed), seed, blockout, _have_raw())}).encode()
         req = urllib.request.Request(COMFY + "/prompt", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as r:
             job = json.load(r)["prompt_id"]

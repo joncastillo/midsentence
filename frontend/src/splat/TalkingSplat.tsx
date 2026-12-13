@@ -18,6 +18,11 @@ const SAMPLES = [
   'Thank you. Do you have any questions for me?',
 ]
 const MOUTH = /^(jaw|mouth)/
+// wav2arkit opens the jaw timidly (about 0.13 at most on a plain line, user 2026-12-13: "the mouth does not move as much
+// as i want"), while the training frames open to about 0.6. Each line is scaled so its wide-open moments (95th
+// percentile of jawOpen) reach this share of the trained opening; the slider multiplies on top, the cap still holds.
+const OPEN_TO = 0.75
+const MAX_GAIN = 6
 
 let ict: Promise<IctModel | null> | null = null
 const loadIct = () => (ict ??= IctModel.load('/splat/ict'))
@@ -51,7 +56,7 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
     let renderer: THREE.WebGLRenderer | null = null
     let head: SplatHead | null = null
     let audio: AudioContext | null = null
-    let current: { line: Line; map: number[][]; start: number; src: AudioBufferSourceNode } | null = null
+    let current: { line: Line; map: number[][]; start: number; src: AudioBufferSourceNode; gain: number } | null = null
     let watch: ResizeObserver | null = null
     const box = stage.current!
     ;(async () => {
@@ -102,7 +107,11 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
           src.connect(audio.destination)
           const start = audio.currentTime + 0.05
           src.start(start)
-          const mine = { line, map: toIct(line.names, names), start, src }
+          const jaw = line.names.indexOf('jawOpen')
+          const opens = jaw < 0 ? [] : line.frames.map((f) => f[jaw]).sort((a, b) => a - b)
+          const p95 = opens.length ? opens[Math.floor(opens.length * 0.95)] : 0
+          const gain = p95 > 0.01 ? Math.min(MAX_GAIN, Math.max(1, (OPEN_TO * cap[idx('jawOpen')]) / p95)) : 1
+          const mine = { line, map: toIct(line.names, names), start, src, gain }
           current = mine
           await new Promise<void>((done) => {
             src.onended = () => {
@@ -125,7 +134,7 @@ export function TalkingSplat({ avatar, limits }: { avatar: string; limits: Recor
           const f = current.line.frames[Math.max(0, Math.min(current.line.frames.length - 1, k))]
           if (k >= 0 && f)
             current.line.names.forEach((n, j) => {
-              const v = Math.max(0, f[j]) * (MOUTH.test(n) ? live.current.mouth : 1)
+              const v = Math.max(0, f[j]) * (MOUTH.test(n) ? current!.gain * live.current.mouth : 1)
               for (const i of current!.map[j]) weights[i] = Math.max(weights[i], v)
             })
         }
