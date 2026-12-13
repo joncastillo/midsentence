@@ -310,6 +310,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   rental's details (`hosted/src/machinepurpose.ts`, `purpose.ts`: `fits` routes face, hearing and the live voice only to
   an Interview machine, splats only to a Studio one; the PC's face is never unloaded by it); the machine follows it at
   every registration (`backend/midsentence/machine_purpose.py`, companion `/purpose`, 409 while training unless forced).
+  "Destroy the rented GPU when training is done" (user, 2026-12-13; checkbox under Generate (Splat), `/api/splat/finish`,
+  `finish` in the rental's details, `finishTrainings` in `splatxfer.ts` on the 5-minute schedule before the idle rule): once
+  the machine has reported the `train` step and stopped, the trained rounds are brought to the PC, and the machine is
+  destroyed only after they arrived (three tries, else it is left and the page says why). Never run for real.
   A machine rented for Studio sets up none of the face, voice or hearing (user, 2026-12-13: "are those necessary"; `FACE=0`
   in `remote/companion.sh`); switched to Interview, its companion answers 426 and the site restarts it through Vast so the
   script sets them up.

@@ -21,12 +21,19 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
   const [send, setSend] = useState('')
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
+  // Destroy the rented GPU when training is done (user, 2026-12-13), after the trained rounds have reached the PC: kept by
+  // the site (hosted/src/splatxfer.ts, `finish`), so it happens with the page closed too.
+  const [finish, setFinish] = useState<{ project: string; seen_busy?: boolean; xfer?: string; note?: string } | null>(null)
 
   const ask = useCallback(async () => {
     const t = await fetch('/api/companion/jobs').then((r) => (r.ok ? r.json() : null), () => null)
     if (t) setTeam(t)
-    const x = await fetch('/api/splat/transfer?pc=1').then((r) => (r.ok ? r.json() : null), () => null)
+    const x = (await fetch('/api/splat/transfer?pc=1').then((r) => (r.ok ? r.json() : null), () => null)) as TransferState | null
     if (x) setXfer(x)
+    if (x?.machine) {
+      const f = await fetch(`/api/splat/finish?rental=${x.machine.id}`).then((r) => (r.ok ? r.json() : null), () => null)
+      if (f) setFinish(f.finish ?? null)
+    }
   }, [])
   useEffect(() => {
     void ask()
@@ -105,6 +112,28 @@ export function SplatWhere({ project, onMoved, onWhere }: { project: string; onM
               Bring results to the PC
             </button>
           </div>
+          <label className="splat-finish small-text" title="When training stops on the rented GPU, the site brings the trained rounds to the PC, then destroys the machine. If they cannot be brought back, the machine is left running and this says why.">
+            <input
+              type="checkbox"
+              checked={!!finish}
+              disabled={!xfer.machine}
+              onChange={(e) => {
+                const on = e.target.checked
+                void fetch('/api/splat/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rental: xfer.machine?.id, project, on }) })
+                  .then((r) => r.json())
+                  .then((d: { finish?: typeof finish; detail?: string }) => (d.detail ? setError(d.detail) : setFinish(d.finish ?? null)))
+              }}
+            />
+            <span>
+              Destroy {gpuText} when training is done (results are brought to the PC first)
+              {finish && (
+                <span className={finish.note ? 'error' : 'muted'}>
+                  {' '}
+                  {finish.note ? finish.note : finish.xfer ? '- bringing the results to the PC' : finish.seen_busy ? '- waiting for training to finish' : '- waiting for training to start'}
+                </span>
+              )}
+            </span>
+          </label>
           {!xfer.pc && <p className="small-text muted">The PC companion is not running: projects live on the PC.</p>}
           {xfer.transfers.length > 0 && (
             <ul aria-label="Projects carried">

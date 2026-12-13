@@ -15,7 +15,7 @@ import { companionDuplex, companionHealth, companionWriter, companionCoach, comp
 import { holderFor, pairAnnounce, pairRoute } from './pair'
 import { isOperator, publicStatus } from './live'
 import { purposeRoute } from './machinepurpose'
-import { pcXfer, sweepTransfers, transferRoute } from './splatxfer'
+import { finishRoute, finishTrainings, pcXfer, sweepTransfers, transferRoute } from './splatxfer'
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
@@ -1397,6 +1397,7 @@ export default {
       if (path === '/api/rentals/wish' || path === '/api/rentals/purpose' || path === '/api/rentals/update') return await purposeRoute(path.slice(13), request, env, user)
       // Splat projects between the PC and a rented machine set to Studio (splatxfer.ts; administrator).
       if (path === '/api/splat/transfer') return await transferRoute(request, env, { holder: user.holder ?? '', isAdmin: user.is_admin })
+      if (path === '/api/splat/finish') return await finishRoute(request, env, { holder: user.holder ?? '', isAdmin: user.is_admin })
       if (path === '/api/rentals/release' && request.method === 'POST') {
         await releaseRentals(env, user.holder ?? '')
         return json({ ok: true })
@@ -1525,6 +1526,8 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     const idle = (await loadSettings(env)).lifecycle.idle_minutes
     await enforceRental(env)
+    // Before the idle rule: a training that just finished is brought to the PC (and its machine destroyed when asked).
+    await finishTrainings(env).catch((e) => console.error('finish trainings failed', e instanceof Error ? e.message : e))
     await enforceRentals(env, idle)
     await sweepTransfers(env).catch((e) => console.error('transfer sweep failed', e instanceof Error ? e.message : e))
   },

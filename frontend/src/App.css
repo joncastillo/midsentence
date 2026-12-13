@@ -3886,3 +3886,4 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .drill .q-advice { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; margin-left: var(--space-1); border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
 .drill .q-advice svg { width: 1.05rem; height: 1.05rem; }
 .drill .q-advice.has-advice { color: var(--accent); border-color: var(--accent-graphic); }
+.splat-finish { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-2); }

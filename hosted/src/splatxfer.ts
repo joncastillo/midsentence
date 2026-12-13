@@ -15,7 +15,7 @@ import { isOperator } from './live'
 import { atRental, pcCompanion, purposeOf } from './companion'
 import { serveObject } from './machinefiles'
 import { xferRefusal } from './purpose'
-import { listRentals, rentalById, rentalHeldBy, touchRental, type Rental } from './rentals'
+import { destroyRental, listRentals, rentalById, rentalHeldBy, touchRental, type Rental } from './rentals'
 
 const KEEP_S = 86400 // a transfer's record and object live a day at most
 const PART_MAX = 50 * 1024 * 1024 // a part is 32 MB (splatsync.PART); a Worker request body may be 100 MB
@@ -235,19 +235,89 @@ export async function transferRoute(request: Request, env: Env, who: { holder: s
   if (!way || typeof b.project !== 'string' || !PROJECT.test(b.project)) return fail(422, 'way (send or fetch) and a project are required.')
   const machine = await studioMachine(env, who.holder, Number(b.rental) || undefined)
   if (!machine) return fail(409, 'No rented GPU is set to Studio. Switch one to Studio in its details first.')
-  if (!(await pcCompanion(env))) return fail(409, 'The PC companion is not running: the project lives on the PC.')
-  const busy = (await all(env)).find((x) => x.project === b.project && !finished(x) && now() - x.updated < 1800)
-  if (busy) return fail(409, `${b.project} is already being carried (${busy.state}).`)
+  const made = await startXfer(env, machine, way, b.project)
+  return typeof made === 'string' ? fail(409, made) : json({ ok: true, transfer: made })
+}
+
+/** Starts a transfer; a string says why it could not. Used by the page and by the finish-and-destroy job below. */
+async function startXfer(env: Env, machine: Rental, way: Way, project: string): Promise<Xfer | string> {
+  if (!(await pcCompanion(env))) return 'The PC companion is not running: the project lives on the PC.'
+  const busy = (await all(env)).find((x) => x.project === project && !finished(x) && now() - x.updated < 1800)
+  if (busy) return `${project} is already being carried (${busy.state}).`
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map((v) => v.toString(16).padStart(2, '0')).join('')
-  const x: Xfer = { id, rental: machine.id, project: b.project, way, state: 'asked', done: 0, total: 0, bytes: 0, sha256: '', note: '', at: now(), updated: now() }
+  const x: Xfer = { id, rental: machine.id, project, way, state: 'asked', done: 0, total: 0, bytes: 0, sha256: '', note: '', at: now(), updated: now() }
   await save(env, x)
   await touchRental(env, machine.id)
   const why = await kick(env, x, true)
   if (why) {
     await failed(env, x, why)
-    return fail(409, why)
+    return why
   }
-  return json({ ok: true, transfer: x })
+  return x
+}
+
+// Destroy the rented GPU when training is done (user, 2026-12-13: "a checkmark under generate splat to auto destroy vast
+// when done training"). Kept in the rental's details as `finish`. The schedule watches the machine's report: once training
+// has run (`busy`) and stopped, it brings the trained rounds to the PC, and destroys the machine only after they have
+// arrived there; a bring-back that fails is tried three times, then the machine is left (the idle rule as usual) and the
+// page says why, so a training is never lost to the destroy.
+type Finish = { project: string; on_at: number; seen_busy?: boolean; xfer?: string; tries?: number; note?: string }
+// The machine reports what Splat Studio is doing as "splat training: <project> (<step>)": only the step `train` counts.
+// The cut-out (`capture`) also shows as busy, and after it the machine waits for the cut-outs to be approved: not done.
+const training = (busy: string | null | undefined) => !!busy && /\(train\)\s*$/.test(busy)
+const finishOf = (r: Rental): Finish | null => ((JSON.parse(r.details || '{}') as { finish?: Finish | null }).finish ?? null)
+async function saveFinish(env: Env, id: number, f: Finish | null): Promise<void> {
+  await env.DB.prepare("UPDATE midsentence_rentals SET details = json_set(details, '$.finish', json(?)) WHERE id = ?").bind(JSON.stringify(f), id).run()
+}
+
+/** POST /api/splat/finish {rental, project, on}: the page's checkbox. GET ?rental=: its state. */
+export async function finishRoute(request: Request, env: Env, who: { holder: string; isAdmin: boolean }): Promise<Response> {
+  if (!who.isAdmin) return fail(403, 'Only the administrator makes splats.')
+  if (request.method === 'GET') {
+    const r = await rentalById(env, Number(new URL(request.url).searchParams.get('rental')))
+    return json({ finish: r ? finishOf(r) : null })
+  }
+  if (request.method !== 'POST') return fail(405, 'Method not allowed')
+  const b = ((await request.json().catch(() => null)) ?? {}) as { rental?: unknown; project?: unknown; on?: unknown }
+  const machine = await studioMachine(env, who.holder, Number(b.rental) || undefined)
+  if (!machine) return fail(409, 'No rented GPU is set to Studio.')
+  if (b.on !== true) {
+    await saveFinish(env, machine.id, null)
+    return json({ finish: null })
+  }
+  if (typeof b.project !== 'string' || !PROJECT.test(b.project)) return fail(422, 'Which project?')
+  const f: Finish = { project: b.project, on_at: now(), seen_busy: training((JSON.parse(machine.details || '{}') as { busy?: string | null }).busy) }
+  await saveFinish(env, machine.id, f)
+  return json({ finish: f })
+}
+
+/** The schedule's part: each rental with `finish` set moves one step (see above). */
+export async function finishTrainings(env: Env): Promise<void> {
+  for (const r of await listRentals(env)) {
+    const f = finishOf(r)
+    if (!f) continue
+    const d = JSON.parse(r.details || '{}') as { busy?: string | null; stage?: string }
+    if (training(d.busy)) {
+      if (!f.seen_busy) await saveFinish(env, r.id, { ...f, seen_busy: true, note: '' })
+      continue
+    }
+    if (d.busy) continue // the cut-out or another step: not done
+    if (!f.seen_busy) continue // training has not started yet
+    const x = f.xfer ? await load(env, f.xfer) : null
+    if (x?.state === 'received') {
+      console.log('training done and brought to the PC; destroying', r.id)
+      await destroyRental(env, r, `splat training done; ${f.project} brought to the PC`)
+      continue
+    }
+    if (x && !finished(x)) continue // bringing it back
+    const tries = (f.tries ?? 0) + (x?.state === 'failed' ? 1 : 0)
+    if (tries >= 3) {
+      if (!f.note) await saveFinish(env, r.id, { ...f, tries, note: `The results could not be brought to the PC (${x?.note || 'no answer'}), so the machine was not destroyed.` })
+      continue
+    }
+    const made = await startXfer(env, r, 'fetch', f.project)
+    await saveFinish(env, r.id, typeof made === 'string' ? { ...f, tries: tries + 1, xfer: undefined, note: made } : { ...f, tries, xfer: made.id, note: '' })
+  }
 }
 
 /** The schedule: transfers and their objects older than a day go (a side that vanished halfway leaves nothing behind). */
