@@ -74,3 +74,26 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
   }
   return fail(404, 'Not found')
 }
+
+/**
+ * The other attempts at the same question, for "Chat about this" on an answer (user, 2026-12-13: asked "how is attempt 6
+ * scoring higher than attempt 8" and the coach could not see attempt 6). Oldest first, the newest 12 at most; each with
+ * its scores, what to change and the start of the answer, so the coach can compare them. Empty when there are none.
+ */
+export async function otherAttempts(env: Env, userId: number, question: string, exceptId: number): Promise<string> {
+  const rows = await env.DB.prepare(
+    'SELECT attempt_no, transcript, scores_json, average, passed, feedback_json, created_at FROM midsentence_attempts WHERE user_id = ? AND question_text = ? AND id != ? ORDER BY id DESC LIMIT 12',
+  )
+    .bind(userId, question, exceptId)
+    .all<{ attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; created_at: string }>()
+  if (!rows.results.length) return ''
+  const each = rows.results.reverse().map((a) => {
+    const scores = (parse(a.scores_json) as { title: string; score: number }[] | null) ?? []
+    const f = (parse(a.feedback_json) as { improvements?: string[] } | null) ?? {}
+    return `Attempt ${a.attempt_no} (${a.created_at.slice(0, 16)}): average ${a.average.toFixed(1)}, ${a.passed ? 'passed' : 'not passed'}
+Scores: ${scores.map((s) => `${s.title} ${s.score}`).join(', ')}
+What to change then: ${(f.improvements ?? []).join(' | ').slice(0, 600) || '(none noted)'}
+Answer: ${a.transcript.slice(0, 900) || '(nothing)'}${a.transcript.length > 900 ? ' [...]' : ''}`
+  })
+  return `\n\nThe candidate's other attempts at this same question, oldest first:\n\n${each.join('\n\n')}`
+}

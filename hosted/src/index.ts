@@ -20,7 +20,7 @@ import { liveAvailable, liveRoute } from './fish'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
-import { savedRoute } from './saved'
+import { otherAttempts, savedRoute } from './saved'
 
 export interface Env {
   DB: D1Database
@@ -833,6 +833,7 @@ Scores out of 5: ${scores.map((s) => `${s.title} ${s.score}`).join(', ')}; avera
 What worked: ${(f.strengths ?? []).join(' | ') || '(none noted)'}
 What to change: ${(f.improvements ?? []).join(' | ') || '(none noted)'}
 A stronger answer the coach wrote: ${f.example || '(none)'}`
+    about += await otherAttempts(env, user.id, a.question_text, b.id as number) // the coach compares attempts (saved.ts)
   } else {
     const i = await env.DB.prepare('SELECT turns_json, review FROM midsentence_interviews WHERE id = ? AND user_id = ?').bind(b.id, user.id).first<{ turns_json: string; review: string }>()
     if (!i) return fail(404, 'That interview is not there any more.')
