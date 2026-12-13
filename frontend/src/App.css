@@ -1778,9 +1778,9 @@ dd input[type='number'] {
   box-shadow: var(--shadow-2, 0 8px 24px rgb(0 0 0 / 0.18));
   text-align: left;
 }
-.rental-box:hover .rental-pop,
-.rental-box:focus .rental-pop,
-.rental-box:focus-within .rental-pop, .rental-box.open .rental-pop { display: block; }
+.rental-box:hover > .rental-pop,
+.rental-box:focus > .rental-pop,
+.rental-box:focus-within > .rental-pop, .rental-box.open > .rental-pop { display: block; }
 .rental-box { cursor: pointer; }
 .rental-state { display: flex; align-items: center; gap: var(--space-2); }
 .rental-state strong::first-letter { text-transform: uppercase; }
@@ -3031,7 +3031,8 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 
 /* The GPU box on touch screens (user, 2026-12-12: the panel could not be closed on an iPhone): a tap leaves the box hovered
    and focused, so only a tap (`.open`) shows the panel there; Close and a tap outside hide it. Close shows on touch only. */
-@media (hover: none) { .rental-box:not(.open) .rental-pop { display: none !important; } }
+/* Only the box's own popup (a direct child): the GPU pill sits inside the companion box (user, 2026-12-13: it would not open on an iPhone). */
+@media (hover: none) { .rental-box:not(.open) > .rental-pop { display: none !important; } }
 .rental-pop .rental-close { display: none; float: right; min-height: 2.75rem; padding-inline: var(--space-2); }
 @media (hover: none) { .rental-pop .rental-close { display: inline-flex; align-items: center; } }
 
@@ -3437,11 +3438,11 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
   opacity: 0;
   transition: opacity 180ms var(--ease), display 180ms allow-discrete;
 }
-.rental-box:hover .rental-pop, .rental-box:focus .rental-pop, .rental-box:focus-within .rental-pop, .rental-box.open .rental-pop,
+.rental-box:hover > .rental-pop, .rental-box:focus > .rental-pop, .rental-box:focus-within > .rental-pop, .rental-box.open > .rental-pop,
 .companion-chip.peek .chip-pop { opacity: 1; }
 @media (hover: hover) { .companion-chip:hover .chip-pop { opacity: 1; } }
 @starting-style {
-  .rental-box:hover .rental-pop, .rental-box:focus .rental-pop, .rental-box:focus-within .rental-pop, .rental-box.open .rental-pop,
+  .rental-box:hover > .rental-pop, .rental-box:focus > .rental-pop, .rental-box:focus-within > .rental-pop, .rental-box.open > .rental-pop,
   .companion-chip.peek .chip-pop, .companion-chip:hover .chip-pop { opacity: 0; }
 }
 /* Companion settings on a phone: held to the screen like a pill's card (it was pinned to the companion box's left edge,
