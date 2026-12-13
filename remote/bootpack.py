@@ -35,7 +35,9 @@ def fetch(url: str, key: str, start: int, length: int) -> bytes:
     last: Exception | None = None
     for attempt in range(6):
         try:
-            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}", "Range": f"bytes={start}-{start + length - 1}"})
+            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}", "Range": f"bytes={start}-{start + length - 1}",
+                                                       # Cloudflare refuses Python-urllib's own agent with 403 (seen on the first rental, 2026-12-13)
+                                                       "User-Agent": "midsentence-machine/1"})
             with urllib.request.urlopen(req, timeout=120) as r:
                 data = r.read()
             if len(data) != length:
