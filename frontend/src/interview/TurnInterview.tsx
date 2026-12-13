@@ -94,7 +94,7 @@ export function TurnInterview() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [pause, setPause] = useState(() => Math.min(4, Math.max(1, Number(localStorage.getItem(PAUSE_KEY)) || 1.5)))
+  const [pause, setPause] = useState(() => Math.min(5, Math.max(1, Number(localStorage.getItem(PAUSE_KEY)) || 1.5)))
   const [hearing, setHearing] = useState<'browser' | 'site'>(() => (BrowserRecognition && localStorage.getItem(HEAR_KEY) !== 'site' ? 'browser' : 'site'))
   const hearingNow = useRef(hearing)
   hearingNow.current = hearing
@@ -626,7 +626,7 @@ export function TurnInterview() {
               <input
                 type="range"
                 min={1}
-                max={4}
+                max={5} // 1 to 5 s, like Practice's (user, 2026-12-13)
                 step={0.1}
                 value={pause}
                 onChange={(e) => {

@@ -4049,3 +4049,7 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 /* The models (i) beside "Your question" now opens through InfoTip's popup (fixed, placed by script). */
 .info-rows { display: grid; gap: var(--space-2); }
 .splat-face-pic { justify-self: stretch; min-width: 100%; }
+/* Options: how long a silence ends the answer (1 to 5 s; user, 2026-12-13). */
+.end-pause { display: grid; gap: 0.25rem; font-size: var(--fs-sm); }
+.end-pause input[type='range'] { width: 100%; accent-color: var(--accent); }
+.end-pause.is-off { opacity: 0.45; }

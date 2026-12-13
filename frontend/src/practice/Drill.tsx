@@ -33,12 +33,16 @@ const EARLY_REPLY_MS = 6000
 type Phase = 'ready' | 'recording' | 'scoring' | 'feedback'
 
 // Hands-free answering: the microphone opens once the question has been asked, and the answer ends when you stop talking.
-const END_AFTER_SILENCE_S = 2.5 // long enough to breathe and think mid-answer
+// How long a silence ends the answer: 2.5 s by default (long enough to breathe and think mid-answer), set from 1 to 5 s
+// with the slider in Options and kept on the device (user, 2026-12-13).
+const END_PAUSE_KEY = 'ms.endpause'
+const END_PAUSE_DEFAULT = 2.5
+const readEndPause = () => Math.min(5, Math.max(1, Number(localStorage.getItem(END_PAUSE_KEY)) || END_PAUSE_DEFAULT))
 // Transcription starts at this shorter pause and runs during the rest of the wait (an idea from Agent Assist: the time
 // spent transcribing counts toward the pause). If you speak again, that draft is thrown away.
 const DRAFT_AFTER_SILENCE_S = 1.0
 const MIN_SPEECH_S = 1.0 // what counts as having started to answer
-const GIVE_UP_AFTER_S = 25 // nothing heard at all
+const GIVE_UP_AFTER_S = 25 // nothing heard at all: the recording starts afresh (or stops, on a hidden page)
 const SPEECH_LEVEL = 0.07 // peak microphone level (0-1) that counts as speech; noise suppression keeps a quiet room far below it
 type Tone = 'good' | 'improve' | 'bad'
 const TONE_WORD: Record<Tone, string> = { good: 'Good', improve: 'Could be better', bad: 'Work on this' }
@@ -192,6 +196,9 @@ export function Drill({
   const recorder = useRef<{ stop: () => Promise<Blob>; cancel: () => void; draft: () => Promise<TimedWord[] | null> | null } | null>(null)
   const [handsFree, setHandsFree] = useState(() => localStorage.getItem('ms.handsfree') !== 'off')
   const [quiet, setQuiet] = useState(0) // seconds of silence since you last spoke, once you have started
+  const [endPause, setEndPause] = useState(readEndPause)
+  const endPauseNow = useRef(endPause) // read by the microphone timer, which outlives a render
+  endPauseNow.current = endPause
   const turn = useRef(0) // goes up whenever the question or the attempt changes, so a late callback knows it is stale
   const auto = useRef({ handsFree, finish: () => {} })
   // The live coach: she stops the answer when a habit piles up, says what to change, and asks again (liveCoach.ts).
@@ -806,11 +813,19 @@ export function Drill({
         }
       }
       setQuiet(spoke >= MIN_SPEECH_S ? silent : 0)
-      if (spoke >= MIN_SPEECH_S && silent >= END_AFTER_SILENCE_S) auto.current.finish()
+      if (spoke >= MIN_SPEECH_S && silent >= endPauseNow.current) auto.current.finish()
       else if (spoke < MIN_SPEECH_S && seconds >= GIVE_UP_AFTER_S) {
         recorder.current?.cancel()
-        setPhase('ready')
         const open = duplex.current
+        if (!open && document.visibilityState === 'visible') {
+          // Keep listening (user, 2026-12-13: "cant it just continuously listen for an answer?"): a fresh recording every
+          // GIVE_UP_AFTER_S of silence, so the answer still starts near the first word (a long silent lead-in would also
+          // count against pace and pauses). Only while the page is in view; a hidden page stops and asks on return.
+          recorder.current = null
+          void startAnswer(true)
+          return
+        }
+        setPhase('ready')
         if (open) {
           // The live voice still hears you (user, 2026-12-13: after a pause the page asked for a button press): your
           // first word starts the answer by itself.
@@ -819,7 +834,7 @@ export function Drill({
             if (state === 'started' && waiting === turn.current && !recorder.current && !writingNow.current) void startAnswer(true, open.stream.clone())
           }
           setError('Still listening: start speaking whenever you are ready.')
-        } else setError("I didn't hear anything. Press Answer when you're ready.")
+        } else setError("Stopped listening while the page was hidden. Press Answer when ready.")
       }
     }, 100)
     const release = () => {
@@ -1096,7 +1111,7 @@ export function Drill({
                     <div className="rec-status">
                       <span className="rec-pill">
                         <i className="rec-dot" aria-hidden="true" />
-                        {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(END_AFTER_SILENCE_S - quiet))}...` : 'Listening') : 'Recording'}
+                        {handsFree ? (quiet >= 1 ? `Finished? Scoring in ${Math.max(1, Math.ceil(endPause - quiet))}...` : 'Listening') : 'Recording'}
                       </span>
                       <span className="timer" aria-live="off">
                         {clock(elapsed)}
@@ -1184,6 +1199,22 @@ export function Drill({
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : 'The microphone opens once the question has been asked, and the answer ends when you stop talking'}>
               <input type="checkbox" checked={handsFree} disabled={writing} onChange={(e) => toggleHandsFree(e.target.checked)} />
               <span>Listen automatically</span>
+            </label>
+            <label className={`end-pause ${writing || !handsFree ? 'is-off' : ''}`} title="How long a silence ends the answer and sends it for scoring. Longer leaves room to think mid-answer">
+              <span>Ends after {endPause.toFixed(1)} s of silence</span>
+              <input
+                type="range"
+                min={1}
+                max={5}
+                step={0.5}
+                value={endPause}
+                disabled={writing || !handsFree}
+                onChange={(e) => {
+                  setEndPause(Number(e.target.value))
+                  localStorage.setItem(END_PAUSE_KEY, e.target.value)
+                }}
+                aria-label="Seconds of silence that end the answer"
+              />
             </label>
             {browserVoice && (
               <label className="handsfree" title="After each answer the interviewer asks two follow-up questions about it, scored too, before the feedback">
