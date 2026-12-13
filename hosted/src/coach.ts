@@ -1,5 +1,6 @@
 // The coach on the hosted address: Cloudflare Workers AI transcribes the answer and scores it against the rubric.
 // The prompts are the ones in backend/midsentence/practice/coach.py; keep the two in step.
+import stickers from '../../frontend/src/stickers.json'
 import type { Delivery, Word } from './delivery'
 
 export const TRANSCRIBE_MODEL = '@cf/openai/whisper-large-v3-turbo'
@@ -247,11 +248,33 @@ Return JSON with exactly these keys:
  * Before answering: how to approach this question, and a model answer in the candidate's own voice built only from what
  * they gave (resume, job description, their projects, their notes about this interview). Hosted only.
  */
+/** The memory map drawn above the advice (user, 2026-12-13): the answer's core, then its beats in order, each with a picture. */
+export type AdviceMap = { center: string; steps: { title: string; cue: string; seconds: number; picture: string }[]; tips: { headline: string; picture: string }[] }
+export const STICKER_NAMES = Object.keys(stickers.stickers)
+const pictureOf = (v: unknown) => (STICKER_NAMES.includes(String(v)) ? String(v) : 'star')
+const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
+/** A map as the writer gave it, trimmed; an unknown picture becomes the star; null when it is not usable. */
+export function cleanMap(raw: unknown): AdviceMap | null {
+  const m = raw as { center?: unknown; steps?: unknown; tips?: unknown } | null
+  if (!m || typeof m !== 'object') return null
+  const steps = (Array.isArray(m.steps) ? m.steps : [])
+    .map((x) => x as { title?: unknown; cue?: unknown; seconds?: unknown; picture?: unknown })
+    .map((x) => ({ title: clip(x.title, 40), cue: clip(x.cue, 110), seconds: Math.max(0, Math.min(300, Math.round(Number(x.seconds) || 0))), picture: pictureOf(x.picture) }))
+    .filter((x) => x.title)
+    .slice(0, 5)
+  const tips = (Array.isArray(m.tips) ? m.tips : [])
+    .map((x) => x as { headline?: unknown; picture?: unknown })
+    .map((x) => ({ headline: clip(x.headline, 48), picture: pictureOf(x.picture) }))
+    .slice(0, 5)
+  const center = clip(m.center, 60)
+  return center && steps.length >= 2 ? { center, steps, tips } : null
+}
+
 export async function adviseAnswer(
   ai: Runner,
   asked: { question: Question; section: string; rubric: Criterion[]; projects: string },
   profile: { resume: string; job_description: string; context?: string },
-): Promise<{ advice: string[]; ideal: string; neurons: number }> {
+): Promise<{ advice: string[]; ideal: string; map: AdviceMap | null; neurons: number }> {
   const [lo, hi] = asked.question.target_seconds
   const user = `The interview question (section: ${asked.section}): "${asked.question.text}"
 A strong answer contains: ${JSON.stringify(asked.question.listen_for)}
@@ -280,17 +303,35 @@ Write two things.
    in, for example [the result, with a number]. Plain spoken sentences, no bullet points, no headings.
    If the question invites the candidate to ask their own questions, the model answer is two or three questions they
    could ask, each with a short lead-in.
+3. "map": a memory map of the model answer, so the candidate can remember it without reciting it: "center" is what the
+   whole answer says, in three to six words; "steps" are its three to five beats in the order they are said, each with a
+   "title" of two to four words, a "cue" (one short line, at most twelve words, that brings the beat back to mind, using
+   the candidate's own details), "seconds" (how long to spend on it; together they fill the length above) and a
+   "picture" chosen from this list: ${STICKER_NAMES.join(', ')}. "tips": one for each advice point, in the same order,
+   each a "headline" of at most five words that sums that point up, and a "picture" from the same list.
 
-Return JSON: {"advice": ["..."], "ideal": "..."}`
-  const { data, neurons } = await chat(ai, 'You are an interview coach preparing a candidate for one question. You are specific and honest. Reply with one JSON object and nothing else.', user, 0.5, 1100, {
+Return JSON: {"advice": ["..."], "ideal": "...", "map": {"center": "...", "steps": [{"title": "...", "cue": "...", "seconds": 20, "picture": "..."}], "tips": [{"headline": "...", "picture": "..."}]}}`
+  const { data, neurons } = await chat(ai, 'You are an interview coach preparing a candidate for one question. You are specific and honest. Reply with one JSON object and nothing else.', user, 0.5, 1700, {
     type: 'object',
-    properties: { advice: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'string' } }, ideal: { type: 'string' } },
-    required: ['advice', 'ideal'],
+    properties: {
+      advice: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'string' } },
+      ideal: { type: 'string' },
+      map: {
+        type: 'object',
+        properties: {
+          center: { type: 'string' },
+          steps: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { title: { type: 'string' }, cue: { type: 'string' }, seconds: { type: 'integer' }, picture: { type: 'string', enum: STICKER_NAMES } }, required: ['title', 'cue', 'seconds', 'picture'] } },
+          tips: { type: 'array', minItems: 3, maxItems: 5, items: { type: 'object', properties: { headline: { type: 'string' }, picture: { type: 'string', enum: STICKER_NAMES } }, required: ['headline', 'picture'] } },
+        },
+        required: ['center', 'steps', 'tips'],
+      },
+    },
+    required: ['advice', 'ideal', 'map'],
   })
   const advice = Array.isArray(data.advice) ? data.advice.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.replace(/^[\s,;:.-]+/, '').replace(/^./, (c) => c.toUpperCase()).slice(0, 500)).slice(0, 5) : []
   const ideal = typeof data.ideal === 'string' ? data.ideal.trim().slice(0, 4000) : ''
   if (!advice.length || !ideal) throw new CoachError('The coach could not write advice for this question. Try again.')
-  return { advice, ideal, neurons }
+  return { advice, ideal, map: cleanMap(data.map), neurons }
 }
 
 /**

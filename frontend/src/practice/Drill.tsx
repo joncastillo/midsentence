@@ -18,6 +18,7 @@ import { useFaceSignals } from './useFaceSignals'
 import { wantsRepeat } from './repeatAsk'
 import { StageWarnings, type StageWarningsState } from './StageWarnings'
 import { Modal } from '../Modal'
+import { AdviceVisual, type AdviceMap } from './AdviceVisual'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
 
@@ -199,7 +200,7 @@ export function Drill({
   const writingNow = useRef(false)
   writingNow.current = writing
   // Advice before answering and a model answer, written from the profile (hosted site only). Kept for this question.
-  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; written_by: string; fallback_reason?: string; followups?: FollowUp[] } | null>(null)
+  const [advice, setAdvice] = useState<{ id: string; advice: string[]; ideal: string; map?: AdviceMap; written_by: string; fallback_reason?: string; followups?: FollowUp[] } | null>(null)
   const [adviceOpen, setAdviceOpen] = useState(false)
   const [adviceBusy, setAdviceBusy] = useState(false)
   const [adviceError, setAdviceError] = useState<string | null>(null)
@@ -214,7 +215,7 @@ export function Drill({
     let live = true
     practiceApi
       .keptAdvice(section.id, group.id, question.id)
-      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason, followups: k.followups ?? [] }))
+      .then((k) => live && k.saved && k.advice && typeof k.ideal === 'string' && setAdvice({ id: question.id, advice: k.advice, ideal: k.ideal, map: k.map, written_by: k.written_by ?? 'llama', fallback_reason: k.fallback_reason, followups: k.followups ?? [] }))
       .catch(() => {}) // the PC app has no such route: the button stays plain
     return () => {
       live = false
@@ -980,6 +981,10 @@ export function Drill({
             {adviceError && <p className="error" role="alert">{adviceError}</p>}
             {advice?.id === question.id && !adviceBusy && (
               <div className="advice-body">
+                {/* Pictures first, words folded away (user, 2026-12-13: "mostly graphical, less text"). */}
+                <AdviceVisual map={advice.map} advice={advice.advice} listenFor={question.listen_for ?? []} target={question.target_seconds} />
+                <details className="advice-more">
+                  <summary>The points and the model answer in words</summary>
                 <div ref={adviceText} className="advice-text" onDoubleClick={narrateFromWord} title="Double click a word to have it read from there">
                 <h3>How to answer it</h3>
                 <ul>
@@ -992,6 +997,7 @@ export function Drill({
                   <p key={para}>{para}</p>
                 ))}
                 </div>
+                </details>
                 <p className="muted small-text">
                   Written by {advice.written_by === 'companion' ? 'Claude Code on the companion' : `the free Llama${advice.fallback_reason ? ` (not Claude Code: ${advice.fallback_reason})` : ''}`} from your resume, job description, projects and notes. Parts in [square
                   brackets] are details it did not find: fill them in with your own. Say it in your own words, do not recite it.

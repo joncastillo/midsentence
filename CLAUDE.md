@@ -164,6 +164,15 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   (table `midsentence_advice`, one row a question; `again: true` writes it anew); the button shows the kept one (green then) and the dialog has
   Regenerate and Read it aloud (her voice reads the points and the model answer; never heard). The user wants a person's data in the database, not on the device (2026-12-11). Regenerating a group deletes the advice kept
   for it; a different resume (`resumeChanged`) removes every written question and all kept advice. Saved answers stay.
+- **Advice drawn** (user, 2026-12-13: "mostly graphical, less text", a memory map with cute pictures, "more diagrams and
+  images"; `practice/AdviceVisual.tsx`): the writer also returns `map` (`cleanMap` in `coach.ts`): the answer's core in a
+  few words, its 3 to 5 beats in order (title, one-line cue, seconds, a picture) and a headline and picture per advice
+  point. The dialog shows a memory map (radial when wide, a winding trail on a phone), a time budget bar, the points as
+  picture cards that open to their sentence, and what the interviewer listens for (`listen_for`, no model); the points and
+  the model answer in words are folded under them. Pictures come from a fixed list (`frontend/src/stickers.json`) painted
+  once by `scripts/paint_stickers.py` into `public/art/stickers/` (listed in `stickerList.json`; a number shows where one is
+  missing). Advice kept from before has no map (Regenerate draws one). Seen with a made-up map only; never written by a
+  model yet.
 - **Advice follow-ups** (user, 2026-12-12; `AdviceChat.tsx`, `POST /api/practice/advice/ask`, `adviceFollowUp` in
   `coach.ts`): a terminal-like box under the advice; Claude Code on the companion answers, else Llama; the turns are kept
   in the advice row (`followups`, 30 kept) and start afresh on Regenerate.

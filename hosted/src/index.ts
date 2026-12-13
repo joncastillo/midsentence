@@ -664,7 +664,7 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
     }
     if (!made) made = await adviseAnswer(await freeModel(env), asked, profile)
     await spend(env, made.neurons)
-    const body = { advice: made.advice, ideal: made.ideal, written_by: by, ...(by === 'companion' && own?.by ? { writer: own.by } : {}), ...(by === 'llama' ? { fallback_reason: why } : {}) }
+    const body = { advice: made.advice, ideal: made.ideal, ...(made.map ? { map: made.map } : {}), written_by: by, ...(by === 'companion' && own?.by ? { writer: own.by } : {}), ...(by === 'llama' ? { fallback_reason: why } : {}) }
     await env.DB.prepare('INSERT INTO midsentence_advice (user_id, question_key, body_json, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, question_key) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at')
       .bind(user.id, key, JSON.stringify(body), new Date().toISOString())
       .run()
