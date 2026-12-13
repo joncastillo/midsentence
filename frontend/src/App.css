@@ -4030,3 +4030,6 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .talking-say input { flex: 1; }
 .talking-knobs { display: flex; gap: var(--space-4); flex-wrap: wrap; justify-content: center; font-size: var(--fs-sm); }
 .talking-knobs label { display: inline-flex; gap: var(--space-2); align-items: center; }
+/* The three faces one Draw makes, side by side under the description (user, 2026-12-13). */
+.face-fresh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.face-fresh .face-wait { aspect-ratio: 1; }

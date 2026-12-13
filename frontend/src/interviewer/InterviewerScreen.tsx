@@ -237,6 +237,8 @@ export function InterviewerScreen() {
   const [made, setMade] = useState<Made[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState<'create' | 'use' | null>(null)
+  const [fresh, setFresh] = useState<string[]>([]) // the faces the last Draw made, offered side by side
+  const [drawing, setDrawing] = useState(0) // which of the three is being drawn
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [custom, setCustom] = useState<boolean | null>(null) // null: the companion did not answer
@@ -299,11 +301,28 @@ export function InterviewerScreen() {
       setBusy(null)
     }
   }
+  // Each Draw makes three faces from the same description (user, 2026-12-13), one after another, each shown as it
+  // arrives. ComfyUI keeps the model loaded between them, so the second and third are quicker than the first.
+  const DRAWS = 3
   const create = () =>
     run('create', async () => {
-      const p = await companion<Picture>('/face/create', { description: wish })
-      setPicked(p.id ?? null)
-      await loadHistory()
+      setFresh([])
+      const got: string[] = []
+      try {
+        for (let i = 1; i <= DRAWS; i++) {
+          setDrawing(i)
+          const p = await companion<Picture>('/face/create', { description: wish })
+          if (p.id) got.push(p.id)
+          setFresh([...got])
+          if (i === 1) setPicked(p.id ?? null)
+          await loadHistory()
+        }
+      } catch (e) {
+        if (!got.length) throw e
+        return `${got.length} of ${DRAWS} drawn; the next one failed: ${(e as Error).message}`
+      } finally {
+        setDrawing(0)
+      }
       return null
     })
   const use = () =>
@@ -368,9 +387,27 @@ export function InterviewerScreen() {
           <p className="muted small-text">Do not describe or name a real person: the picture must be of someone who does not exist. A face far from a human one may not move well.</p>
           <div className="face-actions">
             <button className="primary" disabled={busy !== null || wish.trim().length < 3} onClick={() => void create()}>
-              {busy === 'create' ? 'Drawing... (about fifteen seconds)' : made.length ? 'Draw another' : 'Draw a face'}
+              {busy === 'create' ? `Drawing ${drawing} of ${DRAWS}...` : made.length ? 'Draw three more' : 'Draw three faces'}
             </button>
           </div>
+          {fresh.length > 0 && (
+            <div className="face-fresh" aria-label="The faces just drawn">
+              {made
+                .filter((m) => fresh.includes(m.id))
+                .map((m) => (
+                  <button key={m.id} className={`face-pick ${picked === m.id ? 'on' : ''}`} aria-pressed={picked === m.id} onClick={() => setPicked(m.id)}>
+                    {m.src ? <img src={m.src} alt="A face just drawn" width={1024} height={1024} /> : <span className="face-wait" />}
+                    <span className="face-cap">{inUse === m.id ? 'In use' : picked === m.id ? 'Selected' : 'Pick'}</span>
+                  </button>
+                ))}
+              {busy === 'create' && Array.from({ length: DRAWS - fresh.length }, (_, i) => <span key={i} className="face-pick face-wait" aria-label="Being drawn" />)}
+            </div>
+          )}
+          {fresh.includes(picked ?? '') && (
+            <button className="primary" disabled={busy !== null || picked === inUse} onClick={() => void use()}>
+              {busy === 'use' ? 'Setting...' : picked === inUse ? 'This face is in use' : 'Use the selected face'}
+            </button>
+          )}
           {error && <p className="error" role="alert">{error}</p>}
           {note && <p className="notice" role="status">{note}</p>}
         </div>
