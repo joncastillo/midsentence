@@ -1528,25 +1528,46 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         async def say(text: str) -> None:
             # Sentence by sentence: the first is heard while the rest are still being made.
             started, sent, rate = None, 0, 24000
-            for part in [s for s in SENTENCE.split(text.strip()[:1500]) if s.strip()]:
+            parts = [s for s in SENTENCE.split(text.strip()[:1500]) if s.strip()]
+
+            async def make(part: str) -> tuple[bytes, int]:
                 made = time.perf_counter()
-                picked, pcm = fishvoice.chosen(voice_file), b""
+                picked, pcm, hz = fishvoice.chosen(voice_file), b"", 24000
                 if picked and not rented:   # a rented machine has no Fish key: its Kokoro clone speaks
                     try:
-                        pcm, rate = await asyncio.to_thread(fishvoice.speak, part, picked["id"])
+                        pcm, hz = await asyncio.to_thread(fishvoice.speak, part, picked["id"])
                     except fishvoice.VoiceError as e:
                         log.warning("voice: the chosen voice did not answer (%s); the built-in one speaks", e)
                 if not pcm:
-                    pcm, rate = await asyncio.to_thread(kokoro, part, spoken_voice()[0])
-                log.info("voice: %.1f s of speech in %.0f ms", len(pcm) / 2 / rate, (time.perf_counter() - made) * 1000)
-                step = rate * 40 // 1000 * 2
-                for i in range(0, len(pcm), step):   # in real time: the worker's timeline is the clock
-                    if started is None:
-                        started = time.perf_counter()
-                    chunk = pcm[i:i + step]
-                    await neural.speak(chunk, rate)
-                    sent += len(chunk) // 2
-                    await asyncio.sleep(max(0.0, started + sent / rate - time.perf_counter()))
+                    pcm, hz = await asyncio.to_thread(kokoro, part, spoken_voice()[0])
+                log.info("voice: %.1f s of speech in %.0f ms", len(pcm) / 2 / hz, (time.perf_counter() - made) * 1000)
+                return pcm, hz
+
+            # Every sentence is started at once, three at a time (user, 2026-12-14: long pauses between sentences). A Fish
+            # sentence takes 2 to 4 s to make, often longer than it lasts, so making one ahead still left a gap each time;
+            # three together took 3.3 s where one after another took 7.9 s. They are played in order.
+            room = asyncio.Semaphore(3)
+
+            async def limited(part: str) -> tuple[bytes, int]:
+                async with room:
+                    return await make(part)
+
+            made_all = [asyncio.ensure_future(limited(part)) for part in parts]
+            try:
+                for n in range(len(parts)):
+                    pcm, rate = await made_all[n]
+                    step = rate * 40 // 1000 * 2
+                    for i in range(0, len(pcm), step):   # in real time: the worker's timeline is the clock
+                        if started is None:
+                            started = time.perf_counter()
+                        chunk = pcm[i:i + step]
+                        await neural.speak(chunk, rate)
+                        sent += len(chunk) // 2
+                        await asyncio.sleep(max(0.0, started + sent / rate - time.perf_counter()))
+            finally:
+                for task in made_all:
+                    if not task.done():
+                        task.cancel()   # stopped or cut off: the sentences still being made are not needed
             await ws.send_text(json.dumps({"type": "said", "seconds": round(sent / rate, 2)}))
 
         async def outward() -> None:

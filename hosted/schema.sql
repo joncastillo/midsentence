@@ -126,3 +126,11 @@ CREATE TABLE IF NOT EXISTS midsentence_stories (
     updated_at TEXT NOT NULL, advice TEXT NOT NULL DEFAULT '' -- the coach's advice on it (JSON), with a hash of the words it was for
 );
 CREATE INDEX IF NOT EXISTS midsentence_stories_user ON midsentence_stories (user_id);
+
+-- Assist (user, 2026-12-14): a conversation heard live on the page, with the answer written for each question, kept to read
+-- again. turns_json: [{ role: 'interviewer' | 'you' | 'answer', text, at (seconds from the start), by }].
+CREATE TABLE IF NOT EXISTS midsentence_assist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, turns_json TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS midsentence_assist_user ON midsentence_assist (user_id, updated_at);

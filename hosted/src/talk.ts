@@ -4,6 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { COACH_MODEL } from './coach'
 import type { Env } from './index'
+import { chatModels } from './openaimodels'
 
 export type Turn = { role: 'candidate' | 'interviewer'; text: string }
 type Provider = 'cloudflare' | 'anthropic' | 'openai'
@@ -13,10 +14,46 @@ export const TALK_MODELS: Model[] = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic' },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', provider: 'anthropic' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', provider: 'anthropic' },
+  // OpenAI's are asked of OpenAI (openaiModels below); these two are what is offered when it cannot be asked.
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', provider: 'openai' },
   { id: 'gpt-6-luna', label: 'GPT-6 Luna', provider: 'openai' },
   { id: 'llama', label: 'Llama 3.3 70B (free)', provider: 'cloudflare' },
 ]
+
+let openaiSeen: { at: number; models: Model[]; failed: boolean } | null = null
+const OPENAI_LIST_S = 600 // asked at most every ten minutes by one running copy of the Worker
+const OPENAI_FAILED_S = 60 // after a failure, the fixed list is used for a minute before asking again
+
+/**
+ * The chat models OpenAI offers the site's key now (user, 2026-12-14: new ones such as GPT-6.3 Luna did not show), newest
+ * first, as the list a person picks from. Not audio, speech, realtime, pictures, embeddings, search or dated snapshots.
+ * When OpenAI cannot be asked, or lists none, the two fixed ones stand in.
+ */
+export async function openaiModels(env: Env): Promise<Model[]> {
+  const fixed = TALK_MODELS.filter((m) => m.provider === 'openai')
+  if (!env.OPENAI_API_KEY) return fixed
+  const now = Date.now() / 1000
+  if (openaiSeen && now - openaiSeen.at < (openaiSeen.failed ? OPENAI_FAILED_S : OPENAI_LIST_S)) return openaiSeen.models
+  let models = fixed
+  let failed = true
+  try {
+    const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }, signal: AbortSignal.timeout(8_000) })
+    if (r.ok) {
+      const d = (await r.json()) as { data?: { id: string; created?: number }[] }
+      const found = chatModels(d.data ?? []).map((m): Model => ({ ...m, provider: 'openai' }))
+      if (found.length) (models = found), (failed = false)
+    } else console.error('openai models', r.status)
+  } catch (e) {
+    console.error('openai models', (e as Error).message)
+  }
+  openaiSeen = { at: now, models, failed }
+  return models
+}
+
+/** Every model a person may pick: Claude, then OpenAI's as listed now, then the free Llama. */
+async function allModels(env: Env): Promise<Model[]> {
+  return [...TALK_MODELS.filter((m) => m.provider === 'anthropic'), ...(await openaiModels(env)), ...TALK_MODELS.filter((m) => m.provider === 'cloudflare')]
+}
 /** Replies a day, all members together, from the models that cost money. */
 export const DAILY_PAID_REPLIES = 400
 const MAX_TURNS = 80
@@ -25,8 +62,8 @@ const FIRST = '(The candidate has just joined the call. Greet them in one senten
 
 const hasKey = (env: Env, p: Provider) => p === 'cloudflare' || !!(p === 'anthropic' ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY)
 
-export function modelList(env: Env) {
-  const models = TALK_MODELS.map((m) => ({ id: m.id, label: m.label, provider: m.provider, available: hasKey(env, m.provider) }))
+export async function modelList(env: Env) {
+  const models = (await allModels(env)).map((m) => ({ id: m.id, label: m.label, provider: m.provider, available: hasKey(env, m.provider) }))
   // Her lines come from the companion when it offers a model (the page decides that), else from the free Llama. The paid
   // models are there to be chosen, never the default.
   return { models, default: 'llama' }
@@ -111,7 +148,7 @@ async function llama(env: Env, system: string, turns: Turn[], maxTokens: number)
 
 /** Her next line. `neurons` is what the free allowance was charged; `paid` says an API key was billed. */
 export async function reply(env: Env, modelId: string, system: string, turns: Turn[], maxTokens = 300): Promise<{ text: string; neurons: number; paid: boolean }> {
-  const m = TALK_MODELS.find((x) => x.id === modelId)
+  const m = (await allModels(env)).find((x) => x.id === modelId)
   if (!m || !hasKey(env, m.provider)) throw new TalkError('That model is not available here. Pick another.')
   const t0 = Date.now()
   let text: string

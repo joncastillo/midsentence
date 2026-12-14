@@ -739,7 +739,7 @@ export function Drill({
     let draft: { stop: AbortController; words: Promise<TimedWord[] | null> } | null = null // transcription of everything said so far
     // Live coach: a second recorder cut into short stretches, each listened back to while you carry on.
     // Coaching goes on after the full stops run out: repeats get a short cue, new habits wait for the end of the turn.
-    const live = coachingNow.current ? newTally() : null
+    const live = coachingNow.current ? newTally(section.id === 'behavioral' || section.id === 'custom_behavioral') : null // about something you did: the "I" and proof notes apply only then
     liveHeard.current = live?.heardAll ?? {} // filled in as the stretches are heard
     const cuedAt: Partial<Record<Kind, number>> = {}
     setTally(live)

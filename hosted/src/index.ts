@@ -7,7 +7,7 @@ import installSh from '../../scripts/install/companion.sh'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, assistAnswer, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
@@ -22,6 +22,7 @@ import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn 
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
+import { assistRoute } from './assist'
 
 import type { ReadBucket } from './machinefiles'
 
@@ -888,6 +889,45 @@ The review written at the end: ${i.review.slice(0, 4000) || '(none)'}`
 }
 
 /**
+ * POST /api/assist/answer (user, 2026-12-14; after Agent_Assist): the answer to a question heard live. `question` is the
+ * interviewer's words so far, `said` what the candidate said themselves since the last question, `history` the earlier
+ * questions and answers of this session. Claude Code or Codex on the member's companion first, else the free Llama.
+ * Nothing is stored here: the page saves the session (assist.ts).
+ */
+async function assistReply(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { question?: unknown; said?: unknown; history?: unknown; model?: unknown } | null
+  const question = typeof b?.question === 'string' ? b.question.trim().slice(0, 3000) : ''
+  if (!question) return fail(422, 'There is no question to answer yet.')
+  const said = typeof b?.said === 'string' ? b.said.trim().slice(0, 2000) : ''
+  const history = (Array.isArray(b?.history) ? (b!.history as unknown[]) : [])
+    .filter((h): h is { q: string; a: string } => !!h && typeof (h as { q?: unknown }).q === 'string' && typeof (h as { a?: unknown }).a === 'string')
+    .slice(-6)
+    .map((h) => ({ q: h.q.slice(0, 1500), a: h.a.slice(0, 2500) }))
+  const profile = await loadProfile(env, user.id)
+  const projects = await projectsContext(env, user.id, 5000)
+  const model = typeof b?.model === 'string' ? b.model : ''
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  let made: Awaited<ReturnType<typeof assistAnswer>> | null = null
+  let by = 'llama'
+  let why = whyNot(model, own)
+  try {
+    if (own)
+      try {
+        made = await assistAnswer(own as never, question, profile, projects, history, said)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (!made) made = await assistAnswer(await freeModel(env), question, profile, projects, history, said)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  return json({ answer: made.answer, by, ...(by === 'llama' ? { why } : {}) })
+}
+
+/**
  * Looks for the capabilities the interview assesses in the job description and the notes, once for each version of them,
  * before the questions are written: the behavioural section is then grouped by them. Claude Code on the companion first,
  * else the free Llama.
@@ -1487,8 +1527,10 @@ export default {
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
+      if (path === '/api/assist/answer' && request.method === 'POST') return await assistReply(request, env, user)
+      if (path === '/api/assist' || path.startsWith('/api/assist/')) return await assistRoute(path.slice(11), request, env, user.id)
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id, () => questionStillThere(env, user.id))
-      if (path === '/api/interview/models') return json(modelList(env))
+      if (path === '/api/interview/models') return json(await modelList(env))
       // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).
       if (path === '/api/interview/duplex-prompt') return json({ instructions: await interviewerPrompt(env, user.id) })
       if (path === '/api/interview/turn' && request.method === 'POST') {

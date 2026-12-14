@@ -1,4 +1,5 @@
 import { SavedScreen } from './progress/SavedScreen'
+import { AssistScreen } from './assist/AssistScreen'
 import { useEffect, useState, useLayoutEffect } from 'react'
 import { flushSync } from 'react-dom'
 import './App.css'
@@ -19,7 +20,7 @@ import { GENERIC_SECTIONS, onPractise } from './practice/practiseAgain'
 import { SplatNeeds } from './splat/SplatNeeds'
 import { ProfileScreen } from './profile/ProfileScreen'
 
-const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Assist', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 // Short labels so five tabs fit a 320 px screen.
@@ -27,6 +28,7 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
   Practice: { label: 'Generic Questions', short: 'Generic', icon: 'practice' },
   Custom: { label: 'Bespoke Questions', short: 'Bespoke', icon: 'practice' },
   'Mock interview': { label: 'Interview', icon: 'interview' },
+  Assist: { label: 'Assist', icon: 'captions' }, // listens to a live conversation, writes an answer to each question, keeps the transcript (user, 2026-12-14)
   Profile: { label: 'Profile', icon: 'profile' },
   Progress: { label: 'Progress', icon: 'progress' },
   Interviewer: { label: 'Interviewer', short: 'Face', icon: 'profile' },
@@ -218,6 +220,7 @@ export default function App() {
           {screen === 'Practice' && <PracticeScreen key="fixed" kind="fixed" onProfile={() => setScreen('Profile')} />}
           {screen === 'Custom' && <PracticeScreen key="generated" kind="generated" onProfile={() => setScreen('Profile')} />}
           {screen === 'Profile' && <ProfileScreen />}
+          {screen === 'Assist' && <AssistScreen />}
           {screen === 'Progress' && <SavedScreen />}
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
           {screen === 'Mock interview' && <InterviewScreen />}

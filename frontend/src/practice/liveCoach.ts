@@ -25,8 +25,10 @@ export type Tally = {
   proof: number;
   smileWindows: number;
   smiled: boolean;
+  /** The question asks about something the candidate did: only then do "we" with no "I" and a missing number or result matter (user, 2026-12-14: the coach said senseless things). */
+  about: boolean;
 };
-export const newTally = (): Tally => ({
+export const newTally = (about = false): Tally => ({
   fillers: 0,
   heard: {},
   heardAll: {},
@@ -45,6 +47,7 @@ export const newTally = (): Tally => ({
   proof: 0,
   smileWindows: 0,
   smiled: false,
+  about,
 });
 
 export const WINDOW_S = 8; // how often a stretch is listened back to
@@ -332,7 +335,7 @@ export function verdict(
       shown: `Hedging (${top}): say it plainly.`,
     };
   }
-  if (t.words >= WORDS_FOR_OWNERSHIP && t.we >= 4 && t.me === 0)
+  if (t.about && t.words >= WORDS_FOR_OWNERSHIP && t.we >= 4 && t.me === 0)
     return {
       kind: "ownership",
       say: pick("ownership", [
@@ -341,12 +344,12 @@ export function verdict(
       ]),
       shown: '"We" but never "I": say what you did yourself.',
     };
-  if (t.words >= WORDS_FOR_PROOF && t.proof === 0)
+  if (t.about && t.words >= WORDS_FOR_PROOF && t.proof === 0)
     return {
       kind: "proof",
       say: pick("proof", [
         "Give one number or a concrete result.",
-        "How do we know it worked? One figure, please.",
+        "Put a figure on it: how much, how many, how long?",
       ]),
       shown: "No proof yet: give a number or a concrete result.",
     };
