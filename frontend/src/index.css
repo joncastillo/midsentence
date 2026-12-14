@@ -42,6 +42,10 @@
   --good: #1d7a47;
   --warn: #a35c00;
   --bad: #b3261e;
+  /* Assist's transcript (user, 2026-12-15): one colour for each source, the call, your microphone, and the response written for you */
+  --pill-speaker: #2a63c9;
+  --pill-mic: #7a45b5;
+  --pill-answer: #1d7a47;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --rec: #d93025;
@@ -114,6 +118,7 @@
   --brand: #9db0ff; --brand-strong: #b7c5ff; --brand-soft: rgb(128 152 255 / 0.16); --on-brand: #0d1020;
   --accent: #f0803c; --accent-hover: #f59355; --on-accent: #1a1006; --accent-edge: #f0803c;
   --accent-ink: #8fe0b0; --accent-graphic: #5fcf8f; --accent-soft: #12301f; --good: #6fd39a; --warn: #f0a04b; --bad: #ff8a80;
+  --pill-speaker: #8fb4ff; --pill-mic: #c9a6ff; --pill-answer: #6fd39a;
   --pairing: #a78bfa; --on-graphic: #ffffff;
   --danger: #ff8a80; --danger-soft: #3a1614; --rec: #ff5a4d; --notice-bg: rgb(128 152 255 / 0.1); --stage: #000000; --scrim: rgb(0 0 0 / 0.7);
   --shadow-rgb: 0 0 0;

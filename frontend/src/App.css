@@ -3995,3 +3995,12 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .assist.bare .saved { grid-template-columns: minmax(0, 1fr); }
 .assist.bare .saved-list, .assist.bare .saved-back { display: none; }
 .assist-tools > button { min-height: 0; padding: 0.2rem 0.6rem; font-size: var(--fs-sm); }
+/* Assist: a pill for each source (user, 2026-12-15): the call, your microphone, the response written for you. */
+.assist-pill { display: inline-block; justify-self: start; margin-bottom: 0.2rem; padding: 0.05rem 0.55rem; border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.03em; color: var(--text); border: 1px solid var(--pill); background: color-mix(in srgb, var(--pill) 18%, transparent); }
+.assist-pill.speaker { --pill: var(--pill-speaker); }
+.assist-pill.frommic { --pill: var(--pill-mic); }
+.assist-pill.answer { --pill: var(--pill-answer); }
+.assist-feed-lines .assist-q, .assist-feed-lines .assist-you { display: grid; gap: 0.1rem; justify-items: start; padding-left: var(--space-3); border-left: 3px solid var(--pill-speaker); color: var(--text); font-style: normal; }
+.assist-feed-lines .assist-you { border-left-color: var(--pill-mic); color: var(--muted); font-style: italic; }
+.assist-feed-lines .assist-a { border-left-color: var(--pill-answer); }
+.assist-feed-lines .assist-a.failed { border-left-color: var(--bad); }

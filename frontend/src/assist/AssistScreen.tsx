@@ -17,19 +17,20 @@ function Feed({ turns, onRetry }: { turns: Line[]; onRetry?: (id: number) => voi
         if (t.role === 'interviewer')
           return (
             <p key={key} className="assist-q">
-              <b>Interviewer · {clock(t.at)}</b>
+              <span className="assist-pill speaker" title="Captured from the call's sound">From the call · {clock(t.at)}</span>
               {t.text}
             </p>
           )
         if (t.role === 'you')
           return (
             <p key={key} className="assist-you">
-              <b>You · {clock(t.at)}</b>
+              <span className="assist-pill frommic" title="Captured from your microphone">From your mic · {clock(t.at)}</span>
               {t.text}
             </p>
           )
         return (
           <div key={key} className={`assist-a ${t.failed ? 'failed' : ''}`}>
+            <span className="assist-pill answer" title="The response written for you to say">Your response · {clock(t.at)}</span>
             {t.pending ? (
               <p className="scoring" role="status">
                 <span className="spinner" aria-hidden="true" />
