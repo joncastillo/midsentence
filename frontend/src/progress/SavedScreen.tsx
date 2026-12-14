@@ -2,7 +2,7 @@ import { Icon } from "../Icons";
 import { Panes } from "../Panes";
 import { SavedChat } from "./SavedChat";
 import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard } from "../practice/FeedbackVisual";
-import type { AttemptResult } from "../practice/practiceApi";
+import { practiceApi, type AttemptResult, type Course } from "../practice/practiceApi";
 import { GENERIC_SECTIONS, practiseAgain } from "../practice/practiseAgain";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -100,6 +100,12 @@ export function SavedScreen() {
   const [part, setPart] = useState<"generic" | "custom">("generic");
   const [sure, setSure] = useState(false); // Delete has been pressed once
   const [reading, setReading] = useState(false); // phone: the detail covers the list
+  const [course, setCourse] = useState<Course | null>(null); // only for the sections' and groups' titles and order
+  const [shut, setShut] = useState<Set<string>>(new Set()); // sections folded away
+
+  useEffect(() => {
+    practiceApi.course().then((r) => setCourse(r.course)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     fetch("/api/saved", { credentials: "same-origin" })
@@ -184,6 +190,43 @@ export function SavedScreen() {
   const branches = [...byQuestion.entries()]
     .map(([question, tries]) => ({ question, tries: [...tries].sort((x, y) => x.at.localeCompare(y.at)) }))
     .sort((x, y) => y.tries[y.tries.length - 1].at.localeCompare(x.tries[x.tries.length - 1].at));
+  // By category (user, 2026-12-14): section, then group, in the course's order; ones the course no longer has go last,
+  // named from their ids. A question's newest attempt decides where it sits.
+  const named = (id: string) => (id ? id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "Other");
+  const sectionAt = (id: string) => {
+    const i = course?.sections.findIndex((x) => x.id === id) ?? -1;
+    return i < 0 ? 999 : i;
+  };
+  const sections = new Map<string, Map<string, typeof branches>>();
+  for (const b of branches) {
+    const last = b.tries[b.tries.length - 1];
+    const groups = sections.get(last.section ?? "") ?? new Map<string, typeof branches>();
+    groups.set(last.group ?? "", [...(groups.get(last.group ?? "") ?? []), b]);
+    sections.set(last.section ?? "", groups);
+  }
+  const categories = [...sections.entries()]
+    .sort(([a], [b]) => sectionAt(a) - sectionAt(b) || a.localeCompare(b))
+    .map(([sid, groups]) => {
+      const sec = course?.sections.find((x) => x.id === sid);
+      const groupAt = (id: string) => {
+        const i = sec?.groups.findIndex((g) => g.id === id) ?? -1;
+        return i < 0 ? 999 : i;
+      };
+      return {
+        id: sid,
+        title: sec?.title ?? named(sid),
+        groups: [...groups.entries()]
+          .sort(([a], [b]) => groupAt(a) - groupAt(b) || a.localeCompare(b))
+          .map(([gid, list]) => ({ id: gid, title: sec?.groups.find((g) => g.id === gid)?.title ?? named(gid), branches: list })),
+      };
+    });
+  const fold = (id: string) =>
+    setShut((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const passed = answers.filter((a) => a.passed).length;
   const mean = answers.length
     ? answers.reduce((n, a) => n + a.average, 0) / answers.length
@@ -238,9 +281,24 @@ export function SavedScreen() {
             with its scores.
           </p>
         )}
-        {/* A graph: each question is a first node, and every attempt at it follows along its branch, oldest first. */}
-        <div className="graph" role="tree" aria-label="Questions and your attempts at each">
-          {branches.map((b) => (
+        {/* By category, then a graph: each question is a first node, and every attempt at it follows along its branch, oldest first. */}
+        {categories.map((c) => {
+          const open = !shut.has(c.id);
+          const passedHere = c.groups.reduce((n, g) => n + g.branches.filter((b) => b.tries.some((a) => a.passed)).length, 0);
+          return (
+            <section key={c.id} className="saved-cat">
+              <button className="saved-cat-head" aria-expanded={open} onClick={() => fold(c.id)}>
+                <span className="saved-cat-title">{c.title}</span>
+                <span className="saved-cat-count">
+                  {c.groups.reduce((n, g) => n + g.branches.length, 0)} questions | {passedHere} passed
+                </span>
+              </button>
+              {open &&
+                c.groups.map((g) => (
+                  <div key={g.id} className="saved-group">
+                    {(c.groups.length > 1 || g.title !== c.title) && <h5>{g.title}</h5>}
+        <div className="graph" role="tree" aria-label={`${g.title}: questions and your attempts at each`}>
+          {g.branches.map((b) => (
             <div key={b.question} className={`graph-row ${b.tries.every((a) => a.replaced) ? "replaced" : ""}`} role="treeitem" aria-label={b.tries.every((a) => a.replaced) ? `${b.question} (replaced)` : b.question}>
               <button
                 className={`node node-q ${b.tries.some((a) => is("answer", a.id)) ? "active" : ""} ${b.tries.some((a) => a.passed) ? "passed" : ""}`}
@@ -272,6 +330,11 @@ export function SavedScreen() {
             </div>
           ))}
         </div>
+                  </div>
+                ))}
+            </section>
+          );
+        })}
       </aside>
 
       <div className="saved-detail" aria-live="polite">

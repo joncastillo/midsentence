@@ -3951,3 +3951,13 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Progress by category (user, 2026-12-14): a section is a fold, its groups small headings over their graphs. */
+.saved-cat { display: flex; flex-direction: column; gap: 0.35rem; margin-top: var(--space-2); }
+.saved-cat-head { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; padding: 0.35rem var(--space-2);
+  background: transparent; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.saved-cat-head::before { content: '\25B8'; color: var(--muted); font-size: 0.75em; transition: transform 0.2s; }
+.saved-cat-head[aria-expanded='true']::before { transform: rotate(90deg); }
+.saved-cat-title { flex: 1 1 auto; min-width: 0; }
+.saved-cat-count { flex: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.saved-group h5 { margin: 0.4rem var(--space-2) 0.25rem; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }

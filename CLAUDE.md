@@ -281,7 +281,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   line and the page says so. The device voice retries with the default voice if the preferred one stays silent for 2 s.
 - **Progress** (hosted only, `progress/SavedScreen.tsx`, `hosted/src/saved.ts`): every practice answer (spoken or written,
   from `midsentence_attempts`) and every finished interview (`midsentence_interviews`, saved when the review is written,
-  40 kept) to read again and delete. Answers are two lists, Generic and Customized (by `section_id`). Each answer and interview has a "Chat about this" tab (user, 2026-12-12;
+  40 kept) to read again and delete. Answers are two lists, Generic and Customized (by `section_id`). Within each list the questions are grouped by category (user, 2026-12-14): a fold per section with its count of questions and passed ones, then the group as a small heading, in the course's order (titles from `/api/practice/course`; sections or groups the course no longer has go last, named from their ids). Not yet seen in a page. Each answer and interview has a "Chat about this" tab (user, 2026-12-12;
   `SavedChat.tsx`, `POST /api/saved/chat`, `progressChat` in `coach.ts`): the question, the answer, its scores, what worked, what to
   change and the stronger answer (or the interview's turns and review) go to Claude Code on the companion, else Llama; the turns
   live in the page only (Clear chat, or leaving, forgets them; nothing stored). Seen in a page; never asked a real question. Deleting an answer also removes it from that question's progress. Practice answers
