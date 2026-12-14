@@ -65,6 +65,13 @@ const PATHS = {
       <path d="M4 20 20 4" />
     </>
   ),
+  // Subtitles: a screen with two lines of text under it.
+  captions: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M7 11h4M13 11h4M7 15h7" />
+    </>
+  ),
   camera: (
     <>
       <path d="M4 8h3l2-3h6l2 3h3v11H4V8Z" />

@@ -266,6 +266,20 @@ export function Drill({
       localStorage.setItem('ms.hideq', h ? 'off' : 'on')
       return !h
     })
+  // Subtitles: the words the interviewer is saying, under the face while she says them (user, 2026-12-14). Off by
+  // default; kept on this device. `subtitle` is the line being said now ('' when she is silent).
+  const [subtitlesOn, setSubtitlesOn] = useState(() => localStorage.getItem('ms.subtitles') === 'on')
+  const [subtitle, setSubtitle] = useState('')
+  const toggleSubtitles = () =>
+    setSubtitlesOn((s) => {
+      localStorage.setItem('ms.subtitles', s ? 'off' : 'on')
+      return !s
+    })
+  const ccToggle = (
+    <button type="button" className="cc-toggle" onClick={toggleSubtitles} aria-pressed={subtitlesOn} aria-label={subtitlesOn ? 'Hide subtitles' : 'Show subtitles'} title={subtitlesOn ? 'Hide subtitles' : 'Show subtitles: the words the interviewer is saying'}>
+      <Icon name="captions" />
+    </button>
+  )
   // The question's words shrink until the whole panel fits (user, 2026-12-12: a long question pushed the button out of
   // sight). Starts from the size the style sheet gives and steps down 1 px at a time to 15 px.
   const questionText = useRef<HTMLHeadingElement>(null)
@@ -506,6 +520,7 @@ export function Drill({
   }, [autoStart])
   const hush = () => {
     saying.current = null // a line asked for after a stop is said again
+    setSubtitle('')
     stopSpeaking()
     splatSpeaker()?.hush()
     movingNow.current?.hush()
@@ -524,8 +539,12 @@ export function Drill({
   const saying = useRef<{ text: string; done: Promise<void> } | null>(null)
   const say = (text: string): Promise<void> => {
     if (saying.current?.text === text) return saying.current.done
+    setSubtitle(text.replace(/[[\]]/g, ''))
     const done = sayNow(text).finally(() => {
-      if (saying.current?.done === done) saying.current = null
+      if (saying.current?.done === done) {
+        saying.current = null
+        setSubtitle('')
+      }
     })
     saying.current = { text, done }
     return done
@@ -1241,6 +1260,12 @@ export function Drill({
             )}
             {/* The warnings, drawn on her while the answer is recorded (user, 2026-12-13: in place of the lights). */}
             {(phase === 'recording' || (stopped && phase !== 'feedback')) && <StageWarnings stage={stageRef} state={warnings} />}
+            {subtitlesOn && subtitle && (
+              <p className="stage-subtitle" role="status" aria-live="off">
+                {subtitle}
+              </p>
+            )}
+            {ccToggle}
             {face.status === 'on' && (
               <>
                 <video ref={face.videoRef} className={`selfview ${hideMe ? 'is-hidden' : ''}`} muted playsInline />
@@ -1369,6 +1394,11 @@ export function Drill({
 
       {phase === 'feedback' && result && (
         <section className={`panel feedback ${result.passed ? 'passed' : ''}`} aria-live="polite">
+          {/* The interviewer's face is not on this screen, so her words are subtitled here, with the same switch. */}
+          <div className="feedback-cc">
+            {ccToggle}
+            {subtitlesOn && subtitle && <p className="cc-line" role="status" aria-live="off">{subtitle}</p>}
+          </div>
           <div className="verdict">
             <div
               className={`average ${result.passed ? 'pass' : ''}`}

@@ -16,8 +16,15 @@ const parse = (text: string | null): unknown => {
   }
 }
 
-export async function savedRoute(path: string, request: Request, env: Env, userId: number): Promise<Response> {
+export async function savedRoute(
+  path: string,
+  request: Request,
+  env: Env,
+  userId: number,
+  stillThere: () => Promise<(section: string, group: string, id: string, text: string) => boolean>,
+): Promise<Response> {
   if (path === '' && request.method === 'GET') {
+    const there = await stillThere()
     const answers = await env.DB.prepare(
       'SELECT id, section_id, group_id, question_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
     )
@@ -36,6 +43,8 @@ export async function savedRoute(path: string, request: Request, env: Env, userI
           group: a.group_id, // with question_id: Practise this question opens it (user, 2026-12-13)
           question_id: a.question_id,
           question: a.question_text,
+          // True once Regenerate (or an edited course) replaced the question: it can no longer be practised (user, 2026-12-14)
+          replaced: !there(a.section_id, a.group_id, a.question_id, a.question_text),
           attempt: a.attempt_no,
           text: a.transcript,
           written: !scores.some((s) => s.id === 'delivery'), // a typed answer has no delivery score

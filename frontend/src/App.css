@@ -2603,6 +2603,11 @@ body::before { inset: -8%; background: var(--window-art) center / cover no-repea
 .wordmark { -webkit-text-stroke: 0.35px currentColor; }
 
 /* A score node carries a small sign of how the answer was given: a microphone (spoken) or a pencil (written). */
+/* A question Regenerate replaced (user, 2026-12-14): it can no longer be practised, so its branch is written in dark grey. */
+.graph-row.replaced .node-q { color: color-mix(in srgb, var(--text) 45%, var(--bg)); font-style: italic; box-shadow: none; }
+.graph-row.replaced .node-q.active { color: var(--text); }
+.graph-row.replaced .node-a:not(.active) { color: color-mix(in srgb, var(--text) 45%, var(--bg)); background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 30%, var(--bg)); }
+.saved-replaced { color: color-mix(in srgb, var(--text) 55%, var(--bg)); font-size: var(--fs-sm); }
 .node-a { width: 2.5rem; height: 2.5rem; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
 .node-a svg { opacity: 0.85; }
 @media (min-width: 56.25em) {
@@ -2943,6 +2948,15 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .selfview.is-hidden { opacity: 0; pointer-events: none; }
 .drill .me-toggle { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 3; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; min-height: 0; padding: 0; border-radius: 50%; background: var(--surface-strong); border: 1px solid var(--border); color: var(--text); box-shadow: none; }
 .drill .me-toggle svg { width: 1rem; height: 1rem; }
+/* Subtitles under the interviewer's face (user, 2026-12-14); the toggle sits at the bottom left, opposite the eye. */
+.drill .cc-toggle { position: absolute; left: 0.6rem; bottom: 0.6rem; z-index: 3; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; min-height: 0; padding: 0; border-radius: 50%; background: var(--surface-strong); border: 1px solid var(--border); color: var(--text); box-shadow: none; }
+.drill .cc-toggle[aria-pressed='true'] { border-color: var(--accent); }
+.drill .cc-toggle svg { width: 1rem; height: 1rem; }
+/* In the score summary the face is not shown: the toggle and the subtitle sit in a bar at the top of the panel. */
+.drill .feedback-cc { display: flex; align-items: center; gap: var(--space-2); min-height: 1.8rem; }
+.drill .feedback-cc .cc-toggle { position: static; flex: none; }
+.drill .feedback-cc .cc-line { margin: 0; flex: 1; min-width: 0; font-size: 0.95rem; line-height: 1.3; color: var(--text); }
+.drill .stage-subtitle { position: absolute; left: 2.8rem; right: 2.8rem; bottom: 0.6rem; z-index: 3; margin: 0; padding: 0.35rem 0.6rem; max-height: 5.2em; overflow: hidden; border-radius: var(--radius-2, 6px); background: var(--solid, rgba(0, 0, 0, 0.8)); color: var(--text); font-size: 0.95rem; line-height: 1.3; text-align: center; pointer-events: none; }
 
 /* Phones (user, 2026-12-12): no back link (a swipe to the right goes back), and the main button sits at the foot of the
    question panel, just above Options, clear of the question's words. */

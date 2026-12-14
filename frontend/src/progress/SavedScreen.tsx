@@ -12,6 +12,7 @@ type Answer = {
   section?: string; // the course section it was asked in
   group?: string;
   question_id?: string;
+  replaced?: boolean; // Regenerate wrote other questions since: this one can no longer be practised
   question: string;
   attempt: number;
   text: string;
@@ -240,10 +241,10 @@ export function SavedScreen() {
         {/* A graph: each question is a first node, and every attempt at it follows along its branch, oldest first. */}
         <div className="graph" role="tree" aria-label="Questions and your attempts at each">
           {branches.map((b) => (
-            <div key={b.question} className="graph-row" role="treeitem" aria-label={b.question}>
+            <div key={b.question} className={`graph-row ${b.tries.every((a) => a.replaced) ? "replaced" : ""}`} role="treeitem" aria-label={b.tries.every((a) => a.replaced) ? `${b.question} (replaced)` : b.question}>
               <button
                 className={`node node-q ${b.tries.some((a) => is("answer", a.id)) ? "active" : ""} ${b.tries.some((a) => a.passed) ? "passed" : ""}`}
-                title={b.question}
+                title={b.tries.every((a) => a.replaced) ? `${b.question}\n(replaced by Regenerate: it cannot be practised any more)` : b.question}
                 onClick={() => choose({ kind: "answer", id: b.tries[b.tries.length - 1].id })}
               >
                 {b.question}
@@ -298,7 +299,10 @@ export function SavedScreen() {
                       {day(answer.at)} | {answer.written ? "written" : "spoken"} | attempt {answer.attempt}
                     </p>
                     <h3>{answer.question}</h3>
-                    {answer.section && answer.group && answer.question_id && (
+                    {answer.replaced && (
+                      <p className="saved-replaced">This question was replaced when the questions were regenerated, so it cannot be practised again. Your answer and scores stay here.</p>
+                    )}
+                    {!answer.replaced && answer.section && answer.group && answer.question_id && (
                       <button
                         className="primary practise-again"
                         title="Opens this question in its tab and starts it straight away"

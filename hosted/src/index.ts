@@ -578,6 +578,16 @@ function findQuestion(generated: Generated, sectionId: string, groupId: string, 
 }
 
 /**
+ * For Progress (user, 2026-12-14): is this saved answer's question still in the course as it is written now? Written
+ * questions are numbered by place (`technical_3`), so after Regenerate the same id holds another question: only the same
+ * id with the same words counts as still there. Read lazily, once, when Progress is loaded.
+ */
+async function questionStillThere(env: Env, userId: number): Promise<(section: string, group: string, id: string, text: string) => boolean> {
+  const generated = JSON.parse((await loadProfile(env, userId)).generated_json) as Generated
+  return (section, group, id, text) => findQuestion(generated, section, group, id)?.question.text === text
+}
+
+/**
  * Advice before answering and a model answer for one question, from the member's resume, job description, projects and
  * notes. Written by the device's companion when it answers, else by the free Llama. Nothing is stored.
  */
@@ -1477,7 +1487,7 @@ export default {
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
-      if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id)
+      if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id, () => questionStillThere(env, user.id))
       if (path === '/api/interview/models') return json(modelList(env))
       // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).
       if (path === '/api/interview/duplex-prompt') return json({ instructions: await interviewerPrompt(env, user.id) })
