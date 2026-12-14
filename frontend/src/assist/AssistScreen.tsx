@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from '../Icons'
 import { WriterPill } from '../WriterPill'
 import { assistApi, type SessionInfo, type Turn } from './assistApi'
@@ -66,14 +66,58 @@ function Feed({ turns, onRetry }: { turns: Line[]; onRetry?: (id: number) => voi
 const transcriptText = (turns: Omit<Turn, 'id'>[]) =>
   turns.map((t) => `[${clock(t.at)}] ${t.role === 'interviewer' ? 'Interviewer' : t.role === 'you' ? 'You' : 'Suggested answer'}: ${t.text}`).join('\n\n')
 
+/** A yes/no choice kept on this device. */
+function useFlag(key: string, initial: boolean): [boolean, (on: boolean) => void] {
+  const [on, set] = useState(() => (localStorage.getItem(`ms.assist.${key}`) ?? (initial ? 'on' : 'off')) === 'on')
+  return [on, (next) => (localStorage.setItem(`ms.assist.${key}`, next ? 'on' : 'off'), set(next))]
+}
+
+/** The row above a transcript: hide or show the options, follow, the voice of your own microphone, the text size. */
+function Tools({ bare, onBare, children }: { bare: boolean; onBare: (bare: boolean) => void; children: ReactNode }) {
+  return (
+    <div className="assist-tools">
+      <button type="button" onClick={() => onBare(!bare)} aria-pressed={bare} title={bare ? 'Show the options and the Live / Past sessions tabs' : 'Hide the options and the tabs, leaving only the transcript'}>
+        {bare ? 'Show options' : 'Hide options'}
+      </button>
+      {children}
+    </div>
+  )
+}
+
+const FONT_MIN = 0.6
+const FONT_MAX = 2.4
+
+/** The text size of the conversation (user, 2026-12-15: it must be able to shrink), kept on this device. */
+function useFont() {
+  const [size, setSize] = useState(() => {
+    const kept = Number(localStorage.getItem('ms.assist.font'))
+    return kept >= FONT_MIN && kept <= FONT_MAX ? kept : 1
+  })
+  const change = (by: number) =>
+    setSize((s) => {
+      const next = Math.round(Math.min(FONT_MAX, Math.max(FONT_MIN, s + by)) * 10) / 10
+      localStorage.setItem('ms.assist.font', String(next))
+      return next
+    })
+  const tools = (
+    <span className="assist-font" role="group" aria-label="Text size">
+      <button type="button" onClick={() => change(-0.1)} disabled={size <= FONT_MIN} aria-label="Smaller text" title="Smaller text">A-</button>
+      <button type="button" onClick={() => change(0.1)} disabled={size >= FONT_MAX} aria-label="Larger text" title="Larger text">A+</button>
+    </span>
+  )
+  return { size, tools }
+}
+
 /** What is being heard now, and the answers written for it. */
-function Live() {
+function Live({ bare, onBare }: { bare: boolean; onBare: (bare: boolean) => void }) {
   const [speaker, setSpeaker] = useState(() => localStorage.getItem('ms.assist.speaker') !== 'off')
   const [mic, setMic] = useState(() => localStorage.getItem('ms.assist.mic') === 'on')
   const [auto, setAuto] = useState(() => localStorage.getItem('ms.assist.auto') !== 'off')
   const [pause, setPause] = useState(() => Number(localStorage.getItem('ms.assist.pause')) || 1.2)
   const a = useAssist({ auto, pause })
-  const [follow, setFollow] = useState(true)
+  const [follow, setFollow] = useState(true) // optional: the switch above the conversation
+  const font = useFont()
+  const [showMe, setShowMe] = useFlag('showme', true) // your own microphone's lines in the transcript; they are heard and kept either way
   const feed = useRef<HTMLDivElement>(null)
   const listening = a.status !== 'idle'
   const remember = (key: string, value: string) => localStorage.setItem(`ms.assist.${key}`, value)
@@ -81,10 +125,12 @@ function Live() {
   useEffect(() => {
     const el = feed.current
     if (el && follow) el.scrollTop = el.scrollHeight
-  }, [a.turns, follow])
+  }, [a.turns, follow, showMe])
+  const shown = showMe ? a.turns : a.turns.filter((t) => t.role !== 'you')
 
   return (
     <div className="assist-live">
+      {!bare && (
       <section className="panel assist-controls" aria-label="What to listen to">
         <div className="assist-row">
           <label className="handsfree" title="Share the tab or screen the call is in, with its sound (Chrome or Edge on a computer)">
@@ -145,30 +191,41 @@ function Live() {
           </p>
         )}
       </section>
+      )}
       <section className="panel assist-feed" aria-label="The conversation" aria-live="polite">
+        <Tools bare={bare} onBare={onBare}>
+          {bare && listening && <span className="assist-state" role="status">{a.status === 'starting' ? 'Starting...' : 'Listening'}</span>}
+          <label className="handsfree" title="Keep the newest line in view. Scrolling up turns it off; tick it again to jump back to the newest">
+            <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+            <span>Follow new text</span>
+          </label>
+          <label className="handsfree" title="Show what your own microphone heard, muted. Hidden, it is still heard and kept as private context for the answers">
+            <input type="checkbox" checked={showMe} onChange={(e) => setShowMe(e.target.checked)} />
+            <span>My voice</span>
+          </label>
+          {font.tools}
+        </Tools>
         <div
           className="assist-scroll"
           ref={feed}
+          style={{ '--assist-font': `${font.size}rem` } as CSSProperties}
           onScroll={(e) => {
             const el = e.currentTarget
-            setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40) // scrolling up stops the following; the foot starts it again
+            if (el.scrollHeight - el.scrollTop - el.clientHeight > 40) setFollow(false) // scrolling up stops the following; only the switch starts it again
           }}
         >
-          {a.turns.length ? <Feed turns={a.turns} onRetry={a.retry} /> : <p className="muted">{a.status === 'listening' ? 'Listening...' : 'Nothing heard yet.'}</p>}
+          {shown.length ? <Feed turns={shown} onRetry={a.retry} /> : <p className="muted">{a.status === 'listening' ? 'Listening...' : bare && !listening ? 'Nothing heard yet. Show the options to start listening.' : 'Nothing heard yet.'}</p>}
         </div>
-        {!follow && (
-          <button className="assist-follow" onClick={() => setFollow(true)}>
-            <Icon name="chevron" />
-            Follow new text
-          </button>
-        )}
       </section>
     </div>
   )
 }
 
 /** Sessions kept before: a list, the chosen one's whole transcript. */
-function Past() {
+function Past({ bare, onBare }: { bare: boolean; onBare: (bare: boolean) => void }) {
+  const font = useFont()
+  // Its own choice (user, 2026-12-15): hiding your microphone on Live leaves it in the kept sessions, which show it unless this is unticked.
+  const [showMe, setShowMe] = useFlag('showme_past', true)
   const [list, setList] = useState<SessionInfo[] | null>(null)
   const [error, setError] = useState('')
   const [pick, setPick] = useState<number | null>(null)
@@ -226,11 +283,18 @@ function Past() {
           <Icon name="back" />
           Back to all sessions
         </button>
-        {!open && <p className="panel muted">Choose a session to read its transcript.</p>}
+        {!open && <p className="panel muted">{bare ? 'Show the options to choose a session.' : 'Choose a session to read its transcript.'}</p>}
         {open && (
           <section className="panel assist-past">
-            <div className="assist-scroll">
-              <Feed turns={open.turns} />
+            <Tools bare={bare} onBare={onBare}>
+              <label className="handsfree" title="Show what the microphone heard, muted">
+                <input type="checkbox" checked={showMe} onChange={(e) => setShowMe(e.target.checked)} />
+                <span>My voice</span>
+              </label>
+              {font.tools}
+            </Tools>
+            <div className="assist-scroll" style={{ '--assist-font': `${font.size}rem` } as CSSProperties}>
+              <Feed turns={showMe ? open.turns : open.turns.filter((t) => t.role !== 'you')} />
             </div>
             <p className="saved-delete">
               <button onClick={() => void navigator.clipboard?.writeText(transcriptText(open.turns))}>Copy transcript</button>{' '}
@@ -248,16 +312,20 @@ function Past() {
 /** The Assist tab: listens to a conversation, writes an answer to each question, keeps the transcript. */
 export function AssistScreen() {
   const [part, setPart] = useState<'live' | 'past'>('live')
+  // Only the transcript (user, 2026-12-15): the options and the Live / Past sessions tabs are put away; one button brings them back.
+  const [bare, setBare] = useFlag('bare', false)
   return (
-    <div className="assist">
-      <p className="saved-split" role="tablist" aria-label="Assist">
-        {([['live', 'Live'], ['past', 'Past sessions']] as const).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={part === id} className={part === id ? 'active' : ''} onClick={() => setPart(id)}>
-            {label}
-          </button>
-        ))}
-      </p>
-      {part === 'live' ? <Live /> : <Past />}
+    <div className={`assist ${bare ? 'bare' : ''}`}>
+      {!bare && (
+        <p className="saved-split" role="tablist" aria-label="Assist">
+          {([['live', 'Live'], ['past', 'Past sessions']] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={part === id} className={part === id ? 'active' : ''} onClick={() => setPart(id)}>
+              {label}
+            </button>
+          ))}
+        </p>
+      )}
+      {part === 'live' ? <Live bare={bare} onBare={setBare} /> : <Past bare={bare} onBare={setBare} />}
     </div>
   )
 }

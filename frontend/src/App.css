@@ -3973,7 +3973,7 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .assist-meters { display: flex; gap: var(--space-2); }
 .assist-meters .mic { width: 4.5rem; }
 .assist-feed, .assist-past { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: var(--space-3); }
-.assist-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: var(--space-2); }
+.assist-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: var(--space-2); font-size: var(--assist-font, 1rem); }
 .assist-feed-lines { display: grid; gap: var(--space-3); align-content: start; }
 .assist-feed-lines p { margin: 0; }
 .assist-feed-lines b { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
@@ -3982,9 +3982,16 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .assist-you { color: var(--muted); font-style: italic; line-height: 1.5; padding-left: var(--space-3); }
 .assist-a { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md, 0.75rem); background: var(--sunken); border-left: 3px solid var(--accent-graphic, var(--brand)); }
 .assist-a.failed { border-left-color: var(--bad); }
-.assist-a-text { font-size: 1.1rem; line-height: 1.6; white-space: pre-wrap; }
+.assist-a-text { font-size: 1.1em; line-height: 1.6; white-space: pre-wrap; }
 .assist-a-foot { display: flex; align-items: center; gap: var(--space-3); }
-.assist-follow { position: absolute; right: var(--space-4); bottom: var(--space-3); z-index: 2; }
+.assist-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); }
+.assist-tools .handsfree { flex: 0 1 auto; min-height: 0; }
+.assist-font { display: inline-flex; gap: var(--space-1); margin-left: auto; }
+.assist-font button { min-width: 2.25rem; min-height: 0; padding: 0.2rem 0.5rem; font-size: var(--fs-sm); font-weight: 700; }
 .assist-past .assist-scroll { padding-right: var(--space-2); }
 .assist .saved { height: 100%; }
 .assist-row .handsfree { flex: 0 1 auto; }
+.assist-state { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.assist.bare .saved { grid-template-columns: minmax(0, 1fr); }
+.assist.bare .saved-list, .assist.bare .saved-back { display: none; }
+.assist-tools > button { min-height: 0; padding: 0.2rem 0.6rem; font-size: var(--fs-sm); }
