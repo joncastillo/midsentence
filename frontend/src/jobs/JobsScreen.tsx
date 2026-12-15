@@ -74,10 +74,12 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
   const timer = useRef<number | null>(null)
   const link = useCompanion()
   const ready = link.found && link.where !== 'vast'
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
   useEffect(() => {
-    jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing), setMine(p.chrome_profiles ?? []))).catch((e: Error) => setWhy(e.message))
-    return () => void (timer.current && clearTimeout(timer.current))
-  }, [])
+    // Asked again whenever a companion becomes available: a list asked for before it was connected stayed empty
+    if (!ready) return
+    jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing), setMine(p.chrome_profiles ?? []), setWhy(null))).catch((e: Error) => setWhy(e.message))
+  }, [ready])
   const save = (s: Settings) => (setSettings(s), void jobsApi.saveSettings(s).catch(() => null))
   const finish = async (st: ScanState) => {
     const r = st.result
@@ -150,8 +152,22 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       <div className="jobs-scan-row">
         <label className="jobs-field">
           <span>Chrome profile</span>
-          <select value={settings.profile} onChange={(e) => save({ ...settings, profile: e.target.value })} disabled={!profiles}>
-            {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p}>{p}</option>)}
+          <select
+            value={settings.my_chrome && settings.my_chrome_profile ? `chrome:${settings.my_chrome_profile}` : `own:${settings.profile}`}
+            onChange={(e) => {
+              const [kind, ...rest] = e.target.value.split(':')
+              const name = rest.join(':')
+              save(kind === 'chrome' ? { ...settings, my_chrome: true, my_chrome_profile: name } : { ...settings, profile: name, my_chrome_profile: '' })
+            }}
+            disabled={!profiles}
+          >
+            <optgroup label="MidSentence's own (Playwright)">
+              {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p} value={`own:${p}`}>{p}</option>)}
+            </optgroup>
+            <optgroup label="Your Chrome profiles (Claude in Chrome)">
+              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}</option>)}
+              {!mine.length && <option disabled>{ready ? 'None found: restart your companion' : 'Connect your companion to list them'}</option>}
+            </optgroup>
           </select>
         </label>
         <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
@@ -193,8 +209,9 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
                 <span>Your Chrome profile</span>
                 <select value={settings.my_chrome_profile ?? ''} onChange={(e) => save({ ...settings, my_chrome_profile: e.target.value })}>
                   <option value="">The Chrome that is already open</option>
-                  {mine.map((p) => <option key={p.dir} value={p.dir}>{p.name}{p.email ? ` (${p.email})` : ''}</option>)}
+                  {mine.map((p) => <option key={p.dir} value={p.dir}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}</option>)}
                 </select>
+                {!mine.length && <small className="muted">{ready ? 'Your companion sent no Chrome profiles: restart it so it has the new code.' : 'Connect your companion to list your Chrome profiles.'}</small>}
               </label>
             )}
             <label><input type="checkbox" checked={!settings.headless} onChange={(e) => save({ ...settings, headless: !e.target.checked })} /> Show Chrome while scanning</label>
