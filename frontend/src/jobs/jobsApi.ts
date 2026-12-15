@@ -6,7 +6,7 @@ export type Job = {
   pre_score: number | null; fit: number | null; fit_reason: string; description: string
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
 }
-export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; notes: string }
+export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string }
 export type Application = {
   id: number; job_id: number | null; company: string; title: string; url: string; status: 'applied' | 'interviewing' | 'offer' | 'rejected' | 'withdrawn'
   notes: string; applied_at: string; updated_at: string; resume_name: string; jd_chars: number; context_chars: number; letter_chars: number; context_file: string | null
