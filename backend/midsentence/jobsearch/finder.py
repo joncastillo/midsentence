@@ -113,12 +113,20 @@ def check(c: dict, answer: dict, feeds: Feeds, today: str) -> dict[str, Any]:
     return out
 
 
-def run(payload: dict, _ask: Any, progress: Callable[[str], None], log: Callable[[str], None]) -> dict:
+def run(payload: dict, _ask: Any, progress: Callable[..., None], log: Callable[[str], None]) -> dict:
     """payload: companies (the ones with neither a feed nor a careers page, as the page lists them), limit (how many this time),
     batch (how many to ask Claude about at once), model. Returns {companies: [...fields to save], stats}."""
     why = available()
     if why:
         raise RuntimeError(why)
+    raw_progress = progress
+
+    def progress(m: str, done: int | None = None, total: int | None = None) -> None:  # noqa: F811 - the caller's may take only the message
+        try:
+            raw_progress(m, done, total)
+        except TypeError:
+            raw_progress(m)
+
     today = date.today().isoformat()
     cos = [c for c in payload.get("companies") or [] if isinstance(c, dict) and c.get("name") and c.get("slug") and not c.get("ats") and not c.get("careers_url")]
     cos.sort(key=lambda c: (c.get("site_checked") or "", c["name"].lower()))   # never searched first, then the longest ago
@@ -131,7 +139,7 @@ def run(payload: dict, _ask: Any, progress: Callable[[str], None], log: Callable
     stats = {"asked": 0, "feeds": 0, "pages": 0, "nothing": 0}
     for i in range(0, len(todo), batch):
         chunk = todo[i:i + batch]
-        progress(f"Looking up {i + 1} to {i + len(chunk)} of {len(todo)}: {', '.join(c['name'] for c in chunk)[:80]}")
+        progress(f"Looking up {', '.join(c['name'] for c in chunk)[:80]} ({i + 1} to {i + len(chunk)} of {len(todo)})", i, len(todo))
         lines = "\n".join(f"- {c['name']}" + (f" ({c['sector']}, {'Sydney' if c.get('sydney') else 'overseas'})" if c.get("sector") else "") for c in chunk)
         try:
             answers = parse(ask_web(f"Find the careers page and job board for each of these companies:\n{lines}", str(payload.get("model") or "sonnet"), stop))

@@ -212,6 +212,12 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
         <div className="jobs-progress" role="status" aria-live="polite">
           {scan.status === 'running' && <span className="spinner" aria-hidden="true" />}
           <strong>{scan.status === 'failed' ? `Scan failed: ${scan.error}` : scan.status === 'stopped' ? 'Scan stopped. Nothing from it was kept.' : scan.step || 'Working'}</strong>
+          {scan.status === 'running' && scan.total ? (
+            <span className="jobs-bar" title={`${scan.done ?? 0} of ${scan.total}`}>
+              <progress value={scan.done ?? 0} max={scan.total} aria-label="Progress" />
+              <span className="muted">{scan.done ?? 0} of {scan.total}</span>
+            </span>
+          ) : null}
           <span className="muted">{Math.floor(scan.seconds / 60)}:{String(scan.seconds % 60).padStart(2, '0')}</span>
           {scan.log.length > 0 && <ul>{scan.log.slice(-6).map((l, i) => <li key={i}>{l}</li>)}</ul>}
         </div>
@@ -692,6 +698,12 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
         <div className="jobs-progress" role="status">
           {find.status === 'running' && <span className="spinner" aria-hidden="true" />}
           <strong>{find.status === 'failed' ? `Lookup failed: ${find.error}` : find.status === 'stopped' ? 'Stopped. Nothing from it was kept.' : find.step || 'Working'}</strong>
+          {find.status === 'running' && find.total ? (
+            <span className="jobs-bar">
+              <progress value={find.done ?? 0} max={find.total} aria-label="Progress" />
+              <span className="muted">{find.done ?? 0} of {find.total}</span>
+            </span>
+          ) : null}
           {find.log.length > 0 && <ul>{find.log.slice(-4).map((l, i) => <li key={i}>{l}</li>)}</ul>}
         </div>
       )}

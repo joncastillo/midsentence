@@ -129,7 +129,7 @@ class Feeds:
                     desc=info.get("jobDescription") or "", commitment=info.get("timeType"))
 
     def scan(self, companies: list[dict], keep: Callable[[str, str], bool], days: int,
-             progress: Callable[[str], None] = lambda _m: None, limit: int = 0) -> tuple[list[dict], list[dict]]:
+             progress: Callable[..., None] = lambda *_a: None, limit: int = 0) -> tuple[list[dict], list[dict]]:
         """Roles from every company with a feed that `keep(title, location)` accepts and were posted in the last `days`.
         Returns (roles, status per company)."""
         now = datetime.now(timezone.utc)
@@ -156,8 +156,8 @@ class Feeds:
             for fut in cf.as_completed([ex.submit(one, c) for c in cos]):
                 c, jobs, err = fut.result()
                 done += 1
-                if done % 10 == 0:
-                    progress(f"Job feeds: {done} of {len(cos)} companies")
+                if done % 5 == 0 or done == len(cos):
+                    progress(f"Reading job feeds: {done} of {len(cos)} companies (last: {c.get('name')})", done, len(cos))
                 if err is not None or jobs is None:
                     status.append(dict(slug=c.get("slug"), ok=False, error=err))
                     continue

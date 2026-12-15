@@ -4123,3 +4123,5 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .job-filter-grid .jobs-field { flex-direction: column; max-width: none; }
 .job-filter-grid input[type='range'] { width: 100%; }
 .jobs-sources label.sub { margin-left: 1.4rem; opacity: 0.9; }
+.jobs-bar { display: inline-flex; align-items: center; gap: 0.5rem; flex: 1 1 14rem; min-width: 10rem; }
+.jobs-bar progress { flex: 1; height: 0.6rem; accent-color: var(--brand); }

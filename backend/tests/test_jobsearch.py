@@ -311,3 +311,35 @@ def test_finder_saves_only_what_it_can_check(monkeypatch):
     assert got["nobody-ltd"]["careers_url"] == "" and "nothing found" in got["nobody-ltd"]["notes"]
     m = got["mistral-ai"]
     assert m["ats"] == "ashby" and m["ats_slug"] == "mistral.ai" and out["stats"]["feeds"] == 1
+
+
+def test_company_spellings_are_one_employer_and_different_employers_stay_apart():
+    from midsentence.jobsearch import rules
+
+    k = rules.company_key
+    for a, b in (("AC3", "AC3 Pty Limited"), ("Cochlear", "Cochlear Limited."), ("Fiserv", "Fiserv Australia"), ("Lendi", "Lendi Group"),
+                 ("SEEK", "SEEK Limited"), ("Gilmour Space", "Gilmour Space Technologies"), ("Lockheed Martin", "Lockheed Martin Australia Pty Ltd")):
+        assert k(a) == k(b), (a, b)
+    for a, b in (("Australian Unity", "Unity Technologies"), ("Macquarie Group", "Macquarie Technology Group"), ("Shield", "Shield AI"), ("Applied Intuition", "Applied Materials")):
+        assert k(a) != k(b), (a, b)
+    assert rules.is_search_link("https://www.linkedin.com/jobs/search/?keywords=Java&location=Sydney")
+    assert not rules.is_search_link("https://www.linkedin.com/jobs/view/4499366135")
+
+
+def test_one_role_found_several_ways_is_kept_once_with_the_real_link(monkeypatch):
+    from midsentence.jobsearch import chrome_agent, runner
+
+    def fake(lines, places, days, model, log, **kw):
+        base = dict(company="Nasdaq", title="Senior Core Java Developer - Trading", location="Sydney, NSW", posted="", source="Your Chrome", description="java trading")
+        return [dict(base, url="https://www.linkedin.com/jobs/search/?keywords=java&location=Sydney"), dict(base, url="https://www.linkedin.com/jobs/view/4499366135", description="java trading, much longer detail"),
+                dict(base, url="https://www.linkedin.com/jobs/search/?keywords=other&location=Sydney"),
+                dict(base, company="Nasdaq Inc", url="https://x.test/nasdaq/1")]
+
+    monkeypatch.setattr(chrome_agent, "scan", fake)
+    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+               "companies": [dict(slug="nasdaq", name="Nasdaq")], "resume": "senior java developer trading", "min_pre": 0, "search": {"places": ["sydney"]}}
+    out = runner.run(payload, None, lambda m: None, lambda m: None)
+    assert len(out["jobs"]) == 1, [j["url"] for j in out["jobs"]]
+    assert out["jobs"][0]["url"] in ("https://www.linkedin.com/jobs/view/4499366135", "https://x.test/nasdaq/1")
+    assert all("Nasdaq" not in c["name"] for c in out["companies"]), "an employer already listed is not added again under another spelling"
+    assert out["jobs"][0]["company_slug"] == "nasdaq"

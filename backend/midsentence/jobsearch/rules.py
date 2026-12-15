@@ -192,3 +192,22 @@ def mode_from(v: object) -> str:
     """A job system's own workplace field ("Remote", "Hybrid", "OnSite", "on-site") as ours."""
     t = str(v or "").lower().replace("-", "").replace(" ", "")
     return {"remote": "remote", "hybrid": "hybrid", "onsite": "onsite", "inoffice": "onsite", "office": "onsite"}.get(t, "")
+
+
+_TRAIL = {"pty", "ltd", "limited", "inc", "incorporated", "llc", "plc", "corp", "corporation", "co", "company", "group", "holdings", "australia",
+          "australian", "anz", "apac", "nz", "pacific", "technologies"}
+
+
+def company_key(name: str) -> str:
+    """The same employer under its different spellings has one key: legal and country words at the END are dropped ("AC3 Pty Limited",
+    "Fiserv Australia", "Lendi Group"), words in the middle stay, so "Macquarie Technology Group" is not "Macquarie Group" and
+    "Australian Unity" is not "Unity Technologies". Same rule as companyKey in hosted/src/jobs.ts."""
+    toks = re.sub(r"[^a-z0-9 ]+", " ", (name or "").lower()).split()
+    while len(toks) > 1 and toks[-1] in _TRAIL:
+        toks.pop()
+    return "".join(toks)
+
+
+def is_search_link(url: str) -> bool:
+    """A job board's search page, not one posting (LinkedIn's results page when it shows no link for each role)."""
+    return bool(re.search(r"linkedin\.com/jobs/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com\.au/[^?]*-jobs(?:/|\?|$)", url or "", re.I))

@@ -228,3 +228,20 @@ test('roles from an employer feed stay as long as the feed window, boards by the
   await call(jobsRoute, '/batch', req('POST', { jobs: [feed, { ...feed, url: 'https://f.test/2', posted: daysAgo(50) }] }), e, 1)
   assert.deepEqual((await call(jobsRoute, '', req('GET'), e, 1)).jobs.map((j) => j.url), ['https://f.test/1'], 'a 50 day old feed role is not added')
 })
+
+test('the same role and the same employer under other addresses and spellings are kept once', async () => {
+  const e = env()
+  const base = { company: 'Nasdaq', title: 'Senior Core Java Developer - Trading', location: 'Sydney, NSW', posted: daysAgo(2), fit: 85, direct: false }
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ ...base, url: 'https://www.linkedin.com/jobs/search/?keywords=java&location=Sydney' }, { ...base, company: 'Nasdaq Inc', url: 'https://www.linkedin.com/jobs/view/4499366135', fit: 88 }] }), e, 1)
+  let jobs = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal(jobs.length, 1, 'two copies in one batch are one role')
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ ...base, url: 'https://www.linkedin.com/jobs/search/?keywords=other&location=Sydney', salary: '$200k - $220k' }] }), e, 1)
+  jobs = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal(jobs.length, 1, 'a later search finding it again adds nothing')
+  assert.equal(jobs[0].salary, '$200k - $220k', 'but what it knows fills a gap')
+  assert.ok(!jobs[0].url.includes('/jobs/search'), 'a search link is never the role address')
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Fiserv', ats: '', careers_url: '' }, { name: 'Fiserv Australia', ats: 'workday', ats_slug: 'fiserv.wd5.myworkdayjobs.com|fiserv|EXT' }, { name: 'Macquarie Group' }, { name: 'Macquarie Technology Group' }] }), e, 1)
+  const cos = (await call(jobsRoute, '/companies', req('GET'), e, 1)).companies
+  assert.deepEqual(cos.map((c) => c.name).sort(), ['Fiserv', 'Macquarie Group', 'Macquarie Technology Group'], 'Fiserv Australia is Fiserv; Macquarie Technology Group is another employer')
+  assert.equal(cos.find((c) => c.name === 'Fiserv').ats, 'workday', 'the feed the new spelling knew went to the one already there')
+})

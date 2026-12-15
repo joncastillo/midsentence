@@ -50,7 +50,7 @@ export function cleanJob(raw: unknown, today: string): JobIn | null {
   const r = (raw ?? {}) as Record<string, unknown>
   const company = str(r.company, 200), title = str(r.title, 300)
   if (!company || !title) return null
-  const url = httpUrl(r.url)
+  const url = isSearchLink(httpUrl(r.url)) ? '' : httpUrl(r.url)
   const fit = typeof r.fit === 'number' && Number.isFinite(r.fit) ? Math.max(0, Math.min(100, Math.round(r.fit))) : null
   const pre = typeof r.pre_score === 'number' && Number.isFinite(r.pre_score) ? r.pre_score : null
   const mode = str(r.work_mode ?? r.workMode, 20).toLowerCase()
@@ -92,6 +92,16 @@ export function cleanCompany(raw: unknown, today: string): CompanyIn | null {
     added_on: day(r.added_on ?? r.addedOn) || today, notes: str(r.notes, 1000),
   }
 }
+
+const TRAIL = new Set(['pty', 'ltd', 'limited', 'inc', 'incorporated', 'llc', 'plc', 'corp', 'corporation', 'co', 'company', 'group', 'holdings', 'australia', 'australian', 'anz', 'apac', 'nz', 'pacific', 'technologies'])
+/** The same employer under its spellings has one key (legal and country words at the end are dropped). Same rule as company_key in rules.py. */
+export function companyKey(name: string): string {
+  const toks = name.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean)
+  while (toks.length > 1 && TRAIL.has(toks[toks.length - 1])) toks.pop()
+  return toks.join('')
+}
+/** A job board's search page, not one posting. */
+export const isSearchLink = (u: string) => /linkedin\.com\/jobs\/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com\.au\/[^?]*-jobs(?:\/|\?|$)/i.test(u)
 
 const todayOf = () => new Date().toISOString().slice(0, 10)
 const body = async (request: Request) => (await request.json().catch(() => null)) as Record<string, unknown> | null
@@ -201,8 +211,25 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     const today = todayOf()
     const { days, feedDays } = await keepRules(env, userId)
     const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today, j.direct ? feedDays : days))
-    if (jobs.length) {
-      await env.DB.batch(jobs.map((j) => env.DB.prepare(
+    // The same role under another address (a search link, another board): merged into the copy already kept, not added again
+    const seen = new Set<string>()
+    const fresh: JobIn[] = []
+    for (const j of jobs) {
+      const g = `${companyKey(j.company)}|${j.title.toLowerCase().trim()}|${j.location.toLowerCase().trim()}`
+      if (seen.has(g)) continue
+      const same = ((await env.DB.prepare('SELECT id, key, company, location, url, fit, salary, work_mode, description FROM midsentence_jobs WHERE user_id = ? AND lower(title) = ?').bind(userId, j.title.toLowerCase().trim()).all()).results as { id: number; key: string; company: string; location: string; url: string; fit: number | null; salary: string; work_mode: string; description: string }[])
+        .find((e) => e.key !== j.key && companyKey(e.company) === companyKey(j.company) && e.location.toLowerCase().trim() === j.location.toLowerCase().trim())
+      if (same) {
+        seen.add(g)
+        await env.DB.prepare("UPDATE midsentence_jobs SET url = CASE WHEN ? != '' AND (url = '' OR url LIKE '%linkedin.com/jobs/search%') THEN ? ELSE url END, fit = COALESCE(fit, ?), salary = CASE WHEN salary = '' THEN ? ELSE salary END, work_mode = CASE WHEN work_mode = '' THEN ? ELSE work_mode END, description = CASE WHEN description = '' THEN ? ELSE description END WHERE id = ? AND user_id = ?")
+          .bind(j.url, j.url, j.fit, j.salary, j.work_mode, j.description, same.id, userId).run()
+        continue
+      }
+      seen.add(g)
+      fresh.push(j)
+    }
+    if (fresh.length) {
+      await env.DB.batch(fresh.map((j) => env.DB.prepare(
         'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description) ' +
         'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, key) DO UPDATE SET company = excluded.company, title = excluded.title, location = excluded.location, ' +
         'work_mode = excluded.work_mode, employment_type = excluded.employment_type, salary = excluded.salary, source = excluded.source, ' +
@@ -249,7 +276,32 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     if (!list) return json({ detail: 'Send {companies: [...]}.' }, 422)
     if (list.length > MAX_BATCH_COMPANIES) return json({ detail: `At most ${MAX_BATCH_COMPANIES} companies a call.` }, 413)
     const today = todayOf()
-    const cs = list.map((c) => cleanCompany(c, today)).filter((c): c is CompanyIn => !!c)
+    const all = list.map((c) => cleanCompany(c, today)).filter((c): c is CompanyIn => !!c)
+    // An employer already listed under another spelling ("Fiserv" and "Fiserv Australia") is not added again: what the new copy
+    // knows (a job feed, a careers page) goes to the one already there.
+    const have = (await env.DB.prepare('SELECT id, slug, name, ats, ats_slug, careers_url FROM midsentence_companies WHERE user_id = ?').bind(userId).all()).results as { id: number; slug: string; name: string; ats: string; ats_slug: string; careers_url: string }[]
+    const bySlug = new Set(have.map((h) => h.slug))
+    const byKey = new Map(have.map((h) => [companyKey(h.name), h]))
+    const cs: CompanyIn[] = []
+    const pending = new Map<string, CompanyIn>()
+    for (const c of all) {
+      const sib = bySlug.has(c.slug) ? undefined : pending.get(companyKey(c.name))
+      if (sib) {   // two spellings in one batch: one row, with whatever either knew
+        if (!sib.ats && c.ats && c.ats_slug) { sib.ats = c.ats; sib.ats_slug = c.ats_slug }
+        if (!sib.careers_url && c.careers_url) sib.careers_url = c.careers_url
+        continue
+      }
+      const twin = bySlug.has(c.slug) ? undefined : byKey.get(companyKey(c.name))
+      if (twin) {
+        if ((c.ats && c.ats_slug && !twin.ats) || (c.careers_url && !twin.careers_url)) {
+          await env.DB.prepare("UPDATE midsentence_companies SET ats = CASE WHEN ats = '' THEN ? ELSE ats END, ats_slug = CASE WHEN ats = '' THEN ? ELSE ats_slug END, careers_url = CASE WHEN careers_url = '' THEN ? ELSE careers_url END WHERE id = ? AND user_id = ?")
+            .bind(c.ats, c.ats_slug, c.careers_url, twin.id, userId).run()
+        }
+        continue
+      }
+      if (!bySlug.has(c.slug)) pending.set(companyKey(c.name), c)
+      cs.push(c)
+    }
     if (cs.length) {
       await env.DB.batch(cs.map((c) => env.DB.prepare(
         'INSERT INTO midsentence_companies (user_id, slug, name, sector, size, sydney, remote, careers_url, ats, ats_slug, site_how, last_checked, site_checked, added_on, notes) ' +

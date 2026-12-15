@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   profile: 'Default', headless: true,
 }
 export type ScanState = {
-  id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; log: string[]; seconds: number; error: string
+  id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; done?: number; total?: number; log: string[]; seconds: number; error: string
   result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown>; progress?: { done: string[]; total: number; ran: number; remaining: number; skipped: number; read: Record<string, string> } } | null
 }
 
