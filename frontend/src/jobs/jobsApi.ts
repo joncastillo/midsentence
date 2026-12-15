@@ -15,7 +15,7 @@ export type ApplicationFull = Application & { job_description: string; context: 
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean
+  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 export type ScanState = {
   id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; log: string[]; seconds: number; error: string
-  result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown> } | null
+  result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown>; progress?: { done: string[]; total: number; ran: number; remaining: number } } | null
 }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -67,6 +67,8 @@ export const jobsApi = {
   addProfile: (name: string) => call<{ profiles: string[]; missing: string | null }>('/api/companion/jobsearch/profiles', 'POST', { name }),
   signIn: (name: string) => call<{ ok: boolean; detail: string }>('/api/companion/jobsearch/signin', 'POST', { name }),
   scan: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/scan', 'POST', payload),
+  progress: () => call<{ done: string[] }>('/api/jobs/progress'),
+  saveProgress: (done: string[]) => call<{ done: string[] }>('/api/jobs/progress', 'PUT', { done }),
   latestScan: () => call<{ scan: ScanState | null }>('/api/companion/jobsearch/scan/latest'),
   stopScan: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}/stop`, 'POST', {}),
   scanState: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}`),

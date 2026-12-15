@@ -162,3 +162,14 @@ test('the member chooses how many days a role stays, and may keep the ones marke
   assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs.length, 1, 'an Interested role stays when the member keeps those')
   assert.equal((await call(jobsRoute, '', req('GET'), e, 2)).jobs.length, 0, 'another member has their own rule and roles')
 })
+
+test('a paused scan keeps where it got to for the member alone', async () => {
+  const e = env()
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [] })
+  await call(jobsRoute, '/progress', req('PUT', { done: ['seek:a', 'seek:b', 3, 'x'.repeat(200)] }), e, 1)
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: ['seek:a', 'seek:b'] })
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 2), { done: [] })
+  await call(jobsRoute, '/progress', req('PUT', { done: [] }), e, 1)
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [] })
+  assert.equal((await jobsRoute('/progress', req('PUT', { done: 'no' }), e, 1)).status, 422)
+})

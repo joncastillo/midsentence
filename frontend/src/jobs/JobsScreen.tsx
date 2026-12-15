@@ -96,7 +96,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     if (!r) return
     for (let i = 0; i < r.jobs.length; i += 200) await jobsApi.saveJobs(r.jobs.slice(i, i + 200).map(toJobRow))
     for (let i = 0; i < r.companies.length; i += 500) await jobsApi.saveCompanies(r.companies.slice(i, i + 500))
-    onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept. ${st.log.slice(-1)[0] ?? ''}`)
+    const pr = r.progress
+    if (pr) await jobsApi.saveProgress(pr.done).catch(() => null)
+    const paused = pr && pr.remaining > 0 ? ` Paused with ${pr.remaining} of ${pr.total} searches and sites still to read: press Scan now to carry on.` : pr && pr.total > 0 ? ' Every search and site has been read: the next scan starts a new round.' : ''
+    onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${paused}`)
   }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
@@ -121,8 +124,9 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     setBusy(true); setWhy(null)
     try {
       const course = await practiceApi.course()
+      const prog = await jobsApi.progress().catch(() => ({ done: [] as string[] }))
       const st = await jobsApi.scan({
-        ...settings, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
+        ...settings, done: prog.done, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
         companies, resume: course.profile.resume, known: jobs.map((j) => j.key), model: coachModel(),
       })
       setScan(st)
@@ -164,10 +168,11 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       <input defaultValue={settings[k].join(', ')} onBlur={(e) => save({ ...settings, [k]: words(e.target.value) })} placeholder={hint} />
     </label>
   )
-  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days', label: string, min: number, max: number, hint = '') => (
+  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, keep_days: 14 }
+  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes', label: string, min: number, max: number, hint = '') => (
     <label className="jobs-field small" title={hint || undefined}>
       <span>{label}</span>
-      <input type="number" min={min} max={max} defaultValue={settings[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, Number(e.target.value) || (settings[k] ?? 14))) })} />
+      <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
     </label>
   )
   return (
@@ -219,6 +224,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           <label className="jobs-field" title="Where to search on SEEK and LinkedIn, for example Sydney, NSW or Melbourne, VIC"><span>Search area (SEEK and LinkedIn)</span><input defaultValue={settings.area ?? 'Sydney, NSW'} onBlur={(e) => save({ ...settings, area: e.target.value.trim() || 'Sydney, NSW' })} /></label>
           {num('days', 'Scan roles posted in the last (days)', 1, 30, 'Roles with no posting date (many government sites) are always included and shown as Posting date unknown.')}
           {num('keep_days', 'Remove roles older than (days)', 1, 365, 'Roles leave the list this many days after they were posted. A role with no posting date counts from the day it was found. Applied roles stay.')}
+          {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. Scan now carries on with the next ones until a whole round is done. 0: no limit.')}
+          {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
           {num('sites_per_scan', 'Careers sites per scan', 0, 200)}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}

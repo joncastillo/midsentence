@@ -143,3 +143,31 @@ def test_scan_stop_and_latest(monkeypatch, tmp_path):
         time.sleep(0.05)
     assert scans.state(jid)["status"] == "stopped"
     assert runner.Scans().latest()["status"] == "stopped"  # a restarted companion still has it
+
+
+def test_pause_units_and_resume(monkeypatch):
+    """A scan does at most pause_items units; the next one carries on with the rest, and a finished round starts over."""
+    from midsentence.jobsearch import chrome_agent, runner
+
+    units = [("seek", "a"), ("seek", "b"), ("seek", "c"), ("apsjobs", "")]
+    todo, done = runner.next_units(units, set(), 3)
+    assert todo == units[:3] and done == set()
+    todo, done = runner.next_units(units, {"seek:a", "seek:b", "seek:c"}, 3)
+    assert todo == [("apsjobs", "")]
+    todo, done = runner.next_units(units, {runner.unit_key(u) for u in units}, 3)
+    assert todo == units[:3] and done == set(), "everything done: a new round"
+
+    seen: list[list[str]] = []
+
+    def fake(lines, places, days, model, log, **kw):
+        seen.append(lines)
+        return []
+
+    monkeypatch.setattr(chrome_agent, "scan", fake)
+    base = {"my_chrome": True, "keywords": ["a", "b", "c", "d"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False}, "pause_items": 3}
+    first = runner.run(dict(base), None, lambda m: None, lambda m: None)
+    assert first["progress"]["ran"] == 3 and first["progress"]["remaining"] == 1 and len(first["progress"]["done"]) == 3
+    assert len(seen) == 1 and len(seen[0]) == 3
+    second = runner.run(dict(base, done=first["progress"]["done"]), None, lambda m: None, lambda m: None)
+    assert second["progress"]["ran"] == 1 and second["progress"]["remaining"] == 0 and second["progress"]["done"] == []
+    assert len(seen) == 2 and 'search for "d"' in seen[1][0]

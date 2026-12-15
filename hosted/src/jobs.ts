@@ -143,6 +143,27 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       return json({ settings: b.settings })
     }
   }
+  if (sub === '/progress') {
+    // Where a paused scan got to (the units already read this round), per member, so any device or a restarted companion carries on.
+    const key = `jobscan:${userId}`
+    if (m === 'GET') {
+      const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>()
+      let done: string[] = []
+      try {
+        done = row ? (JSON.parse(row.value).done ?? []) : []
+      } catch {
+        done = []
+      }
+      return json({ done: Array.isArray(done) ? done.filter((x) => typeof x === 'string').slice(0, 500) : [] })
+    }
+    if (m === 'PUT') {
+      const b = await body(request)
+      const done = Array.isArray(b?.done) ? b.done.filter((x: unknown): x is string => typeof x === 'string' && x.length <= 160).slice(0, 500) : null
+      if (!done) return json({ detail: 'Send {done: [...]}.' }, 422)
+      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ done, at: new Date().toISOString() })).run()
+      return json({ done })
+    }
+  }
   if (sub === '' && m === 'GET') {
     await pruneJobs(env, userId)
     return json({ jobs: await listJobs(env, userId), keep_days: (await keepRules(env, userId)).days })

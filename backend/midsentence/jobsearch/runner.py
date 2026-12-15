@@ -17,6 +17,19 @@ Ask = Callable[[str, str], str]
 DEFAULT_KEYWORDS = ["software engineer", "senior software engineer", "c++ developer", "java developer", "python developer", "embedded software engineer"]
 
 
+def unit_key(u: tuple[str, str]) -> str:
+    return f"{u[0]}:{u[1]}"
+
+
+def next_units(units: list[tuple[str, str]], done: set[str], cap: int) -> tuple[list[tuple[str, str]], set[str]]:
+    """The units this scan does: those not yet done, at most `cap` (0: all of them). When every unit has been done a new
+    round starts from the beginning. Returns them with the done set to count from."""
+    todo = [u for u in units if unit_key(u) not in done]
+    if units and not todo:
+        done, todo = set(), list(units)
+    return (todo[:cap] if cap > 0 else todo), done
+
+
 def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Callable[[str], None]) -> dict:
     s = rules.Search.of(payload.get("search"))
     src = {k: bool(v) for k, v in (payload.get("sources") or {}).items()}
@@ -53,7 +66,23 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     linkedin_area = area or str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia")
 
     my_chrome = bool(payload.get("my_chrome"))  # their own Chrome reads every site that needs a browser: none is opened here
-    use_browser = not my_chrome and any(want(k) for k in ("seek", "linkedin", "iworkfornsw", "apsjobs", "sites"))
+    # The work is cut into units (a search on a board, a government listing, a careers site) so a scan can pause after a
+    # few and the next click carries on with the rest (user, 2026-12-16): pause_items units or pause_minutes, whichever comes first.
+    cmap = {c["slug"]: c for c in companies if c.get("slug")}
+    units: list[tuple[str, str]] = []
+    for k in ("seek", "linkedin"):
+        if want(k):
+            units += [(k, kw) for kw in keywords]
+    units += [(k, "") for k in ("iworkfornsw", "apsjobs") if want(k)]
+    if want("sites"):
+        units += [("site", c["slug"]) for c in sites.pick_batch(companies, 500, list(payload.get("first_sites") or []))]
+    done_before = {d for d in payload.get("done") or [] if isinstance(d, str)}
+    todo, done_before = next_units(units, done_before, int(payload.get("pause_items") or 0))
+    budget = float(payload.get("pause_minutes") or 0) * 60
+    t0 = time.time()
+    out_of_time = lambda: budget > 0 and time.time() - t0 > budget  # noqa: E731
+    ran: list[str] = []
+    use_browser = not my_chrome and bool(todo)
     missing = browser.available() if use_browser else None
     if use_browser and missing:
         log(missing + " Boards and careers sites were skipped.")
@@ -64,59 +93,74 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             log(f"The Chrome profile {name} is in use (a sign-in window or another scan): boards and careers sites were skipped.")
         else:
             b = browser.Browser(name, headless=bool(payload.get("headless", True)))
+            visited = feeds_found = learned = 0
             try:
                 page = b.page()
-                for key, label, fn in [
-                    ("seek", "SEEK", lambda: boards.seek(page, keywords, seek_area, s.days, keep, log)),
-                    ("linkedin", "LinkedIn", lambda: boards.linkedin(b.open().request, keywords, linkedin_area, s.days, keep, log)),
-                    ("iworkfornsw", "I Work for NSW", lambda: boards.iworkfornsw(page, ["software", "developer", "engineer"], keep, log)),
-                    ("apsjobs", "APSJobs", lambda: boards.apsjobs(page, ["software", "developer", "engineer"], s.days, keep, log)),
-                ]:
-                    if want(key):
-                        progress(f"Reading {label}")
-                        try:
-                            found += fn()
-                        except Exception as e:  # noqa: BLE001 - one board failing must not stop the scan
-                            log(f"{label} failed: {type(e).__name__}: {str(e)[:120]}")
-                if want("sites"):
-                    batch = sites.pick_batch(companies, int(payload.get("sites_per_scan") or 40), list(payload.get("first_sites") or []))
-                    feeds_found = learned = 0
-                    for i, c in enumerate(batch):
-                        progress(f"Careers sites: {i + 1} of {len(batch)} ({c['name']})")
-                        p = b.page()
-                        try:
-                            v = sites.visit(p, c, feeds.verify, ask if payload.get("learn", True) else None, log)
-                        finally:
-                            p.close()
-                        fields: dict[str, Any] = {"site_checked": today.isoformat(), "notes": f"{today.isoformat()}: {v['note']}"}
-                        if v["feed"]:
-                            fields["ats"], fields["ats_slug"] = v["feed"]
-                            feeds_found += 1
-                            roles, _ = feeds.scan([{**c, "ats": v["feed"][0], "ats_slug": v["feed"][1]}], keep_tl, s.days)
-                            found += roles
-                        if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
-                            fields["site_how"] = json.dumps(v["recipe"])
-                            learned += 1
-                        for r in v["roles"]:
-                            card = r.get("card") or ""
-                            if rules.title_ok(r["title"], s) and (rules.place_ok(card, s) or not card):
-                                found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
-                                                  description=card, source=f"{c['name']} careers site", direct=True))
-                        update(c, **fields)
-                    stats["sites"] = {"visited": len(batch), "feeds_found": feeds_found, "learned": learned}
-                    log(f"Careers sites: {len(batch)} visited, {feeds_found} job feeds found, {learned} recipes learned")
+                for kind, arg in todo:
+                    if out_of_time():
+                        log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next Scan now.")
+                        break
+                    try:
+                        if kind == "seek":
+                            progress(f"Reading SEEK: {arg}")
+                            found += boards.seek(page, [arg], seek_area, s.days, keep, log)
+                        elif kind == "linkedin":
+                            progress(f"Reading LinkedIn: {arg}")
+                            found += boards.linkedin(b.open().request, [arg], linkedin_area, s.days, keep, log)
+                        elif kind == "iworkfornsw":
+                            progress("Reading I Work for NSW")
+                            found += boards.iworkfornsw(page, ["software", "developer", "engineer"], keep, log)
+                        elif kind == "apsjobs":
+                            progress("Reading APSJobs")
+                            found += boards.apsjobs(page, ["software", "developer", "engineer"], s.days, keep, log)
+                        elif kind == "site" and arg in cmap:
+                            c = cmap[arg]
+                            progress(f"Careers site: {c['name']}")
+                            p = b.page()
+                            try:
+                                v = sites.visit(p, c, feeds.verify, ask if payload.get("learn", True) else None, log)
+                            finally:
+                                p.close()
+                            visited += 1
+                            fields: dict[str, Any] = {"site_checked": today.isoformat(), "notes": f"{today.isoformat()}: {v['note']}"}
+                            if v["feed"]:
+                                fields["ats"], fields["ats_slug"] = v["feed"]
+                                feeds_found += 1
+                                roles, _ = feeds.scan([{**c, "ats": v["feed"][0], "ats_slug": v["feed"][1]}], keep_tl, s.days)
+                                found += roles
+                            if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
+                                fields["site_how"] = json.dumps(v["recipe"])
+                                learned += 1
+                            for r in v["roles"]:
+                                card = r.get("card") or ""
+                                if rules.title_ok(r["title"], s) and (rules.place_ok(card, s) or not card):
+                                    found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
+                                                      description=card, source=f"{c['name']} careers site", direct=True))
+                            update(c, **fields)
+                    except Stopped:
+                        raise
+                    except Exception as e:  # noqa: BLE001 - one board failing must not stop the scan
+                        log(f"{kind} {arg} failed: {type(e).__name__}: {str(e)[:120]}")
+                    ran.append(unit_key((kind, arg)))
+                if visited:
+                    stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}
+                    log(f"Careers sites: {visited} visited, {feeds_found} job feeds found, {learned} recipes learned")
             finally:
                 b.close()
                 browser.lock(name).release()
 
-    if my_chrome:
-        progress("Reading in your own Chrome (a Claude in Chrome tab group)")
-        pages = [u for k, u in (("seek", "https://www.seek.com.au"), ("linkedin", "https://www.linkedin.com/jobs"),
-                                ("iworkfornsw", "https://iworkfor.nsw.gov.au"), ("apsjobs", "https://www.apsjobs.gov.au")) if want(k)]
-        if want("sites"):
-            pages += [c["careers_url"] for c in companies if str(c.get("careers_url") or "").startswith("http")][:6]
-        found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days, pages,
-                                   str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""), stop=payload.get("_stop"))
+    if my_chrome and todo:
+        places = ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW"
+        model, prof = str(payload.get("my_chrome_model") or "sonnet"), str(payload.get("my_chrome_profile") or "")
+        for i in range(0, len(todo), 3):   # three at a time, so a pause or a stop loses little
+            if out_of_time():
+                log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next Scan now.")
+                break
+            chunk = todo[i:i + 3]
+            progress(f"Reading in your own Chrome (a Claude in Chrome tab group): {i + 1} to {i + len(chunk)} of {len(todo)}")
+            lines = [chrome_agent.describe(k, a, cmap.get(a, {}).get("careers_url", "")) for k, a in chunk]
+            found += chrome_agent.scan(lines, places, s.days, model, log, profile=prof if i == 0 else "", stop=payload.get("_stop"))
+            ran += [unit_key(u) for u in chunk]
 
     progress("Checking and scoring")
     terms = rules.terms_in(resume)
@@ -144,7 +188,10 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             r["employment_type"] = "contract"
     stats.update(found=len(found), new=len(unique), shortlisted=len(short), model_calls=calls, kept=len(keep_roles))
     log(f"{len(unique)} new roles passed the rules; {len(short)} shortlisted by the pre-score; {calls} model calls; {len(keep_roles)} kept")
-    return {"jobs": keep_roles, "companies": list(updates.values()), "stats": stats}
+    done_all = done_before | set(ran)
+    left = [u for u in units if unit_key(u) not in done_all]
+    prog = {"done": sorted(done_all) if left else [], "total": len(units), "ran": len(ran), "remaining": len(left)}
+    return {"jobs": keep_roles, "companies": list(updates.values()), "stats": stats, "progress": prog}
 
 
 class Stopped(Exception):

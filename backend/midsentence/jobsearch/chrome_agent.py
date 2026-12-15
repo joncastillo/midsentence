@@ -32,18 +32,27 @@ def available() -> str | None:
     return None if shutil.which("claude") else "Claude Code is not installed on this computer, so Use my Chrome is off."
 
 
-def task(keywords: list[str], places: str, days: int, urls: list[str]) -> str:
-    sites = "\n".join(f"- {u}" for u in urls) or "- SEEK (seek.com.au) and LinkedIn Jobs"
-    searches = "\n".join(f"  {i + 1}. {k}" for i, k in enumerate(keywords))
+def describe(kind: str, arg: str, url: str = "") -> str:
+    """One unit of a scan, as a line for the task."""
+    if kind == "seek":
+        return f'SEEK (seek.com.au): search for "{arg}", result pages 1 and 2'
+    if kind == "linkedin":
+        return f'LinkedIn Jobs (linkedin.com/jobs): search for "{arg}"'
+    if kind == "iworkfornsw":
+        return "I Work for NSW (iworkfor.nsw.gov.au): open its job listing and look through every software, developer and engineer role"
+    if kind == "apsjobs":
+        return "APSJobs (apsjobs.gov.au): open its job listing and look through every software, developer and engineer role"
+    return f"Careers page {url}: look through its open roles" if url else f"Careers page of {arg}"
+
+
+def task(lines: list[str], places: str, days: int) -> str:
+    work = "\n".join(f"  {i + 1}. {x}" for i, x in enumerate(lines))
     return (f"Find roles posted in the last {days} days, and also every matching role whose page gives no posting date (government "
             f"job sites often do not): leave \"posted\" empty for those, do not guess a date. Place: {places}.\n"
-            f"Run EVERY one of these searches on each job board below (do not stop after the first), newest first:\n{searches}\n"
-            f"Read at least the first two result pages of every search where a board has them (SEEK pages 1 and 2). On a board that "
-            f"does not take searches (government job sites), open its listing and look through all the software, developer and "
-            f"engineer roles.\nSites:\n{sites}\n"
+            f"Do EVERY one of these, newest first (do not stop after the first):\n{work}\n"
             "For each role take the title, company, place, address and posting date from the results list; open a role's page only "
             "when a detail is missing. Return up to 120 roles, each once, each with its own address, and name in \"skipped\" any "
-            "search or site you could not finish and why.")
+            "item you could not finish and why.")
 
 
 def parse(text: str) -> dict:
@@ -57,7 +66,7 @@ def parse(text: str) -> dict:
     return {"jobs": [], "skipped": ["the answer had no list of roles"]}
 
 
-def scan(keywords: list[str], places: str, days: int, urls: list[str], model: str, log: Callable[[str], None], timeout_s: int = 1800, profile: str = "", stop: object = None) -> list[dict]:
+def scan(lines: list[str], places: str, days: int, model: str, log: Callable[[str], None], timeout_s: int = 1800, profile: str = "", stop: object = None) -> list[dict]:
     why = available()
     if why:
         log(why)
@@ -73,7 +82,7 @@ def scan(keywords: list[str], places: str, days: int, urls: list[str], model: st
     import threading
 
     out: dict = {}
-    threading.Thread(target=lambda: out.update(zip(("o", "e"), proc.communicate(task(keywords, places, days, urls)))), daemon=True).start()
+    threading.Thread(target=lambda: out.update(zip(("o", "e"), proc.communicate(task(lines, places, days)))), daemon=True).start()
     t0 = time.time()
     while proc.poll() is None:
         if stop is not None and stop.is_set():
