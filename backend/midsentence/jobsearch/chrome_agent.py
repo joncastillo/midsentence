@@ -35,7 +35,8 @@ def available() -> str | None:
 def task(keywords: list[str], places: str, days: int, urls: list[str]) -> str:
     sites = "\n".join(f"- {u}" for u in urls) or "- SEEK (seek.com.au) and LinkedIn Jobs"
     searches = "\n".join(f"  {i + 1}. {k}" for i, k in enumerate(keywords))
-    return (f"Find roles posted in the last {days} days. Place: {places}.\n"
+    return (f"Find roles posted in the last {days} days, and also every matching role whose page gives no posting date (government "
+            f"job sites often do not): leave \"posted\" empty for those, do not guess a date. Place: {places}.\n"
             f"Run EVERY one of these searches on each job board below (do not stop after the first), newest first:\n{searches}\n"
             f"Read at least the first two result pages of every search where a board has them (SEEK pages 1 and 2). On a board that "
             f"does not take searches (government job sites), open its listing and look through all the software, developer and "

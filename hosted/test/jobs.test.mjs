@@ -140,3 +140,25 @@ test('search settings are kept per member', async () => {
   assert.deepEqual((await call(jobsRoute, '/settings', req('GET'), e, 1)).settings, { keywords: ['c++'] })
   assert.equal((await call(jobsRoute, '/settings', req('GET'), e, 2)).settings, null)
 })
+
+test('the member chooses how many days a role stays, and may keep the ones marked Interested', async () => {
+  const e = env()
+  const old = { company: 'Old', title: 'Engineer', url: 'https://old.com/1', posted: daysAgo(10), fit: 70 }
+  const older = { company: 'Older', title: 'Engineer', url: 'https://older.com/1', posted: daysAgo(10), fit: 60 }
+  await call(jobsRoute, '/batch', req('POST', { jobs: [old, older] }), e, 1)
+  let { jobs } = await call(jobsRoute, '', req('GET'), e, 1)
+  assert.equal(jobs.length, 2, 'the default of 14 days keeps both')
+  await call(jobsRoute, `/${jobs.find((j) => j.company === 'Old').id}`, req('PUT', { status: 'interested' }), e, 1)
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keep_days: 7 } }), e, 1)
+  ;({ jobs } = await call(jobsRoute, '', req('GET'), e, 1))
+  assert.equal(jobs.length, 0, '7 days drops a role posted 10 days ago, interested or not')
+  await call(jobsRoute, '/batch', req('POST', { jobs: [old] }), e, 1)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs.length, 0, 'and a stale role is not added again')
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keep_days: 30 } }), e, 1)
+  await call(jobsRoute, '/batch', req('POST', { jobs: [old] }), e, 1)
+  const kept = (await call(jobsRoute, '', req('GET'), e, 1)).jobs[0]
+  await call(jobsRoute, `/${kept.id}`, req('PUT', { status: 'interested' }), e, 1)
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keep_days: 7, keep_interested: true } }), e, 1)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs.length, 1, 'an Interested role stays when the member keeps those')
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 2)).jobs.length, 0, 'another member has their own rule and roles')
+})

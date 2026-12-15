@@ -15,7 +15,7 @@ export type ApplicationFull = Application & { job_description: string; context: 
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string
+  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],

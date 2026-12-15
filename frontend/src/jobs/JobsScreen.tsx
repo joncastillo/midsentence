@@ -164,10 +164,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       <input defaultValue={settings[k].join(', ')} onBlur={(e) => save({ ...settings, [k]: words(e.target.value) })} placeholder={hint} />
     </label>
   )
-  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai', label: string, min: number, max: number) => (
-    <label className="jobs-field small">
+  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days', label: string, min: number, max: number, hint = '') => (
+    <label className="jobs-field small" title={hint || undefined}>
       <span>{label}</span>
-      <input type="number" min={min} max={max} defaultValue={settings[k]} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, Number(e.target.value) || settings[k])) })} />
+      <input type="number" min={min} max={max} defaultValue={settings[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, Number(e.target.value) || (settings[k] ?? 14))) })} />
     </label>
   )
   return (
@@ -217,7 +217,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           {list('exclude', 'Leave out titles with', 'devops, frontend')}
           {list('exclude_employers', 'Leave out employers', 'acme')}
           <label className="jobs-field" title="Where to search on SEEK and LinkedIn, for example Sydney, NSW or Melbourne, VIC"><span>Search area (SEEK and LinkedIn)</span><input defaultValue={settings.area ?? 'Sydney, NSW'} onBlur={(e) => save({ ...settings, area: e.target.value.trim() || 'Sydney, NSW' })} /></label>
-          {num('days', 'Posted in the last (days)', 1, 30)}
+          {num('days', 'Scan roles posted in the last (days)', 1, 30, 'Roles with no posting date (many government sites) are always included and shown as Posting date unknown.')}
+          {num('keep_days', 'Remove roles older than (days)', 1, 365, 'Roles leave the list this many days after they were posted. A role with no posting date counts from the day it was found. Applied roles stay.')}
           {num('sites_per_scan', 'Careers sites per scan', 0, 200)}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
@@ -226,6 +227,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             {([['feeds', 'Employers’ job feeds'], ['sites', 'Employers’ careers sites'], ['seek', 'SEEK'], ['linkedin', 'LinkedIn'], ['iworkfornsw', 'I Work for NSW'], ['apsjobs', 'APSJobs']] as [keyof Settings['sources'], string][]).map(([k, label]) => (
               <label key={k}><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>
             ))}
+            <label title="Roles you marked Interested stay on the list even when they pass the age limit. Applied ones always stay."><input type="checkbox" checked={!!settings.keep_interested} onChange={(e) => save({ ...settings, keep_interested: e.target.checked })} /> Keep roles I marked Interested</label>
             <label><input type="checkbox" checked={settings.remote_ok} onChange={(e) => save({ ...settings, remote_ok: e.target.checked })} /> Remote roles</label>
             <label title="Claude Code drives your everyday Chrome through the Claude in Chrome extension, in its own coloured tab group. At a site that offers Sign in with Google it picks the Google account already signed in; it never types a password or code. Slower, and uses your Claude Code allowance."><input type="checkbox" checked={!!settings.my_chrome} onChange={(e) => save({ ...settings, my_chrome: e.target.checked })} /> Also read SEEK and LinkedIn in my own Chrome (Claude in Chrome)</label>
             {settings.my_chrome && (

@@ -99,10 +99,26 @@ const body = async (request: Request) => (await request.json().catch(() => null)
 const listJobs = async (env: Env, userId: number) =>
   (await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE user_id = ? ORDER BY COALESCE(fit, -1) DESC, found DESC').bind(userId).all()).results
 
-/** Drops this member's roles past KEEP_DAYS, except ones marked applied (those live on as applications too). */
+/** The member's own rule for how long a role stays: older than `keep_days` (1 to 365, from Search settings) leaves the list. */
+export async function keepRules(env: Env, userId: number): Promise<{ days: number; keepInterested: boolean }> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobsearch:${userId}`).first<{ value: string }>()
+  let s: { keep_days?: unknown; keep_interested?: unknown } = {}
+  try {
+    s = row ? JSON.parse(row.value) : {}
+  } catch {
+    s = {}
+  }
+  const n = Math.round(Number(s.keep_days))
+  return { days: Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : KEEP_DAYS, keepInterested: s.keep_interested === true }
+}
+
+/** Drops this member's roles past their keep rule, except ones marked applied (those live on as applications too), and
+ * Interested ones when the member chose to keep those. */
 async function pruneJobs(env: Env, userId: number) {
-  const cutoff = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10)
-  await env.DB.prepare("DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND (CASE WHEN posted != '' THEN posted ELSE found END) < ?").bind(userId, cutoff).run()
+  const { days, keepInterested } = await keepRules(env, userId)
+  const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
+  await env.DB.prepare(`DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND NOT (status = 'interested' AND ?) AND (CASE WHEN posted != '' THEN posted ELSE found END) < ?`)
+    .bind(userId, keepInterested ? 1 : 0, cutoff).run()
 }
 
 /**
@@ -129,7 +145,7 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
   }
   if (sub === '' && m === 'GET') {
     await pruneJobs(env, userId)
-    return json({ jobs: await listJobs(env, userId), keep_days: KEEP_DAYS })
+    return json({ jobs: await listJobs(env, userId), keep_days: (await keepRules(env, userId)).days })
   }
   if (sub === '/batch' && m === 'POST') {
     const b = await body(request)
@@ -137,7 +153,8 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     if (!list) return json({ detail: 'Send {jobs: [...]}.' }, 422)
     if (list.length > MAX_BATCH_JOBS) return json({ detail: `At most ${MAX_BATCH_JOBS} roles a call.` }, 413)
     const today = todayOf()
-    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today))
+    const { days } = await keepRules(env, userId)
+    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today, days))
     if (jobs.length) {
       await env.DB.batch(jobs.map((j) => env.DB.prepare(
         'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description) ' +
