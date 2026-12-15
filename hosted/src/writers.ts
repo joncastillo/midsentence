@@ -92,9 +92,14 @@ export async function listApiModels(kind: 'claude' | 'openai', key: string): Pro
 }
 
 /** One answer from Claude with the member's key. JSON is asked for in the instructions, as with the companion. */
-export async function claudeAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number): Promise<string> {
+export type Picture = { type: string; data: string } // a screenshot: media type and base64
+
+export async function claudeAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number, picture?: Picture): Promise<string> {
   const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: waitMs })
-  const base = { model, max_tokens: 8000, system: instructions, messages: [{ role: 'user' as const, content: prompt }] }
+  const content = picture
+    ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: picture.type as 'image/jpeg', data: picture.data } }, { type: 'text' as const, text: prompt }]
+    : prompt
+  const base = { model, max_tokens: 8000, system: instructions, messages: [{ role: 'user' as const, content }] }
   // The newest models can decline on a safety classifier; the service then answers with another model of its choosing.
   const fallback = /^claude-(fable-5|opus-5|sonnet-5-5)/.test(model)
   let r: Anthropic.Message
@@ -115,11 +120,17 @@ export async function claudeAnswer(key: string, model: string, instructions: str
 }
 
 /** One answer from OpenAI with the member's key (Responses API, nothing stored there). */
-export async function openaiAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number): Promise<string> {
+export async function openaiAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number, picture?: Picture): Promise<string> {
   const r = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, instructions, input: prompt, max_output_tokens: 8000, store: false }),
+    body: JSON.stringify({
+      model,
+      instructions,
+      input: picture ? [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${picture.type};base64,${picture.data}` }, { type: 'input_text', text: prompt }] }] : prompt,
+      max_output_tokens: 8000,
+      store: false,
+    }),
     signal: AbortSignal.timeout(waitMs),
   })
   if (r.status === 401) throw new Error('the OpenAI key was refused')

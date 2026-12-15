@@ -1,0 +1,171 @@
+"""Public ATS job feeds, read over plain HTTP: no browser, no model. Ported from the Job Hunt scanner (jobscan.py)."""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import html
+import re
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+import httpx
+
+ATS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "workday")
+UA = {"User-Agent": "Mozilla/5.0 (MidSentence job search)", "Accept": "application/json"}
+
+
+def _iso(ts: Any) -> datetime | None:
+    if ts is None or ts == "":
+        return None
+    if isinstance(ts, (int, float)):
+        return datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, tz=timezone.utc)
+    try:
+        d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def workday_posted(text: str | None, now: datetime) -> datetime | None:
+    t = (text or "").lower()
+    if "today" in t:
+        return now
+    if "yesterday" in t:
+        return now - timedelta(days=1)
+    m = re.search(r"(\d+)\+? days? ago", t)
+    return now - timedelta(days=int(m.group(1))) if m else None
+
+
+def clean(t: str | None, n: int = 2500) -> str:
+    t = re.sub(r"<[^>]+>", " ", html.unescape(t or ""))
+    return re.sub(r"\s+", " ", t).strip()[:n]
+
+
+class Feeds:
+    def __init__(self, client: httpx.Client | None = None):
+        self.http = client or httpx.Client(headers=UA, timeout=20, follow_redirects=True)
+
+    def get(self, url: str, data: Any = None) -> Any:
+        for attempt in range(2):  # one retry after a 429 (Workday limits bursts)
+            r = self.http.post(url, json=data) if data is not None else self.http.get(url)
+            if r.status_code == 429 and attempt == 0:
+                time.sleep(3)
+                continue
+            r.raise_for_status()
+            return r.json()
+        return None
+
+    def fetch(self, ats: str, slug: str, now: datetime, search_text: str = "software engineer") -> list[dict]:
+        """Every posting of one board: title, location, url, posted (datetime or None), commitment, desc."""
+        out: list[dict] = []
+        if ats == "greenhouse":
+            d = self.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
+            for j in d.get("jobs", []):
+                loc = (j.get("location") or {}).get("name", "")
+                offs = [o.get("name", "") for o in (j.get("offices") or []) if o.get("name")]
+                if offs and not all(o.lower() in loc.lower() for o in offs):
+                    loc = " / ".join(filter(None, [loc] + offs))
+                out.append(dict(title=j.get("title"), location=loc, url=j.get("absolute_url"),
+                                posted=_iso(j.get("first_published") or j.get("updated_at")), desc=html.unescape(j.get("content") or "")))
+        elif ats == "lever":
+            for j in self.get(f"https://api.lever.co/v0/postings/{slug}?mode=json"):
+                c = j.get("categories") or {}
+                loc = " / ".join(filter(None, [c.get("location"), ", ".join(c.get("allLocations") or []), j.get("workplaceType")]))
+                out.append(dict(title=j.get("text"), location=loc, url=j.get("hostedUrl"), posted=_iso(j.get("createdAt")),
+                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or ""))
+        elif ats == "ashby":
+            for j in self.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}").get("jobs", []):
+                locs = [j.get("location") or ""] + [x.get("location", "") for x in (j.get("secondaryLocations") or [])]
+                if j.get("isRemote"):
+                    locs.append("Remote")
+                out.append(dict(title=j.get("title"), location=" / ".join(filter(None, locs)), url=j.get("jobUrl"),
+                                posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionPlain") or ""))
+        elif ats == "smartrecruiters":
+            offset = 0
+            while True:
+                d = self.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100&offset={offset}")
+                for j in d.get("content", []):
+                    lo = j.get("location") or {}
+                    loc = ", ".join(filter(None, [lo.get("city"), lo.get("region"), lo.get("country"), "Remote" if lo.get("remote") else ""]))
+                    out.append(dict(title=j.get("name"), location=loc, url=f"https://jobs.smartrecruiters.com/{slug}/{j.get('id')}",
+                                    posted=_iso(j.get("releasedDate")), commitment=(j.get("typeOfEmployment") or {}).get("label")))
+                offset += 100
+                if offset >= d.get("totalFound", 0) or offset >= 1000:
+                    break
+        elif ats == "workable":
+            for j in self.get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}").get("jobs", []):
+                loc = ", ".join(filter(None, [j.get("city"), j.get("state"), j.get("country"), "Remote" if j.get("telecommuting") else ""]))
+                out.append(dict(title=j.get("title"), location=loc, url=j.get("url") or j.get("shortlink"),
+                                posted=_iso(j.get("published_on") or j.get("created_at")), commitment=j.get("employment_type")))
+        elif ats == "workday":
+            host, tenant, site = slug.split("|")
+            base = f"https://{host}/wday/cxs/{tenant}/{site}/jobs"
+            offset = 0
+            while offset < 200:
+                posts = (self.get(base, data={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": search_text}) or {}).get("jobPostings", [])
+                for j in posts:
+                    out.append(dict(title=j.get("title"), location=j.get("locationsText", ""), url=f"https://{host}/{site}{j.get('externalPath', '')}",
+                                    posted=workday_posted(j.get("postedOn"), now), wd_detail=f"https://{host}/wday/cxs/{tenant}/{site}{j.get('externalPath', '')}"))
+                offset += 20
+                if len(posts) < 20:
+                    break
+        else:
+            raise ValueError(f"unknown job system {ats}")
+        return out
+
+    def workday_detail(self, url: str) -> dict:
+        info = (self.get(url) or {}).get("jobPostingInfo", {})
+        return dict(location=" / ".join(filter(None, [info.get("location")] + list(info.get("additionalLocations") or []))),
+                    desc=info.get("jobDescription") or "", commitment=info.get("timeType"))
+
+    def scan(self, companies: list[dict], keep: Callable[[str, str], bool], days: int,
+             progress: Callable[[str], None] = lambda _m: None) -> tuple[list[dict], list[dict]]:
+        """Roles from every company with a feed that `keep(title, location)` accepts and were posted in the last `days`.
+        Returns (roles, status per company)."""
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(days=days)
+        cos = [c for c in companies if c.get("ats") in ATS and c.get("ats_slug")]
+        roles: list[dict] = []
+        status: list[dict] = []
+
+        def one(c: dict) -> tuple[dict, list[dict] | None, str | None]:
+            try:
+                return c, self.fetch(c["ats"], c["ats_slug"], now), None
+            except Exception as e:  # noqa: BLE001 - one company's feed failing must not stop the scan
+                return c, None, f"{type(e).__name__}: {e}"[:160]
+
+        done = 0
+        with cf.ThreadPoolExecutor(max_workers=12) as ex:
+            for c, jobs, err in ex.map(one, cos):
+                done += 1
+                if done % 25 == 0:
+                    progress(f"Job feeds: {done} of {len(cos)} companies")
+                if err is not None or jobs is None:
+                    status.append(dict(slug=c.get("slug"), ok=False, error=err))
+                    continue
+                kept = 0
+                for j in jobs:
+                    title, loc, p = j.get("title") or "", j.get("location") or "", j.get("posted")
+                    if p is None or p < cutoff or not keep(title, loc if not j.get("wd_detail") else ""):
+                        continue
+                    if j.get("wd_detail"):  # Workday lists "2 Locations": the posting has the real ones and the text
+                        try:
+                            j.update({k: v for k, v in self.workday_detail(j["wd_detail"]).items() if v})
+                            loc = j.get("location") or loc
+                        except Exception:  # noqa: BLE001
+                            pass
+                        if not keep(title, loc):
+                            continue
+                    kept += 1
+                    roles.append(dict(company=c.get("name"), company_slug=c.get("slug"), title=title, location=loc, url=j.get("url") or "",
+                                      posted=p.date().isoformat(), commitment=j.get("commitment") or "", description=clean(j.get("desc")),
+                                      source=f"{c['name']} careers feed", direct=True))
+                status.append(dict(slug=c.get("slug"), ok=True, total=len(jobs), kept=kept))
+        return roles, status
+
+    def verify(self, ats: str, slug: str) -> int:
+        """How many postings a guessed or detected feed has (0 when it does not answer)."""
+        try:
+            return len(self.fetch(ats, slug, datetime.now(timezone.utc)))
+        except Exception:  # noqa: BLE001
+            return 0

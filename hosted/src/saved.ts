@@ -2,6 +2,7 @@
 // each attempt) and finished interviews (stored here when one ends). Only ever the signed-in person's own rows.
 import type { Env } from './index'
 import { parseTurns } from './talk'
+import { activeApp } from './jobs'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 const fail = (status: number, detail: string) => json({ detail }, status)
@@ -26,9 +27,9 @@ export async function savedRoute(
   if (path === '' && request.method === 'GET') {
     const there = await stillThere()
     const answers = await env.DB.prepare(
-      'SELECT id, section_id, group_id, question_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 150',
+      'SELECT id, section_id, group_id, question_id, question_text, attempt_no, transcript, scores_json, average, passed, feedback_json, delivery_json, face_json, created_at FROM midsentence_attempts WHERE user_id = ? AND application_id = ? ORDER BY id DESC LIMIT 150',
     )
-      .bind(userId)
+      .bind(userId, await activeApp(env, userId))
       .all<{ id: number; section_id: string; group_id: string; question_id: string; question_text: string; attempt_no: number; transcript: string; scores_json: string; average: number; passed: number; feedback_json: string; delivery_json: string | null; face_json: string | null; created_at: string }>()
     const interviews = await env.DB.prepare('SELECT id, turns_json, review, created_at FROM midsentence_interviews WHERE user_id = ? ORDER BY id DESC LIMIT ?')
       .bind(userId, KEEP_INTERVIEWS)

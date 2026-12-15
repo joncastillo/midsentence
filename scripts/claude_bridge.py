@@ -31,7 +31,8 @@ ALLOWED = {
     "http://127.0.0.1:8765",
     "http://localhost:8799",
 }
-MAX_BODY = 200_000
+MAX_IMAGE = 4_500_000  # a screenshot as base64 text
+MAX_BODY = 200_000 + MAX_IMAGE
 MAX_INSTRUCTIONS = 20_000
 MAX_TURNS = 80
 MAX_TURN_CHARS = 4_000
@@ -158,13 +159,15 @@ def make_ready(claude: str, model: str, instructions: str) -> None:
         warm["key"], warm["proc"] = key, spawn(claude, model, instructions)
 
 
-def ask(proc: subprocess.Popen, prompt: str) -> str:
-    """One question to one process (each is used once, so nothing of an earlier conversation is carried along)."""
+def ask(proc: subprocess.Popen, prompt: str, image: tuple[str, str] | None = None) -> str:
+    """One question to one process (each is used once, so nothing of an earlier conversation is carried along).
+    `image` is (media type, base64 data): a screenshot the model looks at with the question (stream-json takes image blocks)."""
     guard = threading.Timer(90, proc.kill)
     guard.start()
     try:
         assert proc.stdin and proc.stdout
-        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
+        content = prompt if not image else [{"type": "image", "source": {"type": "base64", "media_type": image[0], "data": image[1]}}, {"type": "text", "text": prompt}]
+        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         proc.stdin.flush()
         for line in proc.stdout:
             try:
@@ -184,9 +187,9 @@ def ask(proc: subprocess.Popen, prompt: str) -> str:
         proc.kill()
 
 
-def answer_once(claude: str, model: str, instructions: str, prompt: str) -> str:
+def answer_once(claude: str, model: str, instructions: str, prompt: str, image: tuple[str, str] | None = None) -> str:
     """Any other question (hints, the review after an interview): these instructions and this request, as they are."""
-    return ask(spawn(claude, model, instructions, ""), prompt)
+    return ask(spawn(claude, model, instructions, ""), prompt, image)
 
 
 DESCRIBE = """Read this codebase (it is the current folder) and write a thorough description of the project for its
@@ -301,8 +304,16 @@ def make_handler(claude: str, model: str):
                     prompt = body["prompt"]
                     if not all(isinstance(v, str) and v.strip() for v in (instructions, prompt)) or len(instructions) > MAX_ASK or len(prompt) > MAX_ASK:
                         raise ValueError
+                    picture = None
+                    if body.get("image"):
+                        data, kind = body["image"], body.get("image_type", "image/jpeg")
+                        if not isinstance(data, str) or len(data) > MAX_IMAGE or kind not in ("image/jpeg", "image/png", "image/webp"):
+                            raise ValueError
+                        if is_codex(chosen):
+                            return self.answer(422, {"detail": "Codex cannot look at a picture here."})
+                        picture = (kind, data)
                     try:
-                        text = codex_answer(codex, instructions, prompt, chosen) if is_codex(chosen) and codex else answer_once(claude, run, instructions, prompt)
+                        text = codex_answer(codex, instructions, prompt, chosen) if is_codex(chosen) and codex else answer_once(claude, run, instructions, prompt, picture)
                         return self.answer(200, {"reply": text})
                     except RuntimeError as e:
                         return self.answer(502, {"detail": f"The model on this computer could not answer: {e}"})

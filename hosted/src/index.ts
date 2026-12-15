@@ -7,7 +7,7 @@ import installSh from '../../scripts/install/companion.sh'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, adviceFollowUp, adviseAnswer, assistAnswer, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, writeJobDocument, adviceFollowUp, adviseAnswer, assistAnswer, assistExplain, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
@@ -23,6 +23,7 @@ import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
 import { assistRoute } from './assist'
+import { activeApp, adviceKey, applicationsRoute, jobsRoute } from './jobs'
 
 import type { ReadBucket } from './machinefiles'
 
@@ -386,9 +387,9 @@ async function practice(path: string, request: Request, env: Env, user: User): P
       if (generated._basis?.[`${s.id}/${g.id}`] !== basis) stale.push(`${s.id}/${g.id}`)
     }
     const rows = await env.DB.prepare(
-      'SELECT section_id AS s, group_id AS g, question_id AS q, COUNT(*) AS n, MAX(average) AS best, MAX(passed) AS passed FROM midsentence_attempts WHERE user_id = ? GROUP BY section_id, group_id, question_id',
+      'SELECT section_id AS s, group_id AS g, question_id AS q, COUNT(*) AS n, MAX(average) AS best, MAX(passed) AS passed FROM midsentence_attempts WHERE user_id = ? AND application_id = ? GROUP BY section_id, group_id, question_id',
     )
-      .bind(user.id)
+      .bind(user.id, await activeApp(env, user.id))
       .all<{ s: string; g: string; q: string; n: number; best: number; passed: number }>()
     const progress = Object.fromEntries(
       rows.results.map((r) => [`${r.s}/${r.g}/${r.q}`, { attempts: r.n, best: Math.round(r.best * 100) / 100, passed: !!r.passed }]),
@@ -510,7 +511,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
   }
   if (path === 'advice' && request.method === 'GET') {
     // The advice already kept for a question, or nothing: the page colours its button and opens it without waiting.
-    const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, new URL(request.url).searchParams.get('key') ?? '').first<{ body_json: string }>()
+    const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, adviceKey(await activeApp(env, user.id), new URL(request.url).searchParams.get('key') ?? '')).first<{ body_json: string }>()
     return json(kept ? { ...(JSON.parse(kept.body_json) as object), saved: true } : { saved: false })
   }
   if (path === 'advice' && request.method === 'POST') return advise(request, env, user)
@@ -658,7 +659,7 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
   const followup = typeof b.followup === 'string' ? b.followup.trim().slice(0, 600) : ''
   const answered = typeof b.answer === 'string' ? b.answer.trim().slice(0, 4000) : ''
   // Kept with the account (user, 2026-12-11): the stored one is returned unless the page asks for it to be written again.
-  const key = `${b.section}/${b.group}/${b.question}${followup ? `/fu/${(await sha256(followup)).slice(0, 16)}` : ''}`
+  const key = adviceKey(await activeApp(env, user.id), `${b.section}/${b.group}/${b.question}${followup ? `/fu/${(await sha256(followup)).slice(0, 16)}` : ''}`)
   if (b.again !== true) {
     const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
     if (kept) return json({ ...(JSON.parse(kept.body_json) as object), saved: true })
@@ -776,9 +777,9 @@ async function followUp(request: Request, env: Env, user: User): Promise<Respons
     // All answered: kept with the newest attempt at this question (the one they follow).
     const done = turns.map((t, i) => (i === turns.length - 1 && made.judged ? { q: t.q, a: t.a, ...made.judged } : { q: t.q, a: t.a, score: Number(t.score) || null, note: String(t.note ?? '') }))
     await env.DB.prepare(
-      "UPDATE midsentence_attempts SET feedback_json = json_set(feedback_json, '$.followups', json(?)) WHERE id = (SELECT id FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? ORDER BY id DESC LIMIT 1)",
+      "UPDATE midsentence_attempts SET feedback_json = json_set(feedback_json, '$.followups', json(?)) WHERE id = (SELECT id FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? AND application_id = ? ORDER BY id DESC LIMIT 1)",
     )
-      .bind(JSON.stringify(done), user.id, b.section, b.group, b.question)
+      .bind(JSON.stringify(done), user.id, b.section, b.group, b.question, await activeApp(env, user.id))
       .run()
   }
   return json({ judged: made.judged, next: made.next, total: FOLLOW_UPS, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) })
@@ -793,7 +794,7 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
   if (!b || typeof b.section !== 'string' || typeof b.group !== 'string' || typeof b.question !== 'string') return fail(422, 'Which question?')
   const ask = typeof b.ask === 'string' ? b.ask.trim().slice(0, 2000) : ''
   if (!ask) return fail(422, 'Type a question first.')
-  const key = `${b.section}/${b.group}/${b.question}`
+  const key = adviceKey(await activeApp(env, user.id), `${b.section}/${b.group}/${b.question}`)
   const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
   if (!kept) return fail(409, 'Write the advice first.')
   const body = JSON.parse(kept.body_json) as { advice: string[]; ideal: string; followups?: { q: string; a: string; by: string; at: string }[] }
@@ -889,6 +890,103 @@ The review written at the end: ${i.review.slice(0, 4000) || '(none)'}`
 }
 
 /**
+ * /api/applications/<id>/file (user, 2026-12-15): POST a PDF, Word or text file as the job's research (`kind: context`,
+ * the interview process, questions candidates report and advice, made by AI from Glassdoor, Reddit and the like) or its job
+ * description. Its words become the job's text (and the profile's, while that job is practised for); the file itself is
+ * kept, up to 1 MB, for download with GET ?kind=. Only the member's own jobs.
+ */
+const JOB_FILE_MAX = 1_000_000
+async function jobFile(request: Request, env: Env, user: User, id: number): Promise<Response> {
+  const app = await env.DB.prepare('SELECT id FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(id, user.id).first()
+  if (!app) return fail(404, 'That job is no longer in your list.')
+  if (request.method === 'GET') {
+    const kind = new URL(request.url).searchParams.get('kind') === 'job_description' ? 'job_description' : 'context'
+    const f = await env.DB.prepare('SELECT name, type, data_b64 FROM midsentence_job_files WHERE user_id = ? AND application_id = ? AND kind = ?').bind(user.id, id, kind).first<{ name: string; type: string; data_b64: string }>()
+    if (!f) return fail(404, 'No file was kept for this job.')
+    const bin = atob(f.data_b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return new Response(bytes, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.name.replace(/[^\w. -]/g, '_')}"`, 'Cache-Control': 'no-store' } })
+  }
+  if (request.method !== 'POST') return fail(405, 'Method not allowed')
+  const form = await request.formData().catch(() => null)
+  const kind = form?.get('kind') === 'job_description' ? 'job_description' : 'context'
+  const file = form?.get('file') as unknown
+  if (!(file instanceof File)) return fail(422, 'Choose a file.')
+  if (file.size > 4_000_000) return fail(422, 'That file is too large.')
+  const bytes = await file.arrayBuffer()
+  let text = ''
+  if (/\.(txt|md|text)$/i.test(file.name)) text = new TextDecoder().decode(bytes)
+  else if (/\.pdf$/i.test(file.name) && (text = await pdfText(bytes))) {
+    // pdf.js read it (tables included)
+  } else if (/\.(pdf|docx)$/i.test(file.name)) {
+    const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([bytes], { type: file.type || 'application/octet-stream' }) }])
+    text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '').replace(/^\s*## Metadata\b[\s\S]*?^## Contents[ \t]*\n/m, '').replace(/^### Page \d+[ \t]*\n/gm, '')
+  } else return fail(422, 'Use a PDF, a Word .docx or a plain text file.')
+  text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, kind === 'context' ? 60000 : 20000)
+  if (!text) return fail(422, 'No text was found in that file.')
+  const stamp = new Date().toISOString()
+  const stmts = [env.DB.prepare(`UPDATE midsentence_applications SET ${kind} = ?, updated_at = ? WHERE id = ? AND user_id = ?`).bind(text, stamp, id, user.id)]
+  if ((await activeApp(env, user.id)) === id) stmts.push(env.DB.prepare(`UPDATE midsentence_profiles SET ${kind} = ? WHERE user_id = ?`).bind(text, user.id))
+  if (bytes.byteLength <= JOB_FILE_MAX) {
+    let bin = ''
+    const u = new Uint8Array(bytes)
+    for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000))
+    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO midsentence_job_files (user_id, application_id, kind, name, type, data_b64, created_at) VALUES (?,?,?,?,?,?,?)')
+      .bind(user.id, id, kind, file.name.slice(0, 120), file.type || 'application/octet-stream', btoa(bin), stamp))
+  }
+  await env.DB.batch(stmts)
+  return json({ ok: true, chars: text.length, file_kept: bytes.byteLength <= JOB_FILE_MAX })
+}
+
+/**
+ * POST /api/jobs/<id>/write and /api/applications/<id>/write (user, 2026-12-15): a cover letter (`kind: cover_letter`,
+ * kept with the role or the application) or another document (`kind: document`, `ask` says which; kept in the
+ * application's documents) for one of the member's own jobs. Their writers in order, else the free Llama.
+ */
+async function jobWrite(request: Request, env: Env, user: User, which: 'job' | 'application', id: number): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { kind?: unknown; ask?: unknown; model?: unknown } | null
+  const kind = b?.kind === 'document' ? 'document' : 'cover_letter'
+  const ask = typeof b?.ask === 'string' ? b.ask.trim().slice(0, 600) : ''
+  if (kind === 'document' && !ask) return fail(422, 'Say which document to write.')
+  const row = which === 'job'
+    ? await env.DB.prepare('SELECT title, company, location, description FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(id, user.id).first<{ title: string; company: string; location: string; description: string }>()
+    : await env.DB.prepare("SELECT title, company, '' AS location, job_description AS description, context, documents_json FROM midsentence_applications WHERE id = ? AND user_id = ?").bind(id, user.id).first<{ title: string; company: string; location: string; description: string; context: string; documents_json: string }>()
+  if (!row) return fail(404, 'That job is no longer in your list.')
+  // The research belongs to the job (user, 2026-12-15): an application's own, none for a role not applied for yet.
+  const profile = { resume: (await loadProfile(env, user.id)).resume, context: (row as { context?: string }).context ?? '' }
+  const projects = await projectsContext(env, user.id, 5000)
+  const model = typeof b?.model === 'string' ? b.model : ''
+  const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
+  let made: { text: string; neurons: number } | null = null
+  let by = 'llama'
+  let why = whyNot(model, own)
+  try {
+    if (own)
+      try {
+        made = await writeJobDocument(own as never, kind, row, profile, projects, ask)
+        by = 'companion'
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (!made) made = await writeJobDocument(await freeModel(env), kind, row, profile, projects, ask)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
+  await spend(env, made.neurons)
+  const stamp = new Date().toISOString()
+  if (kind === 'cover_letter' && which === 'job') await env.DB.prepare('UPDATE midsentence_jobs SET cover_letter = ?, cover_letter_at = ? WHERE id = ? AND user_id = ?').bind(made.text, stamp, id, user.id).run()
+  if (kind === 'cover_letter' && which === 'application') await env.DB.prepare('UPDATE midsentence_applications SET cover_letter = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(made.text, stamp, id, user.id).run()
+  if (kind === 'document' && which === 'application') {
+    const docs = (JSON.parse((row as { documents_json?: string }).documents_json || '[]') as { name: string; text: string }[]).slice(-19)
+    docs.push({ name: ask.slice(0, 120), text: made.text })
+    await env.DB.prepare('UPDATE midsentence_applications SET documents_json = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(JSON.stringify(docs), stamp, id, user.id).run()
+  }
+  return json({ text: made.text, by, ...(by === 'llama' ? { why } : {}) })
+}
+
+/**
  * POST /api/assist/answer (user, 2026-12-14; after Agent_Assist): the answer to a question heard live. `question` is the
  * interviewer's words so far, `said` what the candidate said themselves since the last question, `history` the earlier
  * questions and answers of this session. Claude Code or Codex on the member's companion first, else the free Llama.
@@ -925,6 +1023,33 @@ async function assistReply(request: Request, env: Env, user: User): Promise<Resp
   }
   await spend(env, made.neurons)
   return json({ answer: made.answer, by, ...(by === 'llama' ? { why } : {}) })
+}
+
+/**
+ * POST /api/assist/explain (user, 2026-12-15): a screenshot (`image` base64, `type` its media type, `note` optional) explained
+ * by a writer that can see it: Claude Code on the member's companion, else their own Claude or OpenAI key. The free Llama
+ * cannot, so with none of those the answer says so. Neither the picture nor the words are stored here.
+ */
+async function assistPicture(request: Request, env: Env, user: User): Promise<Response> {
+  const b = (await request.json().catch(() => null)) as { image?: unknown; type?: unknown; note?: unknown; said?: unknown; model?: unknown } | null
+  const type = typeof b?.type === 'string' ? b.type : ''
+  const data = typeof b?.image === 'string' ? b.image : ''
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(type) || !/^[A-Za-z0-9+/]+=*$/.test(data) || data.length < 100) return fail(422, 'That is not a picture the site can read.')
+  if (data.length > 4_500_000) return fail(413, 'That picture is too big. Take a smaller part of the screen.')
+  const note = typeof b?.note === 'string' ? b.note.trim().slice(0, 1000) : ''
+  const said = typeof b?.said === 'string' ? b.said.trim().slice(0, 2000) : ''
+  const model = typeof b?.model === 'string' ? b.model : ''
+  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  if (!own) return fail(409, 'Explaining a screenshot needs Claude Code on your companion, or your own Claude or OpenAI key (Companion settings, Writers). The free model cannot look at pictures.')
+  const profile = await loadProfile(env, user.id)
+  const projects = await projectsContext(env, user.id, 3000)
+  const seer = { run: (m: string, inputs: Record<string, unknown>) => own.run(m, { ...inputs, image: { type, data } }) }
+  try {
+    const made = await assistExplain(seer as never, note, profile, projects, said)
+    return json({ answer: made.answer, by: 'companion', writer: own.by })
+  } catch (e) {
+    return fail(409, `No writer could look at the picture (${e instanceof Error ? e.message.slice(0, 200) : 'error'}).`)
+  }
 }
 
 /**
@@ -999,7 +1124,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
   // The advice kept for this group's replaced questions goes with them.
   // A prefix compare, not LIKE: D1 refuses LIKE patterns over 50 bytes.
-  const prefix = `${sectionId}/${groupId}/`
+  const prefix = adviceKey(await activeApp(env, user.id), `${sectionId}/${groupId}/`)
   await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ? AND substr(question_key, 1, ?) = ?').bind(user.id, prefix.length, prefix).run()
   return json({ questions, written_by: writtenBy, ...(writtenBy === 'llama' ? { fallback_reason: why } : {}) })
 }
@@ -1079,9 +1204,9 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   if (spoken.words < 5) return fail(422, written ? 'Write a few sentences first.' : 'I could not hear an answer. Speak after pressing Answer, then press Done.')
 
   const last = await env.DB.prepare(
-    'SELECT attempt_no, feedback_json, average FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? ORDER BY attempt_no DESC LIMIT 1',
+    'SELECT attempt_no, feedback_json, average FROM midsentence_attempts WHERE user_id = ? AND section_id = ? AND group_id = ? AND question_id = ? AND application_id = ? ORDER BY attempt_no DESC LIMIT 1',
   )
-    .bind(...ids)
+    .bind(...ids, await activeApp(env, user.id))
     .first<{ attempt_no: number; feedback_json: string; average: number }>()
   const attemptNo = (last?.attempt_no ?? 0) + 1
   // A typed answer has no delivery to judge: the rubric's own delivery line is left out too.
@@ -1136,9 +1261,9 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
   const average = Math.round((scores.reduce((a, s) => a + s.score, 0) / scores.length) * 100) / 100
   const passed = average >= COURSE.pass_average
   await env.DB.prepare(
-    'INSERT INTO midsentence_attempts (user_id, section_id, group_id, question_id, question_text, attempt_no, transcript, seconds, scores_json, average, passed, delivery_json, face_json, feedback_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO midsentence_attempts (user_id, section_id, group_id, question_id, question_text, attempt_no, transcript, seconds, scores_json, average, passed, delivery_json, face_json, feedback_json, application_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
   )
-    .bind(...ids, question.text, attemptNo, heard.text, spoken.seconds, JSON.stringify(scores), average, passed ? 1 : 0, JSON.stringify(spoken), JSON.stringify(face), JSON.stringify(feedback))
+    .bind(...ids, question.text, attemptNo, heard.text, spoken.seconds, JSON.stringify(scores), average, passed ? 1 : 0, JSON.stringify(spoken), JSON.stringify(face), JSON.stringify(feedback), await activeApp(env, user.id))
     .run()
   return json({
     attempt: attemptNo,
@@ -1247,7 +1372,7 @@ async function prune(env: Env, user: User, model: string): Promise<{ removed: Re
     if (!list || !q || list.length <= 2) continue
     fresh[d.where] = list.filter((x) => x.id !== d.id)
     removed.push({ title: groups.find((g) => g.where === d.where)?.title ?? d.where, text: q.text.slice(0, 300), why: d.why })
-    await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, `${d.where}/${d.id}`).run()
+    await env.DB.prepare('DELETE FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, adviceKey(await activeApp(env, user.id), `${d.where}/${d.id}`)).run()
   }
   if (removed.length) await saveProfile(env, user.id, { ...now, generated_json: JSON.stringify(fresh) })
   return { removed, by }
@@ -1528,7 +1653,17 @@ export default {
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/assist/answer' && request.method === 'POST') return await assistReply(request, env, user)
+      if (path === '/api/assist/explain' && request.method === 'POST') return await assistPicture(request, env, user)
       if (path === '/api/assist' || path.startsWith('/api/assist/')) return await assistRoute(path.slice(11), request, env, user.id)
+      // Job search (user, 2026-12-15; jobs.ts): the member's own companies, scanned roles and applications, never another's.
+      {
+        const jw = /^\/api\/(jobs|applications)\/(\d+)\/write$/.exec(path)
+        if (jw && request.method === 'POST') return await jobWrite(request, env, user, jw[1] === 'jobs' ? 'job' : 'application', Number(jw[2]))
+        const jf = /^\/api\/applications\/(\d+)\/file$/.exec(path)
+        if (jf) return await jobFile(request, env, user, Number(jf[1]))
+      }
+      if (path === '/api/jobs' || path.startsWith('/api/jobs/')) return await jobsRoute(path.slice(9), request, env, user.id)
+      if (path === '/api/applications' || path.startsWith('/api/applications/')) return await applicationsRoute(path.slice(17), request, env, user.id, () => loadProfile(env, user.id))
       if (path === '/api/saved' || path.startsWith('/api/saved/')) return await savedRoute(path.slice(10), request, env, user.id, () => questionStillThere(env, user.id))
       if (path === '/api/interview/models') return json(await modelList(env))
       // The interviewer's instructions for a full-duplex conversation on the companion (the page starts it with them).

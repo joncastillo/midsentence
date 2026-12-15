@@ -11,40 +11,105 @@ async function call<T>(path: string, body?: unknown, method = body === undefined
   return r.json() as Promise<T>
 }
 
-/** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview. */
-const PARTS = [['job_description', 'Job description'], ['resume', 'Resume'], ['context', 'Additional context'], ['stories', 'Stories'], ['projects', 'Projects']] as const
+/** What the coach and the interviewer know about you: one place, used by Practice and by the mock interview.
+ *  Shown as cards side by side (user, 2026-12-15: nicer than tabs); a card opens to a full panel for editing. */
+// What is shared by every job application (user, 2026-12-15): resume, stories, projects. Each job keeps its own job
+// description and additional context (the research on its interview) in the Jobs tab; Bespoke Questions, the coach and the
+// interviewer read those of the job chosen to practise for.
+const PARTS = [['resume', 'Resume'], ['stories', 'Stories'], ['projects', 'Projects']] as const
+type PartId = (typeof PARTS)[number][0]
+
+const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0)
+const firstLines = (t: string, n = 240) => {
+  const one = t.replace(/\s+/g, ' ').trim()
+  return one.length > n ? `${one.slice(0, n).replace(/\s\S*$/, '')}...` : one
+}
 
 export function ProfileScreen() {
   const [data, setData] = useState<CourseResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [part, setPart] = useState<(typeof PARTS)[number][0]>('job_description')
+  const [open, setOpen] = useState<PartId | null>(null)
+  const [lists, setLists] = useState<{ stories: string[] | null; projects: string[] | null }>({ stories: null, projects: null })
   const load = () => practiceApi.course().then(setData).catch((e: Error) => setError(e.message))
+  // Titles only, for the Stories and Projects cards (null = this address does not keep them).
+  const loadLists = () => {
+    call<{ stories: Story[] }>('/api/profile/stories').then((d) => setLists((l) => ({ ...l, stories: d.stories.map((x) => x.title) }))).catch(() => null)
+    call<{ projects: Project[] }>('/api/interview/projects').then((d) => setLists((l) => ({ ...l, projects: d.projects.map((x) => x.name) }))).catch(() => null)
+  }
   useEffect(() => {
     void load()
+    loadLists()
   }, [])
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.closest('textarea, input, [contenteditable]'))) close()
+    }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [open])
+  const close = () => {
+    setOpen(null)
+    loadLists()
+  }
   if (!data)
     return (
       <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>
         {error ?? 'Loading your profile...'}
       </p>
     )
+  const p = data.profile
+  const parts = PARTS.filter(([id]) => (id !== 'stories' || lists.stories !== null) && (id !== 'projects' || lists.projects !== null))
+  const summary = (id: PartId): { name?: string; count: string; preview: string; empty: string } => {
+    if (id === 'resume') return { name: p.resume_name, count: p.resume ? `${words(p.resume)} words` : '', preview: firstLines(p.resume), empty: 'Paste or upload your resume. The coach, the advice and the interviewer read it.' }
+    const l = (id === 'stories' ? lists.stories : lists.projects) ?? []
+    const count = l.length ? `${l.length} ${id === 'stories' ? (l.length === 1 ? 'story' : 'stories') : l.length === 1 ? 'project' : 'projects'}` : ''
+    return { count, preview: l.slice(0, 4).join(' · ') + (l.length > 4 ? ` · +${l.length - 4} more` : ''), empty: id === 'stories' ? 'Real situations in your own words, for the advice and the coach.' : 'Your projects, with their READMEs, for the interviewer and the coach.' }
+  }
+  const label = (id: PartId) => PARTS.find(([k]) => k === id)?.[1] ?? id
   return (
-    <div className="panes profile-page">
-      <div className="pane-tabs" role="tablist" aria-label="Parts of your profile">
-        {PARTS.filter(([id]) => id !== 'context' || data.profile.context !== undefined).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={id === part} className={id === part ? 'pane-tab on' : 'pane-tab'} onClick={() => setPart(id)}>
-            {label}
+    <div className={open ? 'panes profile-page profile-open' : 'panes profile-page'}>
+      {!open && (
+        <div className="profile-cards" role="list" aria-label="Parts of your profile">
+          {parts.map(([id, title], i) => {
+            const s = summary(id)
+            return (
+              <button key={id} type="button" role="listitem" className={`profile-card${s.preview ? '' : ' is-empty'}`} style={{ ['--arrive' as string]: `${i * 50}ms` }} onClick={() => setOpen(id)} aria-label={`${title}: open to edit`}>
+                <span className="profile-card-head">
+                  <strong>{title}</strong>
+                  {s.count && <small>{s.count}</small>}
+                </span>
+                {s.name && <span className="profile-card-name">{s.name}</span>}
+                <span className="profile-card-preview">{s.preview || s.empty}</span>
+                <span className="profile-card-open">{s.preview ? 'Open to edit' : 'Add'}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {open && (
+        <div className="profile-open-bar">
+          <button type="button" className="profile-back" onClick={close}>
+            <span aria-hidden="true">&larr;</span> All of your profile
           </button>
-        ))}
+          <h3>{label(open)}</h3>
+          <div className="profile-open-jump" role="group" aria-label="Go to another part">
+            {parts.filter(([id]) => id !== open).map(([id, title]) => (
+              <button key={id} type="button" className="pane-tab" onClick={() => setOpen(id)}>
+                {title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {/* All stay mounted, so what was typed in one part is still there after a look at another or at the cards. */}
+      <div className="pane-body profile-panel" hidden={!open || open === 'projects' || open === 'stories'}>
+        <DocumentsEditor data={data} onSaved={load} show={!open || open === 'projects' || open === 'stories' ? 'resume' : open} />
       </div>
-      {/* Both stay mounted, so what was typed in one part is still there after a look at another. */}
-      <div className="pane-body" hidden={part === 'projects' || part === 'stories'}>
-        <DocumentsEditor data={data} onSaved={load} show={part === 'projects' || part === 'stories' ? 'job_description' : part} />
-      </div>
-      <div className="pane-body" hidden={part !== 'stories'}>
+      <div className="pane-body profile-panel" hidden={open !== 'stories'}>
         <StoriesEditor />
       </div>
-      <div className="pane-body" hidden={part !== 'projects'}>
+      <div className="pane-body profile-panel" hidden={open !== 'projects'}>
         <ProjectsEditor />
       </div>
     </div>
@@ -478,7 +543,7 @@ function ProjectsEditor() {
   )
 }
 
-const RESEARCH_PROMPT = `I have an interview at [COMPANY] for the job of [JOB TITLE] in [COUNTRY OR CITY].
+export const RESEARCH_PROMPT = `I have an interview at [COMPANY] for the job of [JOB TITLE] in [COUNTRY OR CITY].
 Using the browser, where I am signed in, search Glassdoor (Interviews section), Reddit, Blind and LinkedIn for what
 candidates report about interviewing there for this job or ones like it, from the last three years.
 

@@ -8,7 +8,7 @@
 import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
-import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Provider } from './writers'
+import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Picture, type Provider } from './writers'
 import { fits, purposeOf, type Purpose } from './purpose'
 import { companionThere, listRentals, slotPath, touchRental, type Rental } from './rentals'
 
@@ -261,6 +261,7 @@ export async function companionVoiceSample(request: Request, env: Env): Promise<
 export async function companionRoute(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (sub === 'jobs' || sub === 'name') return jobsRoute(request, env, who)
   if (sub.startsWith('splat/')) return splatRelay(sub, request, env, who)
+  if (sub.startsWith('jobsearch/')) return jobSearchRelay(sub, request, env, who)
   if (!PATHS.has(sub) && !DESCRIBED.test(sub)) return json({ detail: 'Not found' }, 404)
   const isHealth = sub === 'health'
   const reads = READS.has(sub) || DESCRIBED.test(sub)
@@ -288,6 +289,31 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } })
   } catch {
     return isHealth ? json({ ok: false }) : json({ detail: reg.rented ? 'The rented machine did not answer.' : 'The PC did not answer.' }, 502)
+  }
+}
+
+/**
+ * Job search (user, 2026-12-15): the member's own companion scans for them (backend/midsentence/jobsearch). Never a rented
+ * machine. The page sends what to look for with its resume and companies, then asks how the scan is going and stores what
+ * it found through /api/jobs (jobs.ts), so every row lands under the member who asked.
+ */
+const JOBSEARCH = /^jobsearch\/(profiles|signin|scan|scan\/[0-9a-f]{16})$/
+async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
+  if (!JOBSEARCH.test(sub)) return json({ detail: 'Not found' }, 404)
+  const reads = request.method === 'GET'
+  if (!reads && request.method !== 'POST') return json({ detail: 'Method not allowed' }, 405)
+  if (reads !== (sub === 'jobsearch/profiles' || sub.startsWith('jobsearch/scan/'))) {
+    if (!(sub === 'jobsearch/profiles' && request.method === 'POST')) return json({ detail: 'Method not allowed' }, 405)
+  }
+  const reg = await target(env, who, 'write')
+  if (!reg || reg.rented) return json({ detail: 'Job scans run on your own companion. Start it on your computer (or pair one), then scan.' }, 503)
+  const body = reads ? undefined : await request.text()
+  if (body && body.length > 4_000_000) return json({ detail: 'Too large' }, 413)
+  try {
+    const r = await reg.fetch(`/${sub}`, { method: request.method, headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(30000) })
+    return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  } catch {
+    return json({ detail: 'Your companion did not answer.' }, 502)
   }
 }
 
@@ -413,8 +439,13 @@ export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0)
       const schema = (inputs.response_format as { json_schema?: unknown } | undefined)?.json_schema
       const instructions = `${messages.find((m) => m.role === 'system')?.content ?? ''}\n\nAnswer with one JSON object and nothing else (no code fence, no commentary). It must match this JSON schema:\n${JSON.stringify(schema)}`
       const prompt = messages.find((m) => m.role === 'user')?.content ?? ''
+      const picture = inputs.image as Picture | undefined // a screenshot to look at (Assist): Codex cannot, the others can
       const failed: string[] = []
       for (const s of steps) {
+        if (picture && s.p === 'codex') {
+          failed.push(`${LABEL[s.p]}: cannot look at a picture`)
+          continue
+        }
         const wait = waitMs || (/opus|fable/.test(s.model) ? 90000 : 40000)
         try {
           let reply: string
@@ -422,14 +453,14 @@ export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0)
             const r = await pc!.fetch('/ask', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ instructions, prompt, ...(s.model ? { model: s.model } : {}) }),
+              body: JSON.stringify({ instructions, prompt, ...(s.model ? { model: s.model } : {}), ...(picture ? { image: picture.data, image_type: picture.type } : {}) }),
               signal: AbortSignal.timeout(wait),
             })
             if (r.status === 422) throw new Error('not offered by the companion')
             if (!r.ok) throw new Error(`the companion answered ${r.status}`)
             reply = ((await r.json()) as { reply?: string }).reply ?? ''
-          } else if (s.p === 'api_claude') reply = await claudeAnswer(keys.claude!, s.model, instructions, prompt, wait)
-          else reply = await openaiAnswer(keys.openai!, s.model, instructions, prompt, wait)
+          } else if (s.p === 'api_claude') reply = await claudeAnswer(keys.claude!, s.model, instructions, prompt, wait, picture)
+          else reply = await openaiAnswer(keys.openai!, s.model, instructions, prompt, wait, picture)
           if (!reply.trim()) throw new Error('an empty answer')
           w.by = writerLabel(s.p, s.model)
           return { response: reply, usage: { neurons: 0 } }

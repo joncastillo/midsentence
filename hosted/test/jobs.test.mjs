@@ -1,0 +1,142 @@
+// Job search (jobs.ts): roles kept once, stale ones dropped, and every member sees only their own companies, roles and
+// applications. Runs the real SQL on node:sqlite behind a small stand-in for D1.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { activeApp, adviceKey, applicationsRoute, cleanCompany, cleanJob, isStale, jobKey, jobsRoute } from '../src/jobs.ts'
+
+function fakeD1() {
+  const db = new DatabaseSync(':memory:')
+  db.exec(readFileSync(new URL('../migrations/jobs_2026-12-15.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/job_context_2026-12-15.sql', import.meta.url), 'utf8'))
+  db.exec(`CREATE TABLE midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE midsentence_profiles (user_id INTEGER PRIMARY KEY, resume TEXT NOT NULL DEFAULT '', resume_name TEXT NOT NULL DEFAULT '',
+      job_description TEXT NOT NULL DEFAULT '', job_description_name TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
+      generated_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`)
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } } },
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+  })
+  return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run() } }
+}
+const env = () => ({ DB: fakeD1() })
+const req = (method, data) => new Request('https://x/api', { method, headers: { 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) })
+const call = async (route, ...a) => (await route(...a)).json()
+const today = new Date().toISOString().slice(0, 10)
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10)
+const profile = async () => ({ resume: 'my resume', resume_name: 'cv.docx' })
+
+test('the same role from two addresses with tracking parameters is one key', () => {
+  assert.equal(jobKey('https://www.Example.com/jobs/123/?utm_source=x&gh_src=y', 'A', 'B'), jobKey('https://example.com/jobs/123', 'A', 'B'))
+  assert.notEqual(jobKey('https://example.com/jobs/123', 'A', 'B'), jobKey('https://example.com/jobs/124', 'A', 'B'))
+  assert.equal(jobKey('', 'Acme ', ' C++  Engineer'), 'acme|c++ engineer')
+})
+
+test('a role needs a company and a title; the fit is clamped and fields are tidied', () => {
+  assert.equal(cleanJob({ title: 'x' }, today), null)
+  const j = cleanJob({ company: 'Acme', title: 'Engineer', fit: 140, workMode: 'Remote', employmentType: 'Contract', url: 'javascript:alert(1)', posted: 'soon' }, today)
+  assert.equal(j.fit, 100); assert.equal(j.work_mode, 'remote'); assert.equal(j.employment_type, 'contract')
+  assert.equal(j.url, ''); assert.equal(j.posted, ''); assert.equal(j.found, today)
+})
+
+test('stale by posting date, or by the day found when undated', () => {
+  assert.equal(isStale({ posted: daysAgo(15), found: today }, today), true)
+  assert.equal(isStale({ posted: daysAgo(3), found: today }, today), false)
+  assert.equal(isStale({ posted: '', found: daysAgo(20) }, today), true)
+  assert.equal(isStale({ posted: '', found: daysAgo(2) }, today), false)
+})
+
+test('companies from the Job Hunt page keep their feed and careers address', () => {
+  const c = cleanCompany({ _id: 'cba', name: 'Commonwealth Bank', ats: 'Workday', atsSlug: 'cba.wd3.myworkdayjobs.com|cba|CommBank_Careers', careersUrl: 'https://cba.wd3.myworkdayjobs.com/CommBank_Careers', sydney: true, size: 'Enterprise' }, today)
+  assert.equal(c.slug, 'cba'); assert.equal(c.ats, 'workday'); assert.equal(c.sydney, 1); assert.ok(c.careers_url.startsWith('https://'))
+  assert.equal(cleanCompany({ name: 'X', ats: 'icims' }, today).ats, '')
+})
+
+test('a batch adds roles once, keeps the member status on refresh, and drops stale ones', async () => {
+  const e = env()
+  const role = { company: 'Acme', title: 'C++ Engineer', url: 'https://acme.com/jobs/1', posted: daysAgo(1), fit: 80 }
+  let r = await call(jobsRoute, '/batch', req('POST', { jobs: [role, { ...role, url: 'https://acme.com/jobs/1?utm_source=li' }, { company: 'Old', title: 'X', posted: daysAgo(30) }] }), e, 1)
+  assert.deepEqual(r, { saved: 2, skipped: 1 })
+  let { jobs } = await call(jobsRoute, '', req('GET'), e, 1)
+  assert.equal(jobs.length, 1)
+  await call(jobsRoute, `/${jobs[0].id}`, req('PUT', { status: 'interested', notes: 'ask Sam' }), e, 1)
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ ...role, fit: 85, posted: '' }] }), e, 1)
+  ;({ jobs } = await call(jobsRoute, '', req('GET'), e, 1))
+  assert.equal(jobs[0].status, 'interested'); assert.equal(jobs[0].notes, 'ask Sam'); assert.equal(jobs[0].fit, 85)
+  assert.equal(jobs[0].posted, daysAgo(1), 'an undated refresh keeps the known posting date')
+})
+
+test('no member sees or changes another member\'s roles, companies or applications', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/j/1' }] }), e, 1)
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Acme' }] }), e, 1)
+  const mine = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 2)).jobs.length, 0)
+  assert.equal((await call(jobsRoute, '/companies', req('GET'), e, 2)).companies.length, 0)
+  assert.equal((await jobsRoute(`/${mine[0].id}`, req('PUT', { status: 'applied' }), e, 2)).status, 404)
+  await jobsRoute(`/${mine[0].id}`, req('DELETE'), e, 2)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs.length, 1, 'member 2 could not delete it')
+  assert.equal((await applicationsRoute('', req('POST', { job_id: mine[0].id }), e, 2, profile)).status, 404)
+  const made = await call(applicationsRoute, '', req('POST', { job_id: mine[0].id }), e, 1, profile)
+  assert.equal(made.applications.length, 1)
+  assert.equal((await applicationsRoute(`/${made.id}`, req('GET'), e, 2, profile)).status, 404)
+  assert.equal((await call(applicationsRoute, '', req('GET'), e, 2, profile)).applications.length, 0)
+})
+
+test('applying keeps copies of the job description and resume, and marks the role applied', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/j/1', description: 'Build things in C++.' }] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  await call(jobsRoute, `/${job.id}`, req('PUT', { cover_letter: 'Dear Hiring Team' }), e, 1)
+  const { id } = await call(applicationsRoute, '', req('POST', { job_id: job.id }), e, 1, profile)
+  const { application } = await call(applicationsRoute, `/${id}`, req('GET'), e, 1, profile)
+  assert.equal(application.job_description, 'Build things in C++.'); assert.equal(application.resume, 'my resume')
+  assert.equal(application.cover_letter, 'Dear Hiring Team')
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs[0].status, 'applied')
+  assert.equal((await applicationsRoute(`/${id}`, req('PUT', { status: 'hired' }), e, 1, profile)).status, 422)
+  await call(applicationsRoute, `/${id}`, req('PUT', { status: 'interviewing', documents: [{ name: 'Selection criteria', text: 'My answers' }] }), e, 1, profile)
+  const again = (await call(applicationsRoute, `/${id}`, req('GET'), e, 1, profile)).application
+  assert.equal(again.status, 'interviewing'); assert.deepEqual(JSON.parse(again.documents_json), [{ name: 'Selection criteria', text: 'My answers' }])
+})
+
+test('practising for a job swaps in its description and questions, and swaps the earlier ones back', async () => {
+  const e = env()
+  const db = e.DB
+  await db.prepare("INSERT INTO midsentence_profiles (user_id, resume, job_description, job_description_name, context, generated_json) VALUES (1, 'cv', 'Old JD', 'old.pdf', 'Old research', '{\"old\":1}')").run()
+  const a = await call(applicationsRoute, '', req('POST', { company: 'Acme', title: 'C++ Engineer', job_description: 'Acme JD', context: 'Acme research' }), e, 1, profile)
+  const b = await call(applicationsRoute, '', req('POST', { company: 'Beta', title: 'Java Developer', job_description: 'Beta JD' }), e, 1, profile)
+  assert.equal(await activeApp(e, 1), 0)
+  await call(applicationsRoute, `/${a.id}/practise`, req('POST', {}), e, 1, profile)
+  let p = await db.prepare('SELECT * FROM midsentence_profiles WHERE user_id = 1').first()
+  assert.equal(p.job_description, 'Acme JD'); assert.equal(p.job_description_name, 'Acme: C++ Engineer'); assert.equal(p.resume, 'cv')
+  assert.equal(p.context, 'Acme research', 'the research belongs to the job')
+  await db.prepare('UPDATE midsentence_profiles SET generated_json = \'{"acme":1}\' WHERE user_id = 1').run() // questions written for Acme
+  await call(applicationsRoute, `/${b.id}/practise`, req('POST', {}), e, 1, profile)
+  p = await db.prepare('SELECT * FROM midsentence_profiles WHERE user_id = 1').first()
+  assert.equal(p.job_description, 'Beta JD'); assert.equal(p.generated_json, '{}'); assert.equal(p.context, '')
+  await call(applicationsRoute, `/${a.id}/practise`, req('POST', {}), e, 1, profile)
+  p = await db.prepare('SELECT * FROM midsentence_profiles WHERE user_id = 1').first()
+  assert.equal(p.generated_json, '{"acme":1}', 'Acme\'s questions came back')
+  await call(applicationsRoute, `/${a.id}`, req('PUT', { job_description: 'Acme JD, edited' }), e, 1, profile)
+  assert.equal((await db.prepare('SELECT job_description FROM midsentence_profiles WHERE user_id = 1').first()).job_description, 'Acme JD, edited')
+  await call(applicationsRoute, '/0/practise', req('POST', {}), e, 1, profile)
+  p = await db.prepare('SELECT * FROM midsentence_profiles WHERE user_id = 1').first()
+  assert.equal(p.job_description, 'Old JD'); assert.equal(p.generated_json, '{"old":1}'); assert.equal(p.context, 'Old research')
+  assert.equal((await db.prepare('SELECT context FROM midsentence_applications WHERE id = ?').bind(a.id).first()).context, 'Acme research')
+  await call(applicationsRoute, `/${b.id}/practise`, req('POST', {}), e, 1, profile)
+  await call(applicationsRoute, `/${b.id}`, req('DELETE'), e, 1, profile)
+  assert.equal(await activeApp(e, 1), 0, 'deleting the job practised for goes back to the earlier one')
+  assert.equal((await db.prepare('SELECT job_description FROM midsentence_profiles WHERE user_id = 1').first()).job_description, 'Old JD')
+  assert.equal((await applicationsRoute(`/${a.id}/practise`, req('POST', {}), e, 2, profile)).status, 404, 'another member cannot practise for it')
+  assert.equal(adviceKey(0, 's/g/q'), 's/g/q'); assert.equal(adviceKey(7, 's/g/q'), '7@s/g/q')
+})
+
+test('search settings are kept per member', async () => {
+  const e = env()
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keywords: ['c++'] } }), e, 1)
+  assert.deepEqual((await call(jobsRoute, '/settings', req('GET'), e, 1)).settings, { keywords: ['c++'] })
+  assert.equal((await call(jobsRoute, '/settings', req('GET'), e, 2)).settings, null)
+})

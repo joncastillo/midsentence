@@ -28,6 +28,7 @@ export function useAssist(options: { auto: boolean; pause: number }) {
   const again = useRef(false) // a new question came while an answer was being written
   const said = useRef<string[]>([]) // the microphone's words since the last question
   const lastLoud = useRef(0)
+  const began = useRef(performance.now()) // when this listening began, for the time of a screenshot
   const recent = useRef(new RecentLines())
   const run = useRef(0) // a new session or a new listening drops what is still on its way
   const sessionId = useRef<number | null>(null)
@@ -66,12 +67,21 @@ export function useAssist(options: { auto: boolean; pause: number }) {
     const history: { q: string; a: string }[] = []
     let ask = ''
     for (const t of live.current) {
-      if (t.role === 'interviewer') ask = t.text
-      else if (t.role === 'answer' && ask && !t.pending && !t.failed) (history.push({ q: ask, a: t.text }), (ask = ''))
+      if (t.role === 'interviewer') ask = `${ask} ${t.text}`.trim()
+      else if (t.role === 'answer') {
+        if (ask && !t.pending && !t.failed) history.push({ q: ask, a: t.text })
+        ask = ''
+      }
     }
+    const all = live.current
+    const asked = all
+      .slice(all.map((t) => t.role).lastIndexOf('answer') + 1)
+      .filter((t) => t.role === 'interviewer')
+      .map((t) => t.text)
+      .join(' ')
     const id = add({ role: 'answer', text: '', at: q.at, pending: true })
     try {
-      const r = await assistApi.answer(q.text, said0, history.slice(-6))
+      const r = await assistApi.answer(asked || q.text, said0, history.slice(-6))
       if (mine === run.current) patch(id, { text: r.answer, pending: false, by: r.by === 'companion' ? 'Claude Code' : 'llama' })
     } catch (e) {
       said.current = [said0, ...said.current].filter(Boolean) // kept for the next try
@@ -108,18 +118,30 @@ export function useAssist(options: { auto: boolean; pause: number }) {
       if (mine === run.current) setMessage(`Could not read that speech: ${(e as Error).message}`)
       return
     }
-    if (!text || mine !== run.current || recent.current.isDuplicate(text, u.source)) return
+    if (!text || mine !== run.current) return
+    const seen = recent.current.check(text, u.source)
+    if (seen.dup) return
     setMessage('')
     const at = Math.round(offset.current + u.at)
     if (u.source === 'mic') {
       said.current.push(text)
       said.current = said.current.slice(-8)
-      add({ role: 'you', text, at })
+      recent.current.tag(add({ role: 'you', text, at }))
       return
     }
-    const q = openQuestion()
-    if (q) patch(q.id, { text: `${q.text} ${text}`.trim() })
-    else add({ role: 'interviewer', text, at })
+    // The microphone heard the call through the speakers before the call's own sound was read: that copy goes, this one stays.
+    if (seen.replaces !== undefined) {
+      const gone = live.current.find((t) => t.id === seen.replaces)
+      if (gone) {
+        const i = said.current.lastIndexOf(gone.text)
+        if (i >= 0) said.current.splice(i, 1)
+        commit((all) => all.filter((t) => t.id !== seen.replaces))
+      }
+    }
+    // The interviewer carries on one line only while nobody else has spoken since; after your own words or an answer it is a new line.
+    const last = live.current[live.current.length - 1]
+    if (last?.role === 'interviewer') patch(last.id, { text: `${last.text} ${text}`.trim() })
+    else recent.current.tag(add({ role: 'interviewer', text, at }))
   }
 
   const onUtterance = useCallback((u: Utterance) => {
@@ -148,6 +170,7 @@ export function useAssist(options: { auto: boolean; pause: number }) {
       if (capture.current) return
       setMessage('')
       setStatus('starting')
+      began.current = performance.now()
       offset.current = live.current.length ? Math.max(...live.current.map((t) => t.at)) + 2 : 0
       try {
         capture.current = await startCapture(want, {
@@ -169,6 +192,29 @@ export function useAssist(options: { auto: boolean; pause: number }) {
     },
     [onUtterance, stop],
   )
+
+  /** A screenshot (a frame of the shared screen, or a picture handed over) explained; the explanation is a line of the session. */
+  const explain = useCallback(async (shot: Blob | null, note: string) => {
+    const mine = run.current
+    let picture = shot
+    if (!picture) {
+      try {
+        picture = (await capture.current?.snapshot()) ?? null
+      } catch (e) {
+        return setMessage(`Could not take the screenshot: ${(e as Error).message}`)
+      }
+      if (!picture) return setMessage('Nothing is shared to take a picture of. Start listening to a tab or screen, or paste or choose a picture.')
+    }
+    const last = live.current.length ? Math.max(...live.current.map((t) => t.at)) : 0
+    const id = add({ role: 'screen', text: '', at: Math.max(last, Math.round(offset.current + (performance.now() - began.current) / 1000)), pending: true })
+    try {
+      const r = await assistApi.explain(picture, note, said.current.join(' '))
+      if (mine === run.current) patch(id, { text: r.answer, pending: false, by: r.writer ?? 'Claude Code' })
+    } catch (e) {
+      if (mine === run.current) patch(id, { pending: false, failed: (e as Error).message })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are the state
+  }, [])
 
   /** A new session: what is on the screen stays kept; the next line starts another. */
   const clear = useCallback(() => {
@@ -224,5 +270,5 @@ export function useAssist(options: { auto: boolean; pause: number }) {
     [],
   )
 
-  return { turns, status, message, kept, levels, start, stop, clear, answerNow: () => void send(), retry, open: !!openQuestion(), writing: turns.some((t) => t.pending) }
+  return { turns, status, message, kept, levels, start, stop, clear, explain, answerNow: () => void send(), retry, open: !!openQuestion(), writing: turns.some((t) => t.pending) }
 }

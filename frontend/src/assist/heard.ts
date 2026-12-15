@@ -49,18 +49,34 @@ const similar = (a: string, b: string) => {
   return total ? (2 * shared) / total : 0
 }
 
-/** The same line caught by the call's sound and by the microphone (speakers, no headset): the second is dropped. */
+/**
+ * The same line caught by the call's sound and by the microphone (speakers, no headset). The call's copy is the one kept:
+ * a microphone copy arriving second is dropped, one that arrived first is taken back (`replaces` is its line's id).
+ */
 export class RecentLines {
-  private items: { at: number; source: string; text: string }[] = []
+  private items: { at: number; source: string; text: string; line?: number }[] = []
   private readonly windowS: number
   constructor(windowS = 8) {
     this.windowS = windowS
   }
-  isDuplicate(text: string, source: string, now = performance.now() / 1000): boolean {
+  check(text: string, source: string, now = performance.now() / 1000): { dup: boolean; replaces?: number } {
     const n = norm(text)
     this.items = this.items.filter((i) => now - i.at <= this.windowS)
-    const dup = n.length >= 18 && this.items.some((i) => i.source !== source && Math.abs(n.length - i.text.length) <= Math.max(10, n.length * 0.3) && similar(n, i.text) >= 0.7)
-    if (!dup) this.items.push({ at: now, source, text: n })
-    return dup
+    const hit = n.length >= 18 ? this.items.find((i) => i.source !== source && Math.abs(n.length - i.text.length) <= Math.max(10, n.length * 0.3) && similar(n, i.text) >= 0.7) : undefined
+    if (hit && source === 'speaker') {
+      this.items = this.items.filter((i) => i !== hit)
+      this.items.push({ at: now, source, text: n })
+      return { dup: false, replaces: hit.line }
+    }
+    if (!hit) this.items.push({ at: now, source, text: n })
+    return { dup: !!hit }
+  }
+  isDuplicate(text: string, source: string, now?: number): boolean {
+    return this.check(text, source, now).dup
+  }
+  /** Says which line of the transcript the last text became, so a later copy from the call can take its place. */
+  tag(line: number): void {
+    const last = this.items[this.items.length - 1]
+    if (last) last.line = line
   }
 }

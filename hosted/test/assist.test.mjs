@@ -81,3 +81,10 @@ test('the same line heard by the call and the microphone is kept once', () => {
   assert.equal(r.isDuplicate('Tell me about a time you led a team through a hard migration.', 'mic', 120), false) // long after
   assert.equal(r.isDuplicate('What is your experience with distributed systems at scale?', 'mic', 121), false)
 })
+
+test('the call\'s copy replaces the microphone\'s when the microphone was read first', () => {
+  const r = new RecentLines(8)
+  assert.deepEqual(r.check('Tell me about a time you led a team through a hard migration.', 'mic', 100), { dup: false })
+  r.tag(7)
+  assert.deepEqual(r.check('tell me about a time you led a team through a hard migration', 'speaker', 101), { dup: false, replaces: 7 })
+})

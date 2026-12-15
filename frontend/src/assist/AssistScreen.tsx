@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Icon } from '../Icons'
 import { WriterPill } from '../WriterPill'
 import { assistApi, type SessionInfo, type Turn } from './assistApi'
+import { shotOf } from './capture'
 import { useAssist } from './useAssist'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -28,13 +29,14 @@ function Feed({ turns, onRetry }: { turns: Line[]; onRetry?: (id: number) => voi
               {t.text}
             </p>
           )
+        const shot = t.role === 'screen'
         return (
-          <div key={key} className={`assist-a ${t.failed ? 'failed' : ''}`}>
-            <span className="assist-pill answer" title="The response written for you to say">Your response · {clock(t.at)}</span>
+          <div key={key} className={`assist-a ${shot ? 'shot' : ''} ${t.failed ? 'failed' : ''}`}>
+            <span className={`assist-pill ${shot ? 'screen' : 'answer'}`} title={shot ? 'A screenshot, explained' : 'The response written for you to say'}>{shot ? 'Screenshot' : 'Your response'} · {clock(t.at)}</span>
             {t.pending ? (
               <p className="scoring" role="status">
                 <span className="spinner" aria-hidden="true" />
-                Writing the answer...
+                {t.role === 'screen' ? 'Looking at the screenshot...' : 'Writing the answer...'}
               </p>
             ) : t.failed ? (
               <>
@@ -65,7 +67,7 @@ function Feed({ turns, onRetry }: { turns: Line[]; onRetry?: (id: number) => voi
 }
 
 const transcriptText = (turns: Omit<Turn, 'id'>[]) =>
-  turns.map((t) => `[${clock(t.at)}] ${t.role === 'interviewer' ? 'Interviewer' : t.role === 'you' ? 'You' : 'Suggested answer'}: ${t.text}`).join('\n\n')
+  turns.map((t) => `[${clock(t.at)}] ${t.role === 'interviewer' ? 'Interviewer' : t.role === 'you' ? 'You' : t.role === 'screen' ? 'Screenshot' : 'Suggested answer'}: ${t.text}`).join('\n\n')
 
 /** A yes/no choice kept on this device. */
 function useFlag(key: string, initial: boolean): [boolean, (on: boolean) => void] {
@@ -121,6 +123,30 @@ function Live({ bare, onBare }: { bare: boolean; onBare: (bare: boolean) => void
   const [showMe, setShowMe] = useFlag('showme', true) // your own microphone's lines in the transcript; they are heard and kept either way
   const feed = useRef<HTMLDivElement>(null)
   const listening = a.status !== 'idle'
+  const [note, setNote] = useState('')
+  const [shotError, setShotError] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
+  // A picture from the clipboard (a snipped region, a copied image) is explained the same way as a frame of the shared screen.
+  const giveShot = async (file: Blob) => {
+    try {
+      setShotError('')
+      void a.explain(await shotOf(file), note)
+    } catch (e) {
+      setShotError(`That picture could not be read: ${(e as Error).message}`)
+    }
+  }
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+      if (file && !(e.target instanceof HTMLInputElement && e.target.type === 'text')) {
+        e.preventDefault()
+        void giveShot(file)
+      }
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- giveShot reads the latest note through the closure it is made with
+  }, [note, a.explain])
   const remember = (key: string, value: string) => localStorage.setItem(`ms.assist.${key}`, value)
 
   useEffect(() => {
@@ -134,9 +160,9 @@ function Live({ bare, onBare }: { bare: boolean; onBare: (bare: boolean) => void
       {!bare && (
       <section className="panel assist-controls" aria-label="What to listen to">
         <div className="assist-row">
-          <label className="handsfree" title="Share the tab or screen the call is in, with its sound (Chrome or Edge on a computer)">
+          <label className="handsfree" title="Shares your screen with the system audio, so a call in any app is heard: Teams, Zoom, Meet (Chrome or Edge on Windows)">
             <input type="checkbox" checked={speaker} disabled={listening} onChange={(e) => (setSpeaker(e.target.checked), remember('speaker', e.target.checked ? 'on' : 'off'))} />
-            <span>The call: a shared tab or screen</span>
+            <span>The call: system audio</span>
           </label>
           <label className="handsfree" title="Your own voice is kept as private context for the next answer, shown muted, never taken for a question">
             <input type="checkbox" checked={mic} disabled={listening} onChange={(e) => (setMic(e.target.checked), remember('mic', e.target.checked ? 'on' : 'off'))} />
@@ -184,11 +210,21 @@ function Live({ bare, onBare }: { bare: boolean; onBare: (bare: boolean) => void
             </span>
           )}
         </div>
-        {a.message && <p className="error" role="alert">{a.message}</p>}
+        <div className="assist-row">
+          <input type="text" className="assist-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What to look for in a screenshot (optional)" aria-label="What to look for in a screenshot" />
+          <button onClick={() => void a.explain(null, note)} disabled={!listening || !speaker} title="Take a picture of the shared tab or screen now and have it explained">
+            Explain the screen
+          </button>
+          <button onClick={() => pick.current?.click()} title="Choose a picture to have explained. You can also paste one (Ctrl+V) anywhere on this page">
+            Explain a picture
+          </button>
+          <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void giveShot(f) }} />
+        </div>
+        {(a.message || shotError) && <p className="error" role="alert">{a.message || shotError}</p>}
         {a.kept && <p className="muted small-text" role="status">{a.kept}</p>}
         {!listening && !a.turns.length && (
           <p className="muted small-text">
-            Press Start, choose the tab or screen the call is in and tick "Share audio". The interviewer's words appear here as they are said, with an answer written for each question. Listening stops if you leave this tab.
+            Press Start, choose Entire screen and tick "Also share system audio": a call in any app is heard, Teams included. The interviewer's words appear here as they are said, with an answer written for each question. Listening stops if you leave this tab.
           </p>
         )}
       </section>

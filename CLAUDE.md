@@ -52,7 +52,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | Path | What |
 | --- | --- |
 | `frontend/src/` | React 19 + Vite. `App.tsx` (tabs: Profile, Interviewer for the administrator, Generic Questions, Bespoke Questions, Interview, Progress; Models and Settings for the administrator on the PC), `practice/`, `interview/`, `profile/`, `CompanionBox.tsx`, `RentalHud.tsx`, `vast/`, `splat/` (the talking splat head) |
-| `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`. Tables in `hosted/schema.sql` |
+| `hosted/src/` | The Worker, no framework: `index.ts` (routes, accounts, practice), `coach.ts`, `delivery.ts`, `talk.ts`, `help.ts`, `companion.ts`, `live.ts`, `rent.ts`, `offers.ts`, `jobs.ts` (job search). Tables in `hosted/schema.sql` |
 | `backend/midsentence/` | `practice/`, `interview/`, `sophon/`, `avatar/`, `vast/`, `auth.py`, `companion.py`, `store/` (sqlite, `SCHEMA_VERSION` 5) |
 | `scripts/` | `claude_bridge.py` (Claude Code replies; the companion loads it), `register_companion_link.py`, exporters for the parity tests |
 | `remote/` | What runs on a rented machine: `companion.sh` (the current rental path), `duplex.sh`, `bootpack.py`, `hosted_agent.sh` (its progress reports), `watchdog.sh`; `bootstrap.sh` and `speedtest.py` for the PC app's Vast manager |
@@ -143,6 +143,15 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   file, or a PDF pdf.js cannot read, is converted by Workers AI, then only the converter's marks are removed (`plainLayout` in
   `index.ts`: table pipes and rules, heading and bold marks, image placeholders, link addresses). No model touches the words
   (user, 2026-12-12: the free model's tidy dropped a job description's focus areas twice, even behind a 97% word check)..
+- **Assist fixes and screenshots** (user, 2026-12-15): with the microphone on, the interviewer's next words were folded into the
+  old question's row (any line since the last answer counted as the same turn) and a microphone copy of the call, read first,
+  made the call's own line a "duplicate". Now the interviewer's words continue a row only while nobody else spoke after it
+  (`handle` in `useAssist.ts`), the question sent is every interviewer line since the last answer, and the call's copy replaces
+  the microphone's (`RecentLines.check`). "Explain the screen" / "Explain a picture" / paste (`useAssist.explain`,
+  `capture.snapshot`, `POST /api/assist/explain`, `assistExplain` in `coach.ts`, role `screen`): a JPEG (<= 1600 px) goes to
+  Claude Code on the companion (`/ask` takes `image`, `image_type`; stream-json image block), else the member's Claude or OpenAI
+  key; Codex and the free Llama cannot see, so with none of those the page says so. The share now keeps a real video track
+  (1 fps). Unit-tested for the dedupe only; never run with a real share, companion or key.
 - **Stories** (user, 2026-12-13; Profile tab Stories, `StoriesEditor` in `ProfileScreen.tsx`, `hosted/src/stories.ts`,
   `/api/profile/stories`, table `midsentence_stories`, 30 kept, 6000 characters each): real situations in the person's own
   words ("Back when I was working at AMD, I got a call at around 2 am..."), added, edited and removed. `projectsContext`
@@ -399,6 +408,46 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   face with none speaks as Emma. The list filters by Fish's own labels (`tags=` comma separated, every one must match:
   gender, age, accent, style, free labels) and by language. The three `/voice` routes are also relayed by the site
   (`/api/companion/voice...`, administrator, PC companion only) so her voice can be chosen from a phone; faces cannot.
+
+- **Profile as cards** (user, 2026-12-15: "nicer than tabs"; `ProfileScreen` in `ProfileScreen.tsx`, `.profile-card*` in
+  `App.css`): Resume, Stories and Projects only (user, 2026-12-15: what every job application shares; the job description
+  and the additional context belong to each job, in Jobs) side by side (one column on a phone), each
+  with its file name, a word or item count and the first lines; a tap opens the part as a full panel, with "All of your
+  profile" (or Escape outside a text box) back to the cards and the other parts as quick jumps. The editors stay mounted, so
+  unsaved text survives a look at the cards. Seen in headless Chromium with made-up data (wide, phone, open, dark); not on
+  the site.
+- **Assist hears system audio** (user, 2026-12-15: a Teams call in its desktop app was not heard; a window share carries
+  no sound in Chrome or Edge): `SYSTEM_AUDIO_SHARE` in `capture.ts` opens the picker on Entire screen with "Also share
+  system audio" (`systemAudio: 'include'`, `displaySurface: 'monitor'`, this tab excluded, `restrictOwnAudio` so the
+  page's own sound stays out where supported). A share with no sound says to choose Entire screen and tick system audio.
+  Type-checked only; not tried with a real call.
+- **Jobs tab** (user, 2026-12-15; `frontend/src/jobs/`, `PracticeFor.tsx`): Scan now sends the search settings
+  (`/api/jobs/settings`), the member's companies, resume and known role keys to their own companion
+  (`/api/companion/jobsearch/scan`, never a rented machine), polls it and stores what it found through `/api/jobs/batch`
+  and `/api/jobs/companies/batch`. Chrome profile: chosen, created, and "Sign in" opens it visibly on the PC. Matches show
+  the fit (or "not scored" with the pre-score), Direct from employer, Posting date unknown, Contract; Cover letter
+  (`/api/jobs/<id>/write`), I've applied (creates the application). Applied jobs: each has its own job description and
+  additional context (`context` on `midsentence_applications`, migrations/job_context_2026-12-15.sql): the research on
+  its interview (process, questions candidates report, advice) made by AI from Glassdoor, Reddit and the like with the
+  research request shown there, uploaded as PDF/Word/text (`/api/applications/<id>/file`; the file kept up to 1 MB in
+  `midsentence_job_files` for download) or typed. "Practise for this job" (and the Practising for picker above Bespoke
+  Questions, Progress and Interview) swaps the job description, context and written questions (`practise` in jobs.ts);
+  attempts carry `application_id`, advice keys `adviceKey`. Companion scanner: `backend/midsentence/jobsearch/`. Seen
+  with made-up data in headless Chromium only; the scanner has never run against the real sites or a real companion.
+- **Job search** (user, 2026-12-15; all five stages built, see Jobs tab above). Each member's tracked companies,
+  the roles their scans found and the jobs they applied to: tables `midsentence_companies`, `midsentence_jobs`,
+  `midsentence_applications` (`hosted/migrations/jobs_2026-12-15.sql`), routes in `hosted/src/jobs.ts` (`/api/jobs`,
+  `/api/jobs/batch`, `/api/jobs/companies[/batch]`, `/api/applications`). **Strictly per member** (user, 2026-12-15: no
+  user may see another's interview): every query filters on the member's `user_id`; `hosted/test/jobs.test.mjs` checks a
+  second member cannot read, change, delete or apply from the first one's rows. A role is kept once by its tidied address
+  (`jobKey`); a refresh never overwrites the member's status, notes or cover letter; roles leave the list 14 days after
+  posting (or after being found when the site gives no date, shown as "Posting date unknown"), except applied ones.
+  Applying copies the job description and the resume in use into the application. Every member starts empty (user,
+  2026-12-15: the Job Hunt page's searches are not imported). Plan for the rest: (2) the companion scans
+  (job feeds in Python, Workday and sites through Playwright in a selectable MidSentence Chrome profile, a code pre-score,
+  a model only for the fit of roles past it), (3) Scanned Jobs tab, (4) Bespoke Questions and Progress per application
+  (`application_id` on the midsentence_ tables), (5) careers-site recipes learned once by a model and reused by code.
+  Tried only in tests (node:sqlite standing in for D1); the migration has not been run on the live database.
 
 ### Who does each job (user, 2026-12-11)
 

@@ -1,0 +1,117 @@
+"""Job search on the companion: the rules, the key, the pre-score, the feed detection and the model's replies. No network."""
+from __future__ import annotations
+
+from datetime import date
+
+from midsentence.jobsearch import boards, rules, scoring, sites
+
+S = rules.Search.of({"places": ["sydney", "nsw"], "country": ["australia", "apac"], "days": 7})
+
+
+def test_title_rules_keep_engineers_and_drop_leads_and_juniors():
+    assert rules.title_ok("Senior C++ Engineer - Trading", S)
+    assert rules.title_ok("Core Java Developer", S)
+    assert not rules.title_ok("Engineering Manager, Data", S)
+    assert not rules.title_ok("Junior Software Engineer", S)
+    assert not rules.title_ok("Staff Engineer", S)
+    assert not rules.title_ok("Account Executive", S)
+    assert rules.title_ok("Quant Researcher", rules.Search.of({"include": ["quant researcher"]}))
+    assert not rules.title_ok("Senior DevOps Engineer", rules.Search.of({"exclude": ["devops"]}))
+
+
+def test_places_take_sydney_and_remote_open_to_australia_only():
+    assert rules.place_ok("Sydney, NSW (Hybrid)", S)
+    assert rules.place_ok("Remote", S)
+    assert rules.place_ok("Australia (Remote) / Singapore", S)
+    assert rules.place_ok("", S)
+    assert not rules.place_ok("Remote - US", S)
+    assert not rules.place_ok("Melbourne, Victoria", S)
+    assert not rules.place_ok("Remote", rules.Search.of({"remote_ok": False}))
+
+
+def test_agencies_and_talent_platforms_are_dropped():
+    assert not rules.employer_ok("Hays", S)
+    assert not rules.employer_ok("Westbury Partners", S)
+    assert not rules.employer_ok("Kake", S)
+    assert rules.employer_ok("Macquarie Group", S)
+    assert not rules.employer_ok("Acme", rules.Search.of({"exclude_employers": ["acme"]}))
+
+
+def test_key_matches_the_site_rule():
+    assert rules.job_key("https://www.Example.com/jobs/123/?utm_source=x&gh_src=y", "A", "B") == "example.com/jobs/123"
+    assert rules.job_key("", "Acme ", " C++  Engineer") == "acme|c++ engineer"
+
+
+def test_dates():
+    assert rules.fresh("", date(2026, 12, 15), 7)
+    assert rules.fresh("2026-12-10", date(2026, 12, 15), 7)
+    assert not rules.fresh("2026-12-01", date(2026, 12, 15), 7)
+    assert boards.listed_to_date("2d ago", date(2026, 12, 15)) == "2026-12-13"
+    assert boards.listed_to_date("3h ago", date(2026, 12, 15)) == "2026-12-15"
+
+
+def test_pre_score_favours_roles_that_share_the_resume_languages():
+    resume = rules.terms_in("C++, Java (Spring, low latency), Python. Embedded Linux, payments, FX trading, LLM evaluation, Docker")
+    cpp = rules.pre_score(resume, "Senior C++ Engineer", "Modern C++ on Linux for low latency trading systems, Python tooling.")
+    web = rules.pre_score(resume, "Frontend Engineer", "React and TypeScript web apps, CSS, Figma.")
+    assert cpp > 60 > web, (cpp, web)
+
+
+def test_feeds_found_behind_careers_pages():
+    page = '<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeco"></script> <a href="https://jobs.lever.co/widgets">x</a>'
+    assert ("greenhouse", "acmeco") in sites.detect(page)
+    assert ("lever", "widgets") in sites.detect(page)
+    wd = sites.detect("https://cba.wd3.myworkdayjobs.com/en-US/CommBank_Careers/job/Sydney/x_REQ1")
+    assert wd[0] == ("workday", "cba.wd3.myworkdayjobs.com|cba|CommBank_Careers")
+    assert sites.detect("https://jobs.ashbyhq.com/xero/7954") == [("ashby", "xero")]
+    assert sites.detect("nothing here") == []
+
+
+def test_recipes_and_batches():
+    assert sites.recipe_of('{"jobs_url": "https://x.com/jobs", "link_selector": "a[href*=\\"/job/\\"]"}')["jobs_url"] == "https://x.com/jobs"
+    assert sites.recipe_of("SuccessFactors site: /search/?q=") is None
+    cos = [dict(slug="a", careers_url="https://a", site_checked="2026-12-01", sydney=True), dict(slug="b", careers_url="https://b", site_checked=""),
+           dict(slug="c", careers_url="https://c", ats="lever"), dict(slug="d", careers_url="https://d", site_checked="2026-12-10", sydney=True)]
+    assert [c["slug"] for c in sites.pick_batch(cos, 3, ["d"])] == ["d", "b", "a"]
+
+
+def test_model_replies_are_read_leniently():
+    got = scoring.parse('Here: {"results": [{"n": 1, "fit": 82.4, "reason": "C++ fits \\u2014 good"}, {"n": 2, "fit": "x"}]}')
+    assert got == {1: (82, "C++ fits , good")}
+    assert scoring.parse("no json") == {}
+    roles = [dict(title="C++ Engineer", company="A", description="C++"), dict(title="Java Dev", company="B")]
+    calls = scoring.score(roles, "resume", "", lambda _i, _p: '{"results": [{"n": 1, "fit": 90, "reason": "r"}, {"n": 2, "fit": 40, "reason": "s"}]}')
+    assert calls == 1 and roles[0]["fit"] == 90 and roles[1]["fit"] == 40
+
+
+def test_linkedin_cards_are_read_from_the_public_list():
+    html = ('<li><div data-entity-urn="urn:li:jobPosting:4500366911"><h3 class="base-search-card__title">C++ Engineer</h3>'
+            '<h4 class="base-search-card__subtitle"><a>Macquarie Group</a></h4><span class="job-search-card__location">Sydney, NSW</span>'
+            '<time datetime="2026-12-15">today</time></div></li>')
+    assert boards.linkedin_cards(html) == [dict(id="4500366911", title="C++ Engineer", company="Macquarie Group", location="Sydney, NSW", posted="2026-12-15")]
+
+
+def test_a_feeds_only_scan_scores_only_the_shortlist(monkeypatch):
+    from midsentence.jobsearch import runner
+    from midsentence.jobsearch.feeds import Feeds
+
+    roles = [dict(company="Acme", company_slug="acme", title="Senior C++ Engineer", location="Sydney", url="https://acme.com/j/1", posted=date.today().isoformat(),
+                  description="Modern C++ and Python on Linux for trading", source="Acme careers feed", direct=True, commitment="Contract"),
+             dict(company="Acme", company_slug="acme", title="Frontend Engineer", location="Sydney", url="https://acme.com/j/2", posted=date.today().isoformat(),
+                  description="React, CSS", source="Acme careers feed", direct=True),
+             dict(company="Acme", company_slug="acme", title="Senior Java Developer", location="Sydney", url="https://acme.com/j/3", posted=date.today().isoformat(),
+                  description="Java Spring payments", source="Acme careers feed", direct=True)]
+    monkeypatch.setattr(Feeds, "scan", lambda self, cos, keep, days, progress=None: (roles, [dict(slug="acme", ok=True)]))
+    asked: list[str] = []
+
+    def ask(_ins: str, prompt: str) -> str:
+        asked.append(prompt)
+        return '{"results": [{"n": 1, "fit": 88, "reason": "C++ and trading"}, {"n": 2, "fit": 55, "reason": "Java fits, seniority unclear"}]}'
+
+    out = runner.run(dict(sources={"seek": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+                          companies=[dict(slug="acme", name="Acme", ats="lever", ats_slug="acme")], resume="C++ Java Spring Python trading payments Linux",
+                          known=["acme.com/j/3"], min_pre=35), ask, lambda _m: None, lambda _m: None)
+    assert len(asked) == 1 and "Frontend" not in asked[0], "the frontend role is below the pre-score and never reaches the model"
+    assert [j["title"] for j in out["jobs"]] == ["Senior C++ Engineer"]  # the Java one is already known, the others below 60
+    assert out["jobs"][0]["employment_type"] == "contract" and out["jobs"][0]["direct"] is True
+    assert out["companies"][0]["last_checked"] == date.today().isoformat()

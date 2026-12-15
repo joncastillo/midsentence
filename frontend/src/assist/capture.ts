@@ -127,10 +127,58 @@ export class Segmenter {
   }
 }
 
-export type Capture = { stop: () => void; sources: Source[] }
+export type Capture = { stop: () => void; sources: Source[]; /** A picture of the shared screen or tab now, or null when only the microphone is listened to. */ snapshot: () => Promise<Blob | null> }
+
+const SHOT_EDGE = 1600 // the longest side of a screenshot sent for explaining
+
+/** A picture (a file, a paste, a video frame) as a JPEG no larger than SHOT_EDGE on its longest side. */
+export async function shotOf(source: Blob | HTMLVideoElement): Promise<Blob> {
+  const bitmap = source instanceof Blob ? await createImageBitmap(source) : null
+  const w = bitmap?.width ?? (source as HTMLVideoElement).videoWidth
+  const h = bitmap?.height ?? (source as HTMLVideoElement).videoHeight
+  if (!w || !h) throw new Error('The picture was empty.')
+  const k = Math.min(1, SHOT_EDGE / Math.max(w, h))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(w * k)
+  canvas.height = Math.round(h * k)
+  const g = canvas.getContext('2d')!
+  g.fillStyle = '#fff' // a transparent picture would turn black as a JPEG
+  g.fillRect(0, 0, canvas.width, canvas.height)
+  g.drawImage((bitmap ?? source) as CanvasImageSource, 0, 0, canvas.width, canvas.height)
+  bitmap?.close()
+  return await new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('The picture could not be made.'))), 'image/jpeg', 0.85))
+}
+
+/** One frame of a shared stream: the video is played only for the moment it takes. */
+async function frameOf(shared: MediaStream): Promise<Blob> {
+  const video = document.createElement('video')
+  video.muted = true
+  video.srcObject = new MediaStream(shared.getVideoTracks())
+  try {
+    await video.play()
+    if (!video.videoWidth) await new Promise<void>((ok) => (video.onloadeddata = () => ok()))
+    await new Promise((ok) => setTimeout(ok, 150)) // a frame must have been painted
+    return await shotOf(video)
+  } finally {
+    video.pause()
+    video.srcObject = null
+  }
+}
+
+/** What the call's share asks for. Options a browser does not know are ignored (Firefox and Safari offer no system audio). */
+export const SYSTEM_AUDIO_SHARE = {
+  video: { frameRate: 1, displaySurface: 'monitor' }, // the picker opens on Entire screen
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false, restrictOwnAudio: true },
+  systemAudio: 'include', // offer "Also share system audio" (Chrome and Edge on Windows and ChromeOS)
+  windowAudio: 'system', // where a browser can share a window's sound, take the whole system's
+  monitorTypeSurfaces: 'include',
+  selfBrowserSurface: 'exclude', // never this tab: it would only hear itself
+  surfaceSwitching: 'exclude',
+  preferCurrentTab: false,
+} as DisplayMediaStreamOptions
 
 /**
- * Starts listening. `speaker` asks the browser to share a tab or screen with its sound (the person must tick "share audio");
+ * Starts listening. `speaker` asks the browser to share the screen with the system's sound (Entire screen, "Also share system audio");
  * `mic` opens the microphone. Rejects with a sentence the page can show. Call from a tap.
  */
 export async function startCapture(want: { speaker: boolean; mic: boolean }, h: CaptureHandlers): Promise<Capture> {
@@ -143,13 +191,22 @@ export async function startCapture(want: { speaker: boolean; mic: boolean }, h: 
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("This browser cannot share a call's sound. Use Chrome or Edge on a computer, or listen with the microphone.")
       let shared: MediaStream
       try {
-        // The picture is not wanted: the smallest the browser allows, at one frame a second.
-        shared = await navigator.mediaDevices.getDisplayMedia({ video: { width: 1, height: 1, frameRate: 1 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+        // System audio (user, 2026-12-15: a Teams call in its desktop app was not heard). A window share carries no sound in
+        // Chrome or Edge, and a tab share only that tab's, so the picker opens on Entire screen with "Also share system
+        // audio" offered: every app's sound, Teams, Zoom or a browser tab alike. This page's own sound is left out where the
+        // browser can (restrictOwnAudio), so a spoken answer is not heard back as the interviewer.
+        // The picture is only for a screenshot taken on request: one frame a second is all it needs.
+        shared = await navigator.mediaDevices.getDisplayMedia(SYSTEM_AUDIO_SHARE)
       } catch (e) {
         throw new Error((e as DOMException).name === 'NotAllowedError' ? 'Sharing was cancelled.' : `Sharing failed: ${(e as Error).message}`)
       }
       streams.push(shared)
-      if (!shared.getAudioTracks().length) throw new Error('That share had no sound. Choose the call\'s tab (or the whole screen) and tick "Share tab audio" or "Share system audio".')
+      if (!shared.getAudioTracks().length) {
+        const surface = (shared.getVideoTracks()[0]?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface
+        throw new Error(surface === 'window'
+          ? 'A window cannot share its sound. Press Start again, choose Entire screen and tick "Also share system audio".'
+          : 'That share had no sound. Press Start again, choose Entire screen and tick "Also share system audio".')
+      }
       call = new MediaStream(shared.getAudioTracks())
     }
     let mine: MediaStream | null = null
@@ -191,8 +248,10 @@ export async function startCapture(want: { speaker: boolean; mic: boolean }, h: 
     }
     if (call) tap(call, 'speaker', 0.004)
     if (mine) tap(mine, 'mic', 0.012)
+    const sharedStream = streams[0] && want.speaker ? streams[0] : null
     return {
       sources,
+      snapshot: async () => (sharedStream?.getVideoTracks().some((t) => t.readyState === 'live') ? await frameOf(sharedStream) : null),
       stop: () => {
         segmenters.forEach((s) => s.flush())
         stopStreams()

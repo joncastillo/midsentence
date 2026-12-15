@@ -6,7 +6,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (status: number, detail: string) => json({ detail }, status)
 const KEEP = 60 // sessions per person; the oldest go when a new one is saved
 const MAX_TURNS = 400
-const ROLES = new Set(['interviewer', 'you', 'answer'])
+const ROLES = new Set(['interviewer', 'you', 'answer', 'screen'])
 
 type Turn = { role: string; text: string; at: number; by?: string }
 

@@ -4000,7 +4000,78 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .assist-pill.speaker { --pill: var(--pill-speaker); }
 .assist-pill.frommic { --pill: var(--pill-mic); }
 .assist-pill.answer { --pill: var(--pill-answer); }
+.assist-pill.screen { --pill: var(--accent); }
+.assist-note { flex: 1 1 14rem; min-width: 0; }
+.assist-a.shot { border-style: dashed; }
 .assist-feed-lines .assist-q, .assist-feed-lines .assist-you { display: grid; gap: 0.1rem; justify-items: start; padding-left: var(--space-3); border-left: 3px solid var(--pill-speaker); color: var(--text); font-style: normal; }
 .assist-feed-lines .assist-you { border-left-color: var(--pill-mic); color: var(--muted); font-style: italic; }
 .assist-feed-lines .assist-a { border-left-color: var(--pill-answer); }
 .assist-feed-lines .assist-a.failed { border-left-color: var(--bad); }
+
+/* Profile as cards side by side (user, 2026-12-15): job description, resume, additional context, stories, projects.
+   A card opens to the full panel for editing; the bar above it goes back to the cards or straight to another part. */
+.profile-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); align-content: start; }
+.profile-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-height: 11rem; padding: var(--space-4); text-align: left; white-space: normal; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.profile-card:hover:not(:disabled) { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.profile-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.profile-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.profile-card-head strong { font-size: 1.05rem; }
+.profile-card-head small { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.profile-card-name { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-card-preview { flex: 1 1 auto; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.profile-card.is-empty .profile-card-preview { color: var(--muted); }
+.profile-card-open { font-size: var(--fs-sm); font-weight: 600; color: var(--brand); }
+.profile-open-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: none; }
+.profile-open-bar h3 { margin: 0; font-size: 1.1rem; }
+.profile-open-jump { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-left: auto; }
+.profile-back { display: inline-flex; align-items: center; gap: 0.35rem; }
+.profile-open .profile-panel:not([hidden]) { animation: profile-grow 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes profile-grow { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .profile-open-jump { display: none; } .profile-card { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .profile-card, .profile-open .profile-panel:not([hidden]) { transition: none; animation: none; } }
+
+/* Jobs (user, 2026-12-15): scan panel, matches, applied jobs with their own job description and research, companies. */
+.jobs-page { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.jobs-scan { display: flex; flex-direction: column; gap: var(--space-3); }
+.jobs-scan-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.jobs-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-sm); min-width: 0; }
+.jobs-field > span { color: var(--muted); font-weight: 600; }
+.jobs-field input, .jobs-field select, .jobs-field textarea { font: inherit; font-size: 1rem; width: 100%; }
+.jobs-field.small { max-width: 11rem; }
+.jobs-field.wide { grid-column: 1 / -1; }
+.jobs-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
+.jobs-sources { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
+.jobs-sources label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--fs-sm); }
+.jobs-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); }
+.jobs-progress ul { flex-basis: 100%; margin: 0; padding-left: 1.2rem; color: var(--muted); }
+.jobs-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.job-card { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+.jobs-list > .job-card:not(:has(.job-fit)) { grid-template-columns: minmax(0, 1fr) auto; }
+.job-card.st-not_interested { opacity: 0.65; }
+.job-card.practising { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft), var(--shadow-1); }
+.job-fit { font-family: var(--font-mono); font-size: 1.2rem; font-weight: 600; text-align: center; border-radius: var(--radius-lg); padding: 0.45rem 0; background: var(--brand-soft); }
+.job-fit small { display: block; font-size: 0.65rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.job-fit.lo, .job-fit.none { background: var(--sunken, transparent); }
+.job-main h3 { margin: 0; font-size: 1.02rem; overflow-wrap: anywhere; }
+.job-main h3 a { color: inherit; }
+.job-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; font-size: var(--fs-sm); margin-top: 0.2rem; }
+.job-tag { font-size: var(--fs-xs); font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+.job-tag.warn { background: rgb(200 140 20 / 0.16); color: #8a6100; }
+:root[data-theme='dark'] .job-tag.warn { color: #e3bb5c; }
+.job-why { margin: 0.4rem 0 0; font-size: var(--fs-sm); max-width: 75ch; }
+.job-more { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.job-more details p, .job-letter pre { white-space: pre-wrap; font-family: inherit; font-size: var(--fs-sm); max-width: 75ch; margin: 0.4rem 0; }
+.job-letter { border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.job-research { display: flex; flex-direction: column; gap: var(--space-2); }
+.upload-button { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0 0.9rem; border: 1px dashed var(--brand); border-radius: var(--radius-lg); color: var(--brand); font-weight: 600; font-size: var(--fs-sm); cursor: pointer; }
+.job-side { display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch; min-width: 9rem; }
+.jobs-companies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.jobs-companies li { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; align-items: center; padding: 0.45rem 0.7rem; background: var(--surface); border-radius: var(--radius-lg); font-size: var(--fs-sm); }
+.jobs-companies li .danger { margin-left: auto; }
+.practice-for { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); flex: none; }
+.practice-for label { display: inline-flex; align-items: center; gap: 0.5rem; }
+.practice-for label > span { color: var(--muted); font-weight: 600; }
+.practice-for select { max-width: min(28rem, 70vw); }
+.link-button { background: none; border: 0; padding: 0; color: var(--brand); font-weight: 600; text-decoration: underline; min-height: auto; box-shadow: none; }
+@media (max-width: 640px) { .job-card { grid-template-columns: 3.2rem minmax(0, 1fr); } .job-side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; min-width: 0; } }
+.job-side button, .job-side select { min-height: 2.2rem; padding: 0 0.7rem; font-size: var(--fs-sm); }

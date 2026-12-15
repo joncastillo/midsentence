@@ -46,6 +46,8 @@ from . import duplex as duplex_choice
 from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
+from .jobsearch import browser as job_browser
+from .jobsearch import runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
 log = logging.getLogger("midsentence.companion")
@@ -131,6 +133,8 @@ class Question(BaseModel):
     instructions: str = Field(min_length=1, max_length=bridge.MAX_ASK)
     prompt: str = Field(min_length=1, max_length=bridge.MAX_ASK)
     model: str | None = Field(default=None, max_length=40)
+    image: str | None = Field(default=None, max_length=bridge.MAX_IMAGE)  # a screenshot, base64 (Assist)
+    image_type: str = Field(default="image/jpeg", pattern="^image/(jpeg|png|webp)$")
 
 
 NO_REPLIES = "This companion only gives the interviewer a voice and a face: the lines are written by the site's models."
@@ -242,6 +246,12 @@ def tunnel_loop(site: str, model: str, token: str, stop: threading.Event, tunnel
 
 FACE_IDLE_S = 600   # her face is unloaded after this long with no page connected to it (not on a rented machine)
 PAIR_LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # as hosted/src/pair.ts: no 0/O, 1/I/L, U
+
+
+def socket_host() -> str:
+    import socket
+
+    return socket.gethostname() or "this computer"
 
 
 def new_pair_code() -> str:
@@ -771,9 +781,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             chosen, run = pick(body.model)
             if not claude and not bridge.is_codex(chosen):
                 raise HTTPException(422, detail="That model is not offered by this companion.")
+            if body.image and bridge.is_codex(chosen):
+                raise HTTPException(422, detail="Codex cannot look at a picture here.")
             if bridge.is_codex(chosen) and codex:
                 return {"reply": await asyncio.to_thread(bridge.codex_answer, codex, body.instructions, body.prompt, chosen)}
-            return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt)}
+            picture = (body.image_type, body.image) if body.image else None
+            return {"reply": await asyncio.to_thread(bridge.answer_once, claude, run, body.instructions, body.prompt, picture)}
         except RuntimeError as e:
             raise HTTPException(502, detail=f"The model on the PC could not answer: {e}") from e
 
@@ -834,6 +847,73 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not job:
             raise HTTPException(404, detail="That description is not known here (the companion may have restarted).")
         return {"id": job_id, "seconds": int(time.time() - job["started"]), **{k: v for k, v in job.items() if k != "started"}}
+
+    # Job search (user, 2026-12-15; jobsearch/): the member's page sends what to look for, their resume and their companies;
+    # code reads the feeds, boards and careers sites in a MidSentence Chrome profile, and this computer's Claude Code (or
+    # Codex) only scores the shortlist and learns a careers site once. Results go back to the page, which stores them.
+    scans = job_runner.Scans()
+
+    def job_ask(wanted: str) -> Any:
+        if not writes:
+            return None
+        chosen, run = pick(wanted or None)
+        if bridge.is_codex(chosen) and codex:
+            return lambda ins, prompt: bridge.codex_answer(codex, ins, prompt, chosen)
+        return (lambda ins, prompt: bridge.answer_once(claude, run, ins, prompt)) if claude else None
+
+    @app.get("/jobsearch/profiles")
+    def job_profiles() -> dict[str, Any]:
+        return {"profiles": job_browser.profiles(), "missing": job_browser.available()}
+
+    @app.post("/jobsearch/profiles")
+    async def job_profile_add(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        try:
+            return {"profiles": job_browser.create(str(body.get("name", "")).strip()), "missing": job_browser.available()}
+        except ValueError as e:
+            raise HTTPException(422, detail=str(e)) from e
+
+    @app.post("/jobsearch/signin")
+    async def job_sign_in(request: Request) -> dict[str, Any]:
+        """Opens the profile in a visible Chrome window on this computer for the member to sign in; it stays until closed."""
+        name = str((await request.json()).get("name", "")).strip()
+        try:
+            job_browser.create(name)
+        except ValueError as e:
+            raise HTTPException(422, detail=str(e)) from e
+        if (why := job_browser.available()) is not None:
+            raise HTTPException(409, detail=why)
+        lock = job_browser.lock(name)
+        if not lock.acquire(blocking=False):
+            raise HTTPException(409, detail="That Chrome profile is already open (a sign-in window or a scan).")
+
+        def work() -> None:
+            try:
+                job_browser.sign_in(name)
+            except Exception as e:  # noqa: BLE001
+                log.warning("sign-in window for %s ended: %s", name, type(e).__name__)
+            finally:
+                lock.release()
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True, "detail": f"A Chrome window opened on {socket_host()} with LinkedIn, SEEK and Google. Sign in, then close it."}
+
+    @app.post("/jobsearch/scan")
+    async def job_scan(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(422, detail="Send the scan settings as an object.")
+        try:
+            return scans.start(body, job_ask(str(body.get("model") or "")))
+        except RuntimeError as e:
+            raise HTTPException(409, detail=str(e)) from e
+
+    @app.get("/jobsearch/scan/{job_id}")
+    def job_scan_state(job_id: str) -> dict[str, Any]:
+        try:
+            return scans.state(job_id)
+        except KeyError as e:
+            raise HTTPException(404, detail="That scan is not known here (the companion may have restarted).") from e
 
     def make_room() -> dict[str, Any]:
         """Before an interview or a practice question (user, 2026-12-13: "when an interview starts it must evict unused

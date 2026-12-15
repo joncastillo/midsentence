@@ -19,8 +19,10 @@ import { PracticeScreen } from './practice/PracticeScreen'
 import { GENERIC_SECTIONS, onPractise } from './practice/practiseAgain'
 import { SplatNeeds } from './splat/SplatNeeds'
 import { ProfileScreen } from './profile/ProfileScreen'
+import { JobsScreen } from './jobs/JobsScreen'
+import { PracticeFor } from './jobs/PracticeFor'
 
-const SCREENS = ['Profile', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Assist', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Jobs', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Assist', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 // Short labels so five tabs fit a 320 px screen.
@@ -30,6 +32,7 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
   'Mock interview': { label: 'Interview', icon: 'interview' },
   Assist: { label: 'Assist', icon: 'captions' }, // listens to a live conversation, writes an answer to each question, keeps the transcript (user, 2026-12-14)
   Profile: { label: 'Profile', icon: 'profile' },
+  Jobs: { label: 'Jobs', icon: 'spark' }, // scan job sites and careers sites, applied jobs, each with its own job description (user, 2026-12-15)
   Progress: { label: 'Progress', icon: 'progress' },
   Interviewer: { label: 'Interviewer', short: 'Face', icon: 'profile' },
   Models: { label: 'Models', icon: 'models' },
@@ -37,6 +40,7 @@ const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
 }
 
 export default function App() {
+  const [practiceKey, setPracticeKey] = useState(0) // bumped when the job practised for changes: the screens below reload
   const [screen, setScreen] = useState<Screen>('Custom') // the app opens on Customized questions (user, 2026-12-12)
   // Practise this question (Progress): to the tab the question belongs to, which opens and starts it (practiseAgain.ts).
   useEffect(() => onPractise((w) => setScreen(GENERIC_SECTIONS.has(w.section) ? 'Practice' : 'Custom')), [])
@@ -218,12 +222,14 @@ export default function App() {
           )}
           {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
           {screen === 'Practice' && <PracticeScreen key="fixed" kind="fixed" onProfile={() => setScreen('Profile')} />}
-          {screen === 'Custom' && <PracticeScreen key="generated" kind="generated" onProfile={() => setScreen('Profile')} />}
+          {(screen === 'Custom' || screen === 'Progress' || screen === 'Mock interview') && <PracticeFor key={`pf-${screen}`} onChanged={() => setPracticeKey((k) => k + 1)} onJobs={() => setScreen('Jobs')} />}
+          {screen === 'Custom' && <PracticeScreen key={`generated-${practiceKey}`} kind="generated" onProfile={() => setScreen('Jobs')} />}
           {screen === 'Profile' && <ProfileScreen />}
+          {screen === 'Jobs' && <JobsScreen onPractise={() => setPracticeKey((k) => k + 1)} />}
           {screen === 'Assist' && <AssistScreen />}
-          {screen === 'Progress' && <SavedScreen />}
+          {screen === 'Progress' && <SavedScreen key={`saved-${practiceKey}`} />}
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
-          {screen === 'Mock interview' && <InterviewScreen />}
+          {screen === 'Mock interview' && <InterviewScreen key={`iv-${practiceKey}`} />}
           {admin && screen === 'Models' && <ModelsScreen config={config} onConfig={setConfig} status={status} onStatus={setStatus} />}
         </main>
 

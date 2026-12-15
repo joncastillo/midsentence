@@ -1,6 +1,6 @@
 import { coachModel } from '../practice/practiceApi'
 
-export type Role = 'interviewer' | 'you' | 'answer'
+export type Role = 'interviewer' | 'you' | 'answer' | 'screen'
 /** One line of a session. `at` is seconds from the start. `by` (answers) is who wrote it; `pending` and `failed` are the page's own. */
 export type Turn = { id: number; role: Role; text: string; at: number; by?: string; pending?: boolean; failed?: string }
 export type SessionInfo = { id: number; title: string; created: string; updated: string; questions: number; first: string }
@@ -34,6 +34,13 @@ export const assistApi = {
   /** The answer to a question heard live: Claude Code on the companion first, else the free Llama. */
   answer: (question: string, said: string, history: { q: string; a: string }[], signal?: AbortSignal) =>
     call<{ answer: string; by: string; why?: string }>('/api/assist/answer', { ...post({ question, said, history, model: coachModel() }), signal }),
+  /** A screenshot explained by a writer that can see it (Claude Code on the companion, or the member's own Claude or OpenAI key). */
+  explain: async (shot: Blob, note: string, said: string) => {
+    const bytes = new Uint8Array(await shot.arrayBuffer())
+    let text = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return call<{ answer: string; writer?: string }>('/api/assist/explain', post({ image: btoa(text), type: 'image/jpeg', note, said, model: coachModel() }))
+  },
   sessions: () => call<{ sessions: SessionInfo[] }>('/api/assist/sessions'),
   session: (id: number) => call<Session>(`/api/assist/sessions/${id}`),
   /** Keeps the session (a new one when `id` is null) and says its id. */
