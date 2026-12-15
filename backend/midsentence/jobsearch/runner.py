@@ -5,7 +5,7 @@ import re
 import secrets
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 import json
@@ -63,6 +63,15 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
         u = updates.setdefault(c["slug"], {k: c.get(k) for k in ("slug", "name", "sector", "size", "sydney", "remote", "careers_url", "ats", "ats_slug", "site_how", "notes")})
         u.update(fields)
 
+    # Individual companies: at most companies_per_scan a scan (feeds and careers pages together), those not looked at for longest
+    # first, so pressing Scan again carries on with the next ones and every company gets its turn.
+    feed_days = int(payload.get("feed_days") or 30)   # a feed lists only roles still open, so it may reach further back than a board
+    touched = lambda c: max(c.get("last_checked") or "", c.get("site_checked") or "")  # noqa: E731
+    pool = sorted((c for c in companies if (c.get("ats") and c.get("ats_slug")) or c.get("careers_url")), key=lambda c: (touched(c), c.get("name") or ""))
+    per = int(payload.get("companies_per_scan") if payload.get("companies_per_scan") is not None else (payload.get("feeds_per_scan") or 150))
+    take = pool[:per] if per > 0 else pool
+    feed_cos = [c for c in take if c.get("ats") and c.get("ats_slug")]
+    site_cos = [c for c in take if not (c.get("ats") and c.get("ats_slug")) and c.get("careers_url")]
     if want("feeds"):
         # Employers with neither a job feed nor a careers page (found by earlier scans): look for a public feed by name, a few a scan
         probe = [c for c in companies if not c.get("ats") and not c.get("careers_url") and not c.get("site_checked")][:10]
@@ -78,12 +87,11 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
         if probe:
             log(f"Looked for a job feed for {len(probe)} employers: {sum(1 for c in probe if c.get('ats'))} found")
         progress("Reading job feeds")
-        roles, status = feeds.scan(companies, keep_tl, s.days, progress)
+        roles, status = feeds.scan(feed_cos, keep_tl, feed_days, progress)
         found += roles
         ok = [x for x in status if x["ok"]]
-        for c in companies:
-            if any(x["slug"] == c["slug"] for x in ok):
-                update(c, last_checked=today.isoformat())
+        for c in feed_cos:   # every one tried counts as looked at, so a feed that keeps failing does not hold up the next scan
+            update(c, last_checked=today.isoformat())
         stats["feeds"] = {"companies": len(status), "answered": len(ok), "roles": len(roles)}
         log(f"Job feeds: {len(ok)} of {len(status)} companies answered, {len(roles)} roles passed the rules")
 
@@ -101,7 +109,23 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             units += [(k, kw) for kw in keywords]
     units += [(k, "") for k in ("iworkfornsw", "apsjobs") if want(k)]
     if want("sites"):
-        units += [("site", c["slug"]) for c in sites.pick_batch(companies, 500, list(payload.get("first_sites") or []))]
+        units += [("site", c["slug"]) for c in site_cos]
+    # A search read within the last reread_days (default 3) is left alone: nothing new is likely, and the boards are slow
+    reread = float(payload.get("reread_days") if payload.get("reread_days") is not None else 3)
+    read_at = payload.get("read") if isinstance(payload.get("read"), dict) else {}
+    now = time.time()
+
+    def read_lately(u: tuple[str, str]) -> bool:
+        t = read_at.get(unit_key(u))
+        try:
+            return reread > 0 and isinstance(t, str) and now - datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp() < reread * 86400
+        except ValueError:
+            return False
+
+    lately = [u for u in units if read_lately(u)]
+    if lately:
+        log(f"Left {len(lately)} of {len(units)} searches alone: each was read in the last {reread:g} days.")
+        units = [u for u in units if not read_lately(u)]
     done_before = {d for d in payload.get("done") or [] if isinstance(d, str)}
     todo, done_before = next_units(units, done_before, int(payload.get("pause_items") or 0))
     budget = float(payload.get("pause_minutes") or 0) * 60
@@ -192,7 +216,7 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     terms = rules.terms_in(resume)
     unique: dict[str, dict] = {}
     for r in found:
-        if not r.get("title") or not r.get("company") or not rules.employer_ok(r["company"], s) or not rules.fresh(r.get("posted") or "", today, s.days):
+        if not r.get("title") or not r.get("company") or not rules.employer_ok(r["company"], s) or not rules.fresh(r.get("posted") or "", today, feed_days if r.get("direct") else s.days):
             continue
         k = rules.job_key(r.get("url") or "", r["company"], r["title"])
         if k in known:
@@ -208,7 +232,9 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             update(dict(slug=slug, name=r["company"][:200], sector="", size="", sydney=int(any(p in loc for p in (s.places or []))), remote=int("remote" in loc),
                         careers_url="", ats="", ats_slug="", site_how="", notes=f"Found in a scan on {today.isoformat()} ({r.get('source') or 'a job board'})"))
             new_cos += 1
-    for r in unique.values():   # a pay range the posting states in its text, when the board gave none
+    for r in unique.values():   # how the role is worked and a pay range, as the posting states them, when the board gave none
+        if not r.get("work_mode"):
+            r["work_mode"] = rules.work_mode_of(str(r.get("location") or ""), str(r.get("description") or ""))
         if not r.get("salary"):
             r["salary"] = rules.salary_in_text(str(r.get("description") or ""))
     roles = sorted(unique.values(), key=lambda r: -r["pre_score"])
@@ -227,7 +253,9 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     log(f"{len(unique)} new roles passed the rules; {len(short)} shortlisted by the pre-score; {calls} model calls; {len(keep_roles)} kept")
     done_all = done_before | set(ran)
     left = [u for u in units if unit_key(u) not in done_all]
-    prog = {"done": sorted(done_all) if left else [], "total": len(units), "ran": len(ran), "remaining": len(left)}
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    prog = {"done": sorted(done_all) if left else [], "total": len(units), "ran": len(ran), "remaining": len(left),
+            "skipped": len(lately), "read": {k: stamp for k in ran}}
     return {"jobs": keep_roles, "companies": list(updates.values()), "stats": stats, "progress": prog}
 
 

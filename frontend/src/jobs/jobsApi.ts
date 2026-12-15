@@ -15,7 +15,7 @@ export type ApplicationFull = Application & { job_description: string; context: 
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; cover_instructions?: string
+  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; reread_days?: number; companies_per_scan?: number; feed_days?: number; cover_instructions?: string
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 export type ScanState = {
   id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; log: string[]; seconds: number; error: string
-  result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown>; progress?: { done: string[]; total: number; ran: number; remaining: number } } | null
+  result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown>; progress?: { done: string[]; total: number; ran: number; remaining: number; skipped: number; read: Record<string, string> } } | null
 }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -69,8 +69,8 @@ export const jobsApi = {
   addProfile: (name: string) => call<{ profiles: string[]; missing: string | null }>('/api/companion/jobsearch/profiles', 'POST', { name }),
   signIn: (name: string) => call<{ ok: boolean; detail: string }>('/api/companion/jobsearch/signin', 'POST', { name }),
   scan: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/scan', 'POST', payload),
-  progress: () => call<{ done: string[] }>('/api/jobs/progress'),
-  saveProgress: (done: string[]) => call<{ done: string[] }>('/api/jobs/progress', 'PUT', { done }),
+  progress: () => call<{ done: string[]; read: Record<string, string> }>('/api/jobs/progress'),
+  saveProgress: (done: string[], read: Record<string, string> = {}) => call<{ done: string[]; read: Record<string, string> }>('/api/jobs/progress', 'PUT', { done, read }),
   latestScan: () => call<{ scan: ScanState | null }>('/api/companion/jobsearch/scan/latest'),
   stopScan: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}/stop`, 'POST', {}),
   scanState: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}`),
@@ -78,9 +78,23 @@ export const jobsApi = {
 
 /** The role as the site stores it, from what the scanner found. */
 export const toJobRow = (r: Record<string, unknown>) => ({
-  company: r.company, company_slug: r.company_slug, title: r.title, location: r.location, url: r.url, source: r.source, posted: r.posted,
+  company: r.company, company_slug: r.company_slug, title: r.title, location: r.location, work_mode: r.work_mode, url: r.url, source: r.source, posted: r.posted,
   direct: r.direct, salary: r.salary, employment_type: r.employment_type ?? (/contract|temporary|fixed/i.test(String(r.commitment ?? '')) ? 'contract' : 'perm'),
   pre_score: r.pre_score, fit: r.fit, fit_reason: r.fit_reason, description: r.description,
 })
 
 export const words = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+
+/** The most a pay range reaches, as dollars a year: "$150k - $180k + super" is 180000, "$90 - $110 per hour" about 214500, "" is 0.
+ * Free text, so this is a rough reading for filtering only. */
+export function salaryCeiling(text: string): number {
+  const nums = [...text.replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)\s?([kK])?/g)].map((m) => Number(m[1]) * (m[2] ? 1000 : 1)).filter((n) => n > 0)
+  if (!nums.length) return 0
+  const top = Math.max(...nums)
+  if (/hr|hour/i.test(text)) return top * 1950
+  if (/day/i.test(text)) return top * 230
+  return top
+}
+
+export type MatchFilters = { mode: string; minFit: number; salary: boolean; minSalary: number; type: string; direct: boolean; days: number }
+export const NO_FILTERS: MatchFilters = { mode: '', minFit: 0, salary: false, minSalary: 0, type: '', direct: false, days: 0 }

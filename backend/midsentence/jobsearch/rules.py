@@ -165,3 +165,30 @@ def pay_text(lo: float | None, hi: float | None, cur: str = "", per: str = "") -
     f = lambda v: f"{sym}{int(round(v)):,}"  # noqa: E731
     rng = f(lo) if lo and (not hi or lo == hi) else f"{f(lo)} - {f(hi)}" if lo and hi else f(hi)
     return rng + (f" {per}" if per else "")
+
+
+def work_mode_of(location: str, description: str = "") -> str:
+    """'remote', 'hybrid' or 'onsite' when the posting says so, else ''. The place text is read first ("Sydney NSW (Hybrid)"),
+    then plain statements in the description ("this is a hybrid role", "fully remote", "on-site in Sydney"). Hybrid wins over remote
+    when both appear ("Remote / hybrid" is a hybrid policy). Nothing is guessed from silence."""
+    loc = (location or "").lower()
+    if "hybrid" in loc:
+        return "hybrid"
+    if re.search(r"\bremote\b|work from home|\bwfh\b", loc):
+        return "remote"
+    if re.search(r"on[- ]?site|in[- ]office|in[- ]person", loc):
+        return "onsite"
+    d = (description or "")[:4000].lower()
+    if re.search(r"\bhybrid (?:role|position|work|working|model|arrangement|environment|policy|setup|set-up)\b|\bthis is a hybrid\b|\b\d days? (?:a|per|in the) (?:week )?(?:in|at the) (?:the )?office\b|\bhybrid\b", d):
+        return "hybrid"
+    if re.search(r"\bfully remote\b|\b100% remote\b|\bremote[- ]first\b|\bthis is a remote\b|\bremote (?:role|position)\b|\bwork from anywhere\b", d):
+        return "remote"
+    if re.search(r"\bon[- ]?site (?:role|position|in|at)\b|\bin[- ]office (?:role|position)\b|\bfully on[- ]?site\b|\bfull[- ]time in the office\b", d):
+        return "onsite"
+    return ""
+
+
+def mode_from(v: object) -> str:
+    """A job system's own workplace field ("Remote", "Hybrid", "OnSite", "on-site") as ours."""
+    t = str(v or "").lower().replace("-", "").replace(" ", "")
+    return {"remote": "remote", "hybrid": "hybrid", "onsite": "onsite", "inoffice": "onsite", "office": "onsite"}.get(t, "")

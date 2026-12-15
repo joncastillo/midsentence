@@ -165,12 +165,12 @@ test('the member chooses how many days a role stays, and may keep the ones marke
 
 test('a paused scan keeps where it got to for the member alone', async () => {
   const e = env()
-  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [] })
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [], read: {} })
   await call(jobsRoute, '/progress', req('PUT', { done: ['seek:a', 'seek:b', 3, 'x'.repeat(200)] }), e, 1)
-  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: ['seek:a', 'seek:b'] })
-  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 2), { done: [] })
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: ['seek:a', 'seek:b'], read: {} })
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 2), { done: [], read: {} })
   await call(jobsRoute, '/progress', req('PUT', { done: [] }), e, 1)
-  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [] })
+  assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [], read: {} })
   assert.equal((await jobsRoute('/progress', req('PUT', { done: 'no' }), e, 1)).status, 422)
 })
 
@@ -201,4 +201,30 @@ test("the member's cover letter instructions are read back, trimmed and capped",
   assert.equal(await coverInstructions(e, 2), '', 'another member has their own')
   await call(jobsRoute, '/settings', req('PUT', { settings: { cover_instructions: 'x'.repeat(5000) } }), e, 1)
   assert.equal((await coverInstructions(e, 1)).length, 1500)
+})
+
+test('when each search was last read is kept, merged, and old entries drop out', async () => {
+  const e = env()
+  const now = new Date().toISOString()
+  const old = new Date(Date.now() - 40 * 864e5).toISOString()
+  await call(jobsRoute, '/progress', req('PUT', { done: [], read: { 'seek:a': now, 'seek:b': old, 'bad:c': 'yesterday' } }), e, 1)
+  let r = await call(jobsRoute, '/progress', req('GET'), e, 1)
+  assert.deepEqual(Object.keys(r.read), ['seek:a'], 'a 40 day old entry and a bad date are dropped')
+  await call(jobsRoute, '/progress', req('PUT', { done: [], read: { 'linkedin:a': now } }), e, 1)
+  r = await call(jobsRoute, '/progress', req('GET'), e, 1)
+  assert.deepEqual(Object.keys(r.read).sort(), ['linkedin:a', 'seek:a'], 'a later scan adds to what was read')
+  assert.deepEqual((await call(jobsRoute, '/progress', req('GET'), e, 2)).read, {}, 'another member has their own')
+})
+
+test('roles from an employer feed stay as long as the feed window, boards by the keep rule', async () => {
+  const e = env()
+  const board = { company: 'Board Co', title: 'Engineer', url: 'https://b.test/1', posted: daysAgo(20), direct: false }
+  const feed = { company: 'Feed Co', title: 'Engineer', url: 'https://f.test/1', posted: daysAgo(20), direct: true }
+  await call(jobsRoute, '/batch', req('POST', { jobs: [board, feed] }), e, 1)
+  assert.deepEqual((await call(jobsRoute, '', req('GET'), e, 1)).jobs.map((j) => j.company), ['Feed Co'], 'a 20 day old board role is past the 14 day keep rule, a feed role is inside the 30 day feed window')
+  await call(jobsRoute, '/settings', req('PUT', { settings: { feed_days: 10 } }), e, 1)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs.length, 0, 'a feed window shorter than the keep rule is the keep rule (14 days): the 20 day old feed role goes')
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keep_days: 14, feed_days: 30 } }), e, 1)
+  await call(jobsRoute, '/batch', req('POST', { jobs: [feed, { ...feed, url: 'https://f.test/2', posted: daysAgo(50) }] }), e, 1)
+  assert.deepEqual((await call(jobsRoute, '', req('GET'), e, 1)).jobs.map((j) => j.url), ['https://f.test/1'], 'a 50 day old feed role is not added')
 })

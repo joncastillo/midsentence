@@ -100,16 +100,19 @@ const listJobs = async (env: Env, userId: number) =>
   (await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE user_id = ? ORDER BY COALESCE(fit, -1) DESC, found DESC').bind(userId).all()).results
 
 /** The member's own rule for how long a role stays: older than `keep_days` (1 to 365, from Search settings) leaves the list. */
-export async function keepRules(env: Env, userId: number): Promise<{ days: number; keepInterested: boolean }> {
+export async function keepRules(env: Env, userId: number): Promise<{ days: number; feedDays: number; keepInterested: boolean }> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobsearch:${userId}`).first<{ value: string }>()
-  let s: { keep_days?: unknown; keep_interested?: unknown } = {}
+  let s: { keep_days?: unknown; keep_interested?: unknown; feed_days?: unknown } = {}
   try {
     s = row ? JSON.parse(row.value) : {}
   } catch {
     s = {}
   }
   const n = Math.round(Number(s.keep_days))
-  return { days: Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : KEEP_DAYS, keepInterested: s.keep_interested === true }
+  const days = Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : KEEP_DAYS
+  const f = Math.round(Number(s.feed_days))
+  // Roles from an employer's own feed are still open, so they stay as long as the feed window the member chose (30 by default)
+  return { days, feedDays: Math.max(days, Number.isFinite(f) && f >= 1 ? Math.min(f, 365) : 30), keepInterested: s.keep_interested === true }
 }
 
 /** The member's own instructions for writing their cover letters (Search settings), at most 1500 characters. */
@@ -126,10 +129,11 @@ export async function coverInstructions(env: Env, userId: number): Promise<strin
 /** Drops this member's roles past their keep rule, except ones marked applied (those live on as applications too), and
  * Interested ones when the member chose to keep those. */
 async function pruneJobs(env: Env, userId: number) {
-  const { days, keepInterested } = await keepRules(env, userId)
+  const { days, feedDays, keepInterested } = await keepRules(env, userId)
   const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
-  await env.DB.prepare(`DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND NOT (status = 'interested' AND ?) AND (CASE WHEN posted != '' THEN posted ELSE found END) < ?`)
-    .bind(userId, keepInterested ? 1 : 0, cutoff).run()
+  const feedCutoff = new Date(Date.now() - feedDays * 864e5).toISOString().slice(0, 10)
+  await env.DB.prepare(`DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND NOT (status = 'interested' AND ?) AND (CASE WHEN posted != '' THEN posted ELSE found END) < (CASE WHEN direct = 1 THEN ? ELSE ? END)`)
+    .bind(userId, keepInterested ? 1 : 0, feedCutoff, cutoff).run()
 }
 
 /**
@@ -155,24 +159,34 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     }
   }
   if (sub === '/progress') {
-    // Where a paused scan got to (the units already read this round), per member, so any device or a restarted companion carries on.
+    // Where a paused scan got to (the units already read this round) and when each search was last read, per member, so any
+    // device or a restarted companion carries on, and a search read lately is left alone for a few days.
     const key = `jobscan:${userId}`
-    if (m === 'GET') {
+    const load = async (): Promise<{ done: string[]; read: Record<string, string> }> => {
       const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>()
-      let done: string[] = []
       try {
-        done = row ? (JSON.parse(row.value).done ?? []) : []
+        const v = row ? JSON.parse(row.value) : {}
+        const done = Array.isArray(v.done) ? v.done.filter((x: unknown): x is string => typeof x === 'string').slice(0, 500) : []
+        const read: Record<string, string> = {}
+        for (const [k, t] of Object.entries(v.read ?? {})) if (typeof t === 'string' && k.length <= 160 && !Number.isNaN(Date.parse(t))) read[k] = t
+        return { done, read }
       } catch {
-        done = []
+        return { done: [], read: {} }
       }
-      return json({ done: Array.isArray(done) ? done.filter((x) => typeof x === 'string').slice(0, 500) : [] })
     }
+    if (m === 'GET') return json(await load())
     if (m === 'PUT') {
       const b = await body(request)
       const done = Array.isArray(b?.done) ? b.done.filter((x: unknown): x is string => typeof x === 'string' && x.length <= 160).slice(0, 500) : null
-      if (!done) return json({ detail: 'Send {done: [...]}.' }, 422)
-      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ done, at: new Date().toISOString() })).run()
-      return json({ done })
+      if (!done) return json({ detail: 'Send {done: [...], read: {...}}.' }, 422)
+      const cur = await load()
+      const read = { ...cur.read }
+      const cutoff = Date.now() - 30 * 864e5
+      for (const [k, t] of Object.entries((b?.read ?? {}) as Record<string, unknown>)) if (typeof t === 'string' && k.length <= 160 && !Number.isNaN(Date.parse(t))) read[k] = t
+      const kept = Object.entries(read).filter(([, t]) => Date.parse(t) > cutoff).sort((a, b2) => Date.parse(b2[1]) - Date.parse(a[1])).slice(0, 600)
+      const out = { done, read: Object.fromEntries(kept) }
+      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ ...out, at: new Date().toISOString() })).run()
+      return json(out)
     }
   }
   if (sub === '' && m === 'GET') {
@@ -185,8 +199,8 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     if (!list) return json({ detail: 'Send {jobs: [...]}.' }, 422)
     if (list.length > MAX_BATCH_JOBS) return json({ detail: `At most ${MAX_BATCH_JOBS} roles a call.` }, 413)
     const today = todayOf()
-    const { days } = await keepRules(env, userId)
-    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today, days))
+    const { days, feedDays } = await keepRules(env, userId)
+    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today, j.direct ? feedDays : days))
     if (jobs.length) {
       await env.DB.batch(jobs.map((j) => env.DB.prepare(
         'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description) ' +

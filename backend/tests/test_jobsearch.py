@@ -101,7 +101,7 @@ def test_a_feeds_only_scan_scores_only_the_shortlist(monkeypatch):
                   description="React, CSS", source="Acme careers feed", direct=True),
              dict(company="Acme", company_slug="acme", title="Senior Java Developer", location="Sydney", url="https://acme.com/j/3", posted=date.today().isoformat(),
                   description="Java Spring payments", source="Acme careers feed", direct=True)]
-    monkeypatch.setattr(Feeds, "scan", lambda self, cos, keep, days, progress=None: (roles, [dict(slug="acme", ok=True)]))
+    monkeypatch.setattr(Feeds, "scan", lambda self, cos, keep, days, progress=None, limit=0: (roles, [dict(slug="acme", ok=True)]))
     asked: list[str] = []
 
     def ask(_ins: str, prompt: str) -> str:
@@ -203,3 +203,81 @@ def test_salary_ranges_are_read_as_written_and_nothing_is_guessed():
     assert f("Competitive salary, great culture") == ""
     assert rules.pay_text(150000, 180000, "AUD") == "A$150,000 - A$180,000"
     assert rules.pay_text(None, None) == ""
+
+
+def test_searches_read_lately_are_left_alone(monkeypatch):
+    """A search read within reread_days is skipped; the others run, and what ran is stamped for the site to keep."""
+    from datetime import datetime, timedelta, timezone
+
+    from midsentence.jobsearch import chrome_agent, runner
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(chrome_agent, "scan", lambda lines, *a, **k: (seen.append(lines), [])[1])
+    stamp = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    base = {"my_chrome": True, "keywords": ["a", "b", "c"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+            "read": {"seek:a": stamp(1), "seek:b": stamp(5)}}
+    out = runner.run(dict(base), None, lambda m: None, lambda m: None)
+    assert len(seen) == 1 and len(seen[0]) == 2 and 'search for "a"' not in " ".join(seen[0]), "a was read a day ago: left alone; b (5 days) and c run"
+    assert out["progress"]["skipped"] == 1 and set(out["progress"]["read"]) == {"seek:b", "seek:c"}
+    seen.clear()
+    out = runner.run(dict(base, reread_days=0), None, lambda m: None, lambda m: None)
+    assert len(seen[0]) == 3 and out["progress"]["skipped"] == 0, "0 days: read everything"
+    seen.clear()
+    out = runner.run(dict(base, read={"seek:a": stamp(1), "seek:b": stamp(1), "seek:c": stamp(1)}), None, lambda m: None, lambda m: None)
+    assert seen == [] and out["progress"]["total"] == 0 and out["progress"]["skipped"] == 3
+
+
+def test_work_mode_is_read_from_the_posting_and_never_guessed():
+    from midsentence.jobsearch import rules
+
+    f = rules.work_mode_of
+    assert f("Sydney NSW (Hybrid)") == "hybrid"
+    assert f("Remote - Australia") == "remote"
+    assert f("North Sydney, NSW (Remote)") == "remote"
+    assert f("Sydney / Remote / Hybrid") == "hybrid", "hybrid wins"
+    assert f("Sydney, on-site") == "onsite"
+    assert f("Sydney NSW", "This is a hybrid role with three days in the office.") == "hybrid"
+    assert f("Sydney NSW", "A fully remote position open across Australia.") == "remote"
+    assert f("Sydney NSW", "You will work on-site at our Sydney office.") == "onsite"
+    assert f("Sydney NSW", "We value flexibility and great culture.") == "", "silence is not a mode"
+    assert rules.mode_from("OnSite") == "onsite" and rules.mode_from("Hybrid") == "hybrid" and rules.mode_from("") == ""
+
+
+def test_individual_companies_are_read_oldest_first_up_to_the_limit(monkeypatch):
+    """At most companies_per_scan companies a scan, those not looked at for longest first; the next scan carries on."""
+    from midsentence.jobsearch import runner
+    from midsentence.jobsearch.feeds import Feeds
+
+    asked: list[list[str]] = []
+
+    def fake(self, cos, keep, days, progress=None, limit=0):
+        asked.append([c["slug"] for c in cos])
+        return [], [dict(slug=c["slug"], ok=True) for c in cos]
+
+    monkeypatch.setattr(Feeds, "scan", fake)
+    cos = [dict(slug=s, name=s, ats="greenhouse", ats_slug=s, last_checked=d) for s, d in (("a", "2026-12-14"), ("b", ""), ("c", "2026-12-10"), ("d", "2026-12-15"))]
+    payload = {"sources": {"feeds": True, "sites": False, "seek": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False}, "companies": cos, "companies_per_scan": 2}
+    out = runner.run(dict(payload), None, lambda m: None, lambda m: None)
+    assert asked[-1] == ["b", "c"], "never read first, then the oldest"
+    stamped = {c["slug"] for c in out["companies"] if c.get("slug") in ("b", "c")}
+    assert stamped == {"b", "c"}
+    nxt = [dict(c, last_checked="2026-12-16") if c["slug"] in ("b", "c") else c for c in cos]
+    runner.run(dict(payload, companies=nxt), None, lambda m: None, lambda m: None)
+    assert asked[-1] == ["a", "d"], "pressing Scan again carries on with the next ones"
+    runner.run(dict(payload, companies_per_scan=0), None, lambda m: None, lambda m: None)
+    assert len(asked[-1]) == 4, "0: all of them"
+
+
+def test_feed_roles_use_the_feed_window_and_boards_the_scan_window(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch.feeds import Feeds
+
+    old = (datetime.now(timezone.utc) - timedelta(days=20)).date().isoformat()
+    monkeypatch.setattr(Feeds, "scan", lambda self, cos, keep, days, progress=None, limit=0: ([dict(company="Feed Co", company_slug="feed-co", title="Software Engineer", location="Sydney NSW", url="https://f.test/1", posted=old, description="java", direct=True, source="Feed Co careers feed")], []))
+    monkeypatch.setattr(chrome_agent, "scan", lambda *a, **k: [dict(company="Board Co", company_slug="", title="Software Engineer", location="Sydney NSW", url="https://b.test/1", posted=old, description="java", direct=False, source="SEEK")])
+    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": True, "sites": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False},
+               "companies": [dict(slug="feed-co", name="Feed Co", ats="greenhouse", ats_slug="x")], "search": {"days": 7, "places": ["sydney"]}, "resume": "java software engineer", "min_pre": 0}
+    out = runner.run(dict(payload), None, lambda m: None, lambda m: None)
+    assert [j["company"] for j in out["jobs"]] == ["Feed Co"], "a 20 day old feed role is inside the 30 day feed window; the same age on a board is past 7 days"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useCompanion } from '../interview/companion'
 import { coachModel, practiceApi } from '../practice/practiceApi'
 import { RESEARCH_PROMPT } from '../profile/ProfileScreen'
-import { DEFAULT_SETTINGS, jobsApi, toJobRow, words, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
+import { DEFAULT_SETTINGS, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
  * Jobs (user, 2026-12-15): scan job sites and employers' own careers sites on your companion, keep the matches, write a
@@ -97,9 +97,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     for (let i = 0; i < r.jobs.length; i += 200) await jobsApi.saveJobs(r.jobs.slice(i, i + 200).map(toJobRow))
     for (let i = 0; i < r.companies.length; i += 500) await jobsApi.saveCompanies(r.companies.slice(i, i + 500))
     const pr = r.progress
-    if (pr) await jobsApi.saveProgress(pr.done).catch(() => null)
+    if (pr) await jobsApi.saveProgress(pr.done, pr.read).catch(() => null)
+    const lately = pr && pr.skipped > 0 ? ` ${pr.skipped} searches were left alone: read in the last ${settings.reread_days ?? 3} days.` : ''
     const paused = pr && pr.remaining > 0 ? ` Paused with ${pr.remaining} of ${pr.total} searches and sites still to read: press Scan now to carry on.` : pr && pr.total > 0 ? ' Every search and site has been read: the next scan starts a new round.' : ''
-    onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${paused}`)
+    onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
@@ -124,9 +125,9 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     setBusy(true); setWhy(null)
     try {
       const course = await practiceApi.course()
-      const prog = await jobsApi.progress().catch(() => ({ done: [] as string[] }))
+      const prog = await jobsApi.progress().catch(() => ({ done: [] as string[], read: {} as Record<string, string> }))
       const st = await jobsApi.scan({
-        ...settings, done: prog.done, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
+        ...settings, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
         companies, resume: course.profile.resume, known: jobs.map((j) => j.key), model: coachModel(),
       })
       setScan(st)
@@ -168,8 +169,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       <input defaultValue={settings[k].join(', ')} onBlur={(e) => save({ ...settings, [k]: words(e.target.value) })} placeholder={hint} />
     </label>
   )
-  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, keep_days: 14 }
-  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes', label: string, min: number, max: number, hint = '') => (
+  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, keep_days: 14, reread_days: 3, companies_per_scan: 150, feed_days: 30 }
+  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes' | 'reread_days' | 'companies_per_scan' | 'feed_days', label: string, min: number, max: number, hint = '') => (
     <label className="jobs-field small" title={hint || undefined}>
       <span>{label}</span>
       <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
@@ -224,9 +225,9 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           <label className="jobs-field" title="Where to search on SEEK and LinkedIn, for example Sydney, NSW or Melbourne, VIC"><span>Search area (SEEK and LinkedIn)</span><input defaultValue={settings.area ?? 'Sydney, NSW'} onBlur={(e) => save({ ...settings, area: e.target.value.trim() || 'Sydney, NSW' })} /></label>
           {num('days', 'Scan roles posted in the last (days)', 1, 30, 'Roles with no posting date (many government sites) are always included and shown as Posting date unknown.')}
           {num('keep_days', 'Remove roles older than (days)', 1, 365, 'Roles leave the list this many days after they were posted. A role with no posting date counts from the day it was found. Applied roles stay.')}
+          {num('reread_days', 'Leave a search alone for (days)', 0, 30, 'A board search, government listing or careers page that was read within this many days is skipped by the next scan, since little is new. Employers\' job feeds are still read. 0: read everything every time.')}
           {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. Scan now carries on with the next ones until a whole round is done. 0: no limit.')}
           {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
-          {num('sites_per_scan', 'Careers sites per scan', 0, 200)}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
           <label className="jobs-field wide" title="Added to the request every time a cover letter is written, and followed before the usual style rules.">
@@ -234,10 +235,27 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             <textarea rows={3} maxLength={1500} defaultValue={settings.cover_instructions ?? ''} placeholder="For example: do not describe my personal projects at length, a quick mention is fine. Keep it under 250 words." onBlur={(e) => e.target.value !== (settings.cover_instructions ?? '') && save({ ...settings, cover_instructions: e.target.value })} />
           </label>
           <fieldset className="jobs-sources">
-            <legend>Look in</legend>
-            {([['feeds', 'Employers’ job feeds'], ['sites', 'Employers’ careers sites'], ['seek', 'SEEK'], ['linkedin', 'LinkedIn'], ['iworkfornsw', 'I Work for NSW'], ['apsjobs', 'APSJobs']] as [keyof Settings['sources'], string][]).map(([k, label]) => (
-              <label key={k}><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>
-            ))}
+            <legend>What to scan</legend>
+            {(() => {
+              const SITES: [keyof Settings['sources'], string][] = [['seek', 'SEEK'], ['linkedin', 'LinkedIn'], ['iworkfornsw', 'I Work for NSW'], ['apsjobs', 'APSJobs']]
+              const COMPANIES: [keyof Settings['sources'], string][] = [['feeds', 'Job feeds'], ['sites', 'Careers pages']]
+              const group = (keys: [keyof Settings['sources'], string][], on: boolean) => save({ ...settings, sources: { ...settings.sources, ...Object.fromEntries(keys.map(([k]) => [k, on])) } })
+              const any = (keys: [keyof Settings['sources'], string][]) => keys.some(([k]) => settings.sources[k])
+              return (
+                <>
+                  <label title="Searches the boards for your keywords and area: SEEK, LinkedIn and the government job sites."><input type="checkbox" checked={any(SITES)} onChange={(e) => group(SITES, e.target.checked)} /> <strong>Scan job sites</strong></label>
+                  {any(SITES) && SITES.map(([k, label]) => <label key={k} className="sub"><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>)}
+                  <label title="Reads each employer on your Companies list: its public job feed, or its careers page when it has no feed."><input type="checkbox" checked={any(COMPANIES)} onChange={(e) => group(COMPANIES, e.target.checked)} /> <strong>Scan individual companies</strong></label>
+                  {any(COMPANIES) && (
+                    <>
+                      {COMPANIES.map(([k, label]) => <label key={k} className="sub"><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>)}
+                      {num('feed_days', 'Employer feeds: posted within (days)', 1, 180, 'An employer feed lists only roles still open, so it can reach further back than a job board. Roles older than this are left out (and removed from your list).')}
+                      {num('companies_per_scan', 'Companies per search (max)', 0, 1500, 'A search reads at most this many companies from your list, the ones not looked at for longest first. Press Scan again to carry on with the next ones. 0: all of them (slow).')}
+                    </>
+                  )}
+                </>
+              )
+            })()}
             <label title="Roles you marked Interested stay on the list even when they pass the age limit. Applied ones always stay."><input type="checkbox" checked={!!settings.keep_interested} onChange={(e) => save({ ...settings, keep_interested: e.target.checked })} /> Keep roles I marked Interested</label>
             <label><input type="checkbox" checked={settings.remote_ok} onChange={(e) => save({ ...settings, remote_ok: e.target.checked })} /> Remote roles</label>
             <label title="Claude Code drives your everyday Chrome through the Claude in Chrome extension, in its own coloured tab group. At a site that offers Sign in with Google it picks the Google account already signed in; it never types a password or code. Slower, and uses your Claude Code allowance."><input type="checkbox" checked={!!settings.my_chrome} onChange={(e) => save({ ...settings, my_chrome: e.target.checked })} /> Also read SEEK and LinkedIn in my own Chrome (Claude in Chrome)</label>
@@ -265,10 +283,32 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'fit' | 'new' | 'company'>('fit')
   const [writing, setWriting] = useState<number | null>(null)
+  const [f, setF] = useState<MatchFilters>(() => {
+    try {
+      return { ...NO_FILTERS, ...(JSON.parse(localStorage.getItem('ms.jobs.filters') ?? '{}') as Partial<MatchFilters>) }
+    } catch {
+      return NO_FILTERS
+    }
+  })
+  const setFilter = (c: Partial<MatchFilters>) => {
+    const next = { ...f, ...c }
+    setF(next)
+    localStorage.setItem('ms.jobs.filters', JSON.stringify(next))
+  }
+  const filtering = JSON.stringify(f) !== JSON.stringify(NO_FILTERS) || query.trim() !== ''
+  const today = Date.now()
+  const passes = (j: Job) =>
+    (!f.mode || (f.mode === 'unstated' ? !j.work_mode : j.work_mode === f.mode)) &&
+    (f.minFit <= 0 || (j.fit ?? -1) >= f.minFit) &&
+    (!f.salary || !!j.salary) &&
+    (f.minSalary <= 0 || salaryCeiling(j.salary) >= f.minSalary) &&
+    (!f.type || j.employment_type === f.type) &&
+    (!f.direct || !!j.direct) &&
+    (f.days <= 0 || (j.posted ? (today - Date.parse(j.posted)) / 864e5 <= f.days : true))
   const q = query.trim().toLowerCase()
   const counts = (k: Job['status'] | 'all') => jobs.filter((j) => k === 'all' || j.status === k).length
   const shown = jobs
-    .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase().includes(q)))
+    .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
     .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
   const sel = shown.find((j) => j.id === openId) ?? null
   const change = async (j: Job, c: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => {
@@ -308,6 +348,9 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
       onError((e as Error).message)
     }
   }
+  const ageDays = (d: string) => (d ? Math.floor((Date.now() - Date.parse(d)) / 864e5) : -1)
+  const ageText = (n: number) => (n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`)
+  const MODE: Record<string, string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
   const fitClass = (j: Job) => (j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo')
   const ring = (j: Job) => (
     <div className={`job-ring ${fitClass(j)}`} style={{ '--p': `${j.fit ?? 0}%` } as CSSProperties} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
@@ -318,11 +361,40 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
     <div className="jobs-split" data-open={sel ? '1' : '0'}>
       <div className="jobs-listcol">
         <div className="jobs-tools">
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, company, place" aria-label="Search matches" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Keyword: title, company, place, description" aria-label="Search matches" />
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort matches">
             <option value="fit">Best fit first</option><option value="new">Newest found</option><option value="company">Company A to Z</option>
           </select>
         </div>
+        <details className="job-filters" open={filtering}>
+          <summary>Filters{filtering ? ` · ${shown.length} of ${jobs.length}` : ''}</summary>
+          <div className="job-filter-grid">
+            <label className="jobs-field small"><span>Work mode</span>
+              <select value={f.mode} onChange={(e) => setFilter({ mode: e.target.value })}>
+                <option value="">Any</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option><option value="unstated">Not stated</option>
+              </select>
+            </label>
+            <label className="jobs-field small" title="Roles the model has not scored are hidden while this is above 0"><span>Minimum match: {f.minFit}</span>
+              <input type="range" min={0} max={100} step={5} value={f.minFit} onChange={(e) => setFilter({ minFit: Number(e.target.value) })} />
+            </label>
+            <label className="jobs-field small" title="Compares with the top of the stated range, a year (hourly and daily rates are scaled)"><span>Salary at least ($ a year)</span>
+              <input type="number" min={0} step={10000} value={f.minSalary || ''} placeholder="Any" onChange={(e) => setFilter({ minSalary: Number(e.target.value) || 0 })} />
+            </label>
+            <label className="jobs-field small"><span>Type</span>
+              <select value={f.type} onChange={(e) => setFilter({ type: e.target.value })}>
+                <option value="">Any</option><option value="perm">Permanent</option><option value="contract">Contract</option>
+              </select>
+            </label>
+            <label className="jobs-field small"><span>Posted within</span>
+              <select value={f.days} onChange={(e) => setFilter({ days: Number(e.target.value) })}>
+                <option value={0}>Any time</option><option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={14}>14 days</option>
+              </select>
+            </label>
+            <label><input type="checkbox" checked={f.salary} onChange={(e) => setFilter({ salary: e.target.checked })} /> Salary stated</label>
+            <label><input type="checkbox" checked={f.direct} onChange={(e) => setFilter({ direct: e.target.checked })} /> Direct from employer</label>
+            <button onClick={() => { setF(NO_FILTERS); localStorage.removeItem('ms.jobs.filters'); setQuery('') }} disabled={!filtering}>Clear filters</button>
+          </div>
+        </details>
         <div className="controls">
           {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label} <span className="chip-n">{counts(k)}</span></button>)}
         </div>
@@ -338,10 +410,11 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
                   <span className="job-row-tags">
                     {j.direct ? <span className="job-tag">Direct</span> : null}
                     {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
+                    {MODE[j.work_mode] && <span className="job-tag" title="How the listing says the role is worked">{MODE[j.work_mode]}</span>}
                     {j.salary && <span className="job-tag" title="As the listing states it">{j.salary}</span>}
                     {j.status === 'interested' && <span className="job-tag">Interested</span>}
                     {j.status === 'applied' && <span className="job-tag">Applied</span>}
-                    <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>
+                    {ageDays(j.posted) >= 21 ? <span className="job-tag warn" title="Still on the employer's list, but posted a while ago">Posted {ageText(ageDays(j.posted))}</span> : <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>}
                   </span>
                 </span>
                 {ring(j)}
@@ -361,6 +434,7 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
                 <div className="job-meta">
                   <strong>{sel.company}</strong>
                   {sel.location && <span>{sel.location}</span>}
+                  {MODE[sel.work_mode] ? <span className="job-tag">{MODE[sel.work_mode]}</span> : <span className="muted" title="The listing does not say whether it is remote, hybrid or in the office">Work mode not stated</span>}
                   {sel.salary && <span>{sel.salary}</span>}
                   {sel.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
                   {sel.direct ? <span className="job-tag" title="Found on the employer's own careers site or job feed, not a job board">Direct from employer</span> : null}

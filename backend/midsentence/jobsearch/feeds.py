@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 import httpx
 
-from .rules import pay_text, salary_in_text
+from .rules import mode_from, pay_text, salary_in_text, work_mode_of
 
 ATS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "workday")
 UA = {"User-Agent": "Mozilla/5.0 (MidSentence job search)", "Accept": "application/json"}
@@ -45,7 +45,7 @@ def clean(t: str | None, n: int = 2500) -> str:
 
 class Feeds:
     def __init__(self, client: httpx.Client | None = None):
-        self.http = client or httpx.Client(headers=UA, timeout=20, follow_redirects=True)
+        self.http = client or httpx.Client(headers=UA, timeout=12, follow_redirects=True)
 
     def get(self, url: str, data: Any = None) -> Any:
         for attempt in range(2):  # one retry after a 429 (Workday limits bursts)
@@ -77,7 +77,7 @@ class Feeds:
                 loc = " / ".join(filter(None, [c.get("location"), ", ".join(c.get("allLocations") or []), j.get("workplaceType")]))
                 sr = j.get("salaryRange") or {}
                 out.append(dict(title=j.get("text"), location=loc, url=j.get("hostedUrl"), posted=_iso(j.get("createdAt")),
-                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or "",
+                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or "", mode=mode_from(j.get("workplaceType")),
                                 salary=pay_text(sr.get("min"), sr.get("max"), sr.get("currency") or "", {"per-year-salary": "a year", "per-hour-wage": "an hour"}.get(sr.get("interval") or "", ""))))
         elif ats == "ashby":
             for j in self.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true").get("jobs", []):
@@ -86,6 +86,7 @@ class Feeds:
                     locs.append("Remote")
                 out.append(dict(title=j.get("title"), location=" / ".join(filter(None, locs)), url=j.get("jobUrl"),
                                 posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionPlain") or "",
+                                mode=mode_from(j.get("workplaceType")) or ("remote" if j.get("isRemote") else ""),
                                 salary=str((j.get("compensation") or {}).get("scrapeableCompensationSalarySummary") or (j.get("compensation") or {}).get("compensationTierSummary") or "")[:120]))
         elif ats == "smartrecruiters":
             offset = 0
@@ -95,6 +96,7 @@ class Feeds:
                     lo = j.get("location") or {}
                     loc = ", ".join(filter(None, [lo.get("city"), lo.get("region"), lo.get("country"), "Remote" if lo.get("remote") else ""]))
                     out.append(dict(title=j.get("name"), location=loc, url=f"https://jobs.smartrecruiters.com/{slug}/{j.get('id')}",
+                                    mode="hybrid" if lo.get("hybrid") else "remote" if lo.get("remote") else "",
                                     posted=_iso(j.get("releasedDate")), commitment=(j.get("typeOfEmployment") or {}).get("label")))
                 offset += 100
                 if offset >= d.get("totalFound", 0) or offset >= 1000:
@@ -102,7 +104,7 @@ class Feeds:
         elif ats == "workable":
             for j in self.get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}").get("jobs", []):
                 loc = ", ".join(filter(None, [j.get("city"), j.get("state"), j.get("country"), "Remote" if j.get("telecommuting") else ""]))
-                out.append(dict(title=j.get("title"), location=loc, url=j.get("url") or j.get("shortlink"),
+                out.append(dict(title=j.get("title"), location=loc, url=j.get("url") or j.get("shortlink"), mode="remote" if j.get("telecommuting") else "",
                                 posted=_iso(j.get("published_on") or j.get("created_at")), commitment=j.get("employment_type")))
         elif ats == "workday":
             host, tenant, site = slug.split("|")
@@ -126,12 +128,14 @@ class Feeds:
                     desc=info.get("jobDescription") or "", commitment=info.get("timeType"))
 
     def scan(self, companies: list[dict], keep: Callable[[str, str], bool], days: int,
-             progress: Callable[[str], None] = lambda _m: None) -> tuple[list[dict], list[dict]]:
+             progress: Callable[[str], None] = lambda _m: None, limit: int = 0) -> tuple[list[dict], list[dict]]:
         """Roles from every company with a feed that `keep(title, location)` accepts and were posted in the last `days`.
         Returns (roles, status per company)."""
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(days=days)
         cos = [c for c in companies if c.get("ats") in ATS and c.get("ats_slug")]
+        if limit > 0 and len(cos) > limit:   # the ones not read for longest first, so every scan covers a different part and all get their turn
+            cos = sorted(cos, key=lambda c: c.get("last_checked") or "")[:limit]
         roles: list[dict] = []
         status: list[dict] = []
 
@@ -142,10 +146,11 @@ class Feeds:
                 return c, None, f"{type(e).__name__}: {e}"[:160]
 
         done = 0
-        with cf.ThreadPoolExecutor(max_workers=12) as ex:
-            for c, jobs, err in ex.map(one, cos):
+        with cf.ThreadPoolExecutor(max_workers=32) as ex:
+            for fut in cf.as_completed([ex.submit(one, c) for c in cos]):
+                c, jobs, err = fut.result()
                 done += 1
-                if done % 25 == 0:
+                if done % 10 == 0:
                     progress(f"Job feeds: {done} of {len(cos)} companies")
                 if err is not None or jobs is None:
                     status.append(dict(slug=c.get("slug"), ok=False, error=err))
@@ -166,7 +171,7 @@ class Feeds:
                     kept += 1
                     roles.append(dict(company=c.get("name"), company_slug=c.get("slug"), title=title, location=loc, url=j.get("url") or "",
                                       posted=p.date().isoformat(), commitment=j.get("commitment") or "", description=clean(j.get("desc")),
-                                      salary=j.get("salary") or salary_in_text(j.get("desc") or ""),
+                                      salary=j.get("salary") or salary_in_text(j.get("desc") or ""), work_mode=j.get("mode") or work_mode_of(loc, j.get("desc") or ""),
                                       source=f"{c['name']} careers feed", direct=True))
                 status.append(dict(slug=c.get("slug"), ok=True, total=len(jobs), kept=kept))
         return roles, status
