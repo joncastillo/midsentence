@@ -115,3 +115,31 @@ def test_a_feeds_only_scan_scores_only_the_shortlist(monkeypatch):
     assert [j["title"] for j in out["jobs"]] == ["Senior C++ Engineer"]  # the Java one is already known, the others below 60
     assert out["jobs"][0]["employment_type"] == "contract" and out["jobs"][0]["direct"] is True
     assert out["companies"][0]["last_checked"] == date.today().isoformat()
+
+
+def test_scan_stop_and_latest(monkeypatch, tmp_path):
+    """Stop scanning ends a running scan at its next step, and the latest scan stays for a page to collect."""
+    import time
+
+    from midsentence.jobsearch import runner
+
+    monkeypatch.setattr(runner, "LAST", tmp_path / "last.json")
+
+    def slow(payload, ask, progress, log):
+        for i in range(200):
+            progress(f"step {i}")
+            time.sleep(0.02)
+        return {"jobs": [], "companies": [], "stats": {}}
+
+    monkeypatch.setattr(runner, "run", slow)
+    scans = runner.Scans()
+    jid = scans.start({}, None)["id"]
+    time.sleep(0.1)
+    assert scans.latest()["status"] == "running"
+    scans.stop(jid)
+    for _ in range(50):
+        if scans.state(jid)["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert scans.state(jid)["status"] == "stopped"
+    assert runner.Scans().latest()["status"] == "stopped"  # a restarted companion still has it

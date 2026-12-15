@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 import json
 
+from ..config import REPO_ROOT
 from . import boards, browser, chrome_agent, rules, scoring, sites
 from .feeds import Feeds
 
@@ -110,7 +111,7 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     if payload.get("my_chrome"):
         progress("Reading in your own Chrome (a Claude in Chrome tab group)")
         found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days,
-                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""))
+                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""), stop=payload.get("_stop"))
 
     progress("Checking and scoring")
     terms = rules.terms_in(resume)
@@ -141,11 +142,48 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     return {"jobs": keep_roles, "companies": list(updates.values()), "stats": stats}
 
 
+class Stopped(Exception):
+    """The person pressed Stop scanning."""
+
+
+LAST = REPO_ROOT / "data" / "jobsearch" / "last_scan.json"
+
+
 class Scans:
-    """The companion's scans: one at a time, kept an hour for the page to collect."""
+    """The companion's scans: one at a time. A finished one is kept (also on disk, so a restart keeps it) until a page
+    collects it: the scan goes on whether or not a page is open."""
 
     def __init__(self) -> None:
         self.jobs: dict[str, dict] = {}
+        self.stops: dict[str, threading.Event] = {}
+        try:
+            old = json.loads(LAST.read_text(encoding="utf-8"))
+            if isinstance(old, dict) and old.get("id") and old.get("status") in ("done", "failed", "stopped"):
+                self.jobs[old["id"]] = {k: v for k, v in old.items() if k != "id"}
+        except (OSError, ValueError):
+            pass
+
+    def latest(self) -> dict | None:
+        if not self.jobs:
+            return None
+        jid = max(self.jobs, key=lambda k: self.jobs[k]["started"])
+        return self.state(jid)
+
+    def stop(self, jid: str) -> dict:
+        job = self.jobs.get(jid)
+        if not job:
+            raise KeyError(jid)
+        if job["status"] == "running" and jid in self.stops:
+            self.stops[jid].set()
+            job["step"] = "Stopping"
+        return self.state(jid)
+
+    def _save(self, jid: str, job: dict) -> None:
+        try:
+            LAST.parent.mkdir(parents=True, exist_ok=True)
+            LAST.write_text(json.dumps({"id": jid, **job}), encoding="utf-8")
+        except OSError:
+            pass
 
     def start(self, payload: dict, ask: Ask | None) -> dict:
         if any(j["status"] == "running" for j in self.jobs.values()):
@@ -155,15 +193,26 @@ class Scans:
         jid = secrets.token_hex(8)
         job: dict[str, Any] = {"status": "running", "step": "Starting", "log": [], "started": time.time(), "result": None, "error": ""}
         self.jobs[jid] = job
+        stop = self.stops[jid] = threading.Event()
+
+        def step(m: str) -> None:
+            if stop.is_set():
+                raise Stopped()
+            job["step"] = m
 
         def work() -> None:
             try:
-                job["result"] = run(payload, ask, lambda m: job.__setitem__("step", m), lambda m: job["log"].append(m))
+                payload["_stop"] = stop
+                job["result"] = run(payload, ask, step, lambda m: job["log"].append(m))
                 job["status"] = "done"
+            except Stopped:
+                job["status"] = "stopped"
+                job["log"].append("Stopped by you. Nothing from this scan was kept.")
             except Exception as e:  # noqa: BLE001 - reported to the page
                 job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"[:300]
             finally:
                 job["step"] = ""
+                self._save(jid, job)
 
         threading.Thread(target=work, daemon=True).start()
         return self.state(jid)

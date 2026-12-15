@@ -79,6 +79,16 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     // Asked again whenever a companion becomes available: a list asked for before it was connected stayed empty
     if (!ready) return
     jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing), setMine(p.chrome_profiles ?? []), setWhy(null))).catch((e: Error) => setWhy(e.message))
+    // The scan runs on the companion whether or not this page is open: pick it up again (or store what it found while away)
+    jobsApi.latestScan().then(async ({ scan: st }) => {
+      if (!st) return
+      if (st.status === 'running') {
+        setBusy(true); setScan(st); poll(st.id)
+      } else if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
+        localStorage.setItem('ms.scan.stored', st.id)
+        await finish(st)
+      }
+    }).catch(() => null)
   }, [ready])
   const save = (s: Settings) => (setSettings(s), void jobsApi.saveSettings(s).catch(() => null))
   const finish = async (st: ScanState) => {
@@ -95,7 +105,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
         setScan(st)
         if (st.status === 'running') return poll(id)
         setBusy(false)
-        if (st.status === 'done') await finish(st)
+        if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
+          localStorage.setItem('ms.scan.stored', st.id)
+          await finish(st)
+        }
       } catch (e) {
         setBusy(false)
         setWhy((e as Error).message)
@@ -114,6 +127,14 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       poll(st.id)
     } catch (e) {
       setBusy(false)
+      setWhy((e as Error).message)
+    }
+  }
+  const stopScan = async () => {
+    if (!scan) return
+    try {
+      setScan(await jobsApi.stopScan(scan.id))
+    } catch (e) {
       setWhy((e as Error).message)
     }
   }
@@ -173,15 +194,16 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
         <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
         <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>
         <button className="primary" onClick={() => void start()} disabled={busy || !ready}>{busy ? 'Scanning...' : 'Scan now'}</button>
+        {busy && <button onClick={() => void stopScan()} disabled={scan?.step === 'Stopping'}>{scan?.step === 'Stopping' ? 'Stopping...' : 'Stop scanning'}</button>}
         <button onClick={() => setOpen(!open)} aria-expanded={open}>Search settings</button>
       </div>
       {!ready && <p className="notice" role="status">Scanning needs a companion running on your computer: it reads the job sites in Chrome there. Start it (<code>make companion</code>, or <code>make text</code> for Claude Code only), then press Connect companion in the header. {link.where === 'vast' ? 'The connected companion is a rented GPU, which never scans.' : ''}</p>}
       {missing && <p className="notice">{missing}</p>}
       {why && <p className="muted" role="status">{why}</p>}
-      {scan && (scan.status === 'running' || scan.status === 'failed') && (
+      {scan && (scan.status === 'running' || scan.status === 'failed' || scan.status === 'stopped') && (
         <div className="jobs-progress" role="status" aria-live="polite">
           {scan.status === 'running' && <span className="spinner" aria-hidden="true" />}
-          <strong>{scan.status === 'failed' ? `Scan failed: ${scan.error}` : scan.step || 'Working'}</strong>
+          <strong>{scan.status === 'failed' ? `Scan failed: ${scan.error}` : scan.status === 'stopped' ? 'Scan stopped. Nothing from it was kept.' : scan.step || 'Working'}</strong>
           <span className="muted">{Math.floor(scan.seconds / 60)}:{String(scan.seconds % 60).padStart(2, '0')}</span>
           {scan.log.length > 0 && <ul>{scan.log.slice(-6).map((l, i) => <li key={i}>{l}</li>)}</ul>}
         </div>

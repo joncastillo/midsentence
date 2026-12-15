@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   profile: 'Default', headless: true,
 }
 export type ScanState = {
-  id: string; status: 'running' | 'done' | 'failed'; step: string; log: string[]; seconds: number; error: string
+  id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; log: string[]; seconds: number; error: string
   result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown> } | null
 }
 
@@ -67,6 +67,8 @@ export const jobsApi = {
   addProfile: (name: string) => call<{ profiles: string[]; missing: string | null }>('/api/companion/jobsearch/profiles', 'POST', { name }),
   signIn: (name: string) => call<{ ok: boolean; detail: string }>('/api/companion/jobsearch/signin', 'POST', { name }),
   scan: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/scan', 'POST', payload),
+  latestScan: () => call<{ scan: ScanState | null }>('/api/companion/jobsearch/scan/latest'),
+  stopScan: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}/stop`, 'POST', {}),
   scanState: (id: string) => call<ScanState>(`/api/companion/jobsearch/scan/${id}`),
 }
 

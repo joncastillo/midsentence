@@ -908,6 +908,17 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         except RuntimeError as e:
             raise HTTPException(409, detail=str(e)) from e
 
+    @app.get("/jobsearch/scan/latest")
+    def job_scan_latest() -> dict[str, Any]:
+        return {"scan": scans.latest()}
+
+    @app.post("/jobsearch/scan/{job_id}/stop")
+    def job_scan_stop(job_id: str) -> dict[str, Any]:
+        try:
+            return scans.stop(job_id)
+        except KeyError as e:
+            raise HTTPException(404, detail="That scan is not known here.") from e
+
     @app.get("/jobsearch/scan/{job_id}")
     def job_scan_state(job_id: str) -> dict[str, Any]:
         try:

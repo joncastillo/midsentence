@@ -49,7 +49,7 @@ def parse(text: str) -> dict:
     return {"jobs": [], "skipped": ["the answer had no list of roles"]}
 
 
-def scan(keywords: list[str], places: str, days: int, urls: list[str], model: str, log: Callable[[str], None], timeout_s: int = 900, profile: str = "") -> list[dict]:
+def scan(keywords: list[str], places: str, days: int, urls: list[str], model: str, log: Callable[[str], None], timeout_s: int = 900, profile: str = "", stop: object = None) -> list[dict]:
     why = available()
     if why:
         log(why)
@@ -61,11 +61,25 @@ def scan(keywords: list[str], places: str, days: int, urls: list[str], model: st
         time.sleep(4)
     cmd = [shutil.which("claude") or "claude", "-p", "--chrome", "--model", model or "sonnet", "--no-session-persistence", "--allowedTools", TOOLS,
            "--append-system-prompt", RULES, "--output-format", "text"]
-    try:
-        done = subprocess.run(cmd, input=task(keywords, places, days, urls), capture_output=True, text=True, encoding="utf-8", timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        log(f"Your Chrome scan took over {timeout_s // 60} minutes and was stopped.")
-        return []
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    import threading
+
+    out: dict = {}
+    threading.Thread(target=lambda: out.update(zip(("o", "e"), proc.communicate(task(keywords, places, days, urls)))), daemon=True).start()
+    t0 = time.time()
+    while proc.poll() is None:
+        if stop is not None and stop.is_set():
+            proc.kill()
+            from .runner import Stopped
+
+            raise Stopped()
+        if time.time() - t0 > timeout_s:
+            proc.kill()
+            log(f"Your Chrome scan took over {timeout_s // 60} minutes and was stopped.")
+            return []
+        time.sleep(1)
+    time.sleep(0.3)
+    done = subprocess.CompletedProcess(cmd, proc.returncode, out.get("o", ""), out.get("e", ""))
     if done.returncode != 0:
         log("Your Chrome scan failed: " + (done.stderr or done.stdout or "no reason given").strip()[-200:])
         return []
