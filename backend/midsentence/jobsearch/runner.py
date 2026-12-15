@@ -270,11 +270,12 @@ class Scans:
     """The companion's scans: one at a time. A finished one is kept (also on disk, so a restart keeps it) until a page
     collects it: the scan goes on whether or not a page is open."""
 
-    def __init__(self) -> None:
+    def __init__(self, work: Callable[..., dict] | None = None, last: Any = None) -> None:
+        self.work, self.last = work, last
         self.jobs: dict[str, dict] = {}
         self.stops: dict[str, threading.Event] = {}
         try:
-            old = json.loads(LAST.read_text(encoding="utf-8"))
+            old = json.loads((self.last or LAST).read_text(encoding="utf-8"))
             if isinstance(old, dict) and old.get("id") and old.get("status") in ("done", "failed", "stopped"):
                 self.jobs[old["id"]] = {k: v for k, v in old.items() if k != "id"}
         except (OSError, ValueError):
@@ -297,8 +298,9 @@ class Scans:
 
     def _save(self, jid: str, job: dict) -> None:
         try:
-            LAST.parent.mkdir(parents=True, exist_ok=True)
-            LAST.write_text(json.dumps({"id": jid, **job}), encoding="utf-8")
+            f = self.last or LAST
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"id": jid, **job}), encoding="utf-8")
         except OSError:
             pass
 
@@ -320,7 +322,7 @@ class Scans:
         def work() -> None:
             try:
                 payload["_stop"] = stop
-                job["result"] = run(payload, ask, step, lambda m: job["log"].append(m))
+                job["result"] = (self.work or run)(payload, ask, step, lambda m: job["log"].append(m))
                 job["status"] = "done"
             except Stopped:
                 job["status"] = "stopped"

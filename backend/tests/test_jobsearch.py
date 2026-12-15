@@ -281,3 +281,33 @@ def test_feed_roles_use_the_feed_window_and_boards_the_scan_window(monkeypatch):
                "companies": [dict(slug="feed-co", name="Feed Co", ats="greenhouse", ats_slug="x")], "search": {"days": 7, "places": ["sydney"]}, "resume": "java software engineer", "min_pre": 0}
     out = runner.run(dict(payload), None, lambda m: None, lambda m: None)
     assert [j["company"] for j in out["jobs"]] == ["Feed Co"], "a 20 day old feed role is inside the 30 day feed window; the same age on a board is past 7 days"
+
+
+def test_finder_saves_only_what_it_can_check(monkeypatch):
+    """A job board is kept only when its feed answers with roles; a careers page when it is an address; nothing is guessed."""
+    from midsentence.jobsearch import finder
+    from midsentence.jobsearch.feeds import Feeds
+
+    assert finder.slug_from_board("ashby", "https://jobs.ashbyhq.com/mistral.ai") == "mistral.ai"
+    assert finder.slug_from_board("greenhouse", "https://job-boards.greenhouse.io/aechelontechnology") == "aechelontechnology"
+    assert finder.slug_from_board("lever", "https://jobs.lever.co/shieldai/abc") == "shieldai"
+    assert finder.slug_from_board("workable", "https://apply.workable.com/acme/") == "acme"
+    assert finder.slug_from_board("workday", "https://telstra.wd3.myworkdayjobs.com/en-US/Telstra_Careers") == "telstra.wd3.myworkdayjobs.com|telstra|Telstra_Careers"
+    assert finder.slug_from_board("lever", "https://evil.example/shieldai") == "", "a board address must be that system's own"
+
+    asked: list[str] = []
+    answer = '{"companies":[{"name":"Mistral AI","careers_url":"https://mistral.ai/careers","ats":"ashby","board":"https://jobs.ashbyhq.com/mistral.ai"},' \
+             '{"name":"Ghost Co","careers_url":"https://ghost.test/jobs","ats":"lever","board":"https://jobs.lever.co/ghost"},{"name":"Nobody Ltd","careers_url":"","ats":"","board":""}]}'
+    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s=420: (asked.append(prompt), "I looked.\n" + answer)[1])
+    monkeypatch.setattr(finder, "available", lambda: None)
+    monkeypatch.setattr(Feeds, "fetch", lambda self, ats, slug, now, search_text="": [{"title": "x"}] * 5 if slug == "mistral.ai" else [])
+    cos = [dict(slug="mistral-ai", name="Mistral AI", sector="AI", sydney=0, site_checked="2026-12-01"), dict(slug="ghost-co", name="Ghost Co", site_checked=""),
+           dict(slug="nobody-ltd", name="Nobody Ltd", site_checked=""), dict(slug="has-feed", name="Has Feed", ats="greenhouse", ats_slug="x"), dict(slug="late", name="Late One", site_checked="2026-12-10")]
+    out = finder.run({"companies": cos, "limit": 3, "batch": 5}, None, lambda m: None, lambda m: None)
+    got = {c["slug"]: c for c in out["companies"]}
+    assert set(got) == {"ghost-co", "nobody-ltd", "mistral-ai"}, "never searched first, then the longest ago; one with a feed is left alone; the limit is 3"
+    assert len(asked) == 1 and "Late One" not in asked[0] and "Has Feed" not in asked[0]
+    assert got["ghost-co"]["ats"] == "" and got["ghost-co"]["careers_url"] == "https://ghost.test/jobs", "a board with no roles is not kept, the careers page is"
+    assert got["nobody-ltd"]["careers_url"] == "" and "nothing found" in got["nobody-ltd"]["notes"]
+    m = got["mistral-ai"]
+    assert m["ats"] == "ashby" and m["ats_slug"] == "mistral.ai" and out["stats"]["feeds"] == 1

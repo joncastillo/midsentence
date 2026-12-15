@@ -47,6 +47,7 @@ from .avatar import portrait
 from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
 from .jobsearch import browser as job_browser
+from .jobsearch import finder as job_finder
 from .jobsearch import runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
@@ -852,6 +853,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     # code reads the feeds, boards and careers sites in a MidSentence Chrome profile, and this computer's Claude Code (or
     # Codex) only scores the shortlist and learns a careers site once. Results go back to the page, which stores them.
     scans = job_runner.Scans()
+    finds = job_runner.Scans(work=job_finder.run, last=job_runner.REPO_ROOT / "data" / "jobsearch" / "last_find.json")
 
     def job_ask(wanted: str) -> Any:
         if not writes:
@@ -907,6 +909,34 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             return scans.start(body, job_ask(str(body.get("model") or "")))
         except RuntimeError as e:
             raise HTTPException(409, detail=str(e)) from e
+
+    @app.post("/jobsearch/find")
+    async def job_find(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(422, detail="Send the companies to look up as an object.")
+        try:
+            return finds.start(body, None)
+        except RuntimeError as e:
+            raise HTTPException(409, detail=str(e).replace("scan", "lookup")) from e
+
+    @app.get("/jobsearch/find/latest")
+    def job_find_latest() -> dict[str, Any]:
+        return {"find": finds.latest()}
+
+    @app.post("/jobsearch/find/{job_id}/stop")
+    def job_find_stop(job_id: str) -> dict[str, Any]:
+        try:
+            return finds.stop(job_id)
+        except KeyError as e:
+            raise HTTPException(404, detail="That lookup is not known here.") from e
+
+    @app.get("/jobsearch/find/{job_id}")
+    def job_find_state(job_id: str) -> dict[str, Any]:
+        try:
+            return finds.state(job_id)
+        except KeyError as e:
+            raise HTTPException(404, detail="That lookup is not known here (the companion may have restarted).") from e
 
     @app.get("/jobsearch/scan/latest")
     def job_scan_latest() -> dict[str, Any]:

@@ -590,6 +590,61 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
 }
 
 function Companies({ companies, jobs, onChange, onError }: { companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
+  const link = useCompanion()
+  const ready = link.found && link.where !== 'vast'
+  const [find, setFind] = useState<ScanState | null>(null)
+  const [finding, setFinding] = useState(false)
+  const [found, setFound] = useState<string | null>(null)
+  const timer = useRef<number | null>(null)
+  const lacking = companies.filter((c) => !c.ats && !c.careers_url)
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
+  const collect = async (st: ScanState) => {
+    const r = st.result
+    if (!r) return
+    if (localStorage.getItem('ms.find.stored') === st.id) return
+    localStorage.setItem('ms.find.stored', st.id)
+    const cs = r.companies as Record<string, unknown>[]
+    for (let i = 0; i < cs.length; i += 200) await jobsApi.saveCompanies(cs.slice(i, i + 200))
+    const s = r.stats as { feeds: number; pages: number; nothing: number }
+    setFound(`Looked up ${cs.length} companies: ${s.feeds} job feeds, ${s.pages} careers pages only, ${s.nothing} nothing found. ${Math.max(0, lacking.length - cs.length)} still to do: press Find again to carry on.`)
+    onChange()
+  }
+  const watch = (id: string, misses = 0) => {
+    timer.current = window.setTimeout(async () => {
+      try {
+        const st = await jobsApi.findState(id)
+        setFind(st)
+        if (st.status === 'running') return watch(id)
+        setFinding(false)
+        if (st.status === 'done') await collect(st)
+      } catch (e) {
+        if (misses < 20) return watch(id, misses + 1)
+        setFinding(false)
+        onError((e as Error).message)
+      }
+    }, 3000)
+  }
+  useEffect(() => {
+    if (!ready) return
+    jobsApi.latestFind().then(async ({ find: st }) => {
+      if (!st) return
+      if (st.status === 'running') {
+        setFinding(true); setFind(st); watch(st.id)
+      } else if (st.status === 'done') await collect(st)
+    }).catch(() => null)
+  }, [ready])
+  const startFind = async () => {
+    setFinding(true); setFound(null)
+    try {
+      const st = await jobsApi.findCompanies({ companies: lacking.map((c) => ({ slug: c.slug, name: c.name, sector: c.sector, size: c.size, sydney: c.sydney, remote: c.remote, site_checked: c.site_checked, notes: c.notes })), limit: 20, batch: 5, model: 'sonnet' })
+      setFind(st)
+      watch(st.id)
+    } catch (e) {
+      setFinding(false)
+      onError((e as Error).message)
+    }
+  }
+
   const [q, setQ] = useState('')
   const [text, setText] = useState('')
   const add = async () => {
@@ -628,8 +683,19 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
       </section>
       <div className="controls">
         <span className="muted">{companies.length.toLocaleString()} employers: {companies.filter((c) => c.ats).length} with a job feed, {companies.filter((c) => !c.ats && c.careers_url).length} with a careers page</span>
+        <button onClick={() => void startFind()} disabled={finding || !ready || !lacking.length} title="Claude Code looks up the careers page and job board of up to 20 companies that have neither, checks each answer, and saves what it finds. Press again to carry on with the next 20. Uses your Claude Code allowance.">{finding ? 'Looking up...' : `Find careers pages (${lacking.length.toLocaleString()} have none)`}</button>
+        {finding && find && <button onClick={() => void jobsApi.stopFind(find.id).then(setFind, (e: Error) => onError(e.message))} disabled={find.step === 'Stopping'}>Stop</button>}
         <button onClick={() => void seed()} disabled={seeding} title="Adds about 1,400 employers (Australian and global tech, 450 with a public job feed) to your list. Ones you already have are updated, never removed.">{seeding ? 'Adding...' : 'Add the starter list'}</button>
       </div>
+      {!ready && <p className="notice" role="status">Finding careers pages needs a companion running on your computer (it uses Claude Code). Start it, then press Connect companion.</p>}
+      {find && (find.status === 'running' || find.status === 'failed' || find.status === 'stopped') && (
+        <div className="jobs-progress" role="status">
+          {find.status === 'running' && <span className="spinner" aria-hidden="true" />}
+          <strong>{find.status === 'failed' ? `Lookup failed: ${find.error}` : find.status === 'stopped' ? 'Stopped. Nothing from it was kept.' : find.step || 'Working'}</strong>
+          {find.log.length > 0 && <ul>{find.log.slice(-4).map((l, i) => <li key={i}>{l}</li>)}</ul>}
+        </div>
+      )}
+      {found && <p className="notice" role="status">{found}</p>}
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your companies" aria-label="Search your companies" />
       {!companies.length && <p className="empty muted">No companies yet. Add the employers you want watched; job boards are scanned either way.</p>}
       <ul className="jobs-companies">

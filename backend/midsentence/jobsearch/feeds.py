@@ -4,6 +4,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import html
 import re
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -139,8 +140,13 @@ class Feeds:
         roles: list[dict] = []
         status: list[dict] = []
 
+        wd = threading.Semaphore(2)   # Workday answers 429 to a burst: two at a time
+
         def one(c: dict) -> tuple[dict, list[dict] | None, str | None]:
             try:
+                if c["ats"] == "workday":
+                    with wd:
+                        return c, self.fetch(c["ats"], c["ats_slug"], now), None
                 return c, self.fetch(c["ats"], c["ats_slug"], now), None
             except Exception as e:  # noqa: BLE001 - one company's feed failing must not stop the scan
                 return c, None, f"{type(e).__name__}: {e}"[:160]

@@ -297,12 +297,12 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
  * machine. The page sends what to look for with its resume and companies, then asks how the scan is going and stores what
  * it found through /api/jobs (jobs.ts), so every row lands under the member who asked.
  */
-const JOBSEARCH = /^jobsearch\/(profiles|signin|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop)$/
+const JOBSEARCH = /^jobsearch\/(profiles|signin|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
 async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!JOBSEARCH.test(sub)) return json({ detail: 'Not found' }, 404)
   const reads = request.method === 'GET'
   if (!reads && request.method !== 'POST') return json({ detail: 'Method not allowed' }, 405)
-  const readRoute = sub === 'jobsearch/profiles' || sub === 'jobsearch/scan/latest' || /^jobsearch\/scan\/[0-9a-f]{16}$/.test(sub)
+  const readRoute = sub === 'jobsearch/profiles' || sub === 'jobsearch/scan/latest' || sub === 'jobsearch/find/latest' || /^jobsearch\/(scan|find)\/[0-9a-f]{16}$/.test(sub)
   if (reads !== readRoute && !(sub === 'jobsearch/profiles' && request.method === 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await target(env, who, 'write')
   if (!reg || reg.rented) return json({ detail: 'Job scans run on your own companion. Start it on your computer (or pair one), then scan.' }, 503)
