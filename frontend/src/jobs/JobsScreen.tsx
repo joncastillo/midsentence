@@ -98,7 +98,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     for (let i = 0; i < r.companies.length; i += 500) await jobsApi.saveCompanies(r.companies.slice(i, i + 500))
     onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept. ${st.log.slice(-1)[0] ?? ''}`)
   }
-  const poll = (id: string) => {
+  const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
       try {
         const st = await jobsApi.scanState(id)
@@ -110,6 +110,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           await finish(st)
         }
       } catch (e) {
+        // One missed answer (a busy tunnel) does not end the watching: the scan goes on in the companion
+        if (misses < 20) return poll(id, misses + 1)
         setBusy(false)
         setWhy((e as Error).message)
       }
