@@ -65,7 +65,7 @@ export function JobsScreen({ onPractise }: { onPractise: () => void }) {
 
 function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { settings: Settings; setSettings: (s: Settings) => void; companies: Company[]; jobs: Job[]; onDone: (m: string) => void }) {
   const [profiles, setProfiles] = useState<string[] | null>(null)
-  const [mine, setMine] = useState<{ dir: string; name: string; email: string }[]>([])
+  const [mine, setMine] = useState<{ dir: string; name: string; email: string; claude?: boolean }[]>([])
   const [missing, setMissing] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
@@ -186,7 +186,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
               {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p} value={`own:${p}`}>{p}</option>)}
             </optgroup>
             <optgroup label="Your Chrome profiles (Claude in Chrome)">
-              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}</option>)}
+              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`} disabled={p.claude === false}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}{p.claude === false ? ' · no Claude extension' : ''}</option>)}
               {!mine.length && <option disabled>{ready ? 'None found: restart your companion' : 'Connect your companion to list them'}</option>}
             </optgroup>
           </select>

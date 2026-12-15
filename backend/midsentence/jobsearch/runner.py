@@ -52,7 +52,8 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     seek_area = ("" if area.lower().startswith("all ") else "All ") + area.replace(",", " ") if area else str(payload.get("seek_where") or "All Sydney NSW")
     linkedin_area = area or str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia")
 
-    use_browser = any(want(k) for k in ("seek", "linkedin", "iworkfornsw", "apsjobs", "sites"))
+    my_chrome = bool(payload.get("my_chrome"))  # their own Chrome reads every site that needs a browser: none is opened here
+    use_browser = not my_chrome and any(want(k) for k in ("seek", "linkedin", "iworkfornsw", "apsjobs", "sites"))
     missing = browser.available() if use_browser else None
     if use_browser and missing:
         log(missing + " Boards and careers sites were skipped.")
@@ -108,10 +109,14 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
                 b.close()
                 browser.lock(name).release()
 
-    if payload.get("my_chrome"):
+    if my_chrome:
         progress("Reading in your own Chrome (a Claude in Chrome tab group)")
-        found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days,
-                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""), stop=payload.get("_stop"))
+        pages = [u for k, u in (("seek", "https://www.seek.com.au"), ("linkedin", "https://www.linkedin.com/jobs"),
+                                ("iworkfornsw", "https://iworkfor.nsw.gov.au"), ("apsjobs", "https://www.apsjobs.gov.au")) if want(k)]
+        if want("sites"):
+            pages += [c["careers_url"] for c in companies if str(c.get("careers_url") or "").startswith("http")][:6]
+        found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days, pages,
+                                   str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""), stop=payload.get("_stop"))
 
     progress("Checking and scoring")
     terms = rules.terms_in(resume)

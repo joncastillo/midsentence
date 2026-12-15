@@ -30,7 +30,9 @@ def chrome_profiles() -> list[dict[str, str]]:
         info = json.loads(path.read_text(encoding="utf-8"))["profile"]["info_cache"]
     except (OSError, ValueError, KeyError):
         return []
-    return sorted(({"dir": k, "name": str(v.get("name") or k), "email": str(v.get("user_name") or "")} for k, v in info.items()),
+    ext = path.parent / "{dir}" / "Extensions" / "fcoeoabgfenejglbffodgkkbkcdhcgfn"  # the Claude in Chrome extension
+    return sorted(({"dir": k, "name": str(v.get("name") or k), "email": str(v.get("user_name") or ""),
+                    "claude": Path(str(ext).replace("{dir}", k)).is_dir()} for k, v in info.items()),
                   key=lambda p: (p["dir"] != "Default", p["name"].lower(), p["dir"]))
 
 
