@@ -23,7 +23,7 @@ import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
 import { assistRoute } from './assist'
-import { activeApp, adviceKey, applicationsRoute, jobsRoute } from './jobs'
+import { activeApp, adviceKey, applicationsRoute, coverInstructions, jobsRoute } from './jobs'
 
 import type { ReadBucket } from './machinefiles'
 
@@ -956,6 +956,7 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
   // The research belongs to the job (user, 2026-12-15): an application's own, none for a role not applied for yet.
   const profile = { resume: (await loadProfile(env, user.id)).resume, context: (row as { context?: string }).context ?? '' }
   const projects = await projectsContext(env, user.id, 5000)
+  const instructions = await coverInstructions(env, user.id)
   const model = typeof b?.model === 'string' ? b.model : ''
   const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
   let made: { text: string; neurons: number } | null = null
@@ -964,12 +965,12 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
   try {
     if (own)
       try {
-        made = await writeJobDocument(own as never, kind, row, profile, projects, ask)
+        made = await writeJobDocument(own as never, kind, row, profile, projects, ask, instructions)
         by = 'companion'
       } catch (e) {
         why = whyNot('', own, e)
       }
-    if (!made) made = await writeJobDocument(await freeModel(env), kind, row, profile, projects, ask)
+    if (!made) made = await writeJobDocument(await freeModel(env), kind, row, profile, projects, ask, instructions)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e

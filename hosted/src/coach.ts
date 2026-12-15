@@ -880,7 +880,11 @@ export async function writeJobDocument(
   profile: { resume: string; context?: string },
   projects: string,
   ask: string,
+  instructions = '',
 ): Promise<{ text: string; neurons: number }> {
+  const own = kind === 'cover_letter' && instructions.trim()
+    ? `\nThe candidate's own instructions for how their cover letters are written. Follow them, they come before the style defaults above:\n${instructions.trim().slice(0, 1500)}\n`
+    : ''
   const what = kind === 'cover_letter'
     ? `Write a cover letter for this job. 250 to 350 words, first person, opening with the role and company by name, addressed to "Dear Hiring Team" unless a hiring manager is named. Pick the two or three resume points most relevant to what the role needs and connect each to it. End with a short line offering to talk, then "Kind regards," and the candidate's name from the resume.${ask ? ` Also: ${ask}` : ''}`
     : `Write this document for the job application: ${ask || 'a short statement of how the candidate meets the key requirements'}. If it asks for answers to selection criteria, use the STAR shape (situation, task, action, result) with real situations from the resume and stories.`
@@ -896,7 +900,7 @@ ${(profile.resume || '(not given)').slice(0, 7000)}
 Additional context from the candidate:
 ${(profile.context || '(not given)').slice(0, 2000)}
 ${projects ? `\n${projects}\n` : ''}
-${what}`
+${what}${own}`
   const { data, neurons } = await chat(
     ai,
     'You write job application documents for a candidate. Australian English. Plain, direct sentences. Do not use em dashes or en dashes. Do not use "not X but Y" contrasts, aphorisms or a closing line that restates the point. Use only experience in the resume, stories and projects; never invent employers, numbers, skills or credentials. Output only the document text in "text".',

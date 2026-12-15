@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { activeApp, adviceKey, applicationsRoute, cleanCompany, cleanJob, isStale, jobKey, jobsRoute } from '../src/jobs.ts'
+import { activeApp, adviceKey, applicationsRoute, cleanCompany, cleanJob, coverInstructions, isStale, jobKey, jobsRoute } from '../src/jobs.ts'
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:')
@@ -172,4 +172,33 @@ test('a paused scan keeps where it got to for the member alone', async () => {
   await call(jobsRoute, '/progress', req('PUT', { done: [] }), e, 1)
   assert.deepEqual(await call(jobsRoute, '/progress', req('GET'), e, 1), { done: [] })
   assert.equal((await jobsRoute('/progress', req('PUT', { done: 'no' }), e, 1)).status, 422)
+})
+
+test('undo apply removes the application and puts the role back as Interested', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/9', posted: daysAgo(1), fit: 70 }] }), e, 1)
+  const job = (await call(jobsRoute, '', req('GET'), e, 1)).jobs[0]
+  const a = await call(applicationsRoute, '', req('POST', { job_id: job.id }), e, 1, profile)
+  await call(applicationsRoute, `/${a.id}/practise`, req('POST', {}), e, 1, profile)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs[0].status, 'applied')
+  assert.equal((await call(jobsRoute, `/${job.id}/unapply`, req('POST', {}), e, 2)).jobs.length, 0, 'another member cannot undo it')
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs[0].status, 'applied')
+  const r = await call(jobsRoute, `/${job.id}/unapply`, req('POST', {}), e, 1)
+  assert.equal(r.jobs[0].status, 'interested')
+  const list = await call(applicationsRoute, '', req('GET'), e, 1, profile)
+  assert.equal(list.applications.length, 0); assert.equal(list.active, 0, 'practice went back to the earlier job')
+  const b = await call(applicationsRoute, '', req('POST', { job_id: job.id }), e, 1, profile)
+  const u = await call(applicationsRoute, `/${b.id}/undo`, req('POST', {}), e, 1, profile)
+  assert.equal(u.applications.length, 0)
+  assert.equal((await call(jobsRoute, '', req('GET'), e, 1)).jobs[0].status, 'interested')
+})
+
+test("the member's cover letter instructions are read back, trimmed and capped", async () => {
+  const e = env()
+  assert.equal(await coverInstructions(e, 1), '')
+  await call(jobsRoute, '/settings', req('PUT', { settings: { cover_instructions: '  Do not describe my projects at length.  ' } }), e, 1)
+  assert.equal(await coverInstructions(e, 1), 'Do not describe my projects at length.')
+  assert.equal(await coverInstructions(e, 2), '', 'another member has their own')
+  await call(jobsRoute, '/settings', req('PUT', { settings: { cover_instructions: 'x'.repeat(5000) } }), e, 1)
+  assert.equal((await coverInstructions(e, 1)).length, 1500)
 })

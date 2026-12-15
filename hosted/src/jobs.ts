@@ -112,6 +112,17 @@ export async function keepRules(env: Env, userId: number): Promise<{ days: numbe
   return { days: Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : KEEP_DAYS, keepInterested: s.keep_interested === true }
 }
 
+/** The member's own instructions for writing their cover letters (Search settings), at most 1500 characters. */
+export async function coverInstructions(env: Env, userId: number): Promise<string> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobsearch:${userId}`).first<{ value: string }>()
+  try {
+    const t = row ? (JSON.parse(row.value) as { cover_instructions?: unknown }).cover_instructions : ''
+    return typeof t === 'string' ? t.trim().slice(0, 1500) : ''
+  } catch {
+    return ''
+  }
+}
+
 /** Drops this member's roles past their keep rule, except ones marked applied (those live on as applications too), and
  * Interested ones when the member chose to keep those. */
 async function pruneJobs(env: Env, userId: number) {
@@ -188,6 +199,13 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       ).bind(userId, j.key, j.company, j.company_slug, j.title, j.location, j.work_mode, j.employment_type, j.salary, j.url, j.source, j.posted, j.direct, j.found, j.pre_score, j.fit, j.fit_reason, j.description)))
     }
     return json({ saved: jobs.length, skipped: list.length - jobs.length })
+  }
+  const ua = /^\/(\d+)\/unapply$/.exec(sub)?.[1]
+  if (ua !== undefined && m === 'POST') {
+    const app = await env.DB.prepare('SELECT id FROM midsentence_applications WHERE job_id = ? AND user_id = ? ORDER BY id DESC').bind(Number(ua), userId).first<{ id: number }>()
+    if (app) await undoApply(env, userId, app.id)
+    else await env.DB.prepare("UPDATE midsentence_jobs SET status = 'interested' WHERE id = ? AND user_id = ? AND status = 'applied'").bind(Number(ua), userId).run()
+    return json({ jobs: await listJobs(env, userId) })
   }
   const jid = /^\/(\d+)$/.exec(sub)?.[1]
   if (jid && m === 'DELETE') {
@@ -315,6 +333,11 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
     await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(Number(id), userId).run()
     return json({ applications: await listApps(env, userId), active: await activeApp(env, userId) })
   }
+  const un = /^\/(\d+)\/undo$/.exec(sub)?.[1]
+  if (un !== undefined && m === 'POST') {
+    if (!(await undoApply(env, userId, Number(un)))) return json({ detail: 'Not found' }, 404)
+    return json({ applications: await listApps(env, userId), active: await activeApp(env, userId) })
+  }
   const pr = /^\/(\d+)\/practise$/.exec(sub)?.[1]
   if (pr !== undefined && m === 'POST') {
     const to = Number(pr)
@@ -323,6 +346,18 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
     return json({ active: to, applications: await listApps(env, userId) })
   }
   return json({ detail: 'Not found' }, 404)
+}
+
+/** Undo "I've applied" (a click by mistake): the application goes, and the role it came from goes back on the list as
+ * Interested (it was worth applying to). If it was the job practised for, practice goes back to the earlier one. */
+async function undoApply(env: Env, userId: number, appId: number): Promise<boolean> {
+  const a = await env.DB.prepare('SELECT id, job_id FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(appId, userId).first<{ id: number; job_id: number | null }>()
+  if (!a) return false
+  if ((await activeApp(env, userId)) === appId) await practise(env, userId, 0)
+  if (a.job_id) await env.DB.prepare("UPDATE midsentence_jobs SET status = 'interested' WHERE id = ? AND user_id = ? AND status = 'applied'").bind(a.job_id, userId).run()
+  await env.DB.prepare('DELETE FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(appId, userId).run()
+  await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(appId, userId).run()
+  return true
 }
 
 type Practised = { job_description: string; job_description_name: string; context: string; generated_json: string }

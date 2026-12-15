@@ -229,6 +229,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           {num('sites_per_scan', 'Careers sites per scan', 0, 200)}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
+          <label className="jobs-field wide" title="Added to the request every time a cover letter is written, and followed before the usual style rules.">
+            <span>Instructions for your cover letters</span>
+            <textarea rows={3} maxLength={1500} defaultValue={settings.cover_instructions ?? ''} placeholder="For example: do not describe my personal projects at length, a quick mention is fine. Keep it under 250 words." onBlur={(e) => e.target.value !== (settings.cover_instructions ?? '') && save({ ...settings, cover_instructions: e.target.value })} />
+          </label>
           <fieldset className="jobs-sources">
             <legend>Look in</legend>
             {([['feeds', 'Employers’ job feeds'], ['sites', 'Employers’ careers sites'], ['seek', 'SEEK'], ['linkedin', 'LinkedIn'], ['iworkfornsw', 'I Work for NSW'], ['apsjobs', 'APSJobs']] as [keyof Settings['sources'], string][]).map(([k, label]) => (
@@ -285,6 +289,15 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
       onError((e as Error).message)
     } finally {
       setWriting(null)
+    }
+  }
+  const unapply = async (j: Job) => {
+    try {
+      const r = await jobsApi.unapplyJob(j.id)
+      setJobs(r.jobs)
+      onApplied()
+    } catch (e) {
+      onError((e as Error).message)
     }
   }
   const apply = async (j: Job) => {
@@ -359,7 +372,8 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
             {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
             <div className="job-actions">
               {sel.status !== 'applied' && <button className="primary" onClick={() => void apply(sel)}>I've applied</button>}
-              <button onClick={() => void letter(sel)} disabled={writing !== null}>{writing === sel.id ? 'Writing...' : sel.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
+              {sel.status === 'applied' && <button onClick={() => void unapply(sel)} title="Takes the application away again and puts this role back on your list as Interested">Undo apply</button>}
+              <button onClick={() => void letter(sel)} disabled={writing !== null} title="Follows the instructions for your cover letters in Search settings">{writing === sel.id ? 'Writing...' : sel.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
               {sel.status === 'new' && <button onClick={() => void change(sel, { status: 'interested' })}>Interested</button>}
               {sel.status !== 'not_interested' && sel.status !== 'applied' && <button onClick={() => void change(sel, { status: 'not_interested' })}>Not interested</button>}
               {sel.url && <a className="button" href={sel.url} target="_blank" rel="noopener noreferrer">Open the posting</a>}
@@ -462,6 +476,9 @@ function Applied({ apps, active, setApps, setActive, onPractise, onError }: { ap
             <select value={a.status} onChange={(e) => void run(async () => setApps((await jobsApi.setApplication(a.id, { status: e.target.value })).applications))} aria-label="Where it is">
               {APP_STATUS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
             </select>
+            {a.job_id !== null && (
+              <button onClick={() => (a.context_chars > 0 || a.letter_chars > 0 || a.context_file ? window.confirm(`Undo applying to ${a.title} at ${a.company}? The research, cover letter and files kept with this application are removed; the role goes back on your list as Interested.`) : true) && void run(async () => { const r = await jobsApi.undoApplication(a.id); setApps(r.applications); setActive(r.active) })} disabled={busy} title="Takes the application away again and puts the role back on your list as Interested">Undo apply</button>
+            )}
             <button className="danger" onClick={() => window.confirm(`Remove ${a.title} at ${a.company}? Its questions and practice answers stay in your history but this job goes.`) && void run(async () => { const r = await jobsApi.removeApplication(a.id); setApps(r.applications); setActive(r.active) })}>Remove</button>
           </div>
         </article>

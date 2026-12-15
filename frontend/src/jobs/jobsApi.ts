@@ -15,7 +15,7 @@ export type ApplicationFull = Application & { job_description: string; context: 
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number
+  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; cover_instructions?: string
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
@@ -52,6 +52,8 @@ export const jobsApi = {
   apply: (body: { job_id: number } | { company: string; title: string; url?: string; job_description?: string }) =>
     call<{ id: number; applications: Application[] }>('/api/applications', 'POST', body),
   setApplication: (id: number, change: Record<string, unknown>) => call<{ applications: Application[] }>(`/api/applications/${id}`, 'PUT', change),
+  unapplyJob: (jobId: number) => call<{ jobs: Job[] }>(`/api/jobs/${jobId}/unapply`, 'POST', {}),
+  undoApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}/undo`, 'POST', {}),
   removeApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}`, 'DELETE'),
   upload: async (id: number, kind: 'context' | 'job_description', file: File) => {
     const form = new FormData()
