@@ -1,6 +1,7 @@
 """One scan, as a background job: feeds, boards and careers sites in code, then the model for the shortlist only."""
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
@@ -30,6 +31,18 @@ def next_units(units: list[tuple[str, str]], done: set[str], cap: int) -> tuple[
     return (todo[:cap] if cap > 0 else todo), done
 
 
+def company_slug(name: str) -> str:
+    """Same rule as slugOf in hosted/src/jobs.ts."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:80]
+
+
+def _probe(feeds: Feeds, ats: str, slug: str) -> bool:
+    try:
+        return feeds.verify(ats, slug) > 0
+    except Exception:  # noqa: BLE001 - a feed that is not there is no feed
+        return False
+
+
 def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Callable[[str], None]) -> dict:
     s = rules.Search.of(payload.get("search"))
     src = {k: bool(v) for k, v in (payload.get("sources") or {}).items()}
@@ -51,6 +64,19 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
         u.update(fields)
 
     if want("feeds"):
+        # Employers with neither a job feed nor a careers page (found by earlier scans): look for a public feed by name, a few a scan
+        probe = [c for c in companies if not c.get("ats") and not c.get("careers_url") and not c.get("site_checked")][:10]
+        for c in probe:
+            base = company_slug(c["name"])
+            for ats in ("greenhouse", "lever", "ashby", "smartrecruiters", "workable"):
+                hit = next((sl for sl in dict.fromkeys((base, base.replace("-", ""))) if sl and _probe(feeds, ats, sl)), None)
+                if hit:
+                    c["ats"], c["ats_slug"] = ats, hit
+                    update(c, ats=ats, ats_slug=hit)
+                    break
+            update(c, site_checked=today.isoformat())
+        if probe:
+            log(f"Looked for a job feed for {len(probe)} employers: {sum(1 for c in probe if c.get('ats'))} found")
         progress("Reading job feeds")
         roles, status = feeds.scan(companies, keep_tl, s.days, progress)
         found += roles
@@ -174,6 +200,17 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
         r["pre_score"] = rules.pre_score(terms, r["title"], r.get("description") or "")
         if k not in unique or (r.get("direct") and not unique[k].get("direct")):  # the employer's own copy wins
             unique[k] = r
+    new_cos = 0
+    for r in unique.values():   # every employer seen in a scan joins the member's list (a few dozen a scan), to be watched from then on
+        slug = company_slug(r["company"])
+        if slug and slug not in cmap and slug not in updates and new_cos < 60:
+            loc = str(r.get("location") or "").lower()
+            update(dict(slug=slug, name=r["company"][:200], sector="", size="", sydney=int(any(p in loc for p in (s.places or []))), remote=int("remote" in loc),
+                        careers_url="", ats="", ats_slug="", site_how="", notes=f"Found in a scan on {today.isoformat()} ({r.get('source') or 'a job board'})"))
+            new_cos += 1
+    for r in unique.values():   # a pay range the posting states in its text, when the board gave none
+        if not r.get("salary"):
+            r["salary"] = rules.salary_in_text(str(r.get("description") or ""))
     roles = sorted(unique.values(), key=lambda r: -r["pre_score"])
     min_pre, max_ai, min_fit = float(payload.get("min_pre") or 35), int(payload.get("max_ai") or 25), int(payload.get("min_fit") or 60)
     short = [r for r in roles if r["pre_score"] >= min_pre][:max_ai]

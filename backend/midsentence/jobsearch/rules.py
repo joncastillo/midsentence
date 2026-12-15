@@ -125,3 +125,43 @@ def pre_score(resume_terms: set[str], title: str, description: str) -> float:
     want = sum(TERMS[t] for t in role) or 1.0
     senior = 5.0 if re.search(r"\bsenior\b|\bsr\.?\b", title, re.I) else 0.0
     return round(min(100.0, 100.0 * got / (want + 4.0) + senior), 1)
+
+
+_MONEY = r"(?:A\$|AU\$|AUD\s?|US\$|USD\s?|NZ\$|S\$|C\$|\$|£|€)\s?"
+_NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?\s?[kK]\b|\d+(?:\.\d+)?"
+SALARY = re.compile(rf"({_MONEY})(?P<a>{_NUM})\s*(?:-|–|—|to)\s*(?:{_MONEY})?(?P<b>{_NUM})(?P<tail>\s*(?:/|per\s)?\s*(?:hr|hour|day|annum|year|yr|p\.?a\.?)\b)?(?:\s*(?:\+|plus|incl\.?|including)\s*super\w*)?", re.I)
+
+
+def _amount(t: str) -> float:
+    t = t.strip().lower().replace(",", "")
+    return float(t[:-1]) * 1000 if t.endswith("k") else float(t)
+
+
+def salary_in_text(text: str) -> str:
+    """A pay range stated in a posting ("$150,000 - $180,000", "$150k to $180k + super", "$90 - $110 per hour"), as written; ''
+    when there is none. Both ends must be a believable yearly pay (30k to 1M) or an hourly or daily rate, so funding rounds
+    and headcounts are not read as pay. Nothing is guessed."""
+    for m in SALARY.finditer(text or ""):
+        try:
+            a, b = _amount(m.group("a")), _amount(m.group("b"))
+        except ValueError:
+            continue
+        tail = (m.group("tail") or "").lower()
+        hourly = bool(re.search(r"hr|hour", tail))
+        daily = "day" in tail
+        if b < a and not m.group("a").lower().endswith("k") and m.group("b").lower().endswith("k"):
+            a *= 1000   # "$150 - 180k"
+        ok = (20 <= a <= 500 and 20 <= b <= 500 and hourly) or (200 <= a <= 3000 and 200 <= b <= 3000 and daily) or (30_000 <= a <= 1_000_000 and a <= b <= 1_000_000)
+        if ok:
+            return re.sub(r"\s+", " ", m.group(0)).strip()[:120]
+    return ""
+
+
+def pay_text(lo: float | None, hi: float | None, cur: str = "", per: str = "") -> str:
+    """A range from a job system's own pay fields, as text."""
+    if not lo and not hi:
+        return ""
+    sym = {"AUD": "A$", "USD": "US$", "NZD": "NZ$", "GBP": "£", "EUR": "€", "SGD": "S$", "CAD": "C$"}.get((cur or "").upper(), (cur + " ") if cur else "")
+    f = lambda v: f"{sym}{int(round(v)):,}"  # noqa: E731
+    rng = f(lo) if lo and (not hi or lo == hi) else f"{f(lo)} - {f(hi)}" if lo and hi else f(hi)
+    return rng + (f" {per}" if per else "")

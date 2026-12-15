@@ -10,6 +10,8 @@ from typing import Any, Callable
 
 import httpx
 
+from .rules import pay_text, salary_in_text
+
 ATS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "workday")
 UA = {"User-Agent": "Mozilla/5.0 (MidSentence job search)", "Accept": "application/json"}
 
@@ -59,27 +61,32 @@ class Feeds:
         """Every posting of one board: title, location, url, posted (datetime or None), commitment, desc."""
         out: list[dict] = []
         if ats == "greenhouse":
-            d = self.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
+            d = self.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true&pay_transparency=true")
             for j in d.get("jobs", []):
                 loc = (j.get("location") or {}).get("name", "")
                 offs = [o.get("name", "") for o in (j.get("offices") or []) if o.get("name")]
                 if offs and not all(o.lower() in loc.lower() for o in offs):
                     loc = " / ".join(filter(None, [loc] + offs))
+                pr = (j.get("pay_input_ranges") or [{}])[0]
                 out.append(dict(title=j.get("title"), location=loc, url=j.get("absolute_url"),
-                                posted=_iso(j.get("first_published") or j.get("updated_at")), desc=html.unescape(j.get("content") or "")))
+                                posted=_iso(j.get("first_published") or j.get("updated_at")), desc=html.unescape(j.get("content") or ""),
+                                salary=pay_text((pr.get("min_cents") or 0) / 100 or None, (pr.get("max_cents") or 0) / 100 or None, pr.get("currency_type") or "")))
         elif ats == "lever":
             for j in self.get(f"https://api.lever.co/v0/postings/{slug}?mode=json"):
                 c = j.get("categories") or {}
                 loc = " / ".join(filter(None, [c.get("location"), ", ".join(c.get("allLocations") or []), j.get("workplaceType")]))
+                sr = j.get("salaryRange") or {}
                 out.append(dict(title=j.get("text"), location=loc, url=j.get("hostedUrl"), posted=_iso(j.get("createdAt")),
-                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or ""))
+                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or "",
+                                salary=pay_text(sr.get("min"), sr.get("max"), sr.get("currency") or "", {"per-year-salary": "a year", "per-hour-wage": "an hour"}.get(sr.get("interval") or "", ""))))
         elif ats == "ashby":
-            for j in self.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}").get("jobs", []):
+            for j in self.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true").get("jobs", []):
                 locs = [j.get("location") or ""] + [x.get("location", "") for x in (j.get("secondaryLocations") or [])]
                 if j.get("isRemote"):
                     locs.append("Remote")
                 out.append(dict(title=j.get("title"), location=" / ".join(filter(None, locs)), url=j.get("jobUrl"),
-                                posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionPlain") or ""))
+                                posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionPlain") or "",
+                                salary=str((j.get("compensation") or {}).get("scrapeableCompensationSalarySummary") or (j.get("compensation") or {}).get("compensationTierSummary") or "")[:120]))
         elif ats == "smartrecruiters":
             offset = 0
             while True:
@@ -159,6 +166,7 @@ class Feeds:
                     kept += 1
                     roles.append(dict(company=c.get("name"), company_slug=c.get("slug"), title=title, location=loc, url=j.get("url") or "",
                                       posted=p.date().isoformat(), commitment=j.get("commitment") or "", description=clean(j.get("desc")),
+                                      salary=j.get("salary") or salary_in_text(j.get("desc") or ""),
                                       source=f"{c['name']} careers feed", direct=True))
                 status.append(dict(slug=c.get("slug"), ok=True, total=len(jobs), kept=kept))
         return roles, status

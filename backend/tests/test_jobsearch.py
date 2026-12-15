@@ -171,3 +171,35 @@ def test_pause_units_and_resume(monkeypatch):
     second = runner.run(dict(base, done=first["progress"]["done"]), None, lambda m: None, lambda m: None)
     assert second["progress"]["ran"] == 1 and second["progress"]["remaining"] == 0 and second["progress"]["done"] == []
     assert len(seen) == 2 and 'search for "d"' in seen[1][0]
+
+
+def test_scan_adds_employers_it_sees_and_keeps_salary(monkeypatch):
+    """Employers seen in a scan join the list (not the ones already there), and a salary range goes through."""
+    from midsentence.jobsearch import chrome_agent, runner
+
+    def fake(lines, places, days, model, log, **kw):
+        return [dict(company="Nasdaq", company_slug="", title="Senior Java Developer", location="Sydney, NSW", url="https://x.test/1", posted="", salary="$180k - $200k", source="Your Chrome"),
+                dict(company="Cisco Systems Australia", company_slug="", title="Software Engineer", location="North Sydney NSW (Remote)", url="https://x.test/2", posted="", salary="", source="Your Chrome")]
+
+    monkeypatch.setattr(chrome_agent, "scan", fake)
+    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+               "companies": [{"name": "Cisco Systems Australia", "slug": "cisco-systems-australia"}], "search": {"places": ["sydney", "nsw"]}, "resume": "senior java developer, software engineer, nasdaq trading systems", "min_pre": 0}
+    out = runner.run(payload, None, lambda m: None, lambda m: None)
+    slugs = {c["slug"]: c for c in out["companies"]}
+    assert "nasdaq" in slugs and slugs["nasdaq"]["sydney"] == 1 and slugs["nasdaq"]["notes"].startswith("Found in a scan")
+    assert "cisco-systems-australia" not in slugs, "an employer already listed is left as it is"
+    assert any(j.get("salary") == "$180k - $200k" for j in out["jobs"])
+
+
+def test_salary_ranges_are_read_as_written_and_nothing_is_guessed():
+    from midsentence.jobsearch import rules
+
+    f = rules.salary_in_text
+    assert f("Base salary $150,000 - $180,000 plus super.") == "$150,000 - $180,000 plus super"
+    assert f("Package of $150k to $180k + super") == "$150k to $180k + super"
+    assert f("AUD 140,000 – 170,000 per annum") == "AUD 140,000 – 170,000 per annum"
+    assert f("$90 - $110 per hour contract") == "$90 - $110 per hour"
+    assert f("We raised $50 - 60 million and have 120-150 staff") == ""
+    assert f("Competitive salary, great culture") == ""
+    assert rules.pay_text(150000, 180000, "AUD") == "A$150,000 - A$180,000"
+    assert rules.pay_text(None, None) == ""

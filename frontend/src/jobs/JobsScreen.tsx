@@ -58,7 +58,7 @@ export function JobsScreen({ onPractise }: { onPractise: () => void }) {
       </div>
       {view === 'matches' && <Matches jobs={jobs} setJobs={setJobs} onApplied={() => void load()} onError={setError} />}
       {view === 'applied' && <Applied apps={apps} active={active} setApps={setApps} setActive={setActive} onPractise={onPractise} onError={setError} />}
-      {view === 'companies' && <Companies companies={companies} onChange={() => void load()} onError={setError} />}
+      {view === 'companies' && <Companies companies={companies} jobs={jobs} onChange={() => void load()} onError={setError} />}
     </div>
   )
 }
@@ -338,6 +338,7 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
                   <span className="job-row-tags">
                     {j.direct ? <span className="job-tag">Direct</span> : null}
                     {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
+                    {j.salary && <span className="job-tag" title="As the listing states it">{j.salary}</span>}
                     {j.status === 'interested' && <span className="job-tag">Interested</span>}
                     {j.status === 'applied' && <span className="job-tag">Applied</span>}
                     <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>
@@ -514,7 +515,7 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
   )
 }
 
-function Companies({ companies, onChange, onError }: { companies: Company[]; onChange: () => void; onError: (e: string) => void }) {
+function Companies({ companies, jobs, onChange, onError }: { companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
   const [q, setQ] = useState('')
   const [text, setText] = useState('')
   const add = async () => {
@@ -527,7 +528,21 @@ function Companies({ companies, onChange, onError }: { companies: Company[]; onC
       onError((e as Error).message)
     }
   }
-  const shown = companies.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 300)
+  const [seeding, setSeeding] = useState(false)
+  const seed = async () => {
+    setSeeding(true)
+    try {
+      const list = (await (await fetch('/companies_seed.json', { cache: 'no-store' })).json()) as Record<string, unknown>[]
+      for (let i = 0; i < list.length; i += 500) await jobsApi.saveCompanies(list.slice(i, i + 500))
+      onChange()
+    } catch (e) {
+      onError((e as Error).message)
+    } finally {
+      setSeeding(false)
+    }
+  }
+  const open = (c: Company) => jobs.filter((j) => j.company_slug === c.slug && j.status !== 'not_interested').length
+  const shown = companies.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => open(b) - open(a) || a.name.localeCompare(b.name)).slice(0, 300)
   return (
     <div className="jobs-list">
       <section className="panel jobs-settings">
@@ -537,12 +552,18 @@ function Companies({ companies, onChange, onError }: { companies: Company[]; onC
         </label>
         <button className="primary" onClick={() => void add()} disabled={!text.trim()}>Add</button>
       </section>
+      <div className="controls">
+        <span className="muted">{companies.length.toLocaleString()} employers: {companies.filter((c) => c.ats).length} with a job feed, {companies.filter((c) => !c.ats && c.careers_url).length} with a careers page</span>
+        <button onClick={() => void seed()} disabled={seeding} title="Adds about 1,400 employers (Australian and global tech, 450 with a public job feed) to your list. Ones you already have are updated, never removed.">{seeding ? 'Adding...' : 'Add the starter list'}</button>
+      </div>
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your companies" aria-label="Search your companies" />
       {!companies.length && <p className="empty muted">No companies yet. Add the employers you want watched; job boards are scanned either way.</p>}
       <ul className="jobs-companies">
         {shown.map((c) => (
           <li key={c.id}>
             <strong>{c.name}</strong>
+            {c.notes.startsWith('Found in a scan') && <span className="job-tag" title={c.notes}>Found by a scan</span>}
+            {open(c) > 0 && <span className="job-tag">{open(c)} open {open(c) === 1 ? 'role' : 'roles'}</span>}
             <span className="muted">{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : 'no careers page yet'}</span>
             <span className="muted">{c.last_checked || c.site_checked ? `checked ${fmt(c.last_checked > c.site_checked ? c.last_checked : c.site_checked)}` : 'not checked yet'}</span>
             {c.careers_url && <a href={c.careers_url} target="_blank" rel="noopener noreferrer">Careers</a>}
