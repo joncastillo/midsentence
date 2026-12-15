@@ -15,13 +15,13 @@ export type ApplicationFull = Application & { job_description: string; context: 
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean
+  area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
   places: ['sydney', 'nsw'], country: ['australia', 'apac', 'anz'], remote_ok: true, exclude: [], exclude_employers: [], days: 7,
   sources: { feeds: true, seek: true, linkedin: true, iworkfornsw: true, apsjobs: true, sites: true },
-  seek_where: 'All Sydney NSW', linkedin_where: 'Sydney, New South Wales, Australia', sites_per_scan: 40, min_fit: 60, max_ai: 25,
+  area: 'Sydney, NSW', seek_where: 'All Sydney NSW', linkedin_where: 'Sydney, New South Wales, Australia', sites_per_scan: 40, min_fit: 60, max_ai: 25,
   profile: 'Default', headless: true,
 }
 export type ScanState = {

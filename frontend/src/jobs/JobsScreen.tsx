@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCompanion } from '../interview/companion'
 import { coachModel, practiceApi } from '../practice/practiceApi'
 import { RESEARCH_PROMPT } from '../profile/ProfileScreen'
 import { DEFAULT_SETTINGS, jobsApi, toJobRow, words, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
@@ -8,6 +9,11 @@ import { DEFAULT_SETTINGS, jobsApi, toJobRow, words, type Application, type Appl
  * cover letter or another document for one, and mark it applied. An applied job keeps its own job description, and
  * Bespoke Questions and Progress follow the job chosen to practise for.
  */
+/** The places a role may be on site in come from the one search area (user, 2026-12-15: one place to type). */
+const placesOf = (s: Settings) => {
+  const w = (s.area ?? '').toLowerCase().split(/[\s,]+/).filter((x) => x && x !== 'all')
+  return w.length ? [...new Set([...w, ...(w.includes('nsw') ? ['new south wales'] : [])])] : s.places
+}
 type View = 'matches' | 'applied' | 'companies'
 const STATUS: [Job['status'] | 'all', string][] = [['new', 'New'], ['interested', 'Interested'], ['applied', 'Applied'], ['not_interested', 'Not interested'], ['all', 'All']]
 const APP_STATUS: Application['status'][] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
@@ -38,6 +44,11 @@ export function JobsScreen({ onPractise }: { onPractise: () => void }) {
   return (
     <div className="jobs-page">
       <ScanPanel settings={settings} setSettings={setSettings} companies={companies} jobs={jobs} onDone={(m) => (setNote(m), void load())} />
+      <div className="jobs-stats">
+        {([['New matches', jobs.filter((j) => j.status === 'new').length], ['Interested', jobs.filter((j) => j.status === 'interested').length], ['Applied', apps.length], ['Best fit', Math.max(0, ...jobs.filter((j) => j.status === 'new' || j.status === 'interested').map((j) => j.fit ?? 0)) || '–'], ['Employers watched', companies.length]] as [string, number | string][]).map(([k, v]) => (
+          <div key={k} className="jobs-stat"><strong>{v}</strong><span>{k}</span></div>
+        ))}
+      </div>
       {note && <p className="notice" role="status">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="pane-tabs" role="tablist" aria-label="Job search">
@@ -60,6 +71,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
+  const link = useCompanion()
+  const ready = link.found && link.where !== 'vast'
   useEffect(() => {
     jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing))).catch((e: Error) => setWhy(e.message))
     return () => void (timer.current && clearTimeout(timer.current))
@@ -91,7 +104,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     try {
       const course = await practiceApi.course()
       const st = await jobsApi.scan({
-        ...settings, search: { places: settings.places, country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
+        ...settings, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
         companies, resume: course.profile.resume, known: jobs.map((j) => j.key), model: coachModel(),
       })
       setScan(st)
@@ -140,11 +153,12 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p}>{p}</option>)}
           </select>
         </label>
-        <button onClick={() => void addProfile()} disabled={!profiles}>New profile</button>
-        <button onClick={() => void signIn()} disabled={!profiles} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>
-        <button className="primary" onClick={() => void start()} disabled={busy}>{busy ? 'Scanning...' : 'Scan now'}</button>
+        <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
+        <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>
+        <button className="primary" onClick={() => void start()} disabled={busy || !ready}>{busy ? 'Scanning...' : 'Scan now'}</button>
         <button onClick={() => setOpen(!open)} aria-expanded={open}>Search settings</button>
       </div>
+      {!ready && <p className="notice" role="status">Scanning needs a companion running on your computer: it reads the job sites in Chrome there. Start it (<code>make companion</code>, or <code>make text</code> for Claude Code only), then press Connect companion in the header. {link.where === 'vast' ? 'The connected companion is a rented GPU, which never scans.' : ''}</p>}
       {missing && <p className="notice">{missing}</p>}
       {why && <p className="muted" role="status">{why}</p>}
       {scan && (scan.status === 'running' || scan.status === 'failed') && (
@@ -158,12 +172,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       {open && (
         <div className="jobs-settings">
           {list('keywords', 'Search words', 'software engineer, c++ developer')}
-          {list('places', 'Where you work on site', 'sydney, nsw')}
           {list('country', 'Remote roles open to', 'australia, apac')}
           {list('exclude', 'Leave out titles with', 'devops, frontend')}
           {list('exclude_employers', 'Leave out employers', 'acme')}
-          <label className="jobs-field"><span>SEEK area</span><input defaultValue={settings.seek_where} onBlur={(e) => save({ ...settings, seek_where: e.target.value })} /></label>
-          <label className="jobs-field"><span>LinkedIn location</span><input defaultValue={settings.linkedin_where} onBlur={(e) => save({ ...settings, linkedin_where: e.target.value })} /></label>
+          <label className="jobs-field" title="Where to search on SEEK and LinkedIn, for example Sydney, NSW or Melbourne, VIC"><span>Search area (SEEK and LinkedIn)</span><input defaultValue={settings.area ?? 'Sydney, NSW'} onBlur={(e) => save({ ...settings, area: e.target.value.trim() || 'Sydney, NSW' })} /></label>
           {num('days', 'Posted in the last (days)', 1, 30)}
           {num('sites_per_scan', 'Careers sites per scan', 0, 200)}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
@@ -174,6 +186,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
               <label key={k}><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>
             ))}
             <label><input type="checkbox" checked={settings.remote_ok} onChange={(e) => save({ ...settings, remote_ok: e.target.checked })} /> Remote roles</label>
+            <label title="Claude Code drives your everyday Chrome through the Claude in Chrome extension, in its own coloured tab group. At a site that offers Sign in with Google it picks the Google account already signed in; it never types a password or code. Slower, and uses your Claude Code allowance."><input type="checkbox" checked={!!settings.my_chrome} onChange={(e) => save({ ...settings, my_chrome: e.target.checked })} /> Also read SEEK and LinkedIn in my own Chrome (Claude in Chrome)</label>
             <label><input type="checkbox" checked={!settings.headless} onChange={(e) => save({ ...settings, headless: !e.target.checked })} /> Show Chrome while scanning</label>
           </fieldset>
         </div>
@@ -185,8 +198,15 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
 function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: (j: Job[]) => void; onApplied: () => void; onError: (e: string) => void }) {
   const [status, setStatus] = useState<Job['status'] | 'all'>('new')
   const [openId, setOpenId] = useState<number | null>(null)
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<'fit' | 'new' | 'company'>('fit')
   const [writing, setWriting] = useState<number | null>(null)
-  const shown = jobs.filter((j) => status === 'all' || j.status === status).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found))
+  const q = query.trim().toLowerCase()
+  const counts = (k: Job['status'] | 'all') => jobs.filter((j) => k === 'all' || j.status === k).length
+  const shown = jobs
+    .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase().includes(q)))
+    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
+  const sel = shown.find((j) => j.id === openId) ?? null
   const change = async (j: Job, c: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => {
     try {
       const { job } = await jobsApi.setJob(j.id, c)
@@ -215,52 +235,87 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
       onError((e as Error).message)
     }
   }
+  const fitClass = (j: Job) => (j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo')
+  const ring = (j: Job) => (
+    <div className={`job-ring ${fitClass(j)}`} style={{ '--p': `${j.fit ?? 0}%` } as CSSProperties} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
+      <span>{j.fit ?? '–'}</span>
+    </div>
+  )
   return (
-    <div className="jobs-list">
-      <div className="controls">
-        {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label}</button>)}
+    <div className="jobs-split" data-open={sel ? '1' : '0'}>
+      <div className="jobs-listcol">
+        <div className="jobs-tools">
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, company, place" aria-label="Search matches" />
+          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort matches">
+            <option value="fit">Best fit first</option><option value="new">Newest found</option><option value="company">Company A to Z</option>
+          </select>
+        </div>
+        <div className="controls">
+          {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label} <span className="chip-n">{counts(k)}</span></button>)}
+        </div>
+        {!shown.length && <p className="empty muted">{jobs.length ? 'No roles match.' : 'No matches yet. Press Scan now: your companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
+        <ul className="job-rows">
+          {shown.map((j) => (
+            <li key={j.id}>
+              <button className={`job-row st-${j.status}${j.id === openId ? ' on' : ''}`} onClick={() => setOpenId(j.id)} aria-current={j.id === openId}>
+                <span className="job-mono" aria-hidden="true">{(j.company.trim()[0] ?? '?').toUpperCase()}</span>
+                <span className="job-row-main">
+                  <strong>{j.title}</strong>
+                  <span className="job-row-sub">{j.company}{j.location ? ` · ${j.location}` : ''}</span>
+                  <span className="job-row-tags">
+                    {j.direct ? <span className="job-tag">Direct</span> : null}
+                    {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
+                    {j.status === 'interested' && <span className="job-tag">Interested</span>}
+                    {j.status === 'applied' && <span className="job-tag">Applied</span>}
+                    <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>
+                  </span>
+                </span>
+                {ring(j)}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
-      {!shown.length && <p className="empty muted">{jobs.length ? 'No roles with this status.' : 'No matches yet. Press Scan now: your companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
-      {shown.map((j) => (
-        <article key={j.id} className={`job-card st-${j.status}`}>
-          <div className={`job-fit ${j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo'}`} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
-            {j.fit ?? '–'}<small>{j.fit === null ? 'not scored' : 'fit'}</small>
-          </div>
-          <div className="job-main">
-            <h3>{j.url ? <a href={j.url} target="_blank" rel="noopener noreferrer">{j.title}</a> : j.title}</h3>
-            <div className="job-meta">
-              <strong>{j.company}</strong>
-              {j.location && <span>{j.location}</span>}
-              {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
-              {j.direct ? <span className="job-tag" title="Found on the employer's own careers site or job feed, not a job board">Direct from employer</span> : null}
-              {j.posted ? <span>Posted {fmt(j.posted)}</span> : <span className="job-tag warn" title="The site does not say when it was posted">Posting date unknown</span>}
-              {j.salary && <span>{j.salary}</span>}
-              <span className="muted">via {j.source}</span>
+      <section className="jobs-detail panel" aria-label="Role details">
+        {!sel ? <p className="empty muted">Pick a role on the left to read it, write a cover letter or mark it applied.</p> : (
+          <>
+            <button className="link-button jobs-back" onClick={() => setOpenId(null)}>All matches</button>
+            <header className="job-head">
+              <span className="job-mono big" aria-hidden="true">{(sel.company.trim()[0] ?? '?').toUpperCase()}</span>
+              <div>
+                <h3>{sel.url ? <a href={sel.url} target="_blank" rel="noopener noreferrer">{sel.title}</a> : sel.title}</h3>
+                <div className="job-meta">
+                  <strong>{sel.company}</strong>
+                  {sel.location && <span>{sel.location}</span>}
+                  {sel.salary && <span>{sel.salary}</span>}
+                  {sel.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
+                  {sel.direct ? <span className="job-tag" title="Found on the employer's own careers site or job feed, not a job board">Direct from employer</span> : null}
+                  {sel.posted ? <span>Posted {fmt(sel.posted)}</span> : <span className="job-tag warn" title="The site does not say when it was posted">Posting date unknown</span>}
+                  <span className="muted">via {sel.source}</span>
+                </div>
+              </div>
+              {ring(sel)}
+            </header>
+            {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
+            <div className="job-actions">
+              {sel.status !== 'applied' && <button className="primary" onClick={() => void apply(sel)}>I've applied</button>}
+              <button onClick={() => void letter(sel)} disabled={writing !== null}>{writing === sel.id ? 'Writing...' : sel.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
+              {sel.status === 'new' && <button onClick={() => void change(sel, { status: 'interested' })}>Interested</button>}
+              {sel.status !== 'not_interested' && sel.status !== 'applied' && <button onClick={() => void change(sel, { status: 'not_interested' })}>Not interested</button>}
+              {sel.url && <a className="button" href={sel.url} target="_blank" rel="noopener noreferrer">Open the posting</a>}
             </div>
-            {j.fit_reason && <p className="job-why">{j.fit_reason}</p>}
-            {openId === j.id && (
-              <div className="job-more">
-                {j.description && <details><summary>Job description</summary><p>{j.description}</p></details>}
-                <label className="jobs-field"><span>Notes</span><textarea defaultValue={j.notes} rows={2} onBlur={(e) => e.target.value !== j.notes && void change(j, { notes: e.target.value })} /></label>
-                {j.cover_letter && (
-                  <div className="job-letter">
-                    <pre>{j.cover_letter}</pre>
-                    <button onClick={() => void navigator.clipboard.writeText(j.cover_letter).catch(() => null)}>Copy</button>
-                    <span className="muted"> Draft only: check it before you send.</span>
-                  </div>
-                )}
+            {sel.description && <details open><summary>Job description</summary><p className="job-desc">{sel.description}</p></details>}
+            <label className="jobs-field"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={3} onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
+            {sel.cover_letter && (
+              <div className="job-letter">
+                <pre>{sel.cover_letter}</pre>
+                <button onClick={() => void navigator.clipboard.writeText(sel.cover_letter).catch(() => null)}>Copy</button>
+                <span className="muted"> Draft only: check it before you send.</span>
               </div>
             )}
-          </div>
-          <div className="job-side">
-            <button onClick={() => setOpenId(openId === j.id ? null : j.id)} aria-expanded={openId === j.id}>{openId === j.id ? 'Less' : 'More'}</button>
-            <button onClick={() => void letter(j)} disabled={writing !== null}>{writing === j.id ? 'Writing...' : j.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
-            {j.status !== 'applied' && <button className="primary" onClick={() => void apply(j)}>I've applied</button>}
-            {j.status === 'new' && <button onClick={() => void change(j, { status: 'interested' })}>Interested</button>}
-            {j.status !== 'not_interested' && j.status !== 'applied' && <button onClick={() => void change(j, { status: 'not_interested' })}>Not interested</button>}
-          </div>
-        </article>
-      ))}
+          </>
+        )}
+      </section>
     </div>
   )
 }

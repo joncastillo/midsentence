@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 import json
 
-from . import boards, browser, rules, scoring, sites
+from . import boards, browser, chrome_agent, rules, scoring, sites
 from .feeds import Feeds
 
 Ask = Callable[[str, str], str]
@@ -47,6 +47,10 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
         stats["feeds"] = {"companies": len(status), "answered": len(ok), "roles": len(roles)}
         log(f"Job feeds: {len(ok)} of {len(status)} companies answered, {len(roles)} roles passed the rules")
 
+    area = str(payload.get("area") or "").strip()
+    seek_area = ("" if area.lower().startswith("all ") else "All ") + area.replace(",", " ") if area else str(payload.get("seek_where") or "All Sydney NSW")
+    linkedin_area = area or str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia")
+
     use_browser = any(want(k) for k in ("seek", "linkedin", "iworkfornsw", "apsjobs", "sites"))
     missing = browser.available() if use_browser else None
     if use_browser and missing:
@@ -61,8 +65,8 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             try:
                 page = b.page()
                 for key, label, fn in [
-                    ("seek", "SEEK", lambda: boards.seek(page, keywords, str(payload.get("seek_where") or "All Sydney NSW"), s.days, keep, log)),
-                    ("linkedin", "LinkedIn", lambda: boards.linkedin(b.open().request, keywords, str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia"), s.days, keep, log)),
+                    ("seek", "SEEK", lambda: boards.seek(page, keywords, seek_area, s.days, keep, log)),
+                    ("linkedin", "LinkedIn", lambda: boards.linkedin(b.open().request, keywords, linkedin_area, s.days, keep, log)),
                     ("iworkfornsw", "I Work for NSW", lambda: boards.iworkfornsw(page, ["software", "developer", "engineer"], keep, log)),
                     ("apsjobs", "APSJobs", lambda: boards.apsjobs(page, ["software", "developer", "engineer"], s.days, keep, log)),
                 ]:
@@ -102,6 +106,11 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
             finally:
                 b.close()
                 browser.lock(name).release()
+
+    if payload.get("my_chrome"):
+        progress("Reading in your own Chrome (a Claude in Chrome tab group)")
+        found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days,
+                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log)
 
     progress("Checking and scoring")
     terms = rules.terms_in(resume)
