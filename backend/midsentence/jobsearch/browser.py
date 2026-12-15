@@ -20,6 +20,36 @@ def profiles() -> list[str]:
     return sorted(p.name for p in PROFILES.iterdir() if p.is_dir()) if PROFILES.is_dir() else []
 
 
+def chrome_profiles() -> list[dict[str, str]]:
+    """The person's own Chrome profiles (name and sign-in address, from Chrome's Local State), for "Use my Chrome"."""
+    import json
+    import os
+
+    path = Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "User Data" / "Local State"
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))["profile"]["info_cache"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return sorted(({"dir": k, "name": str(v.get("name") or k), "email": str(v.get("user_name") or "")} for k, v in info.items()),
+                  key=lambda p: (p["dir"] != "Default", p["name"].lower(), p["dir"]))
+
+
+def open_chrome_profile(profile_dir: str) -> bool:
+    """Opens a window of the person's everyday Chrome in that profile (a normal start, no automation), so the Claude in
+    Chrome extension installed there can be driven. Only a profile Chrome itself lists."""
+    import shutil
+    import subprocess
+
+    if profile_dir not in {p["dir"] for p in chrome_profiles()}:
+        return False
+    exe = shutil.which("chrome") or next((p for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                                                       r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe") if Path(p).is_file()), "")
+    if not exe:
+        return False
+    subprocess.Popen([exe, f"--profile-directory={profile_dir}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
 def folder(name: str) -> Path:
     if not NAME.match(name or ""):
         raise ValueError("A profile name is letters, digits, spaces, - and _ (up to 40).")

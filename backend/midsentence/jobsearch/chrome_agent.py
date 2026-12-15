@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from typing import Callable
 
 TOOLS = "mcp__claude-in-chrome__*"
@@ -48,11 +49,16 @@ def parse(text: str) -> dict:
     return {"jobs": [], "skipped": ["the answer had no list of roles"]}
 
 
-def scan(keywords: list[str], places: str, days: int, urls: list[str], model: str, log: Callable[[str], None], timeout_s: int = 900) -> list[dict]:
+def scan(keywords: list[str], places: str, days: int, urls: list[str], model: str, log: Callable[[str], None], timeout_s: int = 900, profile: str = "") -> list[dict]:
     why = available()
     if why:
         log(why)
         return []
+    if profile:
+        from . import browser
+
+        log(f"Opening Chrome profile {profile}" if browser.open_chrome_profile(profile) else f"Chrome profile {profile} was not found; using the Chrome that is already open.")
+        time.sleep(4)
     cmd = [shutil.which("claude") or "claude", "-p", "--chrome", "--model", model or "sonnet", "--no-session-persistence", "--allowedTools", TOOLS,
            "--append-system-prompt", RULES, "--output-format", "text"]
     try:

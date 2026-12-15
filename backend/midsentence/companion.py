@@ -863,7 +863,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/jobsearch/profiles")
     def job_profiles() -> dict[str, Any]:
-        return {"profiles": job_browser.profiles(), "missing": job_browser.available()}
+        return {"profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles()}
 
     @app.post("/jobsearch/profiles")
     async def job_profile_add(request: Request) -> dict[str, Any]:

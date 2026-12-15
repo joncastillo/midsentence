@@ -65,6 +65,7 @@ export function JobsScreen({ onPractise }: { onPractise: () => void }) {
 
 function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { settings: Settings; setSettings: (s: Settings) => void; companies: Company[]; jobs: Job[]; onDone: (m: string) => void }) {
   const [profiles, setProfiles] = useState<string[] | null>(null)
+  const [mine, setMine] = useState<{ dir: string; name: string; email: string }[]>([])
   const [missing, setMissing] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
@@ -74,7 +75,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
   const link = useCompanion()
   const ready = link.found && link.where !== 'vast'
   useEffect(() => {
-    jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing))).catch((e: Error) => setWhy(e.message))
+    jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing), setMine(p.chrome_profiles ?? []))).catch((e: Error) => setWhy(e.message))
     return () => void (timer.current && clearTimeout(timer.current))
   }, [])
   const save = (s: Settings) => (setSettings(s), void jobsApi.saveSettings(s).catch(() => null))
@@ -187,6 +188,15 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             ))}
             <label><input type="checkbox" checked={settings.remote_ok} onChange={(e) => save({ ...settings, remote_ok: e.target.checked })} /> Remote roles</label>
             <label title="Claude Code drives your everyday Chrome through the Claude in Chrome extension, in its own coloured tab group. At a site that offers Sign in with Google it picks the Google account already signed in; it never types a password or code. Slower, and uses your Claude Code allowance."><input type="checkbox" checked={!!settings.my_chrome} onChange={(e) => save({ ...settings, my_chrome: e.target.checked })} /> Also read SEEK and LinkedIn in my own Chrome (Claude in Chrome)</label>
+            {settings.my_chrome && (
+              <label className="jobs-field" title="Which of your Chrome profiles to open for this. It needs the Claude in Chrome extension installed in that profile.">
+                <span>Your Chrome profile</span>
+                <select value={settings.my_chrome_profile ?? ''} onChange={(e) => save({ ...settings, my_chrome_profile: e.target.value })}>
+                  <option value="">The Chrome that is already open</option>
+                  {mine.map((p) => <option key={p.dir} value={p.dir}>{p.name}{p.email ? ` (${p.email})` : ''}</option>)}
+                </select>
+              </label>
+            )}
             <label><input type="checkbox" checked={!settings.headless} onChange={(e) => save({ ...settings, headless: !e.target.checked })} /> Show Chrome while scanning</label>
           </fieldset>
         </div>

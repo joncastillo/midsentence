@@ -110,7 +110,7 @@ def run(payload: dict, ask: Ask | None, progress: Callable[[str], None], log: Ca
     if payload.get("my_chrome"):
         progress("Reading in your own Chrome (a Claude in Chrome tab group)")
         found += chrome_agent.scan(keywords, ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW", s.days,
-                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log)
+                                   [u for u in payload.get("my_chrome_sites") or [] if isinstance(u, str) and u.startswith("http")][:10], str(payload.get("my_chrome_model") or "sonnet"), log, profile=str(payload.get("my_chrome_profile") or ""))
 
     progress("Checking and scoring")
     terms = rules.terms_in(resume)
