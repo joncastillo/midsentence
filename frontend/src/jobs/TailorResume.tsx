@@ -175,7 +175,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
   const previewUrl = formatted ? originalUrl(id,'resume',formatted) :
     original && !older && shown===initial ? originalUrl(id,'resume',original.digest) : undefined
   return (
-    <div className={onClose?'panel advice-panel tailor-panel':'tailor-panel'}>
+    <div className={onClose?'panel advice-panel tailor-panel':'tailor-panel'} data-made={current?'1':undefined}>
       {onClose && <header className="advice-head">
         <h2>Resume for {title} <span className="muted">at {company}</span></h2>
         <button className="ghost" onClick={onClose} aria-label="Close">Close</button>
@@ -205,7 +205,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
             {current && <button className="danger" disabled={!!busy} onClick={()=>window.confirm('Remove this job’s resume history and restore the master resume?') && void run('Removing',()=>jobsApi.tailor.remove(kind,id)).then(ok=>{if(ok)onClose?.()})}>Reset to master</button>}
           </aside>
           <article className="letter-center">
-            <strong>{older?'Resume preview':current?'Current resume':initial && initial!==st.master?'Saved resume':'Master resume (preview)'}</strong>
+            <strong className={current && !older?'visually-hidden':undefined}>{older?'Resume preview':current?'Current resume':initial && initial!==st.master?'Saved resume':'Master resume (preview)'}</strong>
             {t && t.questions.length>0 && <details key={t.questions.length} open={!current}>
               <summary>Job fit questions · {t.questions.length-open.length} of {t.questions.length} answered</summary>
               <div className="tailor-questions">
@@ -236,7 +236,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
               <div className="tailor-tabs" role="tablist">
                 {(['resume', 'changes'] as const).map((v) => (
                   <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-                    {v === 'resume' ? 'Resume' : `Changes from master (${cur.changes.length})`}
+                    {v === 'resume' ? (older ? `Version ${index + 1}` : cur.changes.length ? 'Revised resume' : 'Current resume') : `Changes from master (${cur.changes.length})`}
                   </button>
                 ))}
               </div>

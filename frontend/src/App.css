@@ -4413,7 +4413,7 @@ a.employer-link:hover { text-decoration:underline }
 .shortlist-grid .job-row:has(.job-ring) { grid-template-columns: 2.4rem minmax(0, 1fr) 2.8rem; }
 .saved-role .job-side { flex-direction: row; flex-wrap: wrap; margin: .75rem 0; }
 .saved-role .job-main { min-width: 0; }
-.saved-role .job-sections { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.saved-role .job-sections { position: sticky; top: 0; background: var(--solid); z-index: 1; }
 .shell:has(.shortlist-grid) { max-width: none; padding-inline: var(--space-3); padding-bottom: var(--space-3); }
 .jobs-page[data-mode="saved"] { flex: 1 1 0; min-width: 0; }
 .shortlist-grid .job-rows { flex: 1 1 0; min-height: 0; max-height: none; }
@@ -4443,4 +4443,17 @@ a.employer-link:hover { text-decoration:underline }
     grid-template-areas: "history tools" "preview tools";
   }
   .shortlist-grid .letter-tools { position:sticky; top:5rem; }
+}
+
+/* The resume itself comes first (user, 2026-12-17: the revised one sat below the fold): versions in one row above it,
+   the questions, uploads and downloads below. */
+.shortlist-grid .tailor-panel .letter-layout { grid-template-areas: "history" "preview" "tools"; }
+.shortlist-grid .tailor-panel[data-made] .letter-history { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: 0; border: 0; background: none; }
+.shortlist-grid .tailor-panel[data-made] .letter-history > strong { display: none; }
+.shortlist-grid .tailor-panel[data-made] .letter-history select { flex: 1 1 12rem; width: auto; min-height: 2.4rem; }
+.shortlist-grid .tailor-panel[data-made] .letter-history button { padding: .45rem .8rem; }
+.shortlist-grid .tailor-panel[data-made] .letter-history small { order: 1; }
+.shortlist-grid .tailor-panel[data-made] .letter-center > details { order: 1; }
+@container (min-width: 40rem) {
+  .shortlist-grid .tailor-panel .letter-layout { grid-template-areas: "history tools" "preview tools"; }
 }

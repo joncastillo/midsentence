@@ -719,19 +719,10 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                 </div>
                 <ApplicationChat key={full.id} job={full} visible={area==='Chat'}/>
                 {area === 'Auto Fill Application' && <ApplicationFill job={full} />}
-                <div hidden={area !== 'Resume' && area !== 'Cover Letter'}>
-                  <div className="controls">
-                    <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
-                      const { downloadApplication } = await import('./applicationZip')
-                      await downloadApplication(username,a.id)
-                    })}>Download application documents (.zip)</button>
-                    <small className="muted">Job description, resume, cover letter and research</small>
-                  </div>
-                </div>
                 <div hidden={area !== 'Resume'}>
-                  <Replacement job={full} kind="resume" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,resume:u.resume+1}))}} />
                   <TailorDialog key={a.id+'-'+uploads.resume} kind="app" id={a.id} title={a.title} company={a.company}
                     original={full.originals?.resume} visible={area==='Resume'} initial={full.resume} onChanged={()=>void reload(a.id)} />
+                  <Replacement job={full} kind="resume" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,resume:u.resume+1}))}} />
                 </div>
                 <div hidden={area !== 'Cover Letter'}>
                   <Replacement job={full} kind="cover_letter" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,cover_letter:u.cover_letter+1}))}} />
@@ -744,6 +735,15 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                   <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Other document, e.g. answers to the selection criteria" aria-label="Which document to write" />
                   <button onClick={() => void run(async () => (await jobsApi.write('applications', a.id, 'document', ask, coachModel()), setAsk(''), await reload(a.id)))} disabled={busy || !ask.trim()}>Write it</button>
                 </div>
+                </div>
+                <div hidden={area !== 'Resume' && area !== 'Cover Letter'}>
+                  <div className="controls">
+                    <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
+                      const { downloadApplication } = await import('./applicationZip')
+                      await downloadApplication(username,a.id)
+                    })}>Download application documents (.zip)</button>
+                    <small className="muted">Job description, resume, cover letter and research</small>
+                  </div>
                 </div>
               </div>
             )}
