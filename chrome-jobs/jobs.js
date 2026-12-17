@@ -4,6 +4,14 @@ const paths = {
   'www.glassdoor.com.au': [/^\/Job\/(?:jobs\.htm|[^/]+-jobs[^/]*\.htm)$/, /^\/(job-listing\/|partner\/jobListing.htm)/]
 }
 
+// SEEK redirects www.seek.com.au to au.seek.com; saved links still use the old address.
+const site = host => host === 'au.seek.com' ? 'www.seek.com.au' : host
+const sameSite = (a, b) => a.protocol === b.protocol && !a.port && !b.port && site(a.hostname) === site(b.hostname)
+const sameUrl = (a, b) => {
+  const [x, y] = [new URL(a), new URL(b)]
+  return sameSite(x, y) && x.pathname === y.pathname && x.search === y.search
+}
+
 function extract(host, detail) {
   if (location.hostname !== host) return { error: true }
   const text = (root, selector) => root.querySelector(selector)?.innerText?.trim() || ''
@@ -44,7 +52,7 @@ function extract(host, detail) {
 
 async function read({ url, detail }) {
   const target = new URL(url)
-  const pattern = paths[target.hostname]?.[Number(detail)]
+  const pattern = paths[site(target.hostname)]?.[Number(detail)]
   if (target.protocol !== 'https:' || target.username || target.password || target.port || !pattern?.test(target.pathname)) return { error: true }
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false })
   try {
@@ -54,16 +62,18 @@ async function read({ url, detail }) {
       await new Promise(resolve => setTimeout(resolve, 500))
       const current = await chrome.tabs.get(tab.id)
       if (current.status !== 'complete') continue
-      if (!current.url || new URL(current.url).origin !== target.origin || !pattern.test(new URL(current.url).pathname)) break
+      if (!current.url) break
+      const landed = new URL(current.url)
+      if (!sameSite(landed, target) || !pattern.test(landed.pathname)) break
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: extract, args: [target.hostname, detail]
+        target: { tabId: tab.id }, func: extract, args: [landed.hostname, detail]
       })
       if (frame.result) return frame.result
     }
     return { error: true }
   } finally {
     const current = await chrome.tabs.get(tab.id).catch(() => null)
-    if (current && !current.active && !current.pendingUrl && current.url === url) await chrome.tabs.remove(tab.id)
+    if (current && !current.active && !current.pendingUrl && current.url && sameUrl(current.url, url)) await chrome.tabs.remove(tab.id)
   }
 }
 
@@ -148,7 +158,7 @@ const pendingReads = new Map()
 async function readPosting(url, source, key, signal) {
   const target = new URL(url)
   if (target.protocol!=='https:' || target.username || target.password || target.port ||
-      !paths[target.hostname]?.[1].test(target.pathname)) return {error:'link'}
+      !paths[site(target.hostname)]?.[1].test(target.pathname)) return {error:'link'}
   const tab = await chrome.tabs.create({url:target.href,active:true,openerTabId:source.id,windowId:source.windowId})
   const deadline=Date.now()+10000
   let previous='', reason='loading', reported=''
@@ -163,9 +173,17 @@ async function readPosting(url, source, key, signal) {
     if(signal.aborted) break
     const current=await chrome.tabs.get(tab.id).catch(()=>null)
     if(!current) return {error:'closed'}
-    if (!current.url || current.url==='about:blank') { reason='access'; continue }
-    if(new URL(current.url).origin!==target.origin) { reason='redirect'; continue }
-    const frames=await chrome.scripting.executeScript({target:{tabId:tab.id},func:postingText,args:[target.href]}).catch(()=>[])
+    if (!current.url || current.url==='about:blank') {
+      // Chrome hides the address of a site the extension has no access to.
+      const allowed=await chrome.permissions.contains({origins:[target.origin+'/*']})
+      reason=!allowed?'access':current.status==='complete' && !current.url?'moved':'loading'
+      continue
+    }
+    const landed=new URL(current.url)
+    if(!sameSite(landed,target)) { reason='redirect'; continue }
+    const expected=new URL(target)
+    expected.hostname=landed.hostname
+    const frames=await chrome.scripting.executeScript({target:{tabId:tab.id},func:postingText,args:[expected.href]}).catch(()=>[])
     const value=frames[0]?.result
     if (typeof value==='string' && value && value===previous) return finish({description:value})
     previous=typeof value==='string'?value:''

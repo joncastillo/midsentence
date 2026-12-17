@@ -93,7 +93,9 @@ def job_key(url: str, company: str, title: str) -> str:
     if url:
         p = urlsplit(url)
         q = urlencode([(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if not TRACKING.match(k)])
-        return f"{p.netloc.lower().removeprefix('www.')}{p.path.rstrip('/')}{'?' + q if q else ''}".lower()
+        host = p.netloc.lower().removeprefix("www.")
+        host = "seek.com.au" if host == "au.seek.com" else host  # SEEK moved: one job, one key
+        return f"{host}{p.path.rstrip('/')}{'?' + q if q else ''}".lower()
     return re.sub(r"\s+", " ", f"{company.strip()}|{title.strip()}".lower())
 
 
@@ -210,4 +212,4 @@ def company_key(name: str) -> str:
 
 def is_search_link(url: str) -> bool:
     """A job board's search page, not one posting (LinkedIn's results page when it shows no link for each role)."""
-    return bool(re.search(r"linkedin\.com/jobs/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com\.au/[^?]*-jobs(?:/|\?|$)", url or "", re.I))
+    return bool(re.search(r"linkedin\.com/jobs/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com(?:\.au)?/[^?]*-jobs(?:/|\?|$)", url or "", re.I))

@@ -51,6 +51,7 @@ const profile = async () => ({ resume: 'my resume', resume_name: 'cv.docx' })
 test('the same role from two addresses with tracking parameters is one key', () => {
   assert.equal(jobKey('https://www.Example.com/jobs/123/?utm_source=x&gh_src=y', 'A', 'B'), jobKey('https://example.com/jobs/123', 'A', 'B'))
   assert.notEqual(jobKey('https://example.com/jobs/123', 'A', 'B'), jobKey('https://example.com/jobs/124', 'A', 'B'))
+  assert.equal(jobKey('https://au.seek.com/job/456', 'A', 'B'), jobKey('https://www.seek.com.au/job/456', 'A', 'B'))
   assert.equal(jobKey('', 'Acme ', ' C++  Engineer'), 'acme|c++ engineer')
 })
 

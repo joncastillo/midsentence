@@ -36,7 +36,8 @@ export function jobKey(url: string, company: string, title: string): string {
     try {
       const u = new URL(url)
       for (const p of [...u.searchParams.keys()]) if (/^(utm_|ref|refid|trackingid|source|src|gh_src|lever-|ebp)/i.test(p)) u.searchParams.delete(p)
-      return `${u.host.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase()
+      // SEEK moved from www.seek.com.au to au.seek.com: one job, one key.
+      return `${u.host.toLowerCase().replace(/^www\./, '').replace(/^au\.seek\.com$/, 'seek.com.au')}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase()
     } catch { /* not an address: fall through */ }
   }
   return `${company.trim()}|${title.trim()}`.toLowerCase().replace(/\s+/g, ' ')
@@ -106,7 +107,7 @@ export function companyKey(name: string): string {
   return toks.join('')
 }
 /** A job board's search page, not one posting. */
-export const isSearchLink = (u: string) => /linkedin\.com\/jobs\/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com\.au\/[^?]*-jobs(?:\/|\?|$)/i.test(u)
+export const isSearchLink = (u: string) => /linkedin\.com\/jobs\/search|[?&](?:keywords|q)=.*[?&]location=|seek\.com(?:\.au)?\/[^?]*-jobs(?:\/|\?|$)/i.test(u)
 
 const todayOf = () => new Date().toISOString().slice(0, 10)
 const body = async (request: Request) => (await request.json().catch(() => null)) as Record<string, unknown> | null

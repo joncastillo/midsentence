@@ -53,7 +53,7 @@ export function ResumeDocument({text,file,url}:{text:string;file?:string;url?:st
 function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:string)=>void):Promise<string> {
   const link=new URL(job.url)
   if(link.protocol!=='https:' || link.username || link.password) throw Error('A secure job posting link is required.')
-  const board=['www.linkedin.com','www.seek.com.au','www.glassdoor.com.au'].includes(link.hostname)
+  const board=['www.linkedin.com','www.seek.com.au','au.seek.com','www.glassdoor.com.au'].includes(link.hostname)
   return new Promise((resolve,reject)=>{
     const id='ms-posting-'+crypto.randomUUID()
     let reason=''
@@ -70,7 +70,7 @@ function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:
     const cancel=()=>{
       cleanup()
       document.dispatchEvent(new CustomEvent('ms-cancel-posting',{detail:id}))
-      reject(Error(signal.aborted?'Extraction cancelled.':'No response within 15 seconds. Reload MidSentence Jobs 1.5 in chrome://extensions and refresh MidSentence.'))
+      reject(Error(signal.aborted?'Extraction cancelled.':'No response within 15 seconds. Reload MidSentence Jobs 1.6 in chrome://extensions and refresh MidSentence.'))
     }
     const finish=(event:Event)=>{
       cleanup()
@@ -80,7 +80,9 @@ function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:
         signin:'The job site requires sign-in. Sign in on the posting tab, then retry.',
         closed:'The posting tab closed before extraction finished. Retry and leave it open.',
         redirect:'The link opened a different page. Check that this job is still available.',
-        access:'Chrome could not read the tab. Check MidSentence Jobs site access for '+link.hostname+'.',
+        access:'Chrome could not read the tab. In chrome://extensions, reload MidSentence Jobs 1.6 or later and check its site access for '+link.hostname+'.',
+        moved:'The job site sent this link to an address MidSentence Jobs cannot read. Copy the description from the posting tab into the field below.',
+        loading:'The posting was still loading after 10 seconds. Retry once the job site responds.',
         link:'This link does not point to a supported job posting.',
       }
       reject(Error(errors[reason] || 'No description found. Expand the posting, copy its description into the field below and save it as a PDF.'))
@@ -96,7 +98,7 @@ function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:
     document.addEventListener(id+'-status',status)
     if(document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:link.href})}))) {
       cleanup()
-      reject(Error('Open chrome://extensions, reload MidSentence Jobs 1.5 or later, then refresh MidSentence.'))
+      reject(Error('Open chrome://extensions, reload MidSentence Jobs 1.6 or later, then refresh MidSentence.'))
     }
   })
 }

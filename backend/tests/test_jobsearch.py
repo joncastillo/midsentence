@@ -39,6 +39,7 @@ def test_agencies_and_talent_platforms_are_dropped():
 
 def test_key_matches_the_site_rule():
     assert rules.job_key("https://www.Example.com/jobs/123/?utm_source=x&gh_src=y", "A", "B") == "example.com/jobs/123"
+    assert rules.job_key("https://au.seek.com/job/456", "A", "B") == rules.job_key("https://www.seek.com.au/job/456", "A", "B") == "seek.com.au/job/456"
     assert rules.job_key("", "Acme ", " C++  Engineer") == "acme|c++ engineer"
 
 
@@ -323,6 +324,8 @@ def test_company_spellings_are_one_employer_and_different_employers_stay_apart()
     for a, b in (("Australian Unity", "Unity Technologies"), ("Macquarie Group", "Macquarie Technology Group"), ("Shield", "Shield AI"), ("Applied Intuition", "Applied Materials")):
         assert k(a) != k(b), (a, b)
     assert rules.is_search_link("https://www.linkedin.com/jobs/search/?keywords=Java&location=Sydney")
+    assert rules.is_search_link("https://au.seek.com/developer-jobs/in-All-Sydney-NSW")
+    assert not rules.is_search_link("https://au.seek.com/job/456")
     assert not rules.is_search_link("https://www.linkedin.com/jobs/view/4499366135")
 
 

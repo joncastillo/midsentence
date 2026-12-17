@@ -26,6 +26,11 @@ def test_read_posting(tmp_path):
                   document.addEventListener(id,e=>window.result=e.detail,{once:true})
                   document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:window.url})}))
                 }</script>""")
+            if route.request.url.startswith("https://www.seek.com.au/"):
+                return route.fulfill(content_type="text/html",
+                    body="<script>location.replace(location.href.replace('www.seek.com.au','au.seek.com'))</script>")
+            if route.request.url.endswith('/777'):
+                return route.fulfill(content_type='text/html',body='<script>location.replace("https://elsewhere.example/job")</script>')
             if route.request.url.endswith('/999'):
                 return route.fulfill(content_type='text/html',body='<input type="password">')
             if route.request.url.endswith('/888'):
@@ -36,16 +41,16 @@ def test_read_posting(tmp_path):
 
         ctx.route("**/*", fixture)
         page = ctx.new_page()
-        for url in ["https://www.linkedin.com/jobs/view/example-123/", "https://www.seek.com.au/job/456"]:
+        for url in ["https://www.linkedin.com/jobs/view/example-123/", "https://www.seek.com.au/job/456", "https://au.seek.com/job/456"]:
             page.goto("https://midsentence.joncastillo.dev/")
             page.evaluate("url=>window.url=url", url)
             with ctx.expect_page() as opened:
                 page.get_by_role("button").click()
             page.wait_for_function("window.result !== undefined")
             assert page.evaluate("window.result") == ("Build systems. " * 10).strip()
-            assert opened.value.url == url and not opened.value.is_closed()
+            assert opened.value.url == url.replace("www.seek.com.au", "au.seek.com") and not opened.value.is_closed()
             page.bring_to_front()
-        for suffix, reason in [('999', 'signin'), ('888', 'missing')]:
+        for suffix, reason in [('999', 'signin'), ('888', 'missing'), ('777', 'moved')]:
             page.goto("https://midsentence.joncastillo.dev/")
             page.evaluate("url=>window.url=url", "https://www.linkedin.com/jobs/view/"+suffix)
             page.get_by_role("button").click()
