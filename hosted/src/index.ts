@@ -1229,8 +1229,16 @@ async function tailorRequest(request: Request, env: Env, user: User, kind: 'job'
         throw new CoachError('Generate a custom resume from the Word master before revising this version.')
       const bytes = await (await masterDownload(env.DB,user.id,file.digest)).arrayBuffer()
       const template = resumeTemplate(bytes,file.digest,revise?.layout)
-      const result = await withWriter(ai => editWordResume(ai,master,job,projects,answers,template.input,revise?.request))
-      const output = template.apply(result.edits)
+      const edit = (note = '') => withWriter(ai => editWordResume(ai,master,job,projects,answers,template.input,revise?.request,note))
+      let result = await edit()
+      let output = template.apply(result.edits)
+      // Nothing it suggested could be used: asked once more, told why
+      if (output.skipped.length && output.skipped.length === (result.edits as unknown[]).length) {
+        result = await edit(output.skipped.slice(0, 20).join('. '))
+        output = template.apply(result.edits)
+        if (output.skipped.length && output.skipped.length === (result.edits as unknown[]).length) throw new CoachError('None of the suggested edits fit the Word template. Try again, or choose another resume model.')
+      }
+      if (output.skipped.length) result.reply = [result.reply, output.skipped.length === 1 ? '1 suggested edit did not fit the Word template and was left out.' : output.skipped.length + ' suggested edits did not fit the Word template and were left out.'].filter(Boolean).join(' ')
       if (!revise && !output.changes.length) throw new CoachError('No changes were suggested. The master resume is unchanged.')
       return {...result,...output}
     },

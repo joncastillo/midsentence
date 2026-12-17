@@ -1130,15 +1130,15 @@ Return JSON:
   return { resume: resume.slice(0, 30000), changes: cleanChanges(data.changes), reply: String(data.reply ?? '').trim().replace(/[\u2013\u2014]/g, ',').slice(0, 800), questions: cleanQuestions(data.questions, 4), neurons }
 }
 export async function editWordResume(ai: Runner, master:string, job:{title:string;company:string;description:string;context:string},
-  projects:string, answers:{need:string;ask:string;answer:string}[], input:unknown, request?:string) {
+  projects:string, answers:{need:string;ask:string;answer:string}[], input:unknown, request?:string, rejected='') {
   const prompt = resumeFacts(master,job,job.context,projects,answers) + `
 The current Word resume consists of numbered text runs [id, text]. Runs may be fragments in the same sentence.
 ${JSON.stringify(input)}
 ${request ? 'Revise only as requested: '+request : 'Tailor the profile, skills and experience wording to the specific hiring requirements.'}
 Return only changed runs as edits with integer id, replacement text and a brief why. Preserve formatting by keeping
-each replacement in its own run, similar in length. Never move content, change headings, contact details, employers,
+each replacement in its own run, similar in length (at most twice as long) and never empty. Never move content, change headings, contact details, employers,
 titles, dates or links. No markup, newlines or bullet symbols. If no edits are justified return an empty array.
-Include a brief reply and questions for missing facts, each with need and ask.`
+Include a brief reply and questions for missing facts, each with need and ask.${rejected ? '\nThe previous edits could not be used. '+rejected : ''}`
   const {data,neurons}=await chat(ai,RESUME_SYSTEM,prompt,0.2,5000,{
     type:'object',properties:{
       edits:{type:'array',items:{type:'object',properties:{id:{type:'integer'},text:{type:'string'},why:{type:'string'}},required:['id','text','why']}},

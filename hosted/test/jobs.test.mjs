@@ -807,7 +807,26 @@ test('Word tailoring preserves run properties, tables, headers and media across 
   assert.equal(next.changes.length,1)
   assert.match(next.changes[0].what,/Build systems.*Build Go services/)
   assert.throws(()=>resumeTemplate(bytes,'other',first.layout))
-  assert.throws(()=>resumeTemplate(bytes,'source').apply([{id:999,text:'Invalid'}]))
+  const none = resumeTemplate(bytes,'source').apply([{id:999,text:'Invalid'}])
+  assert.equal(none.changes.length,0)
+  assert.equal(none.skipped.length,1)
+})
+
+test('split Word runs are edited as one piece, and an edit that does not fit costs only itself', () => {
+  const run = (text,bold='',space='') => '<w:r w:rsidR="1">'+(bold&&'<w:rPr><w:b/></w:rPr>')+'<w:t'+(space&&' xml:space="preserve"')+'>'+text+'</w:t></w:r>'
+  const xml = '<w:document><w:body><w:p>'+run('T')+'<w:proofErr w:type="spellStart"/>'+run('urn')+run('ing lyrics ','','1')+run('Bold','1')+'<w:r><w:tab/></w:r>'+run('2020')+'</w:p><w:p>'+run('Next')+'</w:p></w:body></w:document>'
+  const bytes = zipSync({'word/document.xml':strToU8(xml)}).buffer
+  const t = resumeTemplate(bytes,'source')
+  assert.deepEqual(t.input,[[0,'Turning lyrics '],[3,'Bold'],[4,'2020'],[5,'Next']])
+  const out = t.apply([{id:0,text:'Making lyric videos',why:'Clearer'},{id:3,text:'x'.repeat(500)},{id:1,text:'inside'},{id:5,text:' '}])
+  assert.equal(out.skipped.length,3)
+  assert.equal(out.resume,'Making lyric videos Bold2020\nNext')
+  assert.deepEqual(out.changes.map(c=>[c.what,c.why]),[['Turning lyrics → Making lyric videos','Clearer']])
+  assert.match(strFromU8(unzipSync(new Uint8Array(out.buffer))['word/document.xml']),/<w:t xml:space="preserve">Making lyric videos <\/w:t>/)
+  // Versions kept from before hold edits inside a piece: they still show, and the next edit replaces them
+  const old = {source:'source',edits:[{id:1,text:'est',why:''}]}
+  assert.equal(resumeTemplate(bytes,'source',old).input[0][1],'Testing lyrics ')
+  assert.equal(resumeTemplate(bytes,'source',old).apply([{id:0,text:'Turning lyrics'}]).changes.length,0)
 })
 
 test('posting metadata selects a JobPosting and rejects local or insecure links', () => {
