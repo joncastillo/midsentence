@@ -166,7 +166,7 @@ export default function App() {
         <header className="app-header">
           <div className="brand">
             <Logo />
-            <h1 className="wordmark"><span>MidSentence</span> <span className="current-page">Ã¢â‚¬â€œ {TAB[screen].label}</span></h1>
+            <h1 className="wordmark"><span>MidSentence</span> <span className="current-page">&ndash; {TAB[screen].label}</span></h1>
           </div>
           {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
           <div className="account companion-bar">

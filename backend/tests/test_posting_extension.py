@@ -1,4 +1,4 @@
-﻿"""Exercise the real extension against rendered fixture pages without visiting job boards."""
+"""Exercise the real extension against rendered fixture pages without visiting job boards."""
 from pathlib import Path
 
 import pytest
@@ -40,4 +40,68 @@ def test_read_posting(tmp_path):
             assert page.evaluate("window.result") == ("Build systems. " * 10).strip()
             assert opened.value.url == url and not opened.value.is_closed()
             page.bring_to_front()
+        ctx.close()
+
+def test_shortlist_pdf(tmp_path):
+    """The production UI and extension use only isolated local responses."""
+    from email.parser import BytesParser
+    from urllib.parse import urlsplit
+
+    pw = pytest.importorskip("playwright.sync_api")
+    root = Path(__file__).resolve().parents[2]
+    dist = root / "frontend" / "dist"
+    if not (dist / "index.html").exists():
+        pytest.skip("Build the frontend before running this browser test")
+    extension = root / "chrome-jobs"
+    with pw.sync_playwright() as p:
+        exe = Path(p.chromium.executable_path)
+        if not exe.exists():
+            exe = next(exe.parents[2].glob("chromium-*/chrome-win64/chrome.exe"), exe)
+        if not exe.exists():
+            pytest.skip("Chromium not installed")
+        ctx = p.chromium.launch_persistent_context(tmp_path, executable_path=exe, channel="chromium", headless=True,
+            args=["--host-resolver-rules=MAP * ~NOTFOUND", f"--disable-extensions-except={extension}", f"--load-extension={extension}"])
+        ctx.set_default_timeout(10000)
+        job = dict(id=1, title="Engineer", company="Example", applied_at="", job_description="", context="", notes="",
+                   resume="", cover_letter="", documents_json="[]", url="https://www.linkedin.com/jobs/view/123/")
+        saved = {}
+
+        def route(r):
+            req = r.request
+            u = urlsplit(req.url)
+            if u.hostname == "www.linkedin.com":
+                return r.fulfill(content_type="text/html", body="""<section><h2>About the job</h2>
+                  <ul><li>Build services with a team of engineers.</li><li>Maintain reliable systems for customers.</li></ul></section>""")
+            if u.hostname != "midsentence.joncastillo.dev":
+                return r.abort()
+            if u.path == "/api/applications/1/file":
+                if req.method == "POST":
+                    msg = BytesParser().parsebytes(("Content-Type: "+req.headers["content-type"]+"\r\n\r\n").encode()+req.post_data_buffer)
+                    for part in msg.get_payload():
+                        saved[part.get_param("name", header="content-disposition")] = part.get_payload(decode=True)
+                    job.update(job_description=saved["text"].decode(), jd_file="Example.pdf", jd_chars=len(saved["text"]))
+                    return r.fulfill(json={"ok": True, "file_kept": True})
+                return r.fulfill(body=saved["file"],content_type="application/pdf",headers={"Content-Disposition":"attachment; filename=Example.pdf" if "inline" not in u.query else "inline"})
+            if u.path.startswith("/api/") and not u.path.startswith(("/api/jobs", "/api/applications", "/api/auth/me", "/api/health", "/api/tailor")):
+                return r.fulfill(status=503,json={"detail":"Unavailable in fixture"})
+            if u.path.startswith("/api/"):
+                return r.fulfill(json=dict(id=1,name="Demo",hosted=True,applications=[job],application=job,jobs=[],companies=[],
+                    active=0,read={},settings={},versions=[],entries=[],writers=[],order=[],models=[],tailored=None,master="",sections=[],scan=None))
+            file = dist / (u.path.strip("/") or "index.html")
+            if file.is_file() and file.resolve().is_relative_to(dist.resolve()):
+                return r.fulfill(path=file)
+            r.abort()
+
+        ctx.route("**/*",route)
+        page = ctx.new_page()
+        page.goto("https://midsentence.joncastillo.dev/")
+        page.locator('button[aria-label="Shortlisted"]:visible').first.click()
+        assert page.locator(".current-page").text_content().strip() == "\u2013 Shortlisted"
+        page.locator(".description-card").get_by_role("button",name="Extract job description").click()
+        page.get_by_title("Job description PDF").wait_for()
+        assert saved["file"].startswith(b"%PDF-")
+        assert "Maintain reliable systems" in job["job_description"]
+        with page.expect_download() as download:
+            page.get_by_text("Download PDF",exact=True).click()
+        assert download.value.path().read_bytes() == saved["file"]
         ctx.close()

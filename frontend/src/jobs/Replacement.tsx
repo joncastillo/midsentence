@@ -36,7 +36,7 @@ export function Replacement({job,kind,disabled,refresh}:{job:ApplicationFull;kin
   }
   return <div className="controls replacement">
     <label className="upload-button">
-      {busy?'Uploadingâ€¦':'Upload '+name}
+      {busy?'Uploading…':'Upload '+name}
       <input aria-label={'Upload '+name} type="file" className="visually-hidden" disabled={disabled||busy}
         accept=".pdf,.doc,.docx,.txt,.md" onChange={e=>{
           const file=e.target.files?.[0]
@@ -45,7 +45,7 @@ export function Replacement({job,kind,disabled,refresh}:{job:ApplicationFull;kin
         }}/>
     </label>
     {original && original.name !== 'Custom resume.docx' && <a className="button" href={originalUrl(job.id,kind,original.digest)} download>Download original {name}</a>}
-    <small className="muted">PDF, DOC, DOCX, TXT or MD Â· 4 MB max</small>
+    <small className="muted">PDF, DOC, DOCX, TXT or MD · 4 MB max</small>
     {error && <span role="alert">{error}</span>}
   </div>
 }

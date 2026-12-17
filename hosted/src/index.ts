@@ -1031,9 +1031,11 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
   }
   const given = form?.get('text')
   let text = typeof given === 'string' ? given : ''
+  const formattedPosting = kind==='job_description' && /\.pdf$/i.test(file.name) && !!text.trim()
+  if ((formattedPosting || edit) && (text.length>200000 || !text.trim())) return fail(422,'Supply up to 200,000 characters of document text.')
   if (/\.pdf$/i.test(file.name)) {
     if (!new TextDecoder().decode(bytes.slice(0, 1024)).includes('%PDF-')) return fail(422, 'That file is not a PDF.')
-    if (!edit) text = (await pdfText(bytes.slice(0)).catch(() => '')) || text
+    if (!edit && !formattedPosting) text = (await pdfText(bytes.slice(0)).catch(() => '')) || text
   }
   if (text) {
     // Prefer the parsed original. Generated files can also carry their source text.
@@ -1042,7 +1044,7 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
     const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([bytes], { type: file.type || 'application/octet-stream' }) }])
     text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '').replace(/^\s*## Metadata\b[\s\S]*?^## Contents[ \t]*\n/m, '').replace(/^### Page \d+[ \t]*\n/gm, '')
   } else return fail(422, 'Use a PDF, a Word .docx or a plain text file.')
-  if (!edit) text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, 200000)
+  if (!edit && !formattedPosting) text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, 200000)
   if (!text) return fail(422, 'No text was found in that file.')
   const stamp = new Date().toISOString()
   const stmts = [env.DB.prepare(`UPDATE midsentence_applications SET ${kind} = ?, updated_at = ? WHERE id = ? AND user_id = ?`).bind(text, stamp, id, user.id)]
@@ -1144,8 +1146,8 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
         draft:review.rejected.length ? '' : text,writer:by,reply:reply || '',review:JSON.stringify({...review,...limits})
       }))
       const winner=best && items[best.round-1]
-      const summary=best ? 'Best score '+best.score+'% Ã‚Â· '+rounds.length+' draft'+(rounds.length===1?'':'s')+
-        (best.score>=limits.target?' Ã‚Â· target reached':' Ã‚Â· below '+limits.target+'%') : 'All drafts were rejected. The previous letter is unchanged.'
+      const summary=best ? 'Best score '+best.score+'% · '+rounds.length+' draft'+(rounds.length===1?'':'s')+
+        (best.score>=limits.target?' · target reached':' · below '+limits.target+'%') : 'All drafts were rejected. The previous letter is unchanged.'
       const message=[summary,stopped].filter(Boolean).join(' ')
       if (best && best.round===rounds.length) items.pop()
       if (!await state.save(winner?.draft || '',ask,[winner?.reply,message].filter(Boolean).join('\n'),winner?.writer || 'Review',items,winner?.review)) return conflict()

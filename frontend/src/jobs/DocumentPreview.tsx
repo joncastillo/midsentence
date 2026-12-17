@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { jobDescriptionPdf, resumeDocx } from './documents'
 import { jobsApi, type ApplicationFull } from './jobsApi'
@@ -55,7 +54,6 @@ function readPosting(job: ApplicationFull): Promise<string> {
   const link = new URL(job.url)
   if (link.protocol !== 'https:' || link.username || link.password) throw Error('A secure job posting link is required.')
   if (!['www.linkedin.com','www.seek.com.au','www.glassdoor.com.au'].includes(link.hostname)) {
-    window.open(link.href, '_blank', 'noopener,noreferrer')
     return jobsApi.extractDescription(job.id).then(result=>result.description)
   }
   return new Promise((resolve,reject)=>{
@@ -67,31 +65,50 @@ function readPosting(job: ApplicationFull): Promise<string> {
       if (text) resolve(text)
       else reject(Error('Chrome could not find this job description. Check that the posting is still available and sign in to the job site, then retry.'))
     }
-    const timer = window.setTimeout(finish,60000)
+    const timer = window.setTimeout(finish,95000)
     document.addEventListener(id,finish)
     if (document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:link.href})}))) {
       clearTimeout(timer)
       document.removeEventListener(id,finish)
-      window.open(link.href, '_blank', 'noopener,noreferrer')
-      reject(Error('In Chrome, open chrome://extensions and reload MidSentence Jobs (1.3 or later). If missing, enable Developer mode and load the chrome-jobs folder. Refresh MidSentence and retry.'))
+      reject(Error('In Chrome, open chrome://extensions and reload MidSentence Jobs (1.4 or later). If missing, enable Developer mode and load the chrome-jobs folder. Refresh MidSentence and retry.'))
     }
   })
 }
 
-export function DescriptionCard({job,save,target,showDescription}:{target:HTMLElement|null;showDescription:()=>void;job:ApplicationFull;save:(text:string)=>void}) {
+export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>Promise<void>}) {
   const [text,setText]=useState(job.job_description)
   const [generated,setGenerated]=useState('')
   const [error,setError]=useState('')
   const [extracting,setExtracting]=useState(false)
   const [review,setReview]=useState(false)
   const [extractError,setExtractError]=useState('')
+  const editor=useRef<HTMLTextAreaElement>(null)
+  useEffect(()=>{
+    if (review && !extracting) editor.current?.focus()
+  },[review,extracting])
+  const [saving,setSaving]=useState(false)
+  const save = async (value:string) => {
+    if (job.jd_file && !window.confirm('Replace the saved job description file with a formatted PDF?')) return
+    setSaving(true)
+    setExtractError('')
+    try {
+      const pdf=await jobDescriptionPdf(value,job.title,job.company,job.url)
+      const name=(job.company+' - '+job.title).replace(/[\\/:*?"<>|]/g,' ').slice(0,150)+' - Job description.pdf'
+      await jobsApi.upload(job.id,'job_description',new File([pdf],name,{type:'application/pdf'}),value)
+      await refresh()
+      setReview(false)
+    } catch(e) { setExtractError((e as Error).message) }
+    finally { setSaving(false) }
+  }
   const extract = async () => {
     if (text !== job.job_description && !window.confirm('Replace the unsaved edits with text from the posting?')) return
     setExtracting(true)
     setExtractError('')
     try {
-      setText(await readPosting(job))
+      const value=await readPosting(job)
+      setText(value)
       setReview(true)
+      if (!job.job_description.trim() && !job.jd_file) await save(value)
     } catch (e) { setExtractError((e as Error).message) }
     finally { setExtracting(false) }
   }
@@ -108,28 +125,29 @@ export function DescriptionCard({job,save,target,showDescription}:{target:HTMLEl
   const src=original?jobsApi.fileUrl(job.id,'job_description',true)+'&v='+encodeURIComponent(job.updated_at):generated
   return <section className="description-card">
     <div className="controls"><strong>Job description</strong>
-      {target && createPortal(<button className="primary ms:max-w-full ms:whitespace-normal"
-        disabled={extracting} onClick={()=>{
-          showDescription()
+      <button className="primary ms:max-w-full ms:whitespace-normal"
+        disabled={extracting || saving} onClick={()=>{
           if (url) void extract()
           else setExtractError('This job has no posting link. Paste the description below or upload a file.')
-        }}>{extracting?'Reading posting...':'Extract job description'}</button>,target)}
+        }}>{extracting?'Reading posting...':'Extract job description'}</button>
       {src && <>
         <a href={src} target="_blank" rel="noopener noreferrer">Open PDF</a>
-        <a className="button" href={original?jobsApi.fileUrl(job.id,'job_description'):src} download={original?true:company+' - '+title+' - Job description.pdf'}>Download PDF</a>
+        <a className="button" href={original?jobsApi.fileUrl(job.id,'job_description'):src} download={original?undefined:company+' - '+title+' - Job description.pdf'}>Download PDF</a>
       </>}
     </div>
     {!url && !extractError && <small>No posting link is available. Paste or upload the description below.</small>}
-    {extracting && <p role="status">Reading the posting. Keep the job tab open, then return here to review the text.</p>}
+    {saving && <p role="status">Saving formatted PDF...</p>}
+    {extracting && !saving && <p role="status">Reading the posting. Keep the job tab open, then return here to review the text.</p>}
     {extractError && <p className="error" role="alert">{extractError}</p>}
-    {review && <p role="status">{text===description?'The posting matches the saved description.':'Review the extracted text before saving.'}</p>}
-    {review ? null : src ? <iframe title="Job description PDF"  src={src+'#view=FitH&navpanes=0'}/> : description && <p role="status">{error||'Preparing PDF...'}</p>}
+    {review && !saving && <p role="status">{text===description?'The posting matches the saved description.':'Description extracted. Review the text and save it as a formatted PDF.'}</p>}
+    {review || extracting || extractError ? null : src ? <iframe title="Job description PDF"  src={src+'#view=FitH&navpanes=0'}/> : description && <p role="status">{error||'Preparing PDF...'}</p>}
+    {review && <button className="primary" disabled={extracting || saving || !text.trim() || (text===description && !!original)} onClick={()=>save(text)}>Save as formatted PDF</button>}
     <details open={review || !description || !!error || !!extractError}>
       <summary>{description?'View or edit saved description':'Add job description'}</summary>
-      {original && <small>Edits update the text used by AI. The original PDF stays unchanged.</small>}
-      <textarea disabled={extracting} aria-label="Job description" rows={review?16:9} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the full job posting here."/>
-      <button disabled={extracting || text===description} onClick={()=>save(text)}>Save description</button>
-      {review && <button disabled={extracting} onClick={()=>{ setText(description); setReview(false) }}>Cancel</button>}
+      {original && <small>Saving updates the text used by AI and replaces the PDF after confirmation.</small>}
+      <textarea ref={editor} disabled={extracting || saving} aria-label="Job description" rows={review?16:9} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the full job posting here."/>
+      {!review && <button disabled={extracting || saving || !text.trim() || (text===description && !!original)} onClick={()=>save(text)}>Save as formatted PDF</button>}
+      {review && <button disabled={extracting || saving} onClick={()=>{ setText(description); setReview(false) }}>Cancel</button>}
     </details>
   </section>
 }

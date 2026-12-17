@@ -34,7 +34,7 @@ export function ApplicationFill({ job }: { job: ApplicationFull }) {
   const href=applicationLink(url)
   async function prepare() {
     setFailed(false)
-    setStatus('Preparing the applicationâ€¦')
+    setStatus('Preparing the application…')
     setBusy(true)
     try {
       if (!/^https:\/\//i.test(url.trim())) throw new Error('Enter an HTTPS application link.')
@@ -65,7 +65,7 @@ export function ApplicationFill({ job }: { job: ApplicationFull }) {
         const timer = setTimeout(done, 5000)
         document.addEventListener(id, done)
         document.dispatchEvent(new CustomEvent('ms-prepare', { detail: JSON.stringify({
-          id, url:href, fields, files, role: job.company + ' Â· ' + job.title
+          id, url:href, fields, files, role: job.company + ' · ' + job.title
         }) }))
       })
       setFailed(!ok)
@@ -93,12 +93,12 @@ export function ApplicationFill({ job }: { job: ApplicationFull }) {
           }
           e.preventDefault()
           void prepare()
-        }}>{busy?'Preparing applicationâ€¦':'Open employer website'}</a>
+        }}>{busy?'Preparing application…':'Open employer website'}</a>
         : <button disabled>Open employer website</button>}
     </div>
-    {!href && <p role="alert">Paste the employerâ€™s full application link starting with https:// to open the website.</p>}
+    {!href && <p role="alert">Paste the employer’s full application link starting with https:// to open the website.</p>}
     <p role="status">{status}</p>
-    {failed && href && <a href={href} target="_blank" rel="noopener noreferrer">Open website without autofill â†—</a>}
+    {failed && href && <a href={href} target="_blank" rel="noopener noreferrer">Open website without autofill ↗</a>}
     {(!ready || failed) && <p className="notice">Autofill is unavailable. The link still opens for manual entry. In this Chrome profile, open <code>chrome://extensions</code>, reload <strong>MidSentence Jobs</strong> (1.2 or later), then refresh this page. If missing, enable Developer mode and load the <code>chrome-jobs</code> folder.</p>}
   </section>
 }

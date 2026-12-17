@@ -577,7 +577,6 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
   const a = shown.find(a => a.id === selected) ?? shown[0]
   const openId = a?.id ?? null
   const [uploads,setUploads]=useState({resume:0,cover_letter:0})
-  const [extractTarget,setExtractTarget] = useState<HTMLSpanElement | null>(null)
   const [area,setArea] = useState('Job Description')
   const [full, setFull] = useState<ApplicationFull | null>(null)
   const [ask, setAsk] = useState('')
@@ -641,7 +640,6 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
               {a.context_chars ? <span className="job-tag">Research added</span> : <span className="job-tag warn">No research yet</span>}
             </div>
           <div className="job-side">
-            <span ref={setExtractTarget} className="ms:contents" />
             {full?.id !== a.id && <button disabled>Loading job details...</button>}
             {!a.applied_at ? <button disabled={busy} onClick={() => void run(async () => { setApps((await jobsApi.setApplication(a.id, { markApplied: true })).applications) })}>I've applied</button> : <select value={a.status} onChange={(e) => void run(async () => setApps((await jobsApi.setApplication(a.id, { status: e.target.value })).applications))} aria-label="Where it is">
               {APP_STATUS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
@@ -661,10 +659,10 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                     <button key={section} aria-pressed={area === section} onClick={()=>setArea(section)}>{section}</button>)}
                 </nav>
                 <div hidden={area !== 'Job Description'}>
-                <DescriptionCard target={extractTarget} showDescription={()=>setArea('Job Description')} key={full.job_description+full.jd_file} job={full} save={text=>void run(async()=>{
-                  setApps((await jobsApi.setApplication(a.id,{job_description:text})).applications)
+                <DescriptionCard key={full.job_description+full.jd_file+full.id} job={full} refresh={async()=>{
                   await reload(a.id)
-                })}/>
+                  setApps((await jobsApi.applications()).applications)
+                }}/>
                 <label className="upload-button">Upload job description<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" disabled={busy} onChange={e=>{
                   const file=e.target.files?.[0]
                   e.target.value=''

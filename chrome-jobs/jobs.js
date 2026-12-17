@@ -42,37 +42,28 @@ function extract(host, detail) {
   return null
 }
 
-async function read({ url, detail }, foreground = false) {
+async function read({ url, detail }) {
   const target = new URL(url)
   const pattern = paths[target.hostname]?.[Number(detail)]
   if (target.protocol !== 'https:' || target.username || target.password || target.port || !pattern?.test(target.pathname)) return { error: true }
-  const tab = await chrome.tabs.create({ url: 'about:blank', active: foreground })
+  const tab = await chrome.tabs.create({ url: 'about:blank', active: false })
   try {
     await new Promise(resolve => setTimeout(resolve, 150))
     await chrome.tabs.update(tab.id, { url })
-    for (let attempt = 0; attempt < (foreground ? 100 : 35); attempt++) {
+    for (let attempt = 0; attempt < 35; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 500))
       const current = await chrome.tabs.get(tab.id)
       if (current.status !== 'complete') continue
-      if (foreground) {
-        if (!current.url) continue
-        const actual = new URL(current.url)
-        if (actual.origin !== target.origin || !pattern.test(actual.pathname)) continue
-        const identity = u => u.hostname.includes('glassdoor') ? u.searchParams.get('jl') || u.searchParams.get('jobListingId')
-          : u.pathname.match(/(\d+)\/?$/)?.[1] || u.pathname
-        if (identity(actual) !== identity(target)) break
-      }
       if (!current.url || new URL(current.url).origin !== target.origin || !pattern.test(new URL(current.url).pathname)) break
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId: tab.id }, func: extract, args: [target.hostname, detail]
       })
-      if (foreground && (frame.result?.description?.length ?? 0) < 80) continue
       if (frame.result) return frame.result
     }
     return { error: true }
   } finally {
     const current = await chrome.tabs.get(tab.id).catch(() => null)
-    if (!foreground && current && !current.active && !current.pendingUrl && current.url === url) await chrome.tabs.remove(tab.id)
+    if (current && !current.active && !current.pendingUrl && current.url === url) await chrome.tabs.remove(tab.id)
   }
 }
 
@@ -102,9 +93,73 @@ chrome.alarms.onAlarm.addListener(({name}) => {
   if (name.startsWith('form-')) chrome.storage.session.remove(name)
 })
 
-// A member explicitly requested a posting. Leave the tab open for comparison.
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (typeof message.posting !== 'string' || sender.origin !== 'https://midsentence.joncastillo.dev' || sender.frameId !== 0) return
-  read({url:message.posting,detail:true},true).then(respond,()=>respond({error:true}))
+// Runs in the posting tab. Restrict extraction to the selected vacancy, never the entire page.
+function postingText(expected) {
+  const target = new URL(expected)
+  const identity = u => u.hostname.includes('glassdoor') ? u.searchParams.get('jl') || u.searchParams.get('jobListingId')
+    : u.pathname.match(/(\d+)\/?$/)?.[1] || u.searchParams.get('currentJobId') || u.pathname
+  if (location.origin !== target.origin || identity(new URL(location.href)) !== identity(target)) return ''
+  const render = node => {
+    const copy = node.cloneNode(true)
+    copy.querySelectorAll('button,script,style,nav,svg,[hidden]').forEach(n=>n.remove())
+    copy.querySelectorAll('li').forEach(n=>n.prepend('• '))
+    copy.querySelectorAll('br,p,div,li,h1,h2,h3,h4,h5,h6,section').forEach(n=>n.after('\n'))
+    return copy.textContent.replace(/[ \t]+/g,' ').replace(/ *\n\s*/g,'\n').trim()
+  }
+  const selectors = ['[data-automation="jobAdDetails"]','#job-details','.jobs-description__content',
+    '.jobs-box__html-content','.description__text .show-more-less-html__markup',
+    '[data-test="jobDescriptionContent"]','[class*="JobDetails_jobDescription"]','[itemprop="description"]',
+    '[data-testid="expandable-text-box"]','.show-more-less-html__markup']
+  for (const selector of selectors) {
+    for (const node of document.querySelectorAll(selector)) {
+      const value = render(node)
+      if (value.length >= 80) return value.slice(0,200000)
+    }
+  }
+  const heading = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading]')].find(n=>/^(about the job|job description|about the role)$/i.test(n.innerText.trim()))
+  if (heading) {
+    const section = heading.closest('section') || heading.parentElement
+    const value = render(section)
+    if (value.length>=80 && value.length<=200000) return value
+  }
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const data = JSON.parse(script.textContent)
+      for (const item of [data].flat().flatMap(o=>o?.['@graph'] || [o])) {
+        if (![item?.['@type']].flat().includes('JobPosting') || typeof item.description!=='string') continue
+        const template = document.createElement('template')
+        template.innerHTML = item.description
+        const value = render(template.content)
+        if (value.length>=80) return value.slice(0,200000)
+      }
+    } catch { /* The site may still be preparing its structured data. */ }
+  }
+  return ''
+}
+
+async function readPosting(url, source) {
+  const target = new URL(url)
+  if (target.protocol!=='https:' || target.username || target.password || target.port ||
+      !paths[target.hostname]?.[1].test(target.pathname)) return {error:true}
+  const tab = await chrome.tabs.create({url:target.href,active:true,openerTabId:source.id,windowId:source.windowId})
+  let previous=''
+  for (let attempt=0;attempt<120;attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,500))
+    const current = await chrome.tabs.get(tab.id)
+    if (!current.url || new URL(current.url).origin!==target.origin) continue
+    const frames = await chrome.scripting.executeScript({target:{tabId:tab.id},func:postingText,args:[target.href]}).catch(()=>[])
+    const description=frames[0]?.result
+    if (description && description===previous) {
+      if (current.active) await chrome.tabs.update(source.id,{active:true}).catch(()=>{})
+      return {description}
+    }
+    previous=description
+  }
+  return {error:true}
+}
+
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+  if (typeof message.posting!=='string' || sender.origin!=='https://midsentence.joncastillo.dev' || sender.frameId!==0 || !sender.tab) return
+  readPosting(message.posting,sender.tab).then(respond,()=>respond({error:true}))
   return true
 })

@@ -309,8 +309,11 @@ export async function jobDescriptionPdf(text: string, title: string, company: st
   }
   y+=3
   for (const line of text.trim().split(/\r\n?|\n/)) {
-    const heading=line.length<85 && /^(#{1,4} |[A-Z][A-Z &/]{4,}$|[^•-].+:$|about (us|the role)$|responsibilities$|requirements$|qualifications$|benefits$)/.test(line)
-    paragraph(line,heading?12:11,heading,heading?'#006D68':'#203547')
+    const value=line.trim()
+    const heading=value.length<85 && (/^(#{1,4} |[A-Z][A-Z &/]{4,}$|[^\u2022-].+:$)/.test(value) ||
+      /^(about (us|the role|the job|you|the company)|key responsibilities|responsibilities|requirements|qualifications|benefits|what we offer|how to apply|skills and experience)$/i.test(value))
+    if (heading) y+=2
+    paragraph(value.replace(/^#{1,4} /,'').replace(/^[-*] /,'\u2022 '),heading?12:11,heading,heading?'#006D68':'#203547')
   }
   return pdf.output('blob')
 }
