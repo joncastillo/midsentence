@@ -17,9 +17,18 @@ document.addEventListener('ms-read-posting', async event => {
   try {
     if (!chrome.runtime.id) return
     event.preventDefault()
-    const result = await chrome.runtime.sendMessage({posting:url})
+    const result = await chrome.runtime.sendMessage({posting:url,key:id})
+    if(result?.error) document.dispatchEvent(new CustomEvent(id+'-status',{detail:result.error}))
     document.dispatchEvent(new CustomEvent(id,{detail:result?.description || ''}))
   } catch {
     document.dispatchEvent(new CustomEvent(id,{detail:''}))
   }
+})
+
+chrome.runtime.onMessage.addListener(({progress,key})=>{
+  if(progress && /^ms-posting-[a-f0-9-]{36}$/.test(key))
+    document.dispatchEvent(new CustomEvent(key+'-status',{detail:progress}))
+})
+document.addEventListener('ms-cancel-posting',event=>{
+  chrome.runtime.sendMessage({cancelPosting:true,key:event.detail}).catch(()=>{})
 })

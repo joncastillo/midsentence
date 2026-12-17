@@ -98,7 +98,8 @@ function postingText(expected) {
   const target = new URL(expected)
   const identity = u => u.hostname.includes('glassdoor') ? u.searchParams.get('jl') || u.searchParams.get('jobListingId')
     : u.pathname.match(/(\d+)\/?$/)?.[1] || u.searchParams.get('currentJobId') || u.pathname
-  if (location.origin !== target.origin || identity(new URL(location.href)) !== identity(target)) return ''
+  if (document.querySelector('input[type=password]') || /\/(login|authwall|checkpoint|signin)(\/|$)/i.test(location.pathname)) return {error:'signin'}
+  if (location.origin !== target.origin || identity(new URL(location.href)) !== identity(target)) return {error:'redirect'}
   const render = node => {
     const copy = node.cloneNode(true)
     copy.querySelectorAll('button,script,style,nav,svg,[hidden]').forEach(n=>n.remove())
@@ -109,18 +110,24 @@ function postingText(expected) {
   const selectors = ['[data-automation="jobAdDetails"]','#job-details','.jobs-description__content',
     '.jobs-box__html-content','.description__text .show-more-less-html__markup',
     '[data-test="jobDescriptionContent"]','[class*="JobDetails_jobDescription"]','[itemprop="description"]',
-    '[data-testid="expandable-text-box"]','.show-more-less-html__markup']
+    '[data-testid="expandable-text-box"]','.show-more-less-html__markup','[data-testid="job-details"]',
+    '[data-view-name="job-details-description"]','[data-automation="jobAdDescription"]']
   for (const selector of selectors) {
     for (const node of document.querySelectorAll(selector)) {
       const value = render(node)
       if (value.length >= 80) return value.slice(0,200000)
     }
   }
-  const heading = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading]')].find(n=>/^(about the job|job description|about the role)$/i.test(n.innerText.trim()))
+  // Some LinkedIn layouts render the heading as plain text rather than an h2.
+  const heading = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading],p,strong,span')].find(n=>
+    n.childElementCount<3 && /^(about the job|job description|about the role)$/i.test(n.textContent.trim()))
   if (heading) {
-    const section = heading.closest('section') || heading.parentElement
-    const value = render(section)
-    if (value.length>=80 && value.length<=200000) return value
+    let section=heading.parentElement
+    for(let level=0;level<5 && section && !section.matches('body,main,html,[role=main]');level++,section=section.parentElement) {
+      if (section.querySelector('form,nav,[role=navigation]')) break
+      const value=render(section)
+      if (value.length>=80 && value.length<=200000) return value
+    }
   }
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
@@ -137,29 +144,49 @@ function postingText(expected) {
   return ''
 }
 
-async function readPosting(url, source) {
+const pendingReads = new Map()
+async function readPosting(url, source, key, signal) {
   const target = new URL(url)
   if (target.protocol!=='https:' || target.username || target.password || target.port ||
-      !paths[target.hostname]?.[1].test(target.pathname)) return {error:true}
+      !paths[target.hostname]?.[1].test(target.pathname)) return {error:'link'}
   const tab = await chrome.tabs.create({url:target.href,active:true,openerTabId:source.id,windowId:source.windowId})
-  let previous=''
-  for (let attempt=0;attempt<120;attempt++) {
-    await new Promise(resolve=>setTimeout(resolve,500))
-    const current = await chrome.tabs.get(tab.id)
-    if (!current.url || new URL(current.url).origin!==target.origin) continue
-    const frames = await chrome.scripting.executeScript({target:{tabId:tab.id},func:postingText,args:[target.href]}).catch(()=>[])
-    const description=frames[0]?.result
-    if (description && description===previous) {
-      if (current.active) await chrome.tabs.update(source.id,{active:true}).catch(()=>{})
-      return {description}
-    }
-    previous=description
+  const deadline=Date.now()+10000
+  let previous='', reason='loading', reported=''
+  const finish=async result=>{
+    const current=await chrome.tabs.get(tab.id).catch(()=>null)
+    if (current?.active && !signal.aborted && result.error!=='signin')
+      await chrome.tabs.update(source.id,{active:true}).catch(()=>{})
+    return result
   }
-  return {error:true}
+  while (!signal.aborted && Date.now()<deadline) {
+    await new Promise(resolve=>setTimeout(resolve,350))
+    if(signal.aborted) break
+    const current=await chrome.tabs.get(tab.id).catch(()=>null)
+    if(!current) return {error:'closed'}
+    if (!current.url || current.url==='about:blank') { reason='access'; continue }
+    if(new URL(current.url).origin!==target.origin) { reason='redirect'; continue }
+    const frames=await chrome.scripting.executeScript({target:{tabId:tab.id},func:postingText,args:[target.href]}).catch(()=>[])
+    const value=frames[0]?.result
+    if (typeof value==='string' && value && value===previous) return finish({description:value})
+    previous=typeof value==='string'?value:''
+    reason=value?.error || (value===undefined?'access':previous?'checking':'missing')
+    if(reason==='signin') return {error:reason}
+    if(reason!==reported) {
+      reported=reason
+      chrome.tabs.sendMessage(source.id,{progress:reason,key}).catch(()=>{})
+    }
+  }
+  return finish({error:reason})
 }
 
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
-  if (typeof message.posting!=='string' || sender.origin!=='https://midsentence.joncastillo.dev' || sender.frameId!==0 || !sender.tab) return
-  readPosting(message.posting,sender.tab).then(respond,()=>respond({error:true}))
+  if (sender.origin!=='https://midsentence.joncastillo.dev' || sender.frameId!==0 || !sender.tab) return
+  const key=sender.tab.id+':'+message.key
+  if(message.cancelPosting){pendingReads.get(key)?.abort();return}
+  if(typeof message.posting!=='string') return
+  const controller=new AbortController()
+  pendingReads.set(key,controller)
+  readPosting(message.posting,sender.tab,message.key,controller.signal).then(respond,()=>respond({error:'access'}))
+    .finally(()=>pendingReads.delete(key))
   return true
 })

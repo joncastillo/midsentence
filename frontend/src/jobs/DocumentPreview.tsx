@@ -50,27 +50,53 @@ export function ResumeDocument({text,file,url}:{text:string;file?:string;url?:st
   </div>
 }
 
-function readPosting(job: ApplicationFull): Promise<string> {
-  const link = new URL(job.url)
-  if (link.protocol !== 'https:' || link.username || link.password) throw Error('A secure job posting link is required.')
-  if (!['www.linkedin.com','www.seek.com.au','www.glassdoor.com.au'].includes(link.hostname)) {
-    return jobsApi.extractDescription(job.id).then(result=>result.description)
-  }
+function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:string)=>void):Promise<string> {
+  const link=new URL(job.url)
+  if(link.protocol!=='https:' || link.username || link.password) throw Error('A secure job posting link is required.')
+  const board=['www.linkedin.com','www.seek.com.au','www.glassdoor.com.au'].includes(link.hostname)
   return new Promise((resolve,reject)=>{
-    const id = 'ms-posting-'+crypto.randomUUID()
-    const finish = (event?:Event) => {
-      clearTimeout(timer)
-      document.removeEventListener(id,finish)
-      const text = (event as CustomEvent<string> | undefined)?.detail
-      if (text) resolve(text)
-      else reject(Error('Chrome could not find this job description. Check that the posting is still available and sign in to the job site, then retry.'))
+    const id='ms-posting-'+crypto.randomUUID()
+    let reason=''
+    const status=(event:Event)=>{
+      reason=(event as CustomEvent<string>).detail
+      progress(reason==='checking'?'Checking the extracted text...':'Looking for the description in Chrome...')
     }
-    const timer = window.setTimeout(finish,95000)
-    document.addEventListener(id,finish)
-    if (document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:link.href})}))) {
+    const cleanup=()=>{
       clearTimeout(timer)
       document.removeEventListener(id,finish)
-      reject(Error('In Chrome, open chrome://extensions and reload MidSentence Jobs (1.4 or later). If missing, enable Developer mode and load the chrome-jobs folder. Refresh MidSentence and retry.'))
+      document.removeEventListener(id+'-status',status)
+      signal.removeEventListener('abort',cancel)
+    }
+    const cancel=()=>{
+      cleanup()
+      document.dispatchEvent(new CustomEvent('ms-cancel-posting',{detail:id}))
+      reject(Error(signal.aborted?'Extraction cancelled.':'No response within 15 seconds. Reload MidSentence Jobs 1.5 in chrome://extensions and refresh MidSentence.'))
+    }
+    const finish=(event:Event)=>{
+      cleanup()
+      const text=(event as CustomEvent<string>).detail
+      if (text) return resolve(text)
+      const errors:Record<string,string>={
+        signin:'The job site requires sign-in. Sign in on the posting tab, then retry.',
+        closed:'The posting tab closed before extraction finished. Retry and leave it open.',
+        redirect:'The link opened a different page. Check that this job is still available.',
+        access:'Chrome could not read the tab. Check MidSentence Jobs site access for '+link.hostname+'.',
+        link:'This link does not point to a supported job posting.',
+      }
+      reject(Error(errors[reason] || 'No description found. Expand the posting, copy its description into the field below and save it as a PDF.'))
+    }
+    const timer=window.setTimeout(cancel,15000)
+    signal.addEventListener('abort',cancel,{once:true})
+    if(!board) {
+      progress('Reading the public posting...')
+      jobsApi.extractDescription(job.id).then(result=>resolve(result.description),reject).finally(cleanup)
+      return
+    }
+    document.addEventListener(id,finish)
+    document.addEventListener(id+'-status',status)
+    if(document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:link.href})}))) {
+      cleanup()
+      reject(Error('Open chrome://extensions, reload MidSentence Jobs 1.5 or later, then refresh MidSentence.'))
     }
   })
 }
@@ -80,6 +106,16 @@ export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>P
   const [generated,setGenerated]=useState('')
   const [error,setError]=useState('')
   const [extracting,setExtracting]=useState(false)
+  const [progress,setProgress]=useState('')
+  const [elapsed,setElapsed]=useState(0)
+  const pending=useRef<AbortController|null>(null)
+  useEffect(()=>()=>pending.current?.abort(),[])
+  useEffect(()=>{
+    if(!extracting)return
+    const started=Date.now()
+    const timer=window.setInterval(()=>setElapsed(Math.floor((Date.now()-started)/1000)),1000)
+    return ()=>window.clearInterval(timer)
+  },[extracting])
   const [review,setReview]=useState(false)
   const [extractError,setExtractError]=useState('')
   const editor=useRef<HTMLTextAreaElement>(null)
@@ -102,15 +138,19 @@ export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>P
   }
   const extract = async () => {
     if (text !== job.job_description && !window.confirm('Replace the unsaved edits with text from the posting?')) return
+    const controller=new AbortController()
+    pending.current=controller
+    setElapsed(0)
+    setProgress('Opening the posting in Chrome...')
     setExtracting(true)
     setExtractError('')
     try {
-      const value=await readPosting(job)
+      const value=await readPosting(job,controller.signal,setProgress)
       setText(value)
       setReview(true)
       if (!job.job_description.trim() && !job.jd_file) await save(value)
     } catch (e) { setExtractError((e as Error).message) }
-    finally { setExtracting(false) }
+    finally { pending.current=null; setExtracting(false) }
   }
   const original=job.jd_file?.toLowerCase().endsWith('.pdf')
   const {job_description:description,title,company,url}=job
@@ -137,7 +177,10 @@ export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>P
     </div>
     {!url && !extractError && <small>No posting link is available. Paste or upload the description below.</small>}
     {saving && <p role="status">Saving formatted PDF...</p>}
-    {extracting && !saving && <p role="status">Reading the posting. Keep the job tab open, then return here to review the text.</p>}
+    {extracting && !saving && <div className="controls">
+      <span role="status">{progress} {elapsed}s / 15s</span>
+      <button onClick={()=>pending.current?.abort()}>Cancel extraction</button>
+    </div>}
     {extractError && <p className="error" role="alert">{extractError}</p>}
     {review && !saving && <p role="status">{text===description?'The posting matches the saved description.':'Description extracted. Review the text and save it as a formatted PDF.'}</p>}
     {review || extracting || extractError ? null : src ? <iframe title="Job description PDF"  src={src+'#view=FitH&navpanes=0'}/> : description && <p role="status">{error||'Preparing PDF...'}</p>}

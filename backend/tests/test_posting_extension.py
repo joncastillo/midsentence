@@ -22,9 +22,14 @@ def test_read_posting(tmp_path):
                 return route.fulfill(content_type="text/html", body="""<button onclick="read()">Extract</button>
                 <script>function read() {
                   const id='ms-posting-'+crypto.randomUUID()
+                  document.addEventListener(id+'-status',e=>window.reason=e.detail)
                   document.addEventListener(id,e=>window.result=e.detail,{once:true})
                   document.dispatchEvent(new CustomEvent('ms-read-posting',{cancelable:true,detail:JSON.stringify({id,url:window.url})}))
                 }</script>""")
+            if route.request.url.endswith('/999'):
+                return route.fulfill(content_type='text/html',body='<input type="password">')
+            if route.request.url.endswith('/888'):
+                return route.fulfill(content_type='text/html',body='<section>Unavailable</section>')
             selector = 'id="job-details"' if 'linkedin.com' in route.request.url else 'data-automation="jobAdDetails"'
             route.fulfill(content_type="text/html", body=f"""<div>Unrelated site navigation</div><section {selector}></section>
               <script>setTimeout(()=>document.querySelector('section').textContent='Build systems. '.repeat(10),650)</script>""")
@@ -39,6 +44,14 @@ def test_read_posting(tmp_path):
             page.wait_for_function("window.result !== undefined")
             assert page.evaluate("window.result") == ("Build systems. " * 10).strip()
             assert opened.value.url == url and not opened.value.is_closed()
+            page.bring_to_front()
+        for suffix, reason in [('999', 'signin'), ('888', 'missing')]:
+            page.goto("https://midsentence.joncastillo.dev/")
+            page.evaluate("url=>window.url=url", "https://www.linkedin.com/jobs/view/"+suffix)
+            page.get_by_role("button").click()
+            page.wait_for_function("window.result !== undefined",timeout=14000)
+            assert page.evaluate("window.result") == ""
+            assert page.evaluate("window.reason") == reason
             page.bring_to_front()
         ctx.close()
 
@@ -70,7 +83,7 @@ def test_shortlist_pdf(tmp_path):
             req = r.request
             u = urlsplit(req.url)
             if u.hostname == "www.linkedin.com":
-                return r.fulfill(content_type="text/html", body="""<section><h2>About the job</h2>
+                return r.fulfill(content_type="text/html", body="""<section><div><p>About the job</p></div>
                   <ul><li>Build services with a team of engineers.</li><li>Maintain reliable systems for customers.</li></ul></section>""")
             if u.hostname != "midsentence.joncastillo.dev":
                 return r.abort()
