@@ -11,7 +11,7 @@ const duration=/\b(\d{2,3})(?:\s*[-–]\s*(\d{2,3}))?\s*(?:min(?:ute)?s?|m)\b/i
 export function offers(research:string):Offer[]{
   const out:Offer[]=[]
   const text=research.replace(/\r+\n/g,'\n').replace(/\r/g,'\n').replace(/[“”]/g,'"')
-  const lines=text.split('\n').map(x=>x.replace(/[*_#]/g,'').trim()).filter(Boolean)
+  const lines=text.split('\n').map(x=>x.replace(/[*_#]/g,'').trim()).filter(x=>x && !/^(?:[->]\s*)?@question\s*\|/i.test(x))
   for(const kind of ['coding','design'] as const){
     let section=true
     for(let i=0;i<lines.length;i++){

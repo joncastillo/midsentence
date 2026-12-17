@@ -170,6 +170,23 @@ export async function researchPdf(text: string, title: string): Promise<Blob> {
       y+=lines.length*6+5
       continue
     }
+    // A question candidates report (config/interview-research.txt): the question, then where it was asked and its source
+    if (/^(?:[-*>]\s*)?@question\s*\|/i.test(s)) {
+      const [kind = '', question = '', where = '', ...source] = s.split('|').slice(1).map(x=>x.trim())
+      const url=/https?:\/\/\S+/.exec(source.join(' '))?.[0]
+      if (question) {
+        font(12.5)
+        const lines=wrap(question,168)
+        font(9)
+        const label=wrap([kind,where,url && new URL(url).hostname.replace(/^www\./,'')].filter(Boolean).join('  /  '),168)
+        if(lines.length<24) room(lines.length*6.15+label.length*4.4+4)
+        d.setFillColor(coral).circle(19,y+2.9,1.25,'F')
+        for(const l of lines){ room(6.15); font(12.5).text(l,24,y+4.1); y+=6.15 }
+        for(const l of label){ room(4.4); font(9,false,sea); if(url) d.textWithLink(l,24,y+3.3,{url}); else d.text(l,24,y+3.3); y+=4.4 }
+        y+=3
+        continue
+      }
+    }
     if (/^@stage\s*\|/i.test(s)) {
       const [name, duration, ...body]=s.split('|').slice(1).map(x=>x.trim())
       if (name && duration && body.length && s.length<480) {

@@ -142,11 +142,55 @@ def test_interview_report_uses_only_role_and_company(monkeypatch):
 
     payload = dict(company="Example", title="Engineer", model="codex", resume="private")
     def search(instructions, prompt):
-        assert all(term in instructions for term in ("Glassdoor Interviews", "Glassdoor Community", "Fishbowl", "LinkedIn", "Reddit"))
-        assert json.loads(prompt) == {"company": "Example", "title": "Engineer"}
-        return "No public matches."
+        sent = json.loads(prompt)
+        sites = sent.pop("sources", "")
+        assert sent == {"company": "Example", "title": "Engineer"}
+        if not sites:
+            assert all(term in instructions for term in ("Glassdoor Interviews", "Glassdoor Community", "Fishbowl", "LinkedIn", "Reddit"))
+            return "No public matches."
+        return "@coverage | Glassdoor | blocked"
 
     result = finder.interview(payload, search, lambda _: None, None)
-    assert result == {"text": "No public matches.", "by": "codex"}
-    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, rules: search(rules, prompt))
+    assert result["text"].startswith("No public matches.") and "- Glassdoor : blocked" in result["text"] and result["by"] == "codex"
+    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s, rules: search(rules, prompt))
     assert finder.interview(dict(payload, model="opus"), None, lambda _: None, None)["by"] == "opus"
+
+
+def test_every_reported_question_reaches_the_report():
+    """The question searches run beside the briefing; code, not a model, puts every question in (user, 2026-12-18)."""
+    import json
+    from midsentence.jobsearch import finder
+
+    g, r = "https://glassdoor.com/i/1", "https://reddit.com/r/2"
+    def search(_rules, prompt):
+        sites = json.loads(prompt).get("sources", "")
+        if not sites:
+            return ("# Format\nTwo rounds.\n# Reported questions\n"
+                    f"@question | behavioural | Tell me about a conflict you resolved. | Engineer, onsite, 2025 | {g}\nRumours differ.\n# Offers, rejections and feedback\nNone.")
+        if "Glassdoor" in sites:
+            return (f"@question | behavioral | Tell me about a conflict you resolved | Engineer | {g}\n"
+                    f"- @question | coding | Reverse a linked list in groups of k | OA, 2024 | {g}\n@question | technical | No source here | x | none\n@coverage | Glassdoor | read")
+        raise TimeoutError("too long")
+
+    text = finder.interview(dict(company="A", title="B", model="codex"), search, lambda _: None, None)["text"]
+    lines = [line for line in text.splitlines() if line.startswith("@question")]
+    assert len(lines) == 2 and "2 questions found" in text
+    assert text.index("# Reported questions") < text.index("@question | behavioural") < text.index("@question | coding") < text.index("Rumours differ.") < text.index("# Offers")
+    assert "Question search 2 of 2 did not finish" in text
+
+    def only_questions(_rules, prompt):
+        if "sources" not in json.loads(prompt):
+            raise TimeoutError("too long")
+        return f"@question | design | Design a rate limiter | Senior, 2025 | {r}"
+    assert "Design a rate limiter" in finder.interview(dict(company="A", title="B", model="codex"), only_questions, lambda _: None, None)["text"]
+
+    many = [(k, f"Question {i} of kind {k} " + "word " * 40, "Engineer", g) for k in ("coding", "design") for i in range(600)]
+    cut = finder.with_questions("# Pay", many, [])
+    assert len(cut) < 200_000 and cut.startswith("# Pay") and "1200 questions found" in cut
+    assert abs(cut.count("@question | coding") - cut.count("@question | design")) <= 1 and cut.count("@question") > 300
+    assert finder.distinct([("coding", "Sort a list", "x", g), ("design", "Design a cache", "y", g), ("design", "design a cache.", "z", r)])[0][2] == "y, reported by 2 sources"
+
+    def nothing(*_):
+        raise TimeoutError("too long")
+    with pytest.raises(TimeoutError):
+        finder.interview(dict(company="A", title="B", model="codex"), nothing, lambda _: None, None)

@@ -1,6 +1,6 @@
 import type { FaceSummary } from './useFaceSignals'
 
-export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string; code?: string } // code: shown, never read aloud
+export type Question = { id: string; text: string; target_seconds: [number, number]; listen_for: string[]; tip: string; reported?: string; code?: string } // code: shown, never read aloud
 export type Group = { id: string; title: string; summary: string; questions: Question[]; count: number | null; guidance: string }
 export type Section = { id: string; title: string; summary: string; kind: 'fixed' | 'generated'; rubric: string; groups: Group[] }
 export type Course = { pass_average: number; max_attempts: number; sections: Section[] }

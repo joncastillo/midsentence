@@ -56,7 +56,7 @@ const RUNNING: Search = { status: 'running', text: '', by: '', error: '' }
 
 async function follow(id: number, report: string) {
   put(id, RUNNING)
-  const end = Date.now() + 15 * 60_000
+  const end = Date.now() + 45 * 60_000
   let misses = 0
   let error = 'The search did not finish in time.'
   while (Date.now() < end) {

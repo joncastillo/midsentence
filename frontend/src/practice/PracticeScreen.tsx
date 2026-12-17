@@ -313,7 +313,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
                   const p = progress[key(section.id, g.id, q.id)]
                   return (
                     <li key={q.id}>
-                      <button className="question" onClick={() => setWhere({ section: section.id, group: g.id, question: q.id })}>
+                      <button className="question" title={q.reported ? `Reported: ${q.reported}` : undefined} onClick={() => setWhere({ section: section.id, group: g.id, question: q.id })}>
                         <Art className="q-art" ids={[q.id]} />
                         <Marquee className="q-text">{q.text}</Marquee>
                         <span className={`badge ${p ? (p.passed ? 'pass' : '') : 'new'}`}>

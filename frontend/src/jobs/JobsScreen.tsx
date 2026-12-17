@@ -810,7 +810,7 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
         <button disabled={busy || searching} onClick={search}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
         <label className="upload-button">Upload research<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
       </div>
-      <p className="muted small-text">Codex or Claude Code searches the web in the background for public interview reports on Glassdoor, Reddit, LinkedIn, Blind and employer pages, using only the company and role. No browser tabs open. The search continues if the page is left, and its PDF waits here to be saved.</p>
+      <p className="muted small-text">Codex or Claude Code searches the web in the background for public interview reports on Glassdoor, Reddit, LinkedIn, Blind and employer pages, using only the company and role, and collects every interview question it can find for Bespoke Questions. It takes about 15 minutes. No browser tabs open. The search continues if the page is left, and its PDF waits here to be saved.</p>
       <details>
         <summary>How to make the research PDF</summary>
         <p className="muted">Paste this into a web-enabled assistant with your browser signed in to Glassdoor and Reddit, then upload the PDF it saves.</p>

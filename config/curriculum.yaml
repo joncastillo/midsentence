@@ -979,8 +979,8 @@ sections:
         count: 5
         guidance: "Pick the demands the job description puts most weight on, such as leading people, handling difficult customers, working to deadlines, influencing without authority or learning quickly, and ask a behavioural question for each that begins like 'Tell me about a time'. Each question should test a different demand."
       - id: reported_behavioral
-        title: From your notes
-        summary: "Behavioural questions your notes say to expect from this employer, this interviewer or this stage."
+        title: Reported questions
+        summary: "Behavioural questions candidates report being asked by this employer, from the interview research, or that the notes say to expect."
         count: 5
         guidance: "Use the candidate's additional context first. Where it lists behavioural or values questions that candidates report being asked by this employer, ask those, close to the reported wording. Where it names the interviewer, their role, the stage of the process or the values the employer says it hires for, write the behavioural questions that person would most plausibly ask at that stage. Include any behavioural topic the candidate says they want to practise. Where the context is silent or not given, fall back on the values and working style the job description describes. Never invent facts about the employer or the interviewer beyond what the context and the job description state."
 
@@ -992,8 +992,8 @@ sections:
     rubric: technical
     groups:
       - id: reported_technical
-        title: From your notes
-        summary: "Technical and role-knowledge questions your notes say to expect."
+        title: Reported questions
+        summary: "Technical and role-knowledge questions candidates report being asked by this employer, from the interview research, or that the notes say to expect."
         count: 5
         guidance: "Use the candidate's additional context first. Where it lists technical, case or role-knowledge questions that candidates report being asked by this employer, ask those, close to the reported wording, and where it names topics the candidate was told to prepare or wants to rehearse, ask about those. Where the context is silent or not given, ask about the hardest technical requirement in the job description. Each question must be answerable aloud. Never invent facts about the employer beyond what the context and the job description state."
       - id: resume_deep_dive

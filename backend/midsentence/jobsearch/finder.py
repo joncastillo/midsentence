@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import date, datetime, timezone
@@ -68,7 +69,8 @@ def parse(text: str) -> list[dict]:
 def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: int = 420, rules: str = RULES) -> str:
     cmd = [shutil.which("claude") or "claude", "-p", "--model", model or "sonnet", "--no-session-persistence", "--allowedTools", TOOLS,
            "--append-system-prompt", rules, "--output-format", "text"]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                            cwd=tempfile.gettempdir())  # away from this repository: its notes are not the search's business
     out: dict[str, str] = {}
     threading.Thread(target=lambda: out.update(zip(("o", "e"), proc.communicate(prompt))), daemon=True).start()
     t0 = time.time()
@@ -88,16 +90,124 @@ def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: in
     return out.get("o", "")
 
 
+# Two searches for questions run beside the briefing (user, 2026-12-18: "extract as much leaked interview questions as it
+# possibly can because they will be used in the bespoke questions"): one briefing alone spent its effort on the company.
+QUESTION_SOURCES = (
+    "Glassdoor Interviews (every page for the company, all related roles), Glassdoor Community, Blind, Fishbowl, Reddit, LinkedIn posts, "
+    "Indeed interview reviews, AmbitionBox, Whirlpool and other local forums",
+    "LeetCode Discuss, GeeksforGeeks interview experiences, 1point3acres, Interview Query, interviewing.io, Exponent, Prepfully, Hello Interview, "
+    "Levels.fyi, Quora, Medium, dev.to and personal blogs, public GitHub question lists, YouTube interview accounts, WikiJob, The Student Room, "
+    "university careers pages and the employer's own interview guides",
+)
+KINDS = ("behavioural", "motivation", "technical", "coding", "design", "case")
+QUESTION_LINE = re.compile(r"^[\s>*-]*@question\s*\|(.+)$", re.I)
+RESEARCH_S = 1800  # one search may take this long (seen: 16 minutes)
+MOST = 170_000  # characters of one report: the site keeps up to 200,000
+
+
+def reported(text: str) -> list[tuple[str, str, str, str]]:
+    """The @question lines of an answer as (kind, question, context, source). One without a source is left out."""
+    out = []
+    for line in text.splitlines():
+        m = QUESTION_LINE.match(line)
+        if not m:
+            continue
+        parts = [p.strip().strip("*") for p in m.group(1).strip().strip("|").split("|")]
+        if len(parts) < 4:
+            continue
+        kind, question, where, source = parts[0].lower(), parts[1], " ".join(parts[2:-1]), parts[-1]
+        kind = "behavioural" if kind.startswith("behav") else kind
+        link = re.search(r"https?://[^\s|)\]>]+", source)
+        if len(question) < 8 or not (link or re.search(r"\[\d+\]", source)):
+            continue
+        out.append((kind if kind in KINDS else "technical", question, where or "unknown", link.group(0) if link else source))
+    return out
+
+
+def distinct(found: list[tuple[str, str, str, str]]) -> list[tuple[str, str, str, str]]:
+    """Each question once: the same words, or nearly all of the same words, count as one. The first is kept, with how many
+    sources report it, and the most reported come first."""
+    kept: list[tuple[str, str, str, str]] = []
+    seen: list[set[str]] = []
+    sources: list[set[str]] = []
+    for q in found:
+        words = set(re.findall(r"[a-z0-9+#]+", q[1].lower()))
+        if not words:
+            continue
+        same = next((i for i, s in enumerate(seen) if len(words & s) / len(words | s) >= 0.85), None)
+        if same is not None:
+            sources[same].add(q[3])
+            continue
+        seen.append(words)
+        sources.append({q[3]})
+        kept.append(q)
+    order = sorted(range(len(kept)), key=lambda i: -len(sources[i]))
+    return [(k, q, w + (f", reported by {len(sources[i])} sources" if len(sources[i]) > 1 else ""), s) for i in order for k, q, w, s in [kept[i]]]
+
+
+def with_questions(report: str, found: list[tuple[str, str, str, str]], coverage: list[str]) -> str:
+    """The briefing with every question in its Reported questions section, put there by code so that none is dropped."""
+    lines = [line for line in report.splitlines() if not QUESTION_LINE.match(line)]
+    total, room = len(found), MOST - sum(len(line) + 1 for line in lines)
+    fits = []
+    place: dict[str, int] = {}  # each kind keeps its share: taken in turn, its best first, and a bare topic gives way first
+    turn = []
+    for q in sorted(found, key=lambda q: q[1].lower().startswith("topic only")):
+        place[q[0]] = place.get(q[0], 0) + 1
+        turn.append((q[1].lower().startswith("topic only"), place[q[0]], q))
+    for _, _, q in sorted(turn, key=lambda t: t[:2]):
+        room -= sum(len(x) for x in q) + 30
+        if room > 0:
+            fits.append(q)
+    found = fits
+    bank = [f"{total} questions found in public reports." + (f" The {len(found)} reported most and in most detail are listed." if len(found) < total else "") if found else "No question was found in the public reports that could be read."]
+    for kind in KINDS:
+        mine = [q for q in found if q[0] == kind]
+        if mine:
+            bank += ["", "## " + kind.capitalize(), *(f"@question | {k} | {q} | {w} | {s}" for k, q, w, s in mine)]
+    at = next((i for i, line in enumerate(lines) if re.match(r"^#\s+Reported questions", line, re.I)), None)
+    if at is None:
+        at = next((i for i, line in enumerate(lines) if re.match(r"^#\s+Offers, rejections", line, re.I)), len(lines))
+        lines[at:at] = ["# Reported questions", *bank, ""]
+    else:
+        lines[at + 1:at + 1] = [*bank, ""]
+    if coverage:
+        lines += ["", "## Where questions were looked for", *(f"- {c}" for c in coverage)]
+    return "\n".join(lines).strip()
+
+
 def interview(payload: dict, ask, step, log) -> dict:
-    step("Searching public interview reports")
     from pathlib import Path
-    rules = (Path(__file__).resolve().parents[3] / "config/interview-research.txt").read_text(encoding="utf-8-sig")
-    prompt = json.dumps({k: payload[k] for k in ("company", "title")})
+    config = Path(__file__).resolve().parents[3] / "config"
+    briefing, sweep = ((config / f).read_text(encoding="utf-8-sig") for f in ("interview-research.txt", "interview-questions.txt"))
+    job = {k: payload[k] for k in ("company", "title")}
     model = payload["model"]
-    text = ask(rules, prompt) if ask else ask_web(prompt, model, payload.get("_stop"), rules=rules)
-    if not text.strip():
-        raise RuntimeError("The selected model returned no research.")
-    return {"text": text.strip(), "by": model}
+    asks = [(briefing, json.dumps(job)), *((sweep, json.dumps({**job, "sources": s})) for s in QUESTION_SOURCES)]
+    answers = [""] * len(asks)
+    errors: list[Exception | None] = [None] * len(asks)
+
+    def one(i: int) -> None:
+        rules, prompt = asks[i]
+        try:
+            answers[i] = (ask(rules, prompt) if ask else ask_web(prompt, model, payload.get("_stop"), RESEARCH_S, rules)).strip()
+        except Exception as e:  # noqa: BLE001 - the other searches still count
+            errors[i] = e
+
+    threads = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(len(asks))]
+    for t in threads:
+        t.start()
+    while any(t.is_alive() for t in threads):
+        step(f"Searching public interview reports: {sum(not t.is_alive() for t in threads)} of {len(threads)} searches finished")
+        for t in threads:
+            t.join(0.3)
+    step("Putting the questions together")
+    found = distinct([q for a in (*answers[1:], answers[0]) for q in reported(a)])
+    if not answers[0] and not found:
+        raise next((e for e in errors if e), None) or RuntimeError("The selected model returned no research.")
+    coverage = [" ".join(m.group(1).replace("|", ":").split()) for a in answers[1:] for m in re.finditer(r"^[\s>*-]*@coverage\s*\|(.+)$", a, re.I | re.M)]
+    coverage += [f"Question search {i} of {len(QUESTION_SOURCES)} did not finish, so some sites were not read." for i in range(1, len(asks)) if not answers[i]]
+    report = answers[0] or "# Interview preparation\nThe briefing search did not finish. Only the reported questions are shown."
+    return {"text": with_questions(report, found, coverage), "by": model}
 
 
 def check(c: dict, answer: dict, feeds: Feeds, today: str) -> dict[str, Any]:

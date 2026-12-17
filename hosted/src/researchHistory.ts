@@ -1,6 +1,7 @@
 ﻿import type { Env } from './index'
 import { activeApp } from './jobs.ts'
 import { storeFile } from './jobFiles.ts'
+import { withoutQuestions } from './reported.ts'
 
 type DB = Env['DB']
 const latest = '(SELECT MAX(id) FROM midsentence_research_versions WHERE user_id=? AND application_id=?)'
@@ -88,7 +89,7 @@ export async function researchHistory(env:Env,user:number,id:number,req:Request,
   if(!question || question.length>2000)return fail('Enter an edit request up to 2,000 characters.',422)
   try {
     const result=await write(typeof b.model==='string'?b.model:'',JSON.stringify({
-      company:app.company,title:app.title,history:versions.slice(-6),research:app.context,request:question,
+      company:app.company,title:app.title,history:versions.slice(-6),research:withoutQuestions(app.context,25000),request:question,
     }))
     const body=applyResearchEdits(app.context,result.edits)
     const reply=String(result.reply??'').slice(0,1200)

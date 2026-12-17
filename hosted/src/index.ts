@@ -1,4 +1,5 @@
 import { researchHistory, snapshot } from './researchHistory.ts'
+import { REPORTED_FREE, reportedFor, reportedSection, researchExcerpt } from './reported.ts'
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
 import { practiceRounds, criteria, interviewInstructions, interviewSchema } from './technical'
@@ -358,7 +359,7 @@ async function interviewerPrompt(env: Env, userId: number): Promise<string> {
   let context = ''
   if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 6000)}\n`
   if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 6000)}\n`
-  if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
+  if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${researchExcerpt(profile.context, 6000)}\n`
   return INTERVIEWER + context + (await projectsContext(env, userId, 5000))
 }
 
@@ -374,22 +375,32 @@ const COURSE = course as unknown as CourseData
 // is grouped by exactly those (user, 2026-12-12); otherwise it keeps its own groups. Found by findCapabilities.
 const CAP_SECTION = 'custom_behavioral'
 const capId = (name: string) => 'cap_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)
+// Coding and design questions candidates report have groups of their own, there only when the research holds some (2026-12-18)
+const REPORTED_GROUPS = [
+  { id: 'reported_coding', title: 'Reported coding questions', summary: 'Coding problems candidates report being set by this employer, from the interview research: the approach, the complexity and the edge cases, aloud.', guidance: 'Coding problems candidates report.', count: null, questions: [] },
+  { id: 'reported_design', title: 'Reported design questions', summary: 'System and code design questions candidates report being asked by this employer, from the interview research.', guidance: 'Design questions candidates report.', count: null, questions: [] },
+]
 function sectionsOf(generated: Generated): CourseData['sections'] {
-  const names = (generated._capabilities as { names?: string[] } | undefined)?.names ?? []
-  if (!names.length) return COURSE.sections
-  return COURSE.sections.map((s) =>
+  const found = generated._capabilities as { names?: string[]; reported?: string[] } | undefined
+  const names = found?.names ?? []
+  const reported = Array.isArray(found?.reported) ? found.reported : []
+  const extra = REPORTED_GROUPS.filter((g) => reported.includes(g.id))
+  const sections = !extra.length ? COURSE.sections : COURSE.sections.map((s) => (s.id !== 'technical' ? s : { ...s, groups: s.groups.flatMap((g) => (g.id === 'reported_technical' ? [g, ...extra] : [g])) }))
+  if (!names.length) return sections
+  return sections.map((s) =>
     s.id !== CAP_SECTION
       ? s
       : {
           ...s,
-          groups: names.map((name) => ({
+          // The questions candidates report keep their group beside the capabilities (user, 2026-12-18)
+          groups: [...(reported.includes('reported_behavioral') ? s.groups.filter((g) => g.id === 'reported_behavioral') : []), ...names.map((name) => ({
             id: capId(name),
             title: name,
             summary: `Questions that assess ${name}, one of the capabilities this role is assessed on.`,
             count: 3,
             guidance: `Behavioural questions, each answered with a real past example in the STAR format, that let the interviewer assess the capability "${name}" exactly as the job description or the candidate's notes describe it (its behavioural indicators and the level asked for). Name the capability's behaviours in the questions where it helps.`,
             questions: [],
-          })),
+          }))],
         },
   )
 }
@@ -646,7 +657,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
 type Generated = Record<string, unknown> & { _serial?: number; _basis?: Record<string, string> }
 /** What the generated questions were written from: they are out of date once the job description or the notes change.
  *  The resume is left out (user, 2026-12-13), so questions written before then show as out of date once. */
-const basisOf = async (p: Profile) => (await sha256(`role\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16)
+const basisOf = async (p: Profile) => (await sha256(`role2\u0000${p.job_description}\u0000${p.context}`)).slice(0, 16) // role2: the reported questions are read (2026-12-18), so groups written before are due once
 
 function findQuestion(generated: Generated, sectionId: string, groupId: string, questionId: string) {
   const section = sectionsOf(generated).find((s) => s.id === sectionId)
@@ -1032,11 +1043,14 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
   }
   const given = form?.get('text')
   let text = typeof given === 'string' ? given : ''
+  // Research made into a PDF here comes with its words: they keep the headings and the @round and @question lines, which
+  // the text read back out of the PDF loses (user, 2026-12-18). An uploaded PDF comes without.
+  const made = kind==='context' && /\.pdf$/i.test(file.name) && !!text.trim()
   const formattedPosting = kind==='job_description' && /\.pdf$/i.test(file.name) && !!text.trim()
-  if ((formattedPosting || edit) && (text.length>200000 || !text.trim())) return fail(422,'Supply up to 200,000 characters of document text.')
+  if ((formattedPosting || edit || made) && (text.length>200000 || !text.trim())) return fail(422,'Supply up to 200,000 characters of document text.')
   if (/\.pdf$/i.test(file.name)) {
     if (!new TextDecoder().decode(bytes.slice(0, 1024)).includes('%PDF-')) return fail(422, 'That file is not a PDF.')
-    if (!edit && !formattedPosting) text = (await pdfText(bytes.slice(0)).catch(() => '')) || text
+    if (!edit && !formattedPosting && !made) text = (await pdfText(bytes.slice(0)).catch(() => '')) || text
   }
   if (text) {
     // Prefer the parsed original. Generated files can also carry their source text.
@@ -1045,7 +1059,7 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
     const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([bytes], { type: file.type || 'application/octet-stream' }) }])
     text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '').replace(/^\s*## Metadata\b[\s\S]*?^## Contents[ \t]*\n/m, '').replace(/^### Page \d+[ \t]*\n/gm, '')
   } else return fail(422, 'Use a PDF, a Word .docx or a plain text file.')
-  if (!edit && !formattedPosting) text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, 200000)
+  if (!edit && !formattedPosting && !made) text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, 200000)
   if (!text) return fail(422, 'No text was found in that file.')
   const stamp = new Date().toISOString()
   const stmts = [env.DB.prepare(`UPDATE midsentence_applications SET ${kind} = ?, updated_at = ? WHERE id = ? AND user_id = ?`).bind(text, stamp, id, user.id)]
@@ -1348,7 +1362,7 @@ async function capabilities(env: Env, user: User, model: string): Promise<Respon
     throw e
   }
   await spend(env, found.neurons)
-  generated._capabilities = { basis, names: found.names }
+  generated._capabilities = { basis, names: found.names, reported: [...REPORTED_GROUPS.map((g) => g.id).filter((id) => reportedFor(id, profile.context).length > 0), ...(reportedFor('reported_behavioral', profile.context).length > 0 || reportedSection(profile.context) ? ['reported_behavioral'] : [])] }
   await saveProfile(env, user.id, { ...profile, generated_json: JSON.stringify(generated) })
   return json({ names: found.names, fresh: true, found_by: by })
 }
@@ -1378,7 +1392,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
       if(model.startsWith('pick:')) return fail(409,QUESTION_MODEL_ERROR)
       if (own) why = whyNot('', own, e)
       if (own) console.log('generate: the companion did not write the questions, the free model does', String((e as Error).message).slice(0, 120))
-      made = await generateQuestions(await freeModel(env), group, profile, avoid)
+      made = await generateQuestions(await freeModel(env), group, profile, avoid, REPORTED_FREE)
     }
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
@@ -1612,7 +1626,7 @@ async function prune(env: Env, user: User, model: string): Promise<{ removed: Re
   const generated = JSON.parse(profile.generated_json) as Generated
   const groups = sectionsOf(generated)
     .filter((s) => s.kind === 'generated')
-    .flatMap((s) => s.groups.map((g) => ({ where: `${s.id}/${g.id}`, title: `${s.title}: ${g.title}`, questions: ((generated[`${s.id}/${g.id}`] as Question[] | undefined) ?? []).map((q) => ({ id: q.id, text: q.text })) })))
+    .flatMap((s) => s.groups.map((g) => ({ where: `${s.id}/${g.id}`, title: `${s.title}: ${g.title}`, reported: reportedFor(g.id, profile.context).length > 0 || (g.id.startsWith('reported_') && !!reportedSection(profile.context)), questions: ((generated[`${s.id}/${g.id}`] as Question[] | undefined) ?? []).map((q) => ({ id: q.id, text: q.text })) })))
     .filter((g) => g.questions.length)
   if (!groups.length) return { removed: [], by: '' }
   const own = await companionCoach(env, asking(user), model, 240000, model.startsWith("pick:")).catch(() => null)
@@ -2047,7 +2061,7 @@ export default {
         let context = ''
         if (profile.job_description) context += `\nJob description:\n${profile.job_description.slice(0, 3000)}\n`
         if (profile.resume) context += `\nCandidate's resume:\n${profile.resume.slice(0, 3000)}\n`
-        if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${profile.context.slice(0, 2000)}\n`
+        if (profile.context) context += `\nAdditional context from the candidate (about this interview: the company, the people, the stage, what they expect or want to practise):\n${researchExcerpt(profile.context, 6000)}\n`
         context += await projectsContext(env, user.id, 4000)
         return json({ instructions: INTERVIEWER + context })
       }

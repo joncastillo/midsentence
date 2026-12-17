@@ -1,4 +1,5 @@
 import { extractPosting } from './extractPosting.ts'
+import { withoutQuestions } from './reported.ts'
 import { currentFiles } from './jobFiles.ts'
 // Job search (user, 2026-12-15): each member's tracked companies, the roles their scans found and the jobs they applied
 // to. Tables midsentence_companies, midsentence_jobs, midsentence_applications (migrations/jobs_2026-12-15.sql).
@@ -641,7 +642,7 @@ export async function writingJob(env: Env, userId: number, which: 'job' | 'appli
   return {
     title: app?.title || match!.title, company: app?.company || match!.company,
     source, location: match?.location || '', description: app?.job_description || match?.description || '',
-    resume: revised.trim() || app?.resume?.trim() || '', context: app?.context || '',
+    resume: revised.trim() || app?.resume?.trim() || '', context: withoutQuestions(app?.context || ''),
     documents_json: app?.documents_json || '[]',
   }
 }

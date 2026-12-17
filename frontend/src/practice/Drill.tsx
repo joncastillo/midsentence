@@ -1374,6 +1374,9 @@ export function Drill({
                 </button>
               )}
             </div>
+            {question.reported && (
+              <p className="muted small-text">Reported by candidates: {question.reported.split(' | ')[0]}{/https?:/.test(question.reported) && <> (<a href={question.reported.split(' | ').at(-1)} target="_blank" rel="noopener noreferrer">source</a>)</>}</p>
+            )}
             {question.tip && (
               <p className="tip">
                 <Icon name="spark" />

@@ -125,7 +125,7 @@ def codex_answer(codex: str, instructions: str, prompt: str, name: str = CODEX, 
         done = subprocess.run(
             [codex, *(["--search"] if search else []), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
              "-c", 'model_reasoning_effort="low"', *(["-m", name.split(":", 1)[1]] if ":" in name else []), "-o", str(out), "-"],
-            input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=420 if search else 120, cwd=workdir)
+            input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=1800 if search else 120, cwd=workdir)
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(str(e)[:300]) from None
     text = out.read_text(encoding="utf-8").strip() if out.exists() else ""
