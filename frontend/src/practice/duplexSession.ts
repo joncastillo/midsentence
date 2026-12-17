@@ -6,7 +6,7 @@
 import { playback, recording, voiceOut } from '../phoneAudio'
 
 const FRAME = 960 // 60 ms at 16 kHz
-const WORKLET = `
+export const MIC_WORKLET = `
 class DuplexMic extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(${FRAME}); this.n = 0 }
   process(inputs) {
@@ -50,7 +50,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
   const mic = new AudioContext({ sampleRate: 16000 })
   const out = new AudioContext()
   void out.resume()
-  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))
+  const url = URL.createObjectURL(new Blob([MIC_WORKLET], { type: 'application/javascript' }))
   try {
     await mic.audioWorklet.addModule(url)
     if(opts.signal?.aborted)throw new Error('Cancelled')

@@ -1,9 +1,9 @@
 export type Kind='coding'|'design'
-export type Offer={kind:Kind;minutes:number;label:string;evidence:string}
+export type Offer={general?:boolean;kind:Kind;minutes:number;label:string;evidence:string}
 export type TechnicalJob={description:string;id:number;signature:string;company:string;title:string;rounds:Offer[]}
-export type Turn={role:'interviewer'|'candidate';text:string}
+export type Turn={role:'interviewer'|'candidate'|'coach';text:string}
 export type Review={criteria:string[];scores:number[];notes:string[];summary:string;next:string;writer:string;visual:boolean}
-export type Reply={speech:string;advance:boolean;writer:string;visual:boolean}
+export type Reply={coach?:string;speech:string;advance:boolean;writer:string;visual:boolean}
 export type Sample={args:number[][];expected:number[]}
 export type Challenge={name:string;prompt:string;example:string;follow:string;scale:string;tests?:Sample[]}
 const sample=(input:number[],expected:number[],extra?:number[]):Sample=>({args:extra?[input,extra]:[input],expected})

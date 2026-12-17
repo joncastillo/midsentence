@@ -774,7 +774,8 @@ test('application conversation reads complete current sources, respects exclusio
   assert.deepEqual((await (await applicationChat(db,1,other,req('GET'),ask)).json()).turns,[])
 })
 
-import { offers as technicalOffers } from '../src/technical.ts'
+import { offers as technicalOffers, practiceRounds, interviewInstructions, interviewSchema } from '../src/technical.ts'
+import { Ear } from '../../frontend/src/practice/technical/ear.ts'
 import { exercise, preferredLanguage } from '../../frontend/src/practice/technical/exercises.ts'
 test('Live Interviews requires affirmative research for the active role', () => {
   for (const text of ['', 'System design skills required', 'The job includes system design skills.',
@@ -784,6 +785,28 @@ test('Live Interviews requires affirmative research for the active role', () => 
     'Was a system design interview confirmed?']) assert.deepEqual(technicalOffers(text), [], text)
   assert.deepEqual(technicalOffers('AI-assisted build\n60 min\nSystem design 45 min').map(o=>[o.kind,o.minutes]), [['coding',60],['design',45]])
   assert.deepEqual(technicalOffers('@round | coding | reported | Live coding interview [1]').map(o=>o.kind), ['coding'])
+})
+test('both technical rounds can be practised, and only researched ones count as the real interview',()=>{
+  assert.deepEqual(practiceRounds('',false).map(r=>[r.kind,r.general]),[['coding',true],['design',true]])
+  assert.deepEqual(practiceRounds('System design 45 min interview confirmed',true).map(r=>[r.kind,!!r.general]),[['coding',true],['design',false]])
+})
+test('turn by turn adds a written coaching note, live and the final review do not',()=>{
+  assert.match(interviewInstructions('coding',false,false,true),/return coach/)
+  assert.doesNotMatch(interviewInstructions('coding',false,false),/return coach/)
+  assert.doesNotMatch(interviewInstructions('coding',true,false,true),/return coach/)
+  assert.deepEqual(interviewSchema(false,true).required,['speech','advance','coach'])
+  assert.deepEqual(interviewSchema(false).required,['speech','advance'])
+})
+test('the ear hears speech, not key presses or a steady fan',()=>{
+  const ear=new Ear(), frame=level=>Int16Array.from({length:960},(_,i)=>(i%2?1:-1)*level*32768)
+  const run=levels=>levels.map(l=>ear.feed(frame(l))).filter(Boolean)
+  assert.deepEqual(run(Array(40).fill(.002)),[])
+  assert.deepEqual(run(Array.from({length:60},(_,i)=>i%6===0?.2:.002)),[]) // typing
+  assert.deepEqual(run([...Array(20).fill(.1),...Array(6).fill(.002),...Array(20).fill(.1)]),['started']) // a breath
+  assert.deepEqual(run(Array(14).fill(.002)),['stopped'])
+  assert.deepEqual(run(Array(600).fill(.02)),['started','stopped']) // a fan switched on is learnt
+  run(Array(10).fill(.1))
+  assert.equal(ear.hush(),'stopped')
 })
 test('Coding exercises follow the required language and work independently of the C++ source',()=>{
   for(const [jd,lang] of [['Python optional, Java required','Java'],['TypeScript required, JavaScript preferred','TypeScript'],['Go engineer','Go'],['C++ required','C++'],['Strong experience in C#','C#'],['Go to our site. Rust required','Rust']])assert.equal(preferredLanguage(jd),lang)

@@ -1,7 +1,7 @@
 import { researchHistory, snapshot } from './researchHistory.ts'
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
-import { offers as technicalOffers, criteria, interviewInstructions, interviewSchema } from './technical'
+import { practiceRounds, criteria, interviewInstructions, interviewSchema } from './technical'
 import { applicationChat } from './applicationChat'
 import { chat } from './coach'
 import { grade, refineLetter, judgeSchema, judgeSystem } from './letterJudge'
@@ -397,12 +397,10 @@ const BOM = String.fromCharCode(65279)
 
 async function roundContext(env:Env,userId:number) {
   const id=await activeApp(env,userId)
-  if(!id)return null
-  const app=await env.DB.prepare('SELECT title,company,job_description,context FROM midsentence_applications WHERE user_id=? AND id=?')
-    .bind(userId,id).first<{title:string;company:string;job_description:string;context:string}>()
-  if(!app)return null
-  const rounds=technicalOffers(app.context||"")
-  if(!rounds.length)return null
+  const saved=id?await env.DB.prepare('SELECT title,company,job_description,context FROM midsentence_applications WHERE user_id=? AND id=?')
+    .bind(userId,id).first<{title:string;company:string;job_description:string;context:string}>():null
+  const app=saved??{title:'Software engineering',company:'General practice',job_description:(await loadProfile(env,userId)).job_description,context:''}
+  const rounds=practiceRounds(app.context||"",!!saved)
   return {id,company:app.company,title:app.title,rounds,signature:await sha256(JSON.stringify([id,app.job_description,app.context])),description:app.job_description}
 }
 
@@ -413,6 +411,7 @@ async function technicalInterview(request:Request,env:Env,user:User){
   if(!body || !job || !offer || job.signature!==body.signature)return fail(409,'The active job or research has changed. Reopen Live Interviews.')
   const kind=offer.kind
   const review=body.review===true
+  const coaching=body.coaching===true&&!review // turn by turn: a written note with each reply
   const image=typeof body.image==='string'?body.image:''
   if(image && (kind!=='design'||image.length>2400000||!image.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(image)))return fail(422,'Use the design whiteboard for the image.')
   const selection=typeof body.model==='string'?body.model:''
@@ -427,11 +426,11 @@ async function technicalInterview(request:Request,env:Env,user:User){
   if(!own && image)return fail(409,visionError)
   try {
     const runner=image && own ? {run:(name:string,input:Record<string,unknown>)=>own.run(name,{...input,image:{data:image,type:'image/jpeg'}})} : own ?? await freeModel(env)
-    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image),prompt,review?.2:.4,review?1700:260,interviewSchema(review))
+    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image,coaching),prompt,review?.2:.4,review?1700:coaching?420:260,interviewSchema(review,coaching))
     await spend(env,neurons)
     const writer=own?.by || 'Llama'
     if(!review && typeof data.speech==='string' && data.speech.trim())
-      return json({speech:data.speech.trim().slice(0,700),advance:data.advance===true,writer,visual:!!image})
+      return json({speech:data.speech.trim().slice(0,700),advance:data.advance===true,...(coaching&&typeof data.coach==='string'?{coach:data.coach.trim().slice(0,400)}:{}),writer,visual:!!image})
     const {scores,notes,summary,next}=data
     if(review && Array.isArray(scores) && Array.isArray(notes) && scores.length===5 && notes.length===5 &&
        scores.every(n=>Number.isInteger(n)&&n>=0&&n<=4) && notes.every(n=>typeof n==='string'&&n.trim()) &&

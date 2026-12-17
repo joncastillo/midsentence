@@ -1,11 +1,17 @@
 import {wavOf} from '../../assist/capture'
 import {practiceApi} from '../practiceApi'
-import {openDuplex,type DuplexSession} from '../duplexSession'
+import {openDuplex,type DuplexEvents,type DuplexSession} from '../duplexSession'
+import {openTurns} from './turns'
 import {phases,type Offer,type Challenge,type Turn,type TechnicalJob,type Reply,type Review} from './exercises'
 
 type State={status:string;history:Turn[];error:string;live:boolean;busy:boolean;phase:number;writer:string;review?:Review;visual:boolean;ended:boolean;clock:number;muted:boolean}
 export const initial:State={status:'Ready',history:[],error:'',live:false,busy:false,phase:0,writer:'',visual:false,ended:false,clock:0,muted:false}
-type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string}
+/** live: the full-duplex voice. turns: turn by turn on the normal companion, with a coaching note on each answer. */
+export type Mode='live'|'turns'
+/** Turn by turn, what brings the interviewer's reply: a pause after speaking, or the Reply button. */
+export type Replies='pause'|'ask'
+const PAUSE_MS={live:1500,turns:4000}
+type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies}
 type Work={code:string;tests:string;notes:string;image:()=>string}
 type Patch=(state:State)=>void
 
@@ -20,6 +26,7 @@ export class RoundSession {
   private pending?:AbortController
   private connection=new AbortController()
   private started=0
+  private sharing=false
   private deadline=0
   private lastActivity=0
   private state={...initial}
@@ -44,10 +51,10 @@ export class RoundSession {
     if(this.live&&!this.speaking&&!this.state.busy)this.set({status:'Listening'})
   }
   async start(){
-    const {offer,challenge}=this.options
-    this.set({status:'Connecting live audio…',busy:true,error:''})
+    const {offer,challenge,mode,replies}=this.options
+    this.set({status:mode==='live'?'Connecting live audio...':'Preparing the interviewer...',busy:true,error:''})
     try{
-      this.live=await openDuplex('You are a technical interviewer. Read only the exact words provided. The candidate may interrupt. Do not add commentary.',{
+      const events:DuplexEvents={
         onFrame:pcm=>{
           if(this.state.muted || !this.live)return
           const data=Float32Array.from(pcm,x=>x/32768)
@@ -63,7 +70,7 @@ export class RoundSession {
           if(!this.live||this.state.muted||this.state.ended)return
           if(state==='started'){
             clearTimeout(this.silence)
-            if(this.speaking)return
+            if(this.speaking || (mode==='turns'&&this.sharing))return // turn by turn, a noise must not lose a shared board
             this.pending?.abort()
             this.live.cancel()
             this.speaking=true
@@ -71,7 +78,7 @@ export class RoundSession {
             this.set({busy:false,status:'Listening to you',error:''})
           }else if(this.speaking){
             clearTimeout(this.silence)
-            this.silence=window.setTimeout(()=>this.finishSpeech(),1500)
+            this.silence=window.setTimeout(()=>this.finishSpeech(),PAUSE_MS[mode])
           }
         },
         onEnd:problem=>{
@@ -82,16 +89,20 @@ export class RoundSession {
           this.pending?.abort()
           this.set({status:'Disconnected',busy:false,live:false,error:problem||'The connection ended.'})
         }
-      },{listenOnly:true,signal:this.connection.signal})
+      }
+      this.live=mode==='live'
+        ?await openDuplex('You are a technical interviewer. Read only the exact words provided. The candidate may interrupt. Do not add commentary.',events,{listenOnly:true,signal:this.connection.signal})
+        :await openTurns(events,this.connection.signal)
       if(this.stopped){this.live.close();return}
       this.started=Date.now()
       this.deadline=this.started+offer.minutes*60000
       this.set({busy:false,live:true,clock:offer.minutes*60})
       this.timer=window.setInterval(()=>{
+        if(mode==='turns'&&this.state.busy)this.deadline+=1000 // waiting for a reply does not use up the round
         const clock=Math.max(0,Math.ceil((this.deadline-Date.now())/1000))
         this.set({clock})
         if(!clock){void this.finish();return}
-        if(this.speaking||this.state.busy||this.state.muted||this.state.error)return
+        if(this.speaking||this.state.busy||this.state.muted||this.state.error||(mode==='turns'&&replies==='ask'))return
         if(Date.now()-this.lastActivity>180000){
           this.lastActivity=Date.now()
           void this.say('How is it going? Walk me through the decision you are working on.')
@@ -111,20 +122,34 @@ export class RoundSession {
   private finishSpeech(){
     clearTimeout(this.silence)
     this.speaking=false
-    void this.submit()
+    if(this.options.mode==='turns'&&this.options.replies==='ask')void this.note()
+    else void this.submit('',false,false,false,true)
   }
+  /** Written down and kept until a reply is asked for. */
+  private async note(){
+    const request=new AbortController()
+    this.pending=request
+    try{
+      await this.transcribe(request.signal)
+      if(!request.signal.aborted)this.set({status:'Listening'})
+    }catch(e){
+      if(!request.signal.aborted)this.set({error:(e as Error).message,status:'Waiting'})
+    }
+  }
+  /** Cuts the interviewer's voice; the words stay in the conversation. */
+  skip(){this.live?.cancel()}
   private async transcribe(signal:AbortSignal){
     if(!this.heard.length)return
-    this.set({status:'Transcribing…'})
+    this.set({status:'Transcribing...'})
     const frames=this.heard.length
     const {text}=await practiceApi.transcribe(wavOf(this.heard.slice(0,frames)),signal)
     if(signal.aborted)return
     this.heard.splice(0,frames)
     if(text.trim())this.add('candidate',text.trim())
   }
-  async submit(typed='',share=false,review=false,withoutImage=false){
+  async submit(typed='',share=false,review=false,withoutImage=false,auto=false){
     if(this.stopped || (!review && (!this.live||this.state.busy||this.state.ended)))return
-    const {offer,job,challenge,model,vision,language}=this.options
+    const {offer,job,challenge,model,vision,language,mode}=this.options
     clearTimeout(this.silence)
     this.speaking=false
     this.live?.cancel()
@@ -132,20 +157,25 @@ export class RoundSession {
     const request=new AbortController()
     this.pending=request
     const {signal}=request
-    this.set({busy:true,error:'',status:'Reviewing…'})
+    this.sharing=share
+    this.set({busy:true,error:'',status:'Reviewing...'})
     if(typed.trim())this.add('candidate',typed.trim())
     try{
       await this.transcribe(signal)
       if(signal.aborted)return
+      if(auto && mode==='turns' && this.state.history.at(-1)?.role!=='candidate'){ // a noise, no words: nothing to answer
+        this.set({busy:false,status:'Listening'})
+        return
+      }
       const image=!withoutImage && (share||review) && offer.kind==='design'?this.work.image():''
       if(share && offer.kind==='design' && !image)throw Error('Draw something first, then share the board.')
       if(share)this.add('candidate',image?'[Shared my whiteboard for review]':'[Shared my current implementation and test results]')
       const stages=phases[offer.kind]
       const index=this.state.phase
-      this.set({status:review?'Preparing assessment…':image?'Reading the diagram…':'Interviewer thinking…'})
-      const history=this.state.history
+      this.set({status:review?'Preparing assessment...':image?'Reading the diagram...':'Interviewer thinking...'})
+      const history=this.state.history.filter(t=>t.role!=='coach')
       const response=await fetch('/api/practice/technical',{method:'POST',signal,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({signature:job.signature,kind:offer.kind,review,model:image?vision:model,image,
+        body:JSON.stringify({signature:job.signature,kind:offer.kind,review,coaching:mode==='turns',model:image?vision:model,image,
           brief:{...challenge,tests:undefined},language,phase:{current:stages[index],next:stages[index+1]||'Wrap up, invite one candidate question',stages},
           remaining:this.state.clock,work:offer.kind==='coding'?this.work.code:this.work.notes,tests:this.work.tests,
           history:history.length>32?[...history.slice(0,2),...history.slice(-30)]:history})})
@@ -159,10 +189,12 @@ export class RoundSession {
       }
       const r=result as Reply
       this.set({writer:r.writer,visual:r.visual||this.state.visual,phase:Math.min(stages.length-1,index+Number(r.advance)),busy:false})
+      if(r.coach)this.add('coach',r.coach)
+      this.sharing=false
       await this.say(r.speech)
     }catch(e){
-      if(!signal.aborted)this.set({busy:false,error:(e as Error).message,status:review?'Review paused':'Waiting for you'})
-    }
+      if(!signal.aborted)this.set({busy:false,error:(e as Error).message,status:review?'Review paused':'Waiting'})
+    }finally{if(this.pending===request)this.sharing=false}
   }
   async finish(withoutImage=false){
     if(this.stopped)return

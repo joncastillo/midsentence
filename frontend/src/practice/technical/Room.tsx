@@ -4,7 +4,7 @@ import {useCompanion,duplexText} from '../../interview/companion'
 import {NeuralInterviewer} from '../../interview/NeuralInterviewer'
 import {TaskModel} from '../../jobs/JobModels'
 import {extra,exercise,phases,preferredLanguage,starters,type Challenge,type TechnicalJob,type Offer,type Language,type Review,type Turn} from './exercises'
-import {initial,RoundSession} from './session'
+import {initial,RoundSession,type Mode,type Replies} from './session'
 import {Board} from './Board'
 import {Editor} from './Editor'
 import './room.css'
@@ -27,13 +27,14 @@ function Brief({task}:{task:Challenge}){
 
 function Report({review:r,history,task}:{review:Review;history:Turn[];task:string}){
   const [status,setStatus]=useState('')
+  const coached=history.filter(t=>t.role==='coach')
   const total=r.scores.reduce((a,b)=>a+b,0)
   const lines=r.criteria.map((c,i)=>c+' ('+r.scores[i]+'/4) · '+r.notes[i])
-  const review=[task,total+' / 20',r.summary,...lines,r.next,'Reviewed by '+r.writer+(r.visual?' with whiteboard':'')].join('\n\n')
+  const review=[task,total+' / 20',r.summary,...lines,r.next,'Reviewed by '+r.writer+(r.visual?' with whiteboard':''),...(coached.length?['Coaching during the round',...coached.map(t=>t.text)]:[])].join('\n\n')
   async function save(){
-    setStatus('Saving…')
+    setStatus('Saving...')
     try{
-      const res=await fetch('/api/saved/interview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({history:history.slice(-80),review})})
+      const res=await fetch('/api/saved/interview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({history:history.filter(t=>t.role!=='coach').slice(-80),review})})
       if(!res.ok)throw Error()
       setStatus('Saved in Progress')
     }catch{setStatus('Save failed. Try again.')}
@@ -47,6 +48,12 @@ function Report({review:r,history,task}:{review:Review;history:Turn[];task:strin
     <p role="status">{status}</p>
   </section>
 }
+
+const MODE='ms.technical.mode'
+const modes:{id:Mode;name:string;what:string}[]=[
+  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. Needs a companion running Live voice, usually a rented GPU.'},
+  {id:'turns',name:'Turn by turn, with coaching',what:'The interviewer replies after each answer, with a short written coaching note. Runs on the normal companion.'},
+]
 
 export default function Room({job,offer,description,close}:{job:TechnicalJob;offer:Offer;description:string;close:()=>void}){
   const link=useCompanion()
@@ -62,6 +69,11 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   const [pane,setPane]=useState<'work'|'talk'>('work')
   const [notes,setNotes]=useState('')
   const [started,setStarted]=useState(false)
+  const ready=!!link.duplex?.running
+  const [chosen,setChosen]=useState(()=>localStorage.getItem(MODE) as Mode|null)
+  const mode:Mode=chosen??(ready?'live':'turns')
+  const turns=mode==='turns'
+  const [replies,setReplies]=useState<Replies>('pause')
   const ref=useRef<HTMLDialogElement>(null)
   const log=useRef<HTMLDivElement>(null)
   const room=useRef<RoundSession|null>(null)
@@ -85,12 +97,11 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   async function start(){
     room.current?.dispose()
     if(!started)work.current.code=starters[language]
-    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision},work.current,set)
+    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies},work.current,set)
     room.current=session
     await session.start()
   }
   const left=Math.floor(state.clock/60)+':'+String(state.clock%60).padStart(2,'0')
-  const ready=!!link.duplex?.running
   const disabled=!state.live||state.busy
   const share=()=>{setDirty(false);void room.current?.submit('',true)}
   return createPortal(<dialog ref={ref} className="tech-room" aria-label={offer.label+' interview'} onCancel={e=>{e.preventDefault();exit()}}>
@@ -98,26 +109,31 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
       <div><small>{job.company} · {job.title}</small><strong>{offer.label} interview</strong></div>
       {started && <><span className="tech-voice" role="status">{state.muted?'Mic muted · ':''}{state.status}</span>
         <b className={state.clock<300?'tech-low':''}>{left}</b></>}
+      {state.live && state.status==='Interviewer speaking' && <button onClick={()=>room.current?.skip()}>Skip voice</button>}
+      {state.live && turns && state.status!=='Interviewer speaking' && <button className="primary" disabled={disabled} title="Ask the interviewer to reply now" onClick={()=>void room.current?.submit()}>Reply</button>}
       {state.live && <button onClick={()=>room.current?.mute()}>{state.muted?'Unmute':'Mute'}</button>}
-      {state.live && <button className="primary" onClick={()=>{if(window.confirm('End the live round and assess your work now?'))void room.current?.finish()}}>Finish</button>}
+      {state.live && <button className={turns?undefined:'primary'} onClick={()=>{if(window.confirm('End the round and assess the work now?'))void room.current?.finish()}}>Finish</button>}
       <button onClick={exit} aria-label="Leave interview">Close</button>
     </header>
     {!started && !state.live ? <section className="tech-lobby">
-      <small>LIVE DUPLEX · {offer.minutes} MINUTES</small>
+      <small>{offer.minutes} MINUTES</small>
       <h2>{design?'Design a production system':'Solve a programming challenge'}</h2>
       <p>{design?'Clarify requirements, sketch an architecture and defend it through a failure scenario.':'Talk through a solution, implement it, test edge cases and defend language and framework decisions.'}</p>
-      <blockquote><strong>From this job’s research</strong><br/>{offer.evidence}</blockquote>
-      <p>This is an original simulation. The research describes the format, not a guaranteed question.</p>
+      <blockquote><strong>{offer.general?'General practice':'From the interview research'}</strong><br/>{offer.evidence}</blockquote>
+      {!offer.general && <p>This is an original simulation. The research describes the format, not a guaranteed question.</p>}
+      <div className="tech-modes" role="group" aria-label="Conversation">{modes.map(m=><button key={m.id} aria-pressed={mode===m.id} disabled={state.busy} onClick={()=>{localStorage.setItem(MODE,m.id);setChosen(m.id)}}><strong>{m.name}</strong><span>{m.what}</span></button>)}</div>
       <div className="tech-config">
         {!design && <label className="job-model">Language<select value={language} onChange={e=>setLanguage(e.target.value as Language)}>{Object.keys(starters).map(l=><option key={l}>{l}</option>)}</select></label>}
         <label className="job-model">Practice set<select value={variant} onChange={e=>setVariant(Number(e.target.value))}><option value={0}>Role match</option>{[1,2,3].map(n=><option key={n} value={n}>Alternative {n}</option>)}{!design&&extra.map((e,i)=><option key={e.name} value={4+i}>{e.name}</option>)}</select></label>
+        {turns && <label className="job-model">Interviewer replies<select value={replies} onChange={e=>setReplies(e.target.value as Replies)}><option value="pause">After a 4 second pause</option><option value="ask">When Reply is pressed</option></select></label>}
         <TaskModel task="Interviewer" value={model} onChange={setModel} disabled={state.busy}/>
         {design && <TaskModel task="Vision" value={vision} onChange={setVision} disabled={state.busy}/>}
       </div>
-      <p>Use headphones. The microphone stays live and you can interrupt. Speech is transcribed and the writer receives the conversation, job requirements and current work. {design?'Sharing or finishing sends the board to a vision writer. Use Claude Code or a compatible API model.':'Python and JavaScript run local examples. Other languages receive a code review.'}</p>
-      <p className="tech-connection">{ready?'Live voice ready':duplexText(link.duplex)}{!ready?' · Connect a companion running Live voice to start.':''}</p>
+      <p>{turns?'The microphone stays open except while the interviewer speaks, so thinking aloud is heard. The clock stops while a reply is prepared.':'Use headphones. The microphone stays live and interrupting works.'} Speech is transcribed and the writer receives the conversation, job requirements and current work. {design?'Sharing or finishing sends the board to a vision writer. Use Claude Code or a compatible API model.':'Python and JavaScript run local examples. Other languages receive a code review.'}</p>
+      <p className="tech-connection">{turns?(link.found?'Companion connected'+(link.face?', face ready':link.hasFace?', the face loads at the start':''):'No companion connected: this device speaks, and the next available writer replies'):
+        ready?'Live voice ready':duplexText(link.duplex)+'. Connect a companion running Live voice, or choose Turn by turn.'}</p>
       {state.error && <p role="alert">{state.error}</p>}
-      <button className="primary" disabled={!ready||state.busy} onClick={()=>void start()}>{state.busy?state.status:'Start live interview'}</button>
+      <button className="primary" disabled={(!turns&&!ready)||state.busy} onClick={()=>void start()}>{state.busy?state.status:'Start interview'}</button>
     </section>:<>
       <nav className="tech-phases" aria-label="Interview progress">
         {phases[offer.kind].map((s,i)=><span key={s} aria-current={state.phase===i?'step':undefined}>{i+1} · {s}</span>)}
@@ -127,17 +143,17 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
         <section className="tech-work">
           <Brief task={task}/>
           {design?<><Board snapshot={snapshot} changed={()=>setDirty(true)}/>
-            <textarea aria-label="Design notes" rows={3} value={notes} placeholder="Capacity estimates, contracts and assumptions…" onChange={e=>{work.current.notes=e.target.value;setNotes(e.target.value)}}/></>:
+            <textarea aria-label="Design notes" rows={3} value={notes} placeholder="Capacity estimates, contracts and assumptions..." onChange={e=>{work.current.notes=e.target.value;setNotes(e.target.value)}}/></>:
             <Editor language={language} tests={task.tests!} initial={starters[language]} onWork={onWork}/>}
           {state.live && <button disabled={disabled} onClick={share}>{design?(dirty?'Share updated whiteboard':'Share whiteboard'):'Discuss my code'}</button>}
         </section>
         <aside className="tech-conversation">
           {link.face && state.live && <div className="tech-face"><NeuralInterviewer feed={link.face.feed} autoStart/></div>}
           <strong>Conversation</strong>
-          <div role="log" ref={log}>{state.history.map((turn,i)=><div key={i} className={turn.role}><small>{turn.role==='candidate'?'You':'Interviewer'}</small><p>{turn.text}</p></div>)}</div>
+          <div role="log" ref={log}>{state.history.map((turn,i)=><div key={i} className={turn.role}><small>{turn.role==='candidate'?'Candidate':turn.role==='coach'?'Coaching':'Interviewer'}</small><p>{turn.text}</p></div>)}</div>
           {state.writer && <small>{state.writer}{state.visual?' · Diagram reviewed':''}</small>}
           {state.live && <form onSubmit={e=>{e.preventDefault();if(typed.trim()&&!disabled){void room.current?.submit(typed);setTyped('')}}}>
-            <input value={typed} aria-label="Type a clarification" onChange={e=>setTyped(e.target.value)} maxLength={1800} placeholder="Or type a clarification…"/>
+            <input value={typed} aria-label="Type a clarification" onChange={e=>setTyped(e.target.value)} maxLength={1800} placeholder="Or type a clarification..."/>
             <button disabled={disabled||!typed.trim()}>Send</button>
           </form>}
         </aside>
