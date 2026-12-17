@@ -36,6 +36,7 @@ import { otherAttempts, savedRoute } from './saved'
 import { assistRoute, canAssist } from './assist'
 import { activeApp, adviceKey, applicationsRoute, coverInstructions, jobsRoute, writingJob, letterLimits } from './jobs'
 import { tailorRoute, uploadResume, type TailorDeps } from './tailor'
+import { runWriting, startWriting, writingRuns, type WritingKind } from './writing'
 
 import type { ReadBucket } from './machinefiles'
 
@@ -43,6 +44,7 @@ export interface Env {
   DB: D1Database // MidSentence's own data: D1 `midsentence`
   ACCOUNTS: D1Database // the accounts shared with the user's other sites: `users`, `sessions`, `attempts` in D1 `shared-accounts`
   REGEN: Workflow<{ user: User; model: string }> // writes all due question groups on the server, page or no page
+  WRITE: Workflow<WriteParams> // writes a cover letter or a custom resume, page or no page (writing.ts)
   AI: Ai
   ASSETS: Fetcher
   GPU: Fetcher // the owner's PC companion, through the private tunnel (midsentence-gpu)
@@ -1692,6 +1694,26 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
   }
 }
 
+type WriteParams = { user: User; kind: WritingKind; id: number; body: Record<string, unknown>; instance: string }
+/** One cover letter or custom resume (writing.ts): the same code as the page's own request, with nobody waiting on it. */
+export class WriteWorkflow extends WorkflowEntrypoint<Env, WriteParams> {
+  async run(event: Readonly<WorkflowEvent<WriteParams>>, step: WorkflowStep) {
+    const p = event.payload
+    const env = this.env
+    // Never done twice by itself: a second go would spend the models again and could save a second letter
+    await step.do('write', { retries: { limit: 0, delay: '1 second' }, timeout: '30 minutes' }, () => runWriting(env, p.user.id, p, async (report) => {
+      const model = typeof p.body.model === 'string' ? p.body.model : ''
+      const ask = (data: unknown) => new Request('https://midsentence/?model=' + encodeURIComponent(model), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+      if (p.kind === 'resume') report(p.body.ask ? 'Revising' : 'Writing resume')
+      const r = p.kind === 'letter'
+        ? await jobWrite(ask({ ...p.body, kind: 'cover_letter', restore: undefined }), env, p.user, 'application', p.id, report)
+        : await tailorRequest(ask(p.body), env, p.user, 'app', p.id, p.body.ask ? '/chat' : '/write')
+      const body = (await r.json()) as { detail?: string; summary?: string; why?: string }
+      return { ok: r.ok, error: body.detail, note: body.summary ?? body.why }
+    }))
+  }
+}
+
 /** The machine shown in this device's header: the one it is using, else one this member rented. */
 async function shownRental(env: Env, user: User) {
   const all = (await listRentals(env)).filter((r) => canUse(r, user.id))
@@ -1960,6 +1982,10 @@ export default {
         if (jf) return await jobFile(request, env, user, Number(jf[1]))
         const tr = /^\/api\/tailor\/(job|app)\/(\d+)(\/[a-z]+)?$/.exec(path)
         if (tr) return await tailorRequest(request, env, user, tr[1] as 'job' | 'app', Number(tr[2]), tr[3] ?? '')
+      }
+      if (path === '/api/writing' && (request.method === 'GET' || request.method === 'POST')) {
+        const why = request.method === 'POST' ? await startWriting(env, user, (await request.json().catch(() => null)) as Record<string, unknown> | null) : null
+        return why ? fail(409, why) : json({ runs: await writingRuns(env, user.id) })
       }
       if (path === '/api/jobs' || path.startsWith('/api/jobs/')) return await jobsRoute(path.slice(9), request, env, user.id)
       if (path === '/api/applications' || path.startsWith('/api/applications/')) return await applicationsRoute(path.slice(17), request, env, user.id, () => loadProfile(env, user.id))

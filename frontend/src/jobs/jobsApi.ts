@@ -8,6 +8,8 @@ export type Job = {
 }
 export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string }
 type Report = { id: string; status: string; result?: { text: string; by: string }; error?: string }
+/** A cover letter or custom resume being written on the site, or finished within the hour (hosted/src/writing.ts). */
+export type WritingRun = { kind: 'letter' | 'resume'; id: number; at: string; status: 'running' | 'done' | 'failed'; step: string; ended: string; error: string; note: string }
 export type Application = {
   id: number; job_id: number | null; company: string; title: string; url: string; status: 'shortlisted' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'withdrawn'
   notes: string; applied_at: string; updated_at: string; resume_name: string; jd_chars: number; jd_preview?: string; context_chars: number; letter_chars: number; context_file: string | null
@@ -48,10 +50,6 @@ const tailorPath = (kind: 'job' | 'app', id: number, sub = '', model = '') => `/
 type LetterResult = {text:string;by:string;summary?:string;detail?:string}
 export type ApplicationTurn={id:number;question:string;answer:string;writer:string;created_at:string}
 type Conversation={turns:ApplicationTurn[]}
-function reviewLetter(where:string,id:number,body:object,progress:(s:string)=>void):Promise<LetterResult> {
-  progress('Writing draft')
-  return jobStream<LetterResult>('/api/'+where+'/'+id+'/write',body,progress)
-}
 async function jobStream<T>(url:string,body:object,progress:(s:string)=>void):Promise<T> {
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(body)})
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
@@ -91,9 +89,10 @@ export const jobsApi = {
   saveJobs: (jobs: Record<string, unknown>[]) => call<{ saved: number; skipped: number }>('/api/jobs/batch', 'POST', { jobs }),
   setJob: (id: number, change: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => call<{ job: Job }>(`/api/jobs/${id}`, 'PUT', change),
   removeJob: (id: number) => call<{ ok: boolean }>(`/api/jobs/${id}`, 'DELETE'),
-  reviewLetter,
-  reviseLetter: (where:'jobs'|'applications',id:number,version:number,ask:string,model:string,restore:boolean,judge:string,progress:(s:string)=>void,askOnly:boolean)=>
-    reviewLetter(where,id,{kind:'cover_letter',version,ask,model,restore,judge,askOnly},progress),
+  writing: () => call<{ runs: WritingRun[] }>('/api/writing'),
+  startWriting: (kind: WritingRun['kind'], id: number, body: Record<string, unknown>) => call<{ runs: WritingRun[] }>('/api/writing', 'POST', { kind, id, body }),
+  restoreLetter: (where:'jobs'|'applications',id:number,version:number)=>
+    call<LetterResult>('/api/'+where+'/'+id+'/write','POST',{kind:'cover_letter',version,restore:true}),
   tailor: {
     get: (kind: 'job' | 'app', id: number) => call<TailorState>(tailorPath(kind, id)),
     questions: (kind: 'job' | 'app', id: number, model: string) => call<TailorState>(tailorPath(kind, id, '/questions', model), 'POST', {}),

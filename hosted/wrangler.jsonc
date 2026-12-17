@@ -13,7 +13,9 @@
     "run_worker_first": true
   },
   // "Regenerate all questions" runs here, so leaving the page or reloading does not stop it.
-  "workflows": [{ "name": "midsentence-regen", "binding": "REGEN", "class_name": "RegenWorkflow" }],
+  "workflows": [{ "name": "midsentence-regen", "binding": "REGEN", "class_name": "RegenWorkflow" },
+    // Cover letters and custom resumes likewise (src/writing.ts).
+    { "name": "midsentence-write", "binding": "WRITE", "class_name": "WriteWorkflow" }],
   // DB: MidSentence's own data. ACCOUNTS: the users, sessions and attempts shared with the user's other sites (never changed in shape from here).
   "d1_databases": [
     { "binding": "DB", "database_name": "midsentence", "database_id": "66bec25a-d880-48f7-9c7f-4848f57ed30e" },

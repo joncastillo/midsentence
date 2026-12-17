@@ -978,6 +978,11 @@ ${what}${own}`
     if (revision?.mode === 'ask' || (!text && reply)) return { text:'', reply, neurons:spent+neurons }
     if (!text) throw new CoachError('Nothing was written. Try again.')
     spent += neurons
+    // The free model has answered with a stray mark, and judged it 87% (seen 2026-12-17): that is never a letter
+    if (isLetter && review && text.split(/\s+/).length < 40) {
+      correction = '\nThe letter was missing. Return the complete letter in "text".'
+      continue
+    }
     const problem = isLetter ? letterProblem(text) : ''
     if (review || !problem) return { text, neurons: spent, reply }
     correction = '\nRewrite from scratch. ' + problem

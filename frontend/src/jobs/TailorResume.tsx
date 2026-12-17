@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../Modal'
 import { useJobModel } from './JobModels'
 import { downloadResumeDocx, parseResume } from './documents'
+import { startWriting, useRunning } from './running'
 import { jobsApi, type ResumeChange, type TailorState } from './jobsApi'
 
 /**
@@ -56,8 +57,14 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
   const [st, setSt] = useState<TailorState | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const resumeModel = useJobModel('Resume')
-  const [busy, setBusy] = useState<string | null>(null)
-  const [began, setBegan] = useState(0)
+  const [doing, setBusy] = useState<string | null>(null)
+  const [pressed, setBegan] = useState(0)
+  const { runs } = useRunning()
+  const live = kind === 'app' ? runs.find((r) => r.kind === 'resume' && r.id === id) : undefined
+  const writing = live?.status === 'running'
+  const busy = writing ? live.step || 'Writing resume' : doing
+  const began = writing ? Date.parse(live.at) : pressed
+  const sent = useRef('')
   const [, tick] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<'resume' | 'changes'>('resume')
@@ -80,6 +87,34 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [st?.tailored?.chat.length, busy])
+
+  // Written on the site: it goes on when this page is left, and shows up here when it is done
+  const start = async (body: Record<string, unknown>) => {
+    setBusy('Starting')
+    setBegan(Date.now())
+    setError(null)
+    try {
+      await startWriting('resume', id, { answers, model: resumeModel.model(), ...body })
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+  useEffect(() => {
+    if (!live?.ended) return
+    if (live.status === 'failed') {
+      setError(live.error)
+      if (sent.current) setAsk(sent.current)
+    } else {
+      setSelected(undefined)
+      setView('resume')
+      jobsApi.tailor.get(kind, id).then((s) => take({ ...s, why: live.note })).catch((e: Error) => setError(e.message))
+    }
+    sent.current = ''
+  }, [live?.ended])
 
   const run = async (what: string, f: () => Promise<TailorState>) => {
     setBusy(what)
@@ -105,12 +140,17 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
   const open = t?.questions.filter((q) => !(answers[q.id] ?? '').trim()) ?? []
   const fresh = t?.questions.filter((q) => (answers[q.id] ?? '').trim() && (answers[q.id] ?? '').trim() !== (t.used?.[q.id] ?? '').trim()) ?? []
   const by = cur?.by ?? st?.by
-  const seconds = busy ? Math.round((Date.now() - began) / 1000) : 0
+  const seconds = busy ? Math.max(0, Math.round((Date.now() - began) / 1000)) : 0
   const saveAnswers = () => t && t.questions.some((q) => (answers[q.id] ?? '') !== (t.answers[q.id] ?? '')) && void jobsApi.tailor.answers(kind, id, answers).then(take).catch(() => null)
   const send = async (text: string) => {
     const q = text.trim()
     if (!q || busy) return
     setAsk('')
+    if (kind === 'app') {
+      sent.current = q
+      if (!(await start({ ask: q }))) setAsk(q)
+      return
+    }
     if (!(await run('Revising', () => jobsApi.tailor.chat(kind, id, q, answers, resumeModel.model())))) setAsk(q)
 
   }
@@ -141,7 +181,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
         <button className="ghost" onClick={onClose} aria-label="Close">Close</button>
       </header>}
       {error && <p className="error" role="alert">{error}</p>}
-      {busy && <p className="tailor-busy" role="status"><span className="spinner" aria-hidden="true" /> {busy}… {seconds} s</p>}
+      {busy && <p className="tailor-busy" role="status"><span className="spinner" aria-hidden="true" /> {busy}… {seconds} s{writing && <span className="muted"> This continues if the page is left.</span>}</p>}
       {!st && !error && <p className="muted">Loading resume…</p>}
       {st && <div className="letter-workspace">
         <section className="job-letter letter-layout" aria-label="Resume editor">
@@ -158,7 +198,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
               <button className="primary" disabled={!!busy} onClick={()=>void run('Restoring',()=>jobsApi.tailor.restore(kind,id,index,cur.at))}>Restore this version</button>
               <button disabled={!!busy} onClick={()=>setSelected(undefined)}>Back to current</button>
             </>}
-            <button className="primary" disabled={!!busy} onClick={()=>void run('Writing resume',()=>jobsApi.tailor.write(kind,id,answers,resumeModel.model()))}>Generate custom resume</button>
+            <button className="primary" disabled={!!busy} onClick={()=>void (kind==='app'?start({}):run('Writing resume',()=>jobsApi.tailor.write(kind,id,answers,resumeModel.model())))}>Generate custom resume</button>
             {!current && <small>Uses the Word (.docx) master in Profile to keep its formatting.</small>}
             {st.master_changed && <small>Your master resume changed since the last revision.</small>}
             {t?.summary && <small>{t.summary}</small>}

@@ -16,6 +16,7 @@ import { LetterHistory } from './LetterHistory'
 import { downloadJobDescription, downloadResearch, researchPdf } from './documents'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
+import { dropSearch, editSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
 import { DEFAULT_SETTINGS, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
@@ -575,6 +576,9 @@ function FitRing({ job }: { job: Pick<Job, 'fit' | 'pre_score'> }) {
 
 /** What a shortlisted job has so far: filled with a tick when it is there, outlined when it is still to do. */
 function JobParts({ a }: { a: Application }) {
+  const { runs, searches } = useRunning()
+  const busy = { Letter: 'letter', Resume: 'resume' } as Record<string, string>
+  const making = (short: string) => short === 'Research' ? searches[a.id]?.status === 'running' : runs.some((r) => r.id === a.id && r.kind === busy[short] && r.status === 'running')
   const parts: [string, string, boolean][] = [
     ['JD', 'Job description', a.jd_chars > 0],
     ['Resume', 'Custom resume', /^(Tailored for |Uploaded resume$)/.test(a.resume_name)], // the names tailor.ts gives; else a copy of the master
@@ -584,7 +588,13 @@ function JobParts({ a }: { a: Application }) {
   return (
     <span className="job-row-tags">
       {a.applied_at && <span className="job-tag">Applied {fmt(a.applied_at)}</span>}
-      {parts.map(([short, name, done]) => (
+      {parts.map(([short, name, done]) => making(short) ? (
+        <span key={short} className="job-part making" title={`${name}: being made`}>
+          <span className="spinner" aria-hidden="true" />{short}<span className="visually-hidden"> being made</span>
+        </span>
+      ) : short === 'Research' && searches[a.id]?.status === 'done' ? (
+        <span key={short} className="job-part making" title="Research: found, to review and save">{short} to review</span>
+      ) : (
         <span key={short} className={`job-part${done ? ' done' : ''}`} title={`${name}: ${done ? 'ready' : 'not yet'}`}>
           {done && <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" /></svg>}
           {short}<span className="visually-hidden"> {done ? 'ready' : 'not yet'}</span>
@@ -595,9 +605,7 @@ function JobParts({ a }: { a: Application }) {
 }
 
 function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActive, onError }: { username:string; focus: number | null; setJobs: (jobs: Job[]) => void; apps: Application[]; active: number; setApps: (a: Application[]) => void; setActive: (n: number) => void; onError: (e: string) => void }) {
-  const letters = useJobModel('Letter')
-  const judge = useJobModel('Judge')
-  const [review,setReview] = useState({id:0,status:''})
+  const { runs } = useRunning()
   const [filter, setFilter] = useState('All')
   const [selected, setSelected] = useState(focus)
   const shown = apps.filter(a => filter === 'All' || !!a.applied_at === (filter === 'Applied'))
@@ -631,6 +639,14 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
     setFull(prev=>prev?.id===id ? one.application : prev)
     setApps(list.applications)
   }
+  // Letters and resumes finish on the site, perhaps while another tab was open: look when this opens and after each ends
+  const ended = runs.filter(r => r.ended).map(r => r.kind + r.id + r.ended).sort().join()
+  useEffect(() => { void refreshRuns(); resumeSearches() }, [])
+  useEffect(() => {
+    if (!ended) return
+    if (openId !== null) void reload(openId).catch((e: Error) => onError(e.message))
+    else void jobsApi.applications().then(r => setApps(r.applications)).catch(() => null)
+  }, [ended])
   return (
     <div className="shortlist-grid ms:grid ms:flex-1 ms:min-h-0 ms:min-w-0 ms:grid-rows-[minmax(0,1fr)] ms:grid-cols-[minmax(0,1fr)] ms:min-[901px]:grid-cols-[clamp(18rem,27vw,32rem)_minmax(0,1fr)] ms:gap-3" data-open={selected === openId && openId !== null ? '1' : '0'}>
       <section className="jobs-listcol panel ms:min-h-0 ms:overflow-auto" aria-label="Shortlisted jobs">
@@ -719,12 +735,7 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                 </div>
                 <div hidden={area !== 'Cover Letter'}>
                   <Replacement job={full} kind="cover_letter" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,cover_letter:u.cover_letter+1}))}} />
-                <LetterHistory key={a.id+'-'+uploads.cover_letter} where="applications"  job={full} busy={busy}
-                  progress={review.id===a.id?review.status:''}
-                  generate={()=>void run(async()=>{
-                    await jobsApi.reviewLetter('applications',a.id,{kind:'cover_letter',model:letters.model(),judge:judge.model()},status=>setReview({id:a.id,status}))
-                    await reload(a.id)
-                  })}
+                <LetterHistory key={a.id+'-'+uploads.cover_letter} job={full} busy={busy}
                   changed={()=>void reload(a.id)} />
                 {(JSON.parse(full.documents_json || '[]') as { name: string; text: string }[]).map((d, i) => (
                   <div key={i} className="job-letter"><strong>{d.name}</strong><pre>{d.text}</pre><button onClick={() => void navigator.clipboard.writeText(d.text).catch(() => null)}>Copy</button></div>
@@ -750,26 +761,13 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
  *  Its words are kept beside it for the AI (Bespoke Questions, the coach, the interviewer), not shown. */
 function Research({ a, full, busy, run, reload }: { a: Application; full: ApplicationFull; busy: boolean; run: (f: () => Promise<void>) => Promise<void>; reload: () => Promise<void> }) {
   const research = useJobModel('Research')
-  const [report, setReport] = useState('')
-  const [source, setSource] = useState('')
-  const [searching, setSearching] = useState(false)
-  const search = async () => {
-    setSearching(true)
+  // The search and its report live outside this screen (running.ts): leaving it stops and loses nothing
+  const found = useRunning().searches[a.id]
+  const searching = found?.status === 'running'
+  const report = found?.status === 'done' ? found.text : null
+  const search = () => {
     setNote(null)
-    try {
-      let state = await jobsApi.research(a.id, research.model())
-      for (let i = 0; i < 180 && state.status === 'running'; i++) {
-        await new Promise(resolve => setTimeout(resolve, 3000))
-        state = await jobsApi.report(state.id)
-      }
-      if (!state.result?.text) throw new Error(state.error || 'The search did not finish in time.')
-      setReport(state.result.text)
-      setSource(state.result.by)
-    } catch (e) {
-      setNote((e as Error).message)
-    } finally {
-      setSearching(false)
-    }
+    void startSearch(a.id, research.model())
   }
   const ask = RESEARCH_PROMPT.replace('[COMPANY]', a.company).replace('[JOB TITLE]', a.title).replace(' in [COUNTRY OR CITY]', '')
   const [note, setNote] = useState<string | null>(null)
@@ -797,14 +795,15 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
     <div className="job-research">
       <div className="controls">
         {research.picker(searching)}
-        <button disabled={busy || searching} onClick={() => void search()}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
+        <button disabled={busy || searching} onClick={search}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
       </div>
-      <p className="muted small-text">Codex or Claude Code searches Glassdoor Interviews and Community, Reddit, LinkedIn, Blind and employer pages using only the company and role. Check Sources for access limits. Keep this job open until you save. Upload private research below.</p>
-      {report && <div>
-        <label className="jobs-field wide">Review research from {source}<textarea rows={12} value={report} onChange={e => setReport(e.target.value)} /></label>
+      <p className="muted small-text">Codex or Claude Code searches Glassdoor Interviews and Community, Reddit, LinkedIn, Blind and employer pages using only the company and role. Check Sources for access limits. The search continues if the page is left, and its report waits here for review. Upload private research below.</p>
+      {found?.error && <p role="alert">{found.error}</p>}
+      {report !== null && <div>
+        <label className="jobs-field wide">Review research from {found?.by}<textarea rows={12} value={report} onChange={e => editSearch(a.id, e.target.value)} /></label>
         <button disabled={busy || searching || !report.trim()} onClick={() => void run(() => downloadResearch(report, a.company + ' - ' + a.title))}>Download illustrated PDF</button>
-        <button disabled={busy || searching || !report.trim()} onClick={() => void run(async () => { await asPdf(report); await refresh(); setReport('') })}>{a.context_chars ? 'Replace saved research with this PDF' : 'Save research as PDF'}</button>
-        <button disabled={busy} onClick={() => setReport('')}>Discard preview</button>
+        <button disabled={busy || searching || !report.trim()} onClick={() => void run(async () => { await asPdf(report); dropSearch(a.id); await refresh() })}>{a.context_chars ? 'Replace saved research with this PDF' : 'Save research as PDF'}</button>
+        <button disabled={busy} onClick={() => dropSearch(a.id)}>Discard preview</button>
       </div>}
       <div className="controls">
 

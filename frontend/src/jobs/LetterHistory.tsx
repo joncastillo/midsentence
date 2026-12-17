@@ -1,23 +1,26 @@
 import { useJobModel } from './JobModels'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { jobsApi, type LetterEntry } from './jobsApi'
 import { downloadLetter } from './documents'
+import { startWriting, useRunning } from './running'
 
 type Props = {
-  where:'jobs'|'applications'
   job:{id:number; title:string; company:string; cover_letter:string; originals?:{cover_letter?:unknown}}
-  generate:()=>void
-  progress:string
   changed:(text:string)=>void
   busy:boolean
 }
 
-export function LetterHistory({where,job,generate,progress,changed,busy}:Props) {
+export function LetterHistory({job,changed,busy:blocked}:Props) {
+  const where='applications'
+  const live=useRunning().runs.find(r=>r.kind==='letter' && r.id===job.id)
+  const running=live?.status==='running'
+  const busy=blocked || running
+  const progress=live?.step || live?.note || live?.error || ''
+  const sent=useRef(false)
   const [entries,setEntries]=useState<LetterEntry[]>([])
   const [version,setVersion]=useState<number>()
   const [askOnly,setAskOnly]=useState(false)
   const [message,setMessage]=useState('')
-  const [status,setStatus]=useState('')
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
   const letters=useJobModel('Letter')
@@ -39,18 +42,35 @@ export function LetterHistory({where,job,generate,progress,changed,busy}:Props) 
     }).catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
   },[where,job.id,job.cover_letter,refresh,busy])
+  useEffect(()=>{
+    if (!live?.ended || live.status!=='done') return
+    setVersion(undefined)
+    if (sent.current) setMessage('')
+    sent.current=false
+  },[live?.ended])
+  // Written on the site: it goes on when this page is left
+  async function start(body:Record<string,unknown>) {
+    setPending(true)
+    setError('')
+    try { await startWriting('letter',job.id,{model:letters.model(),judge:judge.model(),...body}) }
+    catch(e) {sent.current=false;setError((e as Error).message)}
+    finally {setPending(false)}
+  }
   async function send(restore=false) {
     if (!selected || pending || busy || (!restore && !message.trim())) return
+    if (!restore) {
+      sent.current=true
+      return start({version:selected.id,ask:message,askOnly})
+    }
     setPending(true)
     setError('')
     try {
-      const r=await jobsApi.reviseLetter(where,job.id,selected.id,restore?'':message,restore?'':letters.model(),restore,judge.model(),setStatus,askOnly)
-      if (!restore) setMessage('')
-      if (restore || !askOnly) setVersion(undefined)
+      const r=await jobsApi.restoreLetter(where,job.id,selected.id)
+      setVersion(undefined)
       if (r.text!==job.cover_letter) changed(r.text)
       setRefresh(n=>n+1)
     } catch(e) {setError((e as Error).message)}
-    finally {setPending(false);setStatus('')}
+    finally {setPending(false)}
   }
   return <div className="letter-workspace">
     <section className="job-letter letter-layout" aria-label="Cover letter editor">
@@ -65,8 +85,9 @@ export function LetterHistory({where,job,generate,progress,changed,busy}:Props) 
           <button className="primary" disabled={locked} onClick={()=>void send(true)}>Restore this version</button>
           <button disabled={locked} onClick={()=>setVersion(undefined)}>Back to current</button>
         </>}
-        <button disabled={locked} onClick={()=>{setVersion(undefined);generate()}}>{!job.cover_letter?'Generate cover letter':'New cover letter'}</button>
-        {progress && <small role="status">{progress}</small>}
+        <button disabled={locked} onClick={()=>{setVersion(undefined);void start({})}}>{running?'Writing…':!job.cover_letter?'Generate cover letter':'New cover letter'}</button>
+        {progress && <small role={live?.status==='failed'?'alert':'status'}>{running && <span className="spinner" aria-hidden="true" />} {progress}</small>}
+        {running && <small className="muted">This continues if the page is left.</small>}
       {review && <details open={window.matchMedia("(min-width: 900px)").matches}>
         <summary><strong>{review.score}%</strong> · {review.score>=(review.target??95)?'Target reached':'Below target'} ({review.target??95}%) · Draft {review.round} · {review.judge}</summary>
         <p>{review.feedback}</p>
@@ -98,11 +119,11 @@ export function LetterHistory({where,job,generate,progress,changed,busy}:Props) 
       {!latest && <p className="muted">Generate a letter to start editing.</p>}
       {latest && <form onSubmit={e=>{e.preventDefault();void send()}}>
         <label className="jobs-field">Ask a question or request an edit
-          <textarea rows={2} maxLength={2000} value={message} disabled={pending} onChange={e=>setMessage(e.target.value)}
+          <textarea rows={2} maxLength={2000} value={message} disabled={pending || running} onChange={e=>setMessage(e.target.value)}
             placeholder="Could you lead with my embedded work and shorten the closing paragraph?" />
         </label>
         <label><input type="checkbox" disabled={pending} checked={askOnly} onChange={e=>setAskOnly(e.target.checked)} /> Ask only (leave the letter unchanged)</label>
-        <button className="primary"  disabled={!selected || !message.trim() || locked}>{pending?status || 'Working…':askOnly?'Ask':'Apply changes'}</button>
+        <button className="primary"  disabled={!selected || !message.trim() || locked}>{running?progress || 'Working…':pending?'Working…':askOnly?'Ask':'Apply changes'}</button>
       </form>}
         {error && <p role="alert">{error}</p>}
         </div>

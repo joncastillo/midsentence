@@ -4407,6 +4407,8 @@ a.employer-link:hover { text-decoration:underline }
 .shortlist-grid .job-row { grid-template-columns: 2.4rem minmax(0, 1fr); }
 .job-part { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.05rem 0.45rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); white-space: nowrap; }
 .job-part.done { border: 1px solid transparent; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.job-part.making { border: 1px solid var(--brand); color: var(--brand); }
+.job-part .spinner { width: 0.65rem; height: 0.65rem; }
 .job-part svg { width: 0.65rem; height: 0.65rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shortlist-grid .job-row:has(.job-ring) { grid-template-columns: 2.4rem minmax(0, 1fr) 2.8rem; }
 .saved-role .job-side { flex-direction: row; flex-wrap: wrap; margin: .75rem 0; }
