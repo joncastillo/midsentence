@@ -33,7 +33,7 @@ export function PracticeFor({ onChanged, onJobs }: { onChanged: () => void; onJo
           {apps.map((a) => <option key={a.id} value={a.id}>{a.company}: {a.title}</option>)}
         </select>
       </label>
-      <button type="button" className="link-button" onClick={onJobs}>{apps.length ? 'Jobs' : 'Add a job'}</button>
+      <button type="button" className="link-button" onClick={onJobs}>{apps.length ? 'Shortlisted' : 'Add a job'}</button>
       {error && <span className="error" role="alert">{error}</span>}
     </div>
   )

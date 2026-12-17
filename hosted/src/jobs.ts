@@ -1,9 +1,13 @@
+import { extractPosting } from './extractPosting.ts'
+import { currentFiles } from './jobFiles.ts'
 // Job search (user, 2026-12-15): each member's tracked companies, the roles their scans found and the jobs they applied
 // to. Tables midsentence_companies, midsentence_jobs, midsentence_applications (migrations/jobs_2026-12-15.sql).
 // Every query here filters on the member's own user_id: no member sees or changes another member's rows.
 // The scanning itself runs on the member's companion (code first, a model only for the fit score of roles that pass the
 // rules); it sends what it found through POST /api/jobs/batch and /api/jobs/companies/batch, as the member.
+import { defaultLimits, validLimits } from '../../frontend/src/jobs/letterLimits.ts'
 import type { Env } from './index'
+import { currentResume, dropTailored, loadTailored, moveTailored, pruneTailored } from './tailor.ts' // with its extension: the tests load jobs.ts in Node
 
 export const KEEP_DAYS = 14 // a scanned role leaves the list this many days after it was posted (or found, when undated)
 const MAX_BATCH_JOBS = 200
@@ -21,6 +25,7 @@ export const adviceKey = (app: number, key: string) => (app ? `${app}@${key}` : 
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } })
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const scanStamp = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : day(value)
 const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
 const httpUrl = (v: unknown) => { const s = str(v, 2000); return /^https?:\/\//i.test(s) ? s : '' }
 
@@ -60,7 +65,7 @@ export function cleanJob(raw: unknown, today: string): JobIn | null {
     location: str(r.location, 200), work_mode: ['hybrid', 'onsite', 'remote'].includes(mode) ? mode : '',
     employment_type: type === 'contract' ? 'contract' : 'perm', salary: str(r.salary, 120), url, source: str(r.source, 120),
     posted: day(r.posted), direct: r.direct ? 1 : 0, found: day(r.found) || today, pre_score: pre, fit,
-    fit_reason: str(r.fit_reason ?? r.fitReason, 1000), description: str(r.description, 2500),
+    fit_reason: str(r.fit_reason ?? r.fitReason, 1000), description: str(r.description, 200000),
   }
 }
 
@@ -88,7 +93,7 @@ export function cleanCompany(raw: unknown, today: string): CompanyIn | null {
     sydney: r.sydney ? 1 : 0, remote: r.remote ? 1 : 0, careers_url: httpUrl(r.careers_url ?? r.careersUrl),
     ats: ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workable', 'workday'].includes(ats) ? ats : '',
     ats_slug: str(r.ats_slug ?? r.atsSlug, 200), site_how: str(r.site_how ?? r.siteHow, 1000),
-    last_checked: day(r.last_checked ?? r.lastChecked), site_checked: day(r.site_checked ?? r.siteChecked),
+    last_checked: scanStamp(r.last_checked ?? r.lastChecked), site_checked: day(r.site_checked ?? r.siteChecked),
     added_on: day(r.added_on ?? r.addedOn) || today, notes: str(r.notes, 1000),
   }
 }
@@ -126,6 +131,12 @@ export async function keepRules(env: Env, userId: number): Promise<{ days: numbe
 }
 
 /** The member's own instructions for writing their cover letters (Search settings), at most 1500 characters. */
+export async function letterLimits(env:Env,userId:number) {
+  const row=await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind('letterlimits:'+userId).first<{value:string}>()
+  const stored = row && JSON.parse(row.value)
+  return validLimits(stored) ? stored : defaultLimits
+}
+
 export async function coverInstructions(env: Env, userId: number): Promise<string> {
   const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobsearch:${userId}`).first<{ value: string }>()
   try {
@@ -142,8 +153,9 @@ async function pruneJobs(env: Env, userId: number) {
   const { days, feedDays, keepInterested } = await keepRules(env, userId)
   const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10)
   const feedCutoff = new Date(Date.now() - feedDays * 864e5).toISOString().slice(0, 10)
-  await env.DB.prepare(`DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND NOT (status = 'interested' AND ?) AND (CASE WHEN posted != '' THEN posted ELSE found END) < (CASE WHEN direct = 1 THEN ? ELSE ? END)`)
+  await env.DB.prepare(`DELETE FROM midsentence_jobs WHERE user_id = ? AND status != 'applied' AND NOT EXISTS (SELECT 1 FROM midsentence_applications a WHERE a.user_id=midsentence_jobs.user_id AND a.job_id=midsentence_jobs.id) AND NOT (status = 'interested' AND ?) AND (CASE WHEN posted != '' THEN posted ELSE found END) < (CASE WHEN direct = 1 THEN ? ELSE ? END)`)
     .bind(userId, keepInterested ? 1 : 0, feedCutoff, cutoff).run()
+  await pruneTailored(env, userId)
 }
 
 /**
@@ -151,14 +163,58 @@ async function pruneJobs(env: Env, userId: number) {
  * key, never touching the member's status, notes or cover letter; PUT /<id> {status, notes, cover_letter}; DELETE /<id>.
  * /api/jobs/companies: GET; POST /batch {companies: [...]} adds or refreshes by slug; DELETE /<id>.
  */
+const boards = ['seek', 'linkedin', 'glassdoor', 'iworkfornsw', 'apsjobs']
+const boardKey = /^(?:chrome:[^:]+:)?(?:seek|linkedin|glassdoor|iworkfornsw|apsjobs):/
+
+export async function lastBoardScan(env: Env, userId: number): Promise<number> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobscan:${userId}`).first<{ value: string }>()
+  const history = JSON.parse(row?.value ?? '{}')
+  let last = 0
+  for (const [key, stamp] of Object.entries(history.read ?? {})) {
+    if ((key === 'boards' || boardKey.test(key)) && typeof stamp === 'string') last = Math.max(last, Date.parse(stamp) || 0)
+  }
+  if (last) return last
+  // Older scans saved matches before the per-search timestamps existed.
+  const old = await env.DB.prepare('SELECT MAX(found) AS day FROM midsentence_jobs WHERE user_id = ? AND direct = 0').bind(userId).first<{ day: string | null }>()
+  return Date.parse(old?.day ?? '') || 0
+}
+
+/** Earlier companions select every readable company. Keep non-pending names for deduplication only. */
+export function legacyQueue(scan: Record<string, unknown>) {
+  if (!Array.isArray(scan.pending_employers) || !Array.isArray(scan.companies)) return
+  const pending = new Set(scan.pending_employers)
+  scan.companies = scan.companies.map(c => pending.has(c.slug) ? c : { name: c.name, slug: c.slug })
+  // The page already applied the employer timer, and the relay applied the board timer.
+  scan.read = {}
+  scan.done = []
+}
+
+export function applyBoardCooldown(scan: Record<string, unknown>, last: number, now = Date.now()) {
+  const days = Number(scan.reread_days ?? 3)
+  if (!last || days <= 0 || now >= last + days * 864e5) return
+  const sources = { ...(scan.sources as Record<string, boolean>) }
+  for (const board of boards) sources[board] = false
+  scan.sources = sources
+  if (scan.my_chrome) scan.headless = true
+  scan.my_chrome = false
+  scan.my_chrome_profile = ''
+}
+
 export async function jobsRoute(sub: string, request: Request, env: Env, userId: number): Promise<Response> {
   const m = request.method
+  if (sub === '/letter-limits' && m === 'PUT') {
+    const limits=await body(request)
+    if (!validLimits(limits)) return json({detail:'Choose a target of 80Ã¢â‚¬â€œ100% and 0Ã¢â‚¬â€œ10 revisions.'},422)
+    const saved={target:limits.target,revisions:limits.revisions}
+    await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key,value) VALUES (?,?)').bind('letterlimits:'+userId,JSON.stringify(saved)).run()
+    return json(saved)
+  }
   if (sub === '/settings') {
     // The member's search settings (keywords, places, sources, Chrome profile...), kept as one JSON value.
     const key = `jobsearch:${userId}`
     if (m === 'GET') {
       const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>()
-      return json({ settings: row ? JSON.parse(row.value) : null })
+      return json({ limits: await letterLimits(env,userId), settings: row ? JSON.parse(row.value) : null, lastBoardScan: await lastBoardScan(env, userId) })
     }
     if (m === 'PUT') {
       const b = await body(request)
@@ -166,6 +222,19 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       if (!b?.settings || typeof b.settings !== 'object' || text.length > 20000) return json({ detail: 'Send {settings: {...}} (at most 20 KB).' }, 422)
       await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, text).run()
       return json({ settings: b.settings })
+    }
+  }
+  if (sub === '/discovery') {
+    const key = 'discovery:' + userId
+    const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>()
+    const state = JSON.parse(row?.value ?? '{"weekly":false,"last":0}')
+    if (m === 'GET') return json(state)
+    if (m === 'PUT') {
+      const input = await body(request)
+      if (typeof input?.weekly === 'boolean') state.weekly = input.weekly
+      if (typeof input?.last === 'number') state.last = Math.max(state.last, Math.min(input.last, Date.now()))
+      await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, JSON.stringify(state)).run()
+      return json(state)
     }
   }
   if (sub === '/progress') {
@@ -192,9 +261,15 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       const cur = await load()
       const read = { ...cur.read }
       const cutoff = Date.now() - 30 * 864e5
-      for (const [k, t] of Object.entries((b?.read ?? {}) as Record<string, unknown>)) if (typeof t === 'string' && k.length <= 160 && !Number.isNaN(Date.parse(t))) read[k] = t
-      const kept = Object.entries(read).filter(([, t]) => Date.parse(t) > cutoff).sort((a, b2) => Date.parse(b2[1]) - Date.parse(a[1])).slice(0, 600)
+      for (const [k, t] of Object.entries((b?.read ?? {}) as Record<string, unknown>)) if (typeof t === 'string' && k.length <= 160 && !Number.isNaN(Date.parse(t)) && (!read[k] || Date.parse(t) > Date.parse(read[k]))) read[k] = t
+      // Keep the group timestamp outside the bounded list of individual pages.
+      let last = 0
+      for (const [key, stamp] of Object.entries(read)) {
+        if (key === 'boards' || boardKey.test(key)) last = Math.max(last, Date.parse(stamp))
+      }
+      const kept = Object.entries(read).filter(([k, t]) => k !== 'boards' && Date.parse(t) > cutoff).sort((a, b2) => Date.parse(b2[1]) - Date.parse(a[1])).slice(0, 600)
       const out = { done, read: Object.fromEntries(kept) }
+      if (last > cutoff) out.read.boards = new Date(last).toISOString()
       await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ ...out, at: new Date().toISOString() })).run()
       return json(out)
     }
@@ -221,8 +296,8 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
         .find((e) => e.key !== j.key && companyKey(e.company) === companyKey(j.company) && e.location.toLowerCase().trim() === j.location.toLowerCase().trim())
       if (same) {
         seen.add(g)
-        await env.DB.prepare("UPDATE midsentence_jobs SET url = CASE WHEN ? != '' AND (url = '' OR url LIKE '%linkedin.com/jobs/search%') THEN ? ELSE url END, fit = COALESCE(fit, ?), salary = CASE WHEN salary = '' THEN ? ELSE salary END, work_mode = CASE WHEN work_mode = '' THEN ? ELSE work_mode END, description = CASE WHEN description = '' THEN ? ELSE description END WHERE id = ? AND user_id = ?")
-          .bind(j.url, j.url, j.fit, j.salary, j.work_mode, j.description, same.id, userId).run()
+        await env.DB.prepare("UPDATE midsentence_jobs SET url = CASE WHEN ? != '' AND (url = '' OR url LIKE '%linkedin.com/jobs/search%') THEN ? ELSE url END, fit = COALESCE(fit, ?), salary = CASE WHEN salary = '' THEN ? ELSE salary END, work_mode = CASE WHEN work_mode = '' THEN ? ELSE work_mode END, description = CASE WHEN length(description) < length(?) THEN ? ELSE description END WHERE id = ? AND user_id = ?")
+          .bind(j.url, j.url, j.fit, j.salary, j.work_mode, j.description, j.description, same.id, userId).run()
         continue
       }
       seen.add(g)
@@ -236,8 +311,17 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
         "posted = CASE WHEN excluded.posted != '' THEN excluded.posted ELSE midsentence_jobs.posted END, direct = MAX(midsentence_jobs.direct, excluded.direct), " +
         'pre_score = COALESCE(excluded.pre_score, midsentence_jobs.pre_score), fit = COALESCE(excluded.fit, midsentence_jobs.fit), ' +
         "fit_reason = CASE WHEN excluded.fit_reason != '' THEN excluded.fit_reason ELSE midsentence_jobs.fit_reason END, " +
-        "description = CASE WHEN excluded.description != '' THEN excluded.description ELSE midsentence_jobs.description END",
+        "description = CASE WHEN length(excluded.description) >= length(midsentence_jobs.description) THEN excluded.description ELSE midsentence_jobs.description END",
       ).bind(userId, j.key, j.company, j.company_slug, j.title, j.location, j.work_mode, j.employment_type, j.salary, j.url, j.source, j.posted, j.direct, j.found, j.pre_score, j.fit, j.fit_reason, j.description)))
+    }
+    // A later scan may supply text missing when the role was shortlisted.
+    if (jobs.some(j => j.description)) {
+      await env.DB.prepare(`UPDATE midsentence_applications AS a SET job_description = j.description
+        FROM midsentence_jobs AS j
+        WHERE a.user_id = ? AND j.user_id = a.user_id AND j.id = a.job_id
+          AND a.applied_at = '' AND a.job_description = '' AND j.description != ''
+          AND NOT EXISTS (SELECT 1 FROM midsentence_job_files f WHERE f.user_id = a.user_id
+            AND f.application_id = a.id AND f.kind = 'job_description')`).bind(userId).run()
     }
     return json({ saved: jobs.length, skipped: list.length - jobs.length })
   }
@@ -250,7 +334,15 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
   }
   const jid = /^\/(\d+)$/.exec(sub)?.[1]
   if (jid && m === 'DELETE') {
+    const saved = await env.DB.prepare('SELECT id,in_search FROM midsentence_applications WHERE user_id=? AND job_id=?')
+      .bind(userId,Number(jid)).first<{id:number;in_search:number}>()
+    if (saved?.in_search) {
+      await env.DB.prepare('DELETE FROM midsentence_job_files WHERE user_id=? AND application_id=?').bind(userId,saved.id).run()
+      await dropTailored(env,userId,`app:${saved.id}`)
+      await env.DB.prepare('DELETE FROM midsentence_applications WHERE user_id=? AND id=? AND in_search=1').bind(userId,saved.id).run()
+    }
     await env.DB.prepare('DELETE FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(Number(jid), userId).run()
+    await dropTailored(env, userId, `job:${jid}`)
     return json({ ok: true })
   }
   if (jid && m === 'PUT') {
@@ -285,6 +377,7 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     const cs: CompanyIn[] = []
     const pending = new Map<string, CompanyIn>()
     for (const c of all) {
+      if (b?.discovery && (bySlug.has(c.slug) || byKey.has(companyKey(c.name)))) continue
       const sib = bySlug.has(c.slug) ? undefined : pending.get(companyKey(c.name))
       if (sib) {   // two spellings in one batch: one row, with whatever either knew
         if (!sib.ats && c.ats && c.ats_slug) { sib.ats = c.ats; sib.ats_slug = c.ats_slug }
@@ -325,8 +418,16 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
   return json({ detail: 'Not found' }, 404)
 }
 
+async function markApplied(env: Env, userId: number, id: number) {
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare("UPDATE midsentence_applications SET applied_at=?, updated_at=?, status='applied' WHERE id=? AND user_id=? AND applied_at=''").bind(now, now, id, userId),
+    env.DB.prepare("UPDATE midsentence_jobs SET status='applied' WHERE user_id=? AND id=(SELECT job_id FROM midsentence_applications WHERE id=? AND user_id=?)").bind(userId, id, userId),
+  ])
+}
+
 const listApps = async (env: Env, userId: number) =>
-  (await env.DB.prepare('SELECT id, job_id, company, title, url, status, notes, applied_at, updated_at, resume_name, LENGTH(job_description) AS jd_chars, LENGTH(context) AS context_chars, LENGTH(cover_letter) AS letter_chars, (SELECT name FROM midsentence_job_files f WHERE f.user_id = midsentence_applications.user_id AND f.application_id = midsentence_applications.id AND f.kind = \'context\') AS context_file FROM midsentence_applications WHERE user_id = ? ORDER BY updated_at DESC').bind(userId).all()).results
+  (await env.DB.prepare('SELECT id, job_id, company, title, url, CASE WHEN applied_at = \'\' THEN \'shortlisted\' ELSE status END AS status, notes, applied_at, updated_at, resume_name, LENGTH(job_description) AS jd_chars, SUBSTR(job_description, 1, 240) AS jd_preview, LENGTH(context) AS context_chars, LENGTH(cover_letter) AS letter_chars, (SELECT name FROM midsentence_job_files f WHERE f.user_id = midsentence_applications.user_id AND f.application_id = midsentence_applications.id AND f.kind = \'context\') AS context_file FROM midsentence_applications WHERE user_id = ? AND in_search=0 ORDER BY updated_at DESC').bind(userId).all()).results
 
 /**
  * /api/applications: GET the member's list; GET /<id> one in full; POST {job_id} from a scanned role (or {company, title,
@@ -338,14 +439,30 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
   if (sub === '' && m === 'GET') return json({ applications: await listApps(env, userId), active: await activeApp(env, userId) })
   const id = /^\/(\d+)$/.exec(sub)?.[1]
   if (id && m === 'GET') {
-    const a = await env.DB.prepare('SELECT * FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(Number(id), userId).first()
-    return a ? json({ application: a }) : json({ detail: 'Not found' }, 404)
+    const a = await env.DB.prepare('SELECT a.*, (SELECT name FROM midsentence_job_files f WHERE f.user_id=a.user_id AND f.application_id=a.id AND f.kind=\'job_description\') AS jd_file, (SELECT name FROM midsentence_job_files f WHERE f.user_id=a.user_id AND f.application_id=a.id AND f.kind=\'context\') AS context_file FROM midsentence_applications a WHERE a.id = ? AND a.user_id = ?').bind(Number(id), userId).first<{resume:string;cover_letter:string;applied_at:string}>()
+    if (a) Object.assign(a,{originals:await currentFiles(env.DB,userId,Number(id),a.resume,a.cover_letter)})
+    return a ? json({ application: a.applied_at ? a : { ...a, status: 'shortlisted' } }) : json({ detail: 'Not found' }, 404)
   }
   if (sub === '' && m === 'POST') {
     const b = await body(request)
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_applications WHERE user_id = ?').bind(userId).first<{ n: number }>()
+    // Until the member applies, the preparation record has no application date.
+    const shortlist = b?.shortlist === true
+    if (typeof b?.job_id === 'number') {
+      const prior = await env.DB.prepare('SELECT id, applied_at, in_search FROM midsentence_applications WHERE user_id=? AND job_id=? ORDER BY id DESC LIMIT 1').bind(userId, b.job_id).first<{ id: number; applied_at: string; in_search: number }>()
+      if (prior) {
+        if (prior.in_search) {
+          await env.DB.batch([
+            env.DB.prepare('UPDATE midsentence_applications SET in_search=0, updated_at=? WHERE user_id=? AND id=?').bind(new Date().toISOString(), userId, prior.id),
+            env.DB.prepare("UPDATE midsentence_jobs SET status='interested' WHERE user_id=? AND id=?").bind(userId, b.job_id),
+          ])
+        }
+        if (!shortlist && !prior.applied_at) await markApplied(env, userId, prior.id)
+        return json({ id: prior.id, applications: await listApps(env, userId) })
+      }
+    }
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_applications WHERE user_id = ? AND in_search=0').bind(userId).first<{ n: number }>()
     if ((n?.n ?? 0) >= MAX_APPLICATIONS) return json({ detail: `At most ${MAX_APPLICATIONS} applications. Remove an old one first.` }, 409)
-    let company = str(b?.company, 200), title = str(b?.title, 300), url = httpUrl(b?.url), jd = str(b?.job_description, 20000), letter = ''
+    let company = str(b?.company, 200), title = str(b?.title, 300), url = httpUrl(b?.url), jd = str(b?.job_description, 200000), letter = ''
     const context = str(b?.context, 60000)
     let jobId: number | null = null
     if (typeof b?.job_id === 'number') {
@@ -353,17 +470,25 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
       if (!j) return json({ detail: 'That role is no longer in your list.' }, 404)
       jobId = b.job_id
       company ||= j.company; title ||= j.title; url ||= j.url; jd ||= j.description; letter = j.cover_letter ?? ''
-      await env.DB.prepare("UPDATE midsentence_jobs SET status = 'applied' WHERE id = ? AND user_id = ?").bind(jobId, userId).run()
+
     }
     if (!company || !title) return json({ detail: 'Give the company and the role.' }, 422)
     const p = await profile()
+    // The resume sent: the copy tailored for this role when there is one (it moves to the application), else the master
+    const tailored = jobId ? currentResume(await loadTailored(env, userId, `job:${jobId}`)) : ''
     const stamp = new Date().toISOString()
     const r = await env.DB.prepare('INSERT INTO midsentence_applications (user_id, job_id, company, title, url, job_description, context, resume_name, resume, cover_letter, applied_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(userId, jobId, company, title, url, jd, context, p.resume_name, p.resume, letter, stamp, stamp).run()
+      .bind(userId, jobId, company, title, url, jd, context, tailored ? `Tailored for ${company}`.slice(0, 200) : p.resume_name, tailored || p.resume, letter, shortlist ? '' : stamp, stamp).run()
+    if (jobId) await env.DB.prepare('UPDATE midsentence_jobs SET status = ? WHERE id = ? AND user_id = ?').bind(shortlist ? 'interested' : 'applied', jobId, userId).run()
+    if (jobId) await moveTailored(env, userId, `job:${jobId}`, `app:${r.meta.last_row_id}`)
     return json({ id: r.meta.last_row_id, applications: await listApps(env, userId) })
   }
   if (id && m === 'PUT') {
     const b = await body(request)
+    if (b?.markApplied === true) {
+      await markApplied(env, userId, Number(id))
+      return json({ applications: await listApps(env, userId) })
+    }
     const sets: string[] = [], args: unknown[] = []
     if (b && 'status' in b) {
       if (!APP_STATUSES.includes(b.status as never)) return json({ detail: 'Unknown status.' }, 422)
@@ -377,10 +502,10 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
         await env.DB.prepare('UPDATE midsentence_profiles SET context = ? WHERE user_id = ?').bind(str(b.context, 60000), userId).run()
     }
     if (b && 'job_description' in b) {
-      sets.push('job_description = ?'); args.push(str(b.job_description, 20000))
+      sets.push('job_description = ?'); args.push(str(b.job_description, 200000))
       // The job practised for now: its description is the one Bespoke Questions are written from, so it changes there too.
       if ((await activeApp(env, userId)) === Number(id))
-        await env.DB.prepare('UPDATE midsentence_profiles SET job_description = ? WHERE user_id = ?').bind(str(b.job_description, 20000), userId).run()
+        await env.DB.prepare('UPDATE midsentence_profiles SET job_description = ? WHERE user_id = ?').bind(str(b.job_description, 200000), userId).run()
     }
     if (b && 'documents' in b) {
       const docs = Array.isArray(b.documents) ? b.documents.slice(0, 20).map((d) => ({ name: str((d as Record<string, unknown>)?.name, 120), text: str((d as Record<string, unknown>)?.text, 20000) })).filter((d) => d.name && d.text) : null
@@ -397,7 +522,39 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
     if ((await activeApp(env, userId)) === Number(id)) await practise(env, userId, 0)
     await env.DB.prepare('DELETE FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(Number(id), userId).run()
     await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(Number(id), userId).run()
+    await dropTailored(env, userId, `app:${id}`)
     return json({ applications: await listApps(env, userId), active: await activeApp(env, userId) })
+  }
+  const extract = /^\/(\d+)\/extract-description$/.exec(sub)?.[1]
+  if (extract && m === 'POST') {
+    const row = await env.DB.prepare('SELECT url FROM midsentence_applications WHERE id=? AND user_id=? AND in_search=0')
+      .bind(Number(extract), userId).first<{url:string}>()
+    if (!row) return json({detail:'Role not found.'},404)
+    try {
+      return json({description:await extractPosting(row.url)})
+    } catch {
+      return json({detail:'Could not read the public posting. Open the job link and paste its description, or upload the file.'},422)
+    }
+  }
+  const back = /^\/(\d+)\/return$/.exec(sub)?.[1]
+  if (back && m === 'POST') {
+    const appId = Number(back)
+    const a = await env.DB.prepare(`SELECT a.company,a.title,a.url,a.job_description,j.id AS job_id
+      FROM midsentence_applications a LEFT JOIN midsentence_jobs j ON j.id=a.job_id AND j.user_id=a.user_id
+      WHERE a.user_id=? AND a.id=? AND a.applied_at='' AND a.in_search=0`).bind(userId,appId)
+      .first<{company:string;title:string;url:string;job_description:string;job_id:number|null}>()
+    if (!a) return json({detail:'Shortlisted role not found.'},404)
+    if (await activeApp(env,userId) === appId) await practise(env,userId,0)
+    // Older manually added roles may have no search row.
+    const jobId = a.job_id ?? (await env.DB.prepare(`INSERT INTO midsentence_jobs
+      (user_id,key,company,title,url,description,found,source) VALUES (?,?,?,?,?,?,?,'Shortlist')
+      ON CONFLICT(user_id,key) DO UPDATE SET title=excluded.title RETURNING id`)
+      .bind(userId,'manual:'+appId,a.company,a.title,a.url,a.job_description,new Date().toISOString().slice(0,10)).first<{id:number}>())!.id
+    await env.DB.batch([
+      env.DB.prepare("UPDATE midsentence_jobs SET status='new' WHERE user_id=? AND id=?").bind(userId,jobId),
+      env.DB.prepare('UPDATE midsentence_applications SET in_search=1,job_id=? WHERE user_id=? AND id=?').bind(jobId,userId,appId),
+    ])
+    return json({applications:await listApps(env,userId),active:await activeApp(env,userId),jobs:await listJobs(env,userId)})
   }
   const un = /^\/(\d+)\/undo$/.exec(sub)?.[1]
   if (un !== undefined && m === 'POST') {
@@ -421,6 +578,15 @@ async function undoApply(env: Env, userId: number, appId: number): Promise<boole
   if (!a) return false
   if ((await activeApp(env, userId)) === appId) await practise(env, userId, 0)
   if (a.job_id) await env.DB.prepare("UPDATE midsentence_jobs SET status = 'interested' WHERE id = ? AND user_id = ? AND status = 'applied'").bind(a.job_id, userId).run()
+  if (a.job_id) await env.DB.batch([
+    env.DB.prepare('UPDATE midsentence_jobs SET cover_letter=(SELECT cover_letter FROM midsentence_applications WHERE user_id=? AND id=?),cover_letter_at=? WHERE id=? AND user_id=?')
+      .bind(userId,appId,new Date().toISOString(),a.job_id,userId),
+    env.DB.prepare("UPDATE midsentence_letters SET owner=? WHERE user_id=? AND owner=? AND EXISTS (SELECT 1 FROM midsentence_jobs WHERE id=? AND user_id=?)")
+      .bind('job:'+a.job_id,userId,'app:'+appId,a.job_id,userId)
+  ])
+  // Its tailored resume goes back to the role (kept for when they apply again), or goes with the application
+  if (a.job_id && (await env.DB.prepare('SELECT id FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(a.job_id, userId).first())) await moveTailored(env, userId, `app:${appId}`, `job:${a.job_id}`)
+  else await dropTailored(env, userId, `app:${appId}`)
   await env.DB.prepare('DELETE FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(appId, userId).run()
   await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(appId, userId).run()
   return true
@@ -454,4 +620,27 @@ export async function practise(env: Env, userId: number, to: number): Promise<vo
       .bind(userId, next.job_description, next.job_description_name, next.context, next.generated_json),
     env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(`activeapp:${userId}`, String(to)),
   ])
+}
+
+// Resolve against the requested job, independently of the current practice selection.
+export async function writingJob(env: Env, userId: number, which: 'job' | 'application', id: number) {
+  const match = which === 'job' ? await env.DB.prepare('SELECT title, company, location, description, source, direct, url FROM midsentence_jobs WHERE id=? AND user_id=?')
+    .bind(id, userId).first<{title:string; company:string; location:string; description:string; source:string; direct:number; url:string}>() : null
+  if (which === 'job' && !match) return null
+  const app = await env.DB.prepare('SELECT id, title, company, job_description, context, resume, documents_json, job_id, url FROM midsentence_applications WHERE user_id=? AND ' +
+    (which === 'job' ? 'job_id=? ORDER BY updated_at DESC LIMIT 1' : 'id=?'))
+    .bind(userId, id).first<{id:number; job_id:number|null; url:string; title:string; company:string; job_description:string; context:string; resume:string; documents_json:string}>()
+  if (!app && !match) return null
+  const posting = match || (app?.job_id ? await env.DB.prepare('SELECT source, direct, url FROM midsentence_jobs WHERE id=? AND user_id=?')
+    .bind(app.job_id,userId).first<{source:string;direct:number;url:string}>() : null)
+  const host = (app?.url || posting?.url || '').match(/^https?:\/\/([^/?#]+)/i)?.[1] || ''
+  const source = posting?.direct ? 'the employer careers site' : posting?.source || (/\b(linkedin|seek|glassdoor|iworkfor\.nsw|apsjobs)\./i.test(host) ? host : '')
+  const owner = app ? 'app:' + app.id : 'job:' + id
+  const revised = currentResume(await loadTailored(env, userId, owner))
+  return {
+    title: app?.title || match!.title, company: app?.company || match!.company,
+    source, location: match?.location || '', description: app?.job_description || match?.description || '',
+    resume: revised.trim() || app?.resume?.trim() || '', context: app?.context || '',
+    documents_json: app?.documents_json || '[]',
+  }
 }

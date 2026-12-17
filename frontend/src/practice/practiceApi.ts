@@ -6,7 +6,7 @@ export type Section = { id: string; title: string; summary: string; kind: 'fixed
 export type Course = { pass_average: number; max_attempts: number; sections: Section[] }
 export type Progress = Record<string, { attempts: number; best: number; passed: boolean }>
 export type Profile = { resume: string; resume_name: string; job_description: string; job_description_name: string; context?: string }
-export type CourseResponse = { course: Course; progress: Progress; profile: Profile; stale?: string[] } // stale: 'section/group' whose questions predate the profile (website only)
+export type CourseResponse = { technical?:import('./technical/exercises').TechnicalJob; course: Course; progress: Progress; profile: Profile; stale?: string[] } // stale: 'section/group' whose questions predate the profile (website only)
 
 export type TimedWord = { text: string; start: number; end: number }
 export type Score = { id: string; title: string; score: number }
@@ -68,9 +68,10 @@ const jsonBody = (method: string, body: unknown): RequestInit => ({
 })
 
 export type FollowTurn = { q: string; a: string; score?: number | null; note?: string }
-export type FollowUp = { q: string; a: string; by: string; at: string; why?: string }
+export type FollowUp = { q: string; a: string; by: string; writer?: string; at: string; why?: string }
 
 export type RegenState = {
+  selection?: string
   status: 'idle' | 'running' | 'done' | 'failed'
   step: string
   done: number
@@ -98,17 +99,18 @@ export const practiceApi = {
     return call<Profile>('/api/practice/document', { method: 'POST', body: form })
   },
   /** "Regenerate all questions" on the server (hosted only): start it, or read how far it has got. */
-  regenerate: () => call<RegenState>(`/api/practice/regenerate?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
+  regenerate: (model='') => call<RegenState>(`/api/practice/regenerate?model=${encodeURIComponent(model || coachModel())}`, { method: 'POST' }),
   regenState: () => call<RegenState>('/api/practice/regenerate'),
   /** Claude Code on the companion lays out the uploaded text now saved for this kind (hosted only; can take a minute or more). */
   layoutDocument: (kind: 'resume' | 'job_description' | 'context') =>
     call<Profile & { formatted_by?: string; chars_kept?: number }>('/api/practice/document/layout', jsonBody('POST', { kind, model: coachModel() })),
-  generate: (sectionId: string, groupId: string) =>
-    call<{ questions: Question[]; written_by?: string; fallback_reason?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(coachModel())}`, { method: 'POST' }),
+  questionModels:()=>call<{models:string[]}>('/api/practice/question-models'),
+  generate: (sectionId: string, groupId: string, model='') =>
+    call<{ questions: Question[]; written_by?: string; fallback_reason?: string }>(`/api/practice/generate/${sectionId}/${groupId}?model=${encodeURIComponent(model)}`, { method: 'POST' }),
   /** Speech to timed words, nothing stored. Called while you pause, so scoring can start the moment you have finished. */
   transcribe: (audio: Blob, signal?: AbortSignal) => {
     const form = new FormData()
-    form.set('audio', audio, 'answer.webm')
+    form.set('audio', audio, audio.type==='audio/wav'?'answer.wav':'answer.webm')
     return call<{ text: string; words: TimedWord[] }>('/api/practice/transcribe', { method: 'POST', body: form, signal })
   },
   /** Scores an answer from the words /transcribe already made, or from the recording when there are none. */
@@ -119,14 +121,14 @@ export const practiceApi = {
     form.set('question_id', questionId)
     form.set('face', face ? JSON.stringify(face) : '')
     if (words?.length) form.set('words', JSON.stringify(words))
-    else form.set('audio', audio, 'answer.webm')
+    else form.set('audio', audio, audio.type==='audio/wav'?'answer.wav':'answer.webm')
     form.append('coach_model', coachModel())
     return call<AttemptResult>('/api/practice/attempt', { method: 'POST', body: form })
   },
   /** Scores a typed answer (the hosted address): the same coach, no voice and no delivery score. */
   /** The interviewer's follow-ups after an answer (hosted only): judges the last follow-up answer and asks the next. */
   followUp: (sectionId: string, groupId: string, questionId: string, answer: string, turns: FollowTurn[]) =>
-    call<{ judged: { score: number; note: string } | null; next: string; total: number; written_by: string; fallback_reason?: string }>(
+    call<{ judged: { score: number; note: string } | null; next: string; total: number; written_by: string; writer?: string; fallback_reason?: string }>(
       '/api/practice/followup',
       jsonBody('POST', { section: sectionId, group: groupId, question: questionId, answer, turns, model: coachModel() }),
     ),

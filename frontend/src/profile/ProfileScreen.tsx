@@ -1,3 +1,9 @@
+import { ResumeDocument } from '../jobs/DocumentPreview'
+import { ContactDetails } from './ContactDetails'
+import { TaskModel } from '../jobs/JobModels'
+import { hasStoryBlank } from './storyText'
+import researchGuide from '../../../config/interview-research.txt?raw'
+import { ProfileTransfer } from './ProfileTransfer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../Icons'
 import { coachModel, practiceApi, type CourseResponse, type SavedDocument } from '../practice/practiceApi'
@@ -16,7 +22,7 @@ async function call<T>(path: string, body?: unknown, method = body === undefined
 // What is shared by every job application (user, 2026-12-15): resume, stories, projects. Each job keeps its own job
 // description and additional context (the research on its interview) in the Jobs tab; Bespoke Questions, the coach and the
 // interviewer read those of the job chosen to practise for.
-const PARTS = [['resume', 'Resume'], ['stories', 'Stories'], ['projects', 'Projects']] as const
+const PARTS = [['contact','Contact details'], ['resume', 'Master resume'], ['stories', 'Stories'], ['projects', 'Projects']] as const
 type PartId = (typeof PARTS)[number][0]
 
 const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0)
@@ -25,7 +31,8 @@ const firstLines = (t: string, n = 240) => {
   return one.length > n ? `${one.slice(0, n).replace(/\s\S*$/, '')}...` : one
 }
 
-export function ProfileScreen() {
+export function ProfileScreen({ hosted }: { hosted?: boolean }) {
+  const [revision, setRevision] = useState(0)
   const [data, setData] = useState<CourseResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<PartId | null>(null)
@@ -59,9 +66,10 @@ export function ProfileScreen() {
       </p>
     )
   const p = data.profile
-  const parts = PARTS.filter(([id]) => (id !== 'stories' || lists.stories !== null) && (id !== 'projects' || lists.projects !== null))
+  const parts = PARTS.filter(([id]) => (id !== 'contact' || hosted) && (id !== 'stories' || lists.stories !== null) && (id !== 'projects' || lists.projects !== null))
   const summary = (id: PartId): { name?: string; count: string; preview: string; empty: string } => {
-    if (id === 'resume') return { name: p.resume_name, count: p.resume ? `${words(p.resume)} words` : '', preview: firstLines(p.resume), empty: 'Paste or upload your resume. The coach, the advice and the interviewer read it.' }
+    if (id === 'contact') return {count:'',preview:'Name, email, phone, LinkedIn and GitHub for job applications.',empty:''}
+    if (id === 'resume') return { name: p.resume_name, count: p.resume ? `${words(p.resume)} words` : '', preview: firstLines(p.resume), empty: 'Paste or upload your full resume: everything you have done. Each job in Shortlisted can tailor a copy of it.' }
     const l = (id === 'stories' ? lists.stories : lists.projects) ?? []
     const count = l.length ? `${l.length} ${id === 'stories' ? (l.length === 1 ? 'story' : 'stories') : l.length === 1 ? 'project' : 'projects'}` : ''
     return { count, preview: l.slice(0, 4).join(' · ') + (l.length > 4 ? ` · +${l.length - 4} more` : ''), empty: id === 'stories' ? 'Real situations in your own words, for the advice and the coach.' : 'Your projects, with their READMEs, for the interviewer and the coach.' }
@@ -87,6 +95,11 @@ export function ProfileScreen() {
           })}
         </div>
       )}
+      {!open && hosted !== undefined && <ProfileTransfer hosted={hosted} refresh={async () => {
+        await load()
+        loadLists()
+        setRevision(n => n + 1)
+      }} />}
       {open && (
         <div className="profile-open-bar">
           <button type="button" className="profile-back" onClick={close}>
@@ -102,15 +115,18 @@ export function ProfileScreen() {
           </div>
         </div>
       )}
+      {hosted && <div className="pane-body profile-panel" hidden={open!=='contact'}>
+        <ContactDetails resume={p.resume} />
+      </div>}
       {/* All stay mounted, so what was typed in one part is still there after a look at another or at the cards. */}
-      <div className="pane-body profile-panel" hidden={!open || open === 'projects' || open === 'stories'}>
-        <DocumentsEditor data={data} onSaved={load} show={!open || open === 'projects' || open === 'stories' ? 'resume' : open} />
+      <div className="pane-body profile-panel" hidden={!open || open === 'contact' || open === 'projects' || open === 'stories'}>
+        <DocumentsEditor key={revision} visible={open==='resume'} hosted={hosted} data={data} onSaved={load} show={!open || open === 'contact' || open === 'projects' || open === 'stories' ? 'resume' : open} />
       </div>
       <div className="pane-body profile-panel" hidden={open !== 'stories'}>
-        <StoriesEditor />
+        <StoriesEditor key={revision} />
       </div>
       <div className="pane-body profile-panel" hidden={open !== 'projects'}>
-        <ProjectsEditor />
+        <ProjectsEditor key={revision} />
       </div>
     </div>
   )
@@ -128,7 +144,7 @@ type StoryAdvice = {
   writer?: string
   fallback_reason?: string
 }
-type Story = { id: number; title: string; story: string; advice: StoryAdvice | null }
+type Story = { included?:boolean; id: number; title: string; story: string; advice: StoryAdvice | null }
 const PARTS_STAR = [
   ['situation', 'Situation'],
   ['task', 'Task'],
@@ -139,6 +155,10 @@ const hashOf = async (text: string) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 /** Four dots, one each for situation, task, action and result: filled when the coach found it in the story. */
+function starCount(advice: StoryAdvice) {
+  return PARTS_STAR.filter(([key]) => advice.parts[key].ok).length
+}
+
 function StarDots({ advice }: { advice: StoryAdvice | null }) {
   return (
     <span className="star-dots" aria-label={advice ? `Has ${PARTS_STAR.filter(([k]) => advice.parts[k].ok).map(([, l]) => l).join(', ') || 'none of situation, task, action, result'}` : 'Not coached yet'}>
@@ -155,6 +175,10 @@ function StarDots({ advice }: { advice: StoryAdvice | null }) {
  * stronger telling that can replace the words). The advice builds on them; the coach, follow-ups and hints read them too.
  */
 export function StoriesEditor() {
+  const [preview,setPreview] = useState<{id:number; story:string; advice:StoryAdvice} | null>(null)
+  const [includeNew,setIncludeNew] = useState(true)
+  const [switching,setSwitching] = useState(false)
+  const [storyModel, setStoryModel] = useState('')
   const [stories, setStories] = useState<Story[] | null>(null) // null = this address does not keep stories
   const [openId, setOpenId] = useState<number | null>(null) // 0 = a new story
   const [draft, setDraft] = useState({ title: '', story: '' })
@@ -183,6 +207,20 @@ export function StoriesEditor() {
     return () => clearInterval(t)
   }, [coaching])
   const open = stories?.find((s) => s.id === openId) ?? null
+  const included = openId===0 ? includeNew : open?.included!==false
+  const setIncluded = async (value:boolean) => {
+    if (!openId) return setIncludeNew(value)
+    setSwitching(true)
+    setNote(null)
+    try {
+      await call('/api/profile/stories/'+openId,{included:value},'PATCH')
+      setStories(prev=>prev?.map(s=>s.id===openId ? {...s,included:value} : s) ?? null)
+    } catch (e) {
+      setNote((e as Error).message)
+    } finally {
+      setSwitching(false)
+    }
+  }
   const dirty = openId === 0 ? !!draft.story.trim() : !!open && (draft.title !== open.title || draft.story !== open.story)
   useEffect(() => {
     if (!open?.advice) return setFresh(true)
@@ -195,19 +233,29 @@ export function StoriesEditor() {
   const choose = (id: number | null) => {
     if (dirty && !confirm('Leave this story without saving the changes?')) return
     const s = stories?.find((x) => x.id === id)
+    setPreview(null)
+    setIncludeNew(true)
     setOpenId(id)
     setDraft({ title: s?.title ?? '', story: s?.story ?? '' })
     setNote(null)
     setConfirmRemove(false)
   }
-  const save = async () => {
+  const save = async (coachAfterSave = false) => {
     setSaving(true)
     setNote(null)
     try {
-      const d = openId ? await call<{ stories: Story[] }>(`/api/profile/stories/${openId}`, draft, 'PUT') : await call<{ stories: Story[] }>('/api/profile/stories', draft)
+      const d = openId
+        ? await call<{ stories: Story[] }>(`/api/profile/stories/${openId}`, draft, 'PUT')
+        : await call<{ id: number; stories: Story[] }>('/api/profile/stories', {...draft,included:includeNew})
       setStories(d.stories)
-      const made = openId ? d.stories.find((s) => s.id === openId) : d.stories[d.stories.length - 1]
-      if (made) (setOpenId(made.id), setDraft({ title: made.title, story: made.story }))
+      setPreview(null)
+      const id = 'id' in d ? d.id : openId
+      const made = d.stories.find(s => s.id === id)
+      if (made) {
+        setOpenId(made.id)
+        setDraft({ title: made.title, story: made.story })
+        if (coachAfterSave || (openId === 0 && includeNew)) void coach(undefined, made.id, true)
+      }
     } catch (e) {
       setNote((e as Error).message)
     } finally {
@@ -224,33 +272,39 @@ export function StoriesEditor() {
       setNote((e as Error).message)
     }
   }
-  const coach = async () => {
-    if (!openId) return
+  const coach = async (telling?: string, id = openId, justSaved = false) => {
+    if (!id) return
+    if (telling) setDraft({...draft, story:telling})
     setCoaching(Date.now())
     setNote(null)
     try {
-      const d = await call<{ stories: Story[] }>(`/api/profile/stories/${openId}/advice`, { model: coachModel() })
-      setStories(d.stories)
+      const d = await call<{ stories?: Story[]; advice:StoryAdvice }>(`/api/profile/stories/${id}/advice`, { model: storyModel || coachModel(), draft:telling })
+      if (d.stories) setStories(d.stories)
+      else if (telling) setPreview({id,story:telling,advice:d.advice})
     } catch (e) {
-      setNote((e as Error).message)
+      setNote((justSaved ? 'Story saved. Coaching failed. ' : '') + (e as Error).message)
     } finally {
       setCoaching(null)
     }
   }
   if (!stories) return null
-  const advice = open?.advice ?? null
+  const rescored = preview && preview.id===openId && preview.story===draft.story && dirty ? preview.advice : null
+  const advice = rescored || (dirty ? null : open?.advice ?? null)
+  const score = advice ? starCount(advice) : 0
+  const star = advice?.better?.match(/^Situation\n(.+?)\n\nTask\n(.+?)\n\nAction\n(.+?)\n\nResult\n(.+)$/s)
   return (
     <section className={`panel profile stories ${openId !== null ? 'has-open' : ''}`}>
       <div className="stories-list" role="listbox" aria-label="Stories">
         <button className="primary story-new" onClick={() => choose(0)}>
           + New story
         </button>
-        {stories.map((s) => (
+        {stories.map((s) => s.id===openId && dirty ? {...s,advice} : s).map((s) => (
           <button key={s.id} role="option" aria-selected={s.id === openId} className={`story-item ${s.id === openId ? 'on' : ''}`} onClick={() => choose(s.id)}>
             <span className="story-item-title">{s.title}</span>
             <span className="story-item-meta">
               <StarDots advice={s.advice} />
-              {s.advice && <b className={`story-score s${s.advice.score}`}>{s.advice.score}/5</b>}
+              {s.included===false && <small>Excluded</small>}
+              {s.advice && <b className={`story-score s${starCount(s.advice)}`}>{starCount(s.advice)}/4</b>}
             </span>
           </button>
         ))}
@@ -265,7 +319,12 @@ export function StoriesEditor() {
         <div className="story-open story-empty muted">{stories.length ? 'Choose a story, or start a new one.' : 'Start with one moment that went wrong, or one that went well.'}</div>
       ) : (
         <div className="story-open">
-          <input className="story-title" aria-label="Story title" placeholder="A short title, e.g. The 2 am outage at AMD" maxLength={80} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <div className="story-inclusion">
+            <label><input type="checkbox" role="switch" checked={included} disabled={switching || saving || !!coaching}
+              onChange={e=>void setIncluded(e.target.checked)} /> Include in AI tasks</label>
+            <small className="muted">{included ? 'Available for cover letters, resumes and interview practice.' : 'Excluded from shared story material. You can still request coaching here.'}</small>
+          </div>
+          <input className="story-title"  aria-label="Story title" placeholder="A short title, e.g. The 2 am outage at AMD" maxLength={80} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
           <textarea
             ref={words}
             className="story-words"
@@ -275,9 +334,10 @@ export function StoriesEditor() {
             value={draft.story}
             onChange={(e) => setDraft({ ...draft, story: e.target.value })}
           />
+          {openId === 0 && includeNew && <TaskModel task="Story coach" value={storyModel} onChange={setStoryModel} disabled={saving || !!coaching} />}
           <div className="actions story-actions">
-            <button className="primary" disabled={saving || !dirty || !draft.story.trim()} onClick={() => void save()}>
-              {saving ? 'Saving...' : openId ? 'Save' : 'Add story'}
+            <button className="primary" disabled={switching || saving || !!coaching || !dirty || !draft.story.trim()} onClick={() => void save()}>
+              {saving ? 'Saving...' : openId ? 'Save' : includeNew ? 'Add story and coach' : 'Add story'}
             </button>
             {dirty && openId !== 0 && <button onClick={() => open && setDraft({ title: open.title, story: open.story })}>Undo changes</button>}
             {openId !== 0 &&
@@ -297,17 +357,19 @@ export function StoriesEditor() {
             <div className="story-coach">
               <div className="story-coach-head">
                 <h5>How to make it better</h5>
-                <button className={advice ? '' : 'primary'} disabled={!!coaching || dirty} onClick={() => void coach()} title={dirty ? 'Save the story first' : 'The coach reads the story and the job description'}>
-                  {coaching ? `Reading it... ${Math.floor((Date.now() - coaching) / 1000)} s` : advice ? 'Coach again' : 'Coach this story'}
+                <TaskModel task="Story coach" value={storyModel} onChange={setStoryModel} disabled={!!coaching} />
+                <button className={advice ? '' : 'primary'} disabled={switching || !!coaching || saving || !draft.story.trim() } onClick={() => void (dirty ? save(true) : coach())} title={dirty ? 'Save your changes, then assess all four STAR parts' : 'Assess all four STAR parts'}>
+                  {coaching ? `Reading it... ${Math.floor((Date.now() - coaching) / 1000)} s` : dirty ? 'Save and coach again' : advice ? 'Coach again' : 'Coach this story'}
                 </button>
               </div>
-              {advice && !fresh && <p className="story-stale small-text">Written for an earlier version of the story. Coach again for this one.</p>}
+              {rescored && <p role="status">Draft rescored · {score}/4 STAR parts. Save to keep this telling and score.</p>}
+              {advice && !rescored && !fresh && <p className="story-stale small-text">Written for an earlier version of the story. Coach again for this one.</p>}
               {advice && (
                 <>
                   <div className="star-tiles">
-                    <div className={`story-ring s${advice.score}`} aria-label={`Ready to tell: ${advice.score} of 5`}>
-                      <b>{advice.score}</b>
-                      <small>of 5</small>
+                    <div className={`story-ring s${score}`} aria-label={`STAR coverage ${score} of 4`}>
+                      <b>{score}</b>
+                      <small>of 4</small>
                     </div>
                     {PARTS_STAR.map(([k, l]) => (
                       <div key={k} className={`star-tile ${advice.parts[k].ok ? 'ok' : 'missing'}`}>
@@ -333,17 +395,20 @@ export function StoriesEditor() {
                       <li key={t}>{t}</li>
                     ))}
                   </ol>
-                  <details className="story-better">
-                    <summary>A stronger telling (about 90 seconds)</summary>
-                    <p>{advice.better}</p>
+                  {!advice.better ? <p className="muted">Add the missing details from the coaching tips, save your story and choose Coach again for a complete STAR telling.</p> : hasStoryBlank(advice.better) ? <p className="muted">Choose Coach again to replace the blanks in the saved telling.</p> : <details className="story-better">
+                    <summary>A stronger telling</summary>
+                    {star ? PARTS_STAR.map(([key,label],i)=><p key={key}><strong>{label}</strong><br />{star[i+1]}</p>) : <>
+                      <p className="muted">Choose Coach again for a STAR version.</p>
+                      <p>{advice.better}</p>
+                    </>}
                     <div className="actions">
-                      <button onClick={() => setDraft({ ...draft, story: advice.better })} title="Puts this telling in the box above; fill in the [brackets], then Save">
+                      <button disabled={switching || !!coaching || saving} onClick={() => void coach(advice.better)} title="Rescore this telling and review it before saving">
                         Use this telling
                       </button>
                     </div>
-                  </details>
+                  </details>}
                   <p className="muted small-text">
-                    Written by {advice.written_by === 'companion' ? `Claude Code on the companion${advice.writer ? ` (${advice.writer})` : ''}` : `the free Llama${advice.fallback_reason ? ` (${advice.fallback_reason})` : ''}`}.
+                    Written by {advice.written_by === 'companion' ? (advice.writer || 'your selected writer') : `the free Llama${advice.fallback_reason ? ` (${advice.fallback_reason})` : ''}`}.
                   </p>
                 </>
               )}
@@ -543,21 +608,9 @@ function ProjectsEditor() {
   )
 }
 
-export const RESEARCH_PROMPT = `I have an interview at [COMPANY] for the job of [JOB TITLE] in [COUNTRY OR CITY].
-Using the browser, where I am signed in, search Glassdoor (Interviews section), Reddit, Blind and LinkedIn for what
-candidates report about interviewing there for this job or ones like it, from the last three years.
+export const RESEARCH_PROMPT = 'Interview for [JOB TITLE] at [COMPANY] in [COUNTRY OR CITY].\n' + researchGuide + '\nSave the result as an illustrated PDF with links.'
 
-Write a document with these parts:
-1. The interview process: the stages, who conducts each one, how long each takes.
-2. Questions candidates say they were asked, word for word where given, grouped as behavioural, technical or role
-   knowledge, and about the company. After each, give the source and the year.
-3. What interviewers there are said to value, and reasons candidates say they were rejected.
-4. Facts about the company worth knowing in the interview: products, customers, recent news, stated values.
-
-Use only what the pages say. Mark anything uncertain. Do not include the names of people who posted.
-Save the result as a PDF.`
-
-function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSaved: () => unknown; show: 'resume' | 'job_description' | 'context' }) {
+function DocumentsEditor({ data, onSaved, show, hosted, visible }: { visible:boolean; hosted?:boolean; data: CourseResponse; onSaved: () => unknown; show: 'resume' | 'job_description' | 'context' }) {
   const [resume, setResume] = useState(data.profile.resume)
   const [jd, setJd] = useState(data.profile.job_description)
   const [context, setContext] = useState(data.profile.context ?? '')
@@ -566,6 +619,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
   const [error, setError] = useState<string | null>(null)
   // What an upload is doing right now, shown under that box with a running clock (user, 2026-12-12).
   type Kind = 'resume' | 'job_description' | 'context'
+  const [original,setOriginal]=useState<{name:string;digest:string;matched:boolean}|null>(null)
   const [working, setWorking] = useState<{ kind: Kind; step: string; since: number } | null>(null)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -581,6 +635,13 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
         <span className="upload-clock">{Math.floor((Date.now() - working.since) / 1000)} s</span>
       </p>
     )
+  useEffect(()=>{
+    if (!hosted || !visible || working || !resume) return
+    let active=true
+    call<{name:string;digest:string;matched:boolean}|null>('/api/practice/document/original').then(f=>{if(active)setOriginal(f)}).catch(()=>{if(active)setOriginal(null)})
+    return ()=>{active=false}
+  },[hosted,visible,working,data.profile.resume])
+  const previewSource=original?.matched && (resume===data.profile.resume || names.resume===original.name) ? original : null
   const dirty = resume !== data.profile.resume || jd !== data.profile.job_description || context !== (data.profile.context ?? '')
   // Saved versions (null = this address does not keep versions, so the controls stay hidden).
   const [docs, setDocs] = useState<SavedDocument[] | null>(null)
@@ -697,12 +758,16 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
         <label className="upload">
           <Icon name="upload" />
           Upload PDF, Word or text
-          <input className="visually-hidden" type="file" disabled={!!working} aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.docx,.txt,.md,.rtf,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
+          <input className="visually-hidden" type="file" disabled={!!working} aria-label={`Upload ${label.toLowerCase()} as PDF, Word or text`} accept=".pdf,.doc,.docx,.txt,.md,text/plain,application/pdf" onChange={(e) => (upload(kind, e.target.files?.[0]), (e.target.value = ''))} />
         </label>
       </div>
       {status(kind)}
+      {kind==='resume' && original && !working && <a href={'/api/practice/document/original?digest='+original.digest} download>Download original · {original.name}</a>}
       {names[kind] && <p className="muted">From {names[kind]}</p>}
-      <textarea id={`doc-${kind}`} rows={8} value={value} readOnly={working?.kind === kind} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />
+      {kind === 'resume' && <p className="muted small-text">Put everything in it, longer than any one application needs. In Shortlisted, Tailor my resume makes a copy for one job: matched to its description, with every change listed for you to check.</p>}
+      {kind==='resume' && hosted && (working || (value && (data.profile.resume || names.resume))) ? (
+        visible && !working && <ResumeDocument text={value} file={previewSource?.name} url={previewSource?'/api/practice/document/original?digest='+previewSource.digest:undefined}/>
+      ) : <textarea id={`doc-${kind}`} rows={8} value={value} readOnly={working?.kind === kind} placeholder="Or type or paste the text here" onChange={(e) => (set(e.target.value), setMessage(null))} />}
       {versions(kind, label, value, set)}
     </div>
   )
@@ -735,7 +800,7 @@ function DocumentsEditor({ data, onSaved, show }: { data: CourseResponse; onSave
           <textarea id="doc-context" rows={8} maxLength={40000} value={context} readOnly={working?.kind === 'context'} placeholder="Or type or paste here: the company, who you will meet, the stage, questions other candidates were asked, topics you want to rehearse." onChange={(e) => (setContext(e.target.value), setMessage(null))} />
           <p className="muted small-text">Bespoke Questions are written from this and the job description, never the resume, so they suit any candidate for the role; the follow-ups after each answer use the resume. The coach and the interviewer read it too.</p>
         </div>
-      ) : show === 'resume' ? field('resume', 'Your resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
+      ) : show === 'resume' ? field('resume', 'Your master resume', resume, setResume) : field('job_description', 'Job description', jd, setJd)}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         {message && <span className="muted" role="status">{message}</span>}

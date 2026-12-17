@@ -94,14 +94,14 @@ export async function listApiModels(kind: 'claude' | 'openai', key: string): Pro
 /** One answer from Claude with the member's key. JSON is asked for in the instructions, as with the companion. */
 export type Picture = { type: string; data: string } // a screenshot: media type and base64
 
-export async function claudeAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number, picture?: Picture): Promise<string> {
+export async function claudeAnswer(key: string, model: string, instructions: string, prompt: string, waitMs: number, picture?: Picture, exact = false): Promise<string> {
   const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: waitMs })
   const content = picture
     ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: picture.type as 'image/jpeg', data: picture.data } }, { type: 'text' as const, text: prompt }]
     : prompt
   const base = { model, max_tokens: 8000, system: instructions, messages: [{ role: 'user' as const, content }] }
   // The newest models can decline on a safety classifier; the service then answers with another model of its choosing.
-  const fallback = /^claude-(fable-5|opus-5|sonnet-5-5)/.test(model)
+  const fallback = !exact && /^claude-(fable-5|opus-5|sonnet-5-5)/.test(model)
   let r: Anthropic.Message
   try {
     r = (fallback

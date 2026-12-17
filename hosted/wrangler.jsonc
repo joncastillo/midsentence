@@ -14,7 +14,11 @@
   },
   // "Regenerate all questions" runs here, so leaving the page or reloading does not stop it.
   "workflows": [{ "name": "midsentence-regen", "binding": "REGEN", "class_name": "RegenWorkflow" }],
-  "d1_databases": [{ "binding": "DB", "database_name": "utility-forge", "database_id": "923e5c46-c622-4b42-be75-d7b5b66bb7c5" }],
+  // DB: MidSentence's own data. ACCOUNTS: the users, sessions and attempts shared with the user's other sites (never changed in shape from here).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "midsentence", "database_id": "66bec25a-d880-48f7-9c7f-4848f57ed30e" },
+    { "binding": "ACCOUNTS", "database_name": "shared-accounts", "database_id": "14ce29ab-87ba-42a5-aaaa-3ebb28bfe0cd" }
+  ],
   // Private path to the owner's PC companion: the Worker reaches 127.0.0.1:8001 on the PC through the named tunnel
   // "midsentence-gpu". There is no public address for it at all.
   // Rented machines' own tunnels (midsentence-rent-1..3; user, 2026-12-13), reached the same private way: 127.0.0.1:8001 there.

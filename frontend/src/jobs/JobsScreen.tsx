@@ -1,7 +1,19 @@
+import { ApplicationChat } from './ApplicationChat'
+import { DescriptionCard } from './DocumentPreview'
+import { defaultLimits } from './letterLimits'
+import { ApplicationFill } from './ApplicationFill'
+import { scanQueue } from './queue'
+import { ScanQueue } from './ScanQueue'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useCompanion } from '../interview/companion'
+import { modelOf, useWriters } from '../writers'
+import { companionOff, useCompanion } from '../interview/companion'
 import { coachModel, practiceApi } from '../practice/practiceApi'
 import { RESEARCH_PROMPT } from '../profile/ProfileScreen'
+import { JobModels, useJobModel } from './JobModels'
+import { LetterHistory } from './LetterHistory'
+import { downloadJobDescription, downloadResearch, researchPdf } from './documents'
+import { Replacement } from './Replacement'
+import { TailorDialog } from './TailorResume'
 import { DEFAULT_SETTINGS, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
@@ -14,25 +26,77 @@ const placesOf = (s: Settings) => {
   const w = (s.area ?? '').toLowerCase().split(/[\s,]+/).filter((x) => x && x !== 'all')
   return w.length ? [...new Set([...w, ...(w.includes('nsw') ? ['new south wales'] : [])])] : s.places
 }
-type View = 'matches' | 'applied' | 'companies'
-const STATUS: [Job['status'] | 'all', string][] = [['new', 'New'], ['interested', 'Interested'], ['applied', 'Applied'], ['not_interested', 'Not interested'], ['all', 'All']]
+type View = 'shortlist' | 'queue' | 'matches' | 'companies'
+const STATUS: [Job['status'] | 'all', string][] = [['new', 'New'], ['interested', 'Interested'], ['not_interested', 'Not interested'], ['all', 'All']]
 const APP_STATUS: Application['status'][] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
 const fmt = (d: string) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
 
-export function JobsScreen({ onPractise }: { onPractise: () => void }) {
-  const [view, setView] = useState<View>('matches')
+function useJobsConnection() {
+  const link = useCompanion()
+  const off = companionOff()
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof jobsApi.profiles>> | null>(null)
+  const [problem, setProblem] = useState('')
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (off) { setInfo(null); return }
+    let stopped = false
+    let checking = false
+    const probe = async () => {
+      if (checking || document.hidden) return
+      checking = true
+      try {
+        const result = await jobsApi.profiles()
+        if (!stopped) { setInfo(result); setProblem('') }
+      } catch (e) {
+        if (!stopped) { setInfo(null); setProblem((e as Error).message) }
+      } finally { checking = false }
+    }
+    void probe()
+    const timer = window.setInterval(probe, info?.scan_queue ? 60000 : 10000)
+    window.addEventListener('focus', probe)
+    document.addEventListener('visibilitychange', probe)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', probe)
+      document.removeEventListener('visibilitychange', probe)
+    }
+  }, [off, attempt, link.found, link.where, info?.scan_queue])
+  return { info, off, problem, retry: () => retry(n => n + 1) }
+}
+
+export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boolean; openSaved:()=>void; username:string }) {
+  const connection = useJobsConnection()
+  const [focus, setFocus] = useState<number | null>(null)
+  const [searchView,setSearchView]=useState<View>('matches')
+  const view = savedPage ? 'shortlist' : searchView
   const [jobs, setJobs] = useState<Job[] | null>(null)
   const [apps, setApps] = useState<Application[]>([])
   const [active, setActive] = useState(0)
   const [companies, setCompanies] = useState<Company[]>([])
+  const [clock, setClock] = useState(Date.now)
+  const [history, setHistory] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+  const [lastBoardScan, setLastBoardScan] = useState(0)
+  const [limits,setLimits] = useState(defaultLimits)
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const load = async () => {
     try {
-      const [j, a, c, s] = await Promise.all([jobsApi.jobs(), jobsApi.applications(), jobsApi.companies(), jobsApi.settings()])
+      const [j, a, c, s, progress] = await Promise.all([jobsApi.jobs(), jobsApi.applications(), jobsApi.companies(), jobsApi.settings(), jobsApi.progress()])
+      setHistory(progress.read); setClock(Date.now())
+      setLimits(s.limits ?? defaultLimits)
       setJobs(j.jobs); setApps(a.applications); setActive(a.active); setCompanies(c.companies)
-      if (s.settings) setSettings({ ...DEFAULT_SETTINGS, ...s.settings, sources: { ...DEFAULT_SETTINGS.sources, ...(s.settings.sources ?? {}) } })
+      setLastBoardScan(s.lastBoardScan ?? 0)
+      if (s.settings) {
+        const sources = { ...DEFAULT_SETTINGS.sources, ...s.settings.sources }
+        if (s.settings.sources?.glassdoor == null && !sources.seek && !sources.linkedin && !sources.iworkfornsw && !sources.apsjobs) sources.glassdoor = false
+        setSettings({ ...DEFAULT_SETTINGS, ...s.settings, sources })
+      }
     } catch (e) {
       setError((e as Error).message)
     }
@@ -40,66 +104,86 @@ export function JobsScreen({ onPractise }: { onPractise: () => void }) {
   useEffect(() => {
     void load()
   }, [])
+  const plan = scanQueue(companies, settings, lastBoardScan, history, clock)
+  const boardsDue = plan.boardDue
   if (!jobs) return <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>{error ?? 'Loading your job search...'}</p>
+  const savedIds = new Set(apps.map(a => a.job_id))
+  const matches = jobs.filter(j => j.status !== 'applied' && !savedIds.has(j.id))
   return (
-    <div className="jobs-page">
-      <ScanPanel settings={settings} setSettings={setSettings} companies={companies} jobs={jobs} onDone={(m) => (setNote(m), void load())} />
-      <div className="jobs-stats">
-        {([['New matches', jobs.filter((j) => j.status === 'new').length], ['Interested', jobs.filter((j) => j.status === 'interested').length], ['Applied', apps.length], ['Best fit', Math.max(0, ...jobs.filter((j) => j.status === 'new' || j.status === 'interested').map((j) => j.fit ?? 0)) || '–'], ['Employers watched', companies.length]] as [string, number | string][]).map(([k, v]) => (
-          <div key={k} className="jobs-stat"><strong>{v}</strong><span>{k}</span></div>
-        ))}
-      </div>
-      {note && <p className="notice" role="status">{note}</p>}
+    <JobModels initial={limits}><div className="jobs-page" data-mode={savedPage?'saved':'search'}>
+      {view === "queue" && boardsDue > Date.now() && <p className="notice">Job boards are on hold until {new Date(boardsDue).toLocaleString()}. Scan now checks enabled employer feeds and careers pages.</p>}
+      <div hidden={savedPage} className="scan-strip"><ScanPanel connection={connection} lastBoard={lastBoardScan} settings={settings} setSettings={setSettings} jobs={jobs} onDone={(m) => (setNote(m), void load())} /></div>
+      {!savedPage && note && <p className="notice" role="status">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="pane-tabs" role="tablist" aria-label="Job search">
-        {([['matches', `Matches (${jobs.filter((j) => j.status === 'new' || j.status === 'interested').length})`], ['applied', `Applied (${apps.length})`], ['companies', `Companies (${companies.length})`]] as [View, string][]).map(([v, label]) => (
-          <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'pane-tab on' : 'pane-tab'} onClick={() => setView(v)}>{label}</button>
+      {!savedPage && <div className="pane-tabs" role="tablist" aria-label="Job search">
+        {([['matches', `Matches (${matches.filter((j) => j.status === 'new' || j.status === 'interested').length})`], ['queue', 'Scan queue (' + (plan.pending.length + Number(plan.boardPending)) + ')'], ['companies', `Companies (${companies.length})`]] as [View, string][]).map(([v, label]) => (
+          <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'pane-tab on' : 'pane-tab'} onClick={() => { setFocus(null); setSearchView(v); void load() }}>{label}</button>
         ))}
-      </div>
-      {view === 'matches' && <Matches jobs={jobs} setJobs={setJobs} onApplied={() => void load()} onError={setError} />}
-      {view === 'applied' && <Applied apps={apps} active={active} setApps={setApps} setActive={setActive} onPractise={onPractise} onError={setError} />}
-      {view === 'companies' && <Companies companies={companies} jobs={jobs} onChange={() => void load()} onError={setError} />}
-    </div>
+      </div>}
+      {view === 'queue' && <ScanQueue plan={plan} jobs={jobs} lastBoard={lastBoardScan} />}
+      {view === 'matches' && <Matches jobs={matches} onDelete={id => setJobs(current => current?.filter(j => j.id !== id) ?? null)} onSave={({ id, applications }) => { setApps(applications); setFocus(id); openSaved(); void load() }} onChange={job => setJobs(current => current?.map(j => j.id === job.id ? job : j) ?? null)} onError={setError} />}
+      {savedPage && <Shortlisted username={username} focus={focus} apps={apps} active={active} setApps={setApps} setActive={setActive} setJobs={setJobs} onError={setError} />}
+      {view === 'companies' && <Companies ready={!!connection.info?.scan_queue && !connection.off} companies={companies} jobs={jobs} onChange={() => void load()} onError={setError} />}
+    </div></JobModels>
   )
 }
 
-function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { settings: Settings; setSettings: (s: Settings) => void; companies: Company[]; jobs: Job[]; onDone: (m: string) => void }) {
+function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone }: { connection: ReturnType<typeof useJobsConnection>; lastBoard: number; settings: Settings; setSettings: (s: Settings) => void; jobs: Job[]; onDone: (m: string) => void }) {
+  const writers = useWriters()
+  const writer = writers?.order.find(p => (p === 'codex' || p === 'claude_code') && !writers.off.includes(p))
+  const codex = writer === 'codex'
+  const personalChrome = !!writer && !!settings.my_chrome
   const [profiles, setProfiles] = useState<string[] | null>(null)
-  const [mine, setMine] = useState<{ dir: string; name: string; email: string; claude?: boolean }[]>([])
+  const [mine, setMine] = useState<{ dir: string; name: string; email: string }[]>([])
+  const missingProfile = personalChrome && (settings.sources.seek || settings.sources.linkedin || settings.sources.glassdoor) && !mine.some(p => p.dir === settings.my_chrome_profile)
   const [missing, setMissing] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanState | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
-  const link = useCompanion()
-  const ready = link.found && link.where !== 'vast'
+  const { info, off, problem, retry } = connection
+  const ready = !!info && !off
+  useEffect(() => {
+    setProfiles(info?.profiles ?? null)
+    setMissing(info?.missing ?? null)
+    setMine(info?.chrome_profiles ?? [])
+  }, [info])
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
   useEffect(() => {
-    // Asked again whenever a companion becomes available: a list asked for before it was connected stayed empty
     if (!ready) return
-    jobsApi.profiles().then((p) => (setProfiles(p.profiles), setMissing(p.missing), setMine(p.chrome_profiles ?? []), setWhy(null))).catch((e: Error) => setWhy(e.message))
     // The scan runs on the companion whether or not this page is open: pick it up again (or store what it found while away)
     jobsApi.latestScan().then(async ({ scan: st }) => {
       if (!st) return
       if (st.status === 'running') {
         setBusy(true); setScan(st); poll(st.id)
       } else if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
-        localStorage.setItem('ms.scan.stored', st.id)
-        await finish(st)
+        setBusy(true)
+        try { await finish(st) } finally { setBusy(false) }
       }
-    }).catch(() => null)
+    }).catch((e: Error) => setWhy(e.message))
   }, [ready])
   const save = (s: Settings) => (setSettings(s), void jobsApi.saveSettings(s).catch(() => null))
-  const finish = async (st: ScanState) => {
+  const finish = async (st: ScanState, live = false) => {
     const r = st.result
     if (!r) return
     for (let i = 0; i < r.jobs.length; i += 200) await jobsApi.saveJobs(r.jobs.slice(i, i + 200).map(toJobRow))
+    // Older feed scans record only a date. Use the scan finish time when committing a newly completed batch.
+    if (!info?.scan_queue && live) {
+      const end = Date.now()
+      r.companies.forEach((c, i) => {
+        if (typeof c.last_checked === 'string' && c.last_checked.length === 10)
+          c.last_checked = new Date(end - r.companies.length + i).toISOString()
+      })
+    }
     for (let i = 0; i < r.companies.length; i += 500) await jobsApi.saveCompanies(r.companies.slice(i, i + 500))
     const pr = r.progress
-    if (pr) await jobsApi.saveProgress(pr.done, pr.read).catch(() => null)
-    const lately = pr && pr.skipped > 0 ? ` ${pr.skipped} searches were left alone: read in the last ${settings.reread_days ?? 3} days.` : ''
-    const paused = pr && pr.remaining > 0 ? ` Paused with ${pr.remaining} of ${pr.total} searches and sites still to read: press Scan now to carry on.` : pr && pr.total > 0 ? ' Every search and site has been read: the next scan starts a new round.' : ''
+    if (pr) await jobsApi.saveProgress(pr.done, pr.read)
+    localStorage.setItem('ms.scan.stored', st.id)
+    const lately = pr?.skipped ? ' ' + pr.skipped + ' sources are still waiting.' : ''
+    const skipped = st.log.filter(l => /skipped|could not score|scan failed|blocked|access check|rate limit/i.test(l))
+    if (skipped.length) setWhy(skipped.slice(-4).join(' '))
+    const paused = pr?.remaining ? ' Check the Scan queue for the next batch.' : ''
     onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
@@ -108,11 +192,10 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
         const st = await jobsApi.scanState(id)
         setScan(st)
         if (st.status === 'running') return poll(id)
-        setBusy(false)
         if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
-          localStorage.setItem('ms.scan.stored', st.id)
-          await finish(st)
+          await finish(st, true)
         }
+        setBusy(false)
       } catch (e) {
         // One missed answer (a busy tunnel) does not end the watching: the scan goes on in the companion
         if (misses < 20) return poll(id, misses + 1)
@@ -125,10 +208,17 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     setBusy(true); setWhy(null)
     try {
       const course = await practiceApi.course()
-      const prog = await jobsApi.progress().catch(() => ({ done: [] as string[], read: {} as Record<string, string> }))
+      const [prog, fresh] = await Promise.all([jobsApi.progress(), jobsApi.companies()])
+      const next = scanQueue(fresh.companies, settings, Math.max(lastBoard, Date.parse(prog.read.boards) || 0), prog.read, Date.now())
+      if (!next.pending.length && !next.boardPending) {
+        setBusy(false); setWhy('No pending searches. Check the Scan queue for the next due time.')
+        return
+      }
       const st = await jobsApi.scan({
-        ...settings, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
-        companies, resume: course.profile.resume, known: jobs.map((j) => j.key), model: coachModel(),
+        ...settings, employer_days: settings.employer_days ?? 3, legacy_queue: !info?.scan_queue, pending_employers: next.pending, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
+        companies: fresh.companies, resume: course.profile.resume, known: jobs.map((j) => j.key),
+        model: writers && writer ? modelOf(writers, writer) || (codex ? 'codex' : 'sonnet') : coachModel(),
+        my_chrome: personalChrome, my_chrome_profile: personalChrome ? settings.my_chrome_profile : '',
       })
       setScan(st)
       poll(st.id)
@@ -151,7 +241,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
     try {
       const p = await jobsApi.addProfile(name)
       setProfiles(p.profiles)
-      save({ ...settings, profile: name })
+      save({ ...settings, profile: name, my_chrome: false, my_chrome_profile: "" })
     } catch (e) {
       setWhy((e as Error).message)
     }
@@ -169,8 +259,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
       <input defaultValue={settings[k].join(', ')} onBlur={(e) => save({ ...settings, [k]: words(e.target.value) })} placeholder={hint} />
     </label>
   )
-  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, keep_days: 14, reread_days: 3, companies_per_scan: 150, feed_days: 30 }
-  const num = (k: 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes' | 'reread_days' | 'companies_per_scan' | 'feed_days', label: string, min: number, max: number, hint = '') => (
+  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, employer_days: 3, keep_days: 14, reread_days: 3, companies_per_scan: 150, feed_days: 30 }
+  const num = (k: 'employer_days' | 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes' | 'reread_days' | 'companies_per_scan' | 'feed_days', label: string, min: number, max: number, hint = '') => (
     <label className="jobs-field small" title={hint || undefined}>
       <span>{label}</span>
       <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
@@ -182,30 +272,37 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
         <label className="jobs-field">
           <span>Chrome profile</span>
           <select
-            value={settings.my_chrome && settings.my_chrome_profile ? `chrome:${settings.my_chrome_profile}` : `own:${settings.profile}`}
+            value={missingProfile ? '' : personalChrome && settings.my_chrome_profile ? `chrome:${settings.my_chrome_profile}` : `own:${settings.profile}`}
             onChange={(e) => {
               const [kind, ...rest] = e.target.value.split(':')
               const name = rest.join(':')
-              save(kind === 'chrome' ? { ...settings, my_chrome: true, my_chrome_profile: name } : { ...settings, profile: name, my_chrome_profile: '' })
+              save(kind === 'chrome' ? { ...settings, my_chrome: true, my_chrome_profile: name } : { ...settings, profile: name, my_chrome: false, my_chrome_profile: '' })
             }}
             disabled={!profiles}
           >
+            {missingProfile && <option value="" disabled>Choose a Chrome profile</option>}
             <optgroup label="MidSentence's own (Playwright)">
               {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p} value={`own:${p}`}>{p}</option>)}
             </optgroup>
-            <optgroup label="Your Chrome profiles (Claude in Chrome)">
-              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`} disabled={p.claude === false}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}{p.claude === false ? ' · no Claude extension' : ''}</option>)}
+            <optgroup disabled={!writer} label="Your signed-in Chrome profiles">
+              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`}>{p.name}{p.email ? ` (${p.email})` : ''} Ã‚Â· {p.dir}</option>)}
               {!mine.length && <option disabled>{ready ? 'None found: restart your companion' : 'Connect your companion to list them'}</option>}
             </optgroup>
           </select>
         </label>
-        <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
-        <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>
-        <button className="primary" onClick={() => void start()} disabled={busy || !ready}>{busy ? 'Scanning...' : 'Scan now'}</button>
+        {open && <>        <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
+        {!personalChrome && <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>}</>}
+        <button className="primary" onClick={() => void start()} disabled={busy || !ready || !writer || missingProfile}>{busy ? 'Scanning...' : 'Scan now'}</button>
         {busy && <button onClick={() => void stopScan()} disabled={scan?.step === 'Stopping'}>{scan?.step === 'Stopping' ? 'Stopping...' : 'Stop scanning'}</button>}
         <button onClick={() => setOpen(!open)} aria-expanded={open}>Search settings</button>
       </div>
-      {!ready && <p className="notice" role="status">Scanning needs a companion running on your computer: it reads the job sites in Chrome there. Start it (<code>make companion</code>, or <code>make text</code> for Claude Code only), then press Connect companion in the header. {link.where === 'vast' ? 'The connected companion is a rented GPU, which never scans.' : ''}</p>}
+      {open && writer && <p className="muted">Choose your signed-in Chrome profile above for LinkedIn, SEEK and Glassdoor. In that profile, open <code>chrome://extensions</code>, turn on Developer mode and use Load unpacked to select the <code>chrome-jobs</code> folder in the MidSentence project once. Keep the Job Search tab open during scans. {codex ? 'Codex' : 'Claude Code'} scores the matches. Government and employer pages use a separate background browser.</p>}
+      {ready && !info?.scan_queue && <p className="muted" role="status">PC companion connected. Scanning is available. Restart with <code>make companion</code> to enable company discovery. <button type="button" className="link" onClick={retry}>Check again</button></p>}
+      {!ready && <p className="notice" role="status">
+        {off ? 'This device is disconnected. Choose Connect companion in the header.' :
+          problem || 'Checking the PC companion for job searches...'}
+        {!off && <button type="button" className="link" onClick={retry}>Check again</button>}
+      </p>}
       {missing && <p className="notice">{missing}</p>}
       {why && <p className="muted" role="status">{why}</p>}
       {scan && (scan.status === 'running' || scan.status === 'failed' || scan.status === 'stopped') && (
@@ -231,7 +328,8 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
           <label className="jobs-field" title="Where to search on SEEK and LinkedIn, for example Sydney, NSW or Melbourne, VIC"><span>Search area (SEEK and LinkedIn)</span><input defaultValue={settings.area ?? 'Sydney, NSW'} onBlur={(e) => save({ ...settings, area: e.target.value.trim() || 'Sydney, NSW' })} /></label>
           {num('days', 'Scan roles posted in the last (days)', 1, 30, 'Roles with no posting date (many government sites) are always included and shown as Posting date unknown.')}
           {num('keep_days', 'Remove roles older than (days)', 1, 365, 'Roles leave the list this many days after they were posted. A role with no posting date counts from the day it was found. Applied roles stay.')}
-          {num('reread_days', 'Leave a search alone for (days)', 0, 30, 'A board search, government listing or careers page that was read within this many days is skipped by the next scan, since little is new. Employers\' job feeds are still read. 0: read everything every time.')}
+          {num('employer_days', 'Days between employer scans', 0, 30, 'Each employer waits from its last scan. Set to 0 for no delay.')}
+          {num('reread_days', 'Days between job board scans', 0, 30, 'All job boards share one waiting period across profiles and writers. Employers follow their own schedule. Set to 0 to check every time.')}
           {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. Scan now carries on with the next ones until a whole round is done. 0: no limit.')}
           {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
@@ -244,12 +342,13 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             <legend>What to scan</legend>
             {(() => {
               const SITES: [keyof Settings['sources'], string][] = [['seek', 'SEEK'], ['linkedin', 'LinkedIn'], ['iworkfornsw', 'I Work for NSW'], ['apsjobs', 'APSJobs']]
+              if (personalChrome) SITES.push(['glassdoor', 'Glassdoor'])
               const COMPANIES: [keyof Settings['sources'], string][] = [['feeds', 'Job feeds'], ['sites', 'Careers pages']]
               const group = (keys: [keyof Settings['sources'], string][], on: boolean) => save({ ...settings, sources: { ...settings.sources, ...Object.fromEntries(keys.map(([k]) => [k, on])) } })
               const any = (keys: [keyof Settings['sources'], string][]) => keys.some(([k]) => settings.sources[k])
               return (
                 <>
-                  <label title="Searches the boards for your keywords and area: SEEK, LinkedIn and the government job sites."><input type="checkbox" checked={any(SITES)} onChange={(e) => group(SITES, e.target.checked)} /> <strong>Scan job sites</strong></label>
+                  <label title="Searches the boards for your keywords and area: SEEK, LinkedIn and the government job sites."><input type="checkbox" checked={any(SITES)} onChange={(e) => group(e.target.checked ? SITES : [...SITES, ['glassdoor', 'Glassdoor']], e.target.checked)} /> <strong>Scan job sites</strong></label>
                   {any(SITES) && SITES.map(([k, label]) => <label key={k} className="sub"><input type="checkbox" checked={settings.sources[k]} onChange={(e) => save({ ...settings, sources: { ...settings.sources, [k]: e.target.checked } })} /> {label}</label>)}
                   <label title="Reads each employer on your Companies list: its public job feed, or its careers page when it has no feed."><input type="checkbox" checked={any(COMPANIES)} onChange={(e) => group(COMPANIES, e.target.checked)} /> <strong>Scan individual companies</strong></label>
                   {any(COMPANIES) && (
@@ -264,18 +363,7 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
             })()}
             <label title="Roles you marked Interested stay on the list even when they pass the age limit. Applied ones always stay."><input type="checkbox" checked={!!settings.keep_interested} onChange={(e) => save({ ...settings, keep_interested: e.target.checked })} /> Keep roles I marked Interested</label>
             <label><input type="checkbox" checked={settings.remote_ok} onChange={(e) => save({ ...settings, remote_ok: e.target.checked })} /> Remote roles</label>
-            <label title="Claude Code drives your everyday Chrome through the Claude in Chrome extension, in its own coloured tab group. At a site that offers Sign in with Google it picks the Google account already signed in; it never types a password or code. Slower, and uses your Claude Code allowance."><input type="checkbox" checked={!!settings.my_chrome} onChange={(e) => save({ ...settings, my_chrome: e.target.checked })} /> Also read SEEK and LinkedIn in my own Chrome (Claude in Chrome)</label>
-            {settings.my_chrome && (
-              <label className="jobs-field" title="Which of your Chrome profiles to open for this. It needs the Claude in Chrome extension installed in that profile.">
-                <span>Your Chrome profile</span>
-                <select value={settings.my_chrome_profile ?? ''} onChange={(e) => save({ ...settings, my_chrome_profile: e.target.value })}>
-                  <option value="">The Chrome that is already open</option>
-                  {mine.map((p) => <option key={p.dir} value={p.dir}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}</option>)}
-                </select>
-                {!mine.length && <small className="muted">{ready ? 'Your companion sent no Chrome profiles: restart it so it has the new code.' : 'Connect your companion to list your Chrome profiles.'}</small>}
-              </label>
-            )}
-            <label><input type="checkbox" checked={!settings.headless} onChange={(e) => save({ ...settings, headless: !e.target.checked })} /> Show Chrome while scanning</label>
+            {!personalChrome && <label><input type="checkbox" checked={!settings.headless} onChange={(e) => save({ ...settings, headless: !e.target.checked })} /> Show Chrome while scanning</label>}
           </fieldset>
         </div>
       )}
@@ -283,12 +371,18 @@ function ScanPanel({ settings, setSettings, companies, jobs, onDone }: { setting
   )
 }
 
-function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: (j: Job[]) => void; onApplied: () => void; onError: (e: string) => void }) {
+function Matches({ jobs, onDelete, onSave, onChange, onError }: {
+  jobs: Job[]
+  onDelete: (id: number) => void
+  onSave: (result: Awaited<ReturnType<typeof jobsApi.apply>>) => void
+  onChange: (job: Job) => void
+  onError: (e: string) => void
+}) {
   const [status, setStatus] = useState<Job['status'] | 'all'>('new')
   const [openId, setOpenId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'fit' | 'new' | 'company'>('fit')
-  const [writing, setWriting] = useState<number | null>(null)
+
   const [f, setF] = useState<MatchFilters>(() => {
     try {
       return { ...NO_FILTERS, ...(JSON.parse(localStorage.getItem('ms.jobs.filters') ?? '{}') as Partial<MatchFilters>) }
@@ -316,42 +410,33 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
   const shown = jobs
     .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
     .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
-  const sel = shown.find((j) => j.id === openId) ?? null
+  const [wide,setWide]=useState(()=>matchMedia('(min-width:901px)').matches)
+  useEffect(()=>{
+    const mq=matchMedia('(min-width:901px)')
+    const update=()=>setWide(mq.matches)
+    mq.addEventListener('change',update)
+    return ()=>mq.removeEventListener('change',update)
+  },[])
+  const sel = shown.find(j=>j.id===openId) ?? (wide?shown[0]:null)
   const change = async (j: Job, c: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => {
     try {
       const { job } = await jobsApi.setJob(j.id, c)
-      setJobs(jobs.map((x) => (x.id === j.id ? job : x)))
+      onChange(job)
     } catch (e) {
       onError((e as Error).message)
     }
   }
-  const letter = async (j: Job) => {
-    setWriting(j.id)
+  const [saving, setSaving] = useState(false)
+  const shortlistJob = async (j: Job) => {
+    if (saving) return
+    setSaving(true)
     try {
-      const r = await jobsApi.write('jobs', j.id, 'cover_letter', '', coachModel())
-      setJobs(jobs.map((x) => (x.id === j.id ? { ...x, cover_letter: r.text, cover_letter_at: new Date().toISOString() } : x)))
-      setOpenId(j.id)
+      const r = await jobsApi.apply({ job_id: j.id, shortlist:true })
+      onSave(r)
     } catch (e) {
       onError((e as Error).message)
     } finally {
-      setWriting(null)
-    }
-  }
-  const unapply = async (j: Job) => {
-    try {
-      const r = await jobsApi.unapplyJob(j.id)
-      setJobs(r.jobs)
-      onApplied()
-    } catch (e) {
-      onError((e as Error).message)
-    }
-  }
-  const apply = async (j: Job) => {
-    try {
-      await jobsApi.apply({ job_id: j.id })
-      onApplied()
-    } catch (e) {
-      onError((e as Error).message)
+      setSaving(false)
     }
   }
   const ageDays = (d: string) => (d ? Math.floor((Date.now() - Date.parse(d)) / 864e5) : -1)
@@ -360,20 +445,20 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
   const fitClass = (j: Job) => (j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo')
   const ring = (j: Job) => (
     <div className={`job-ring ${fitClass(j)}`} style={{ '--p': `${j.fit ?? 0}%` } as CSSProperties} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
-      <span>{j.fit ?? '–'}</span>
+      <span>{j.fit ?? 'Ã¢â‚¬â€œ'}</span>
     </div>
   )
   return (
     <div className="jobs-split" data-open={sel ? '1' : '0'}>
-      <div className="jobs-listcol">
+      <div className="jobs-listcol panel">
         <div className="jobs-tools">
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Keyword: title, company, place, description" aria-label="Search matches" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort matches">
             <option value="fit">Best fit first</option><option value="new">Newest found</option><option value="company">Company A to Z</option>
           </select>
         </div>
         <details className="job-filters" open={filtering}>
-          <summary>Filters{filtering ? ` · ${shown.length} of ${jobs.length}` : ''}</summary>
+          <summary>Filters{filtering ? ` Ã‚Â· ${shown.length} of ${jobs.length}` : ''}</summary>
           <div className="job-filter-grid">
             <label className="jobs-field small"><span>Work mode</span>
               <select value={f.mode} onChange={(e) => setFilter({ mode: e.target.value })}>
@@ -401,18 +486,18 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
             <button onClick={() => { setF(NO_FILTERS); localStorage.removeItem('ms.jobs.filters'); setQuery('') }} disabled={!filtering}>Clear filters</button>
           </div>
         </details>
-        <div className="controls">
+        <div className="controls match-status">
           {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label} <span className="chip-n">{counts(k)}</span></button>)}
         </div>
         {!shown.length && <p className="empty muted">{jobs.length ? 'No roles match.' : 'No matches yet. Press Scan now: your companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
         <ul className="job-rows">
           {shown.map((j) => (
             <li key={j.id}>
-              <button className={`job-row st-${j.status}${j.id === openId ? ' on' : ''}`} onClick={() => setOpenId(j.id)} aria-current={j.id === openId}>
+              <button className={`job-row st-${j.status}${j.id === sel?.id ? ' on' : ''}`} onClick={() => setOpenId(j.id)} aria-current={j.id === sel?.id}>
                 <span className="job-mono" aria-hidden="true">{(j.company.trim()[0] ?? '?').toUpperCase()}</span>
                 <span className="job-row-main">
                   <strong>{j.title}</strong>
-                  <span className="job-row-sub">{j.company}{j.location ? ` · ${j.location}` : ''}</span>
+                  <span className="job-row-sub">{j.company}{j.location ? ` Ã‚Â· ${j.location}` : ''}</span>
                   <span className="job-row-tags">
                     {j.direct ? <span className="job-tag">Direct</span> : null}
                     {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
@@ -430,7 +515,7 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
         </ul>
       </div>
       <section className="jobs-detail panel" aria-label="Role details">
-        {!sel ? <p className="empty muted">Pick a role on the left to read it, write a cover letter or mark it applied.</p> : (
+        {!sel ? <p className="empty muted">Choose a match to see the role and add it to Shortlisted.</p> : (
           <>
             <button className="link-button jobs-back" onClick={() => setOpenId(null)}>All matches</button>
             <header className="job-head">
@@ -452,22 +537,27 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
             </header>
             {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
             <div className="job-actions">
-              {sel.status !== 'applied' && <button className="primary" onClick={() => void apply(sel)}>I've applied</button>}
-              {sel.status === 'applied' && <button onClick={() => void unapply(sel)} title="Takes the application away again and puts this role back on your list as Interested">Undo apply</button>}
-              <button onClick={() => void letter(sel)} disabled={writing !== null} title="Follows the instructions for your cover letters in Search settings">{writing === sel.id ? 'Writing...' : sel.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
+              <button className="primary" disabled={saving} onClick={() => void shortlistJob(sel)}>Add to shortlist</button>
               {sel.status === 'new' && <button onClick={() => void change(sel, { status: 'interested' })}>Interested</button>}
               {sel.status !== 'not_interested' && sel.status !== 'applied' && <button onClick={() => void change(sel, { status: 'not_interested' })}>Not interested</button>}
+              {sel.status === 'not_interested' && <button className="danger" disabled={saving} onClick={async () => {
+                if (!window.confirm(`Delete ${sel.title} at ${sel.company} and any saved documents for this role?`)) return
+                setSaving(true)
+                try {
+                  await jobsApi.removeJob(sel.id)
+                  onDelete(sel.id)
+                  setOpenId(null)
+                } catch (e) { onError((e as Error).message) }
+                finally { setSaving(false) }
+              }}>Delete</button>}
               {sel.url && <a className="button" href={sel.url} target="_blank" rel="noopener noreferrer">Open the posting</a>}
             </div>
-            {sel.description && <details open><summary>Job description</summary><p className="job-desc">{sel.description}</p></details>}
+            {sel.description && <details key={sel.id} open><summary>Job description</summary>
+              <button onClick={()=>void downloadJobDescription(sel.description,sel.title,sel.company,sel.url).catch(e=>onError(e.message))}>Download job description PDF</button>
+              <p className="job-desc">{sel.description}</p></details>}
+            <details><summary>Notes</summary>
             <label className="jobs-field"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={3} onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
-            {sel.cover_letter && (
-              <div className="job-letter">
-                <pre>{sel.cover_letter}</pre>
-                <button onClick={() => void navigator.clipboard.writeText(sel.cover_letter).catch(() => null)}>Copy</button>
-                <span className="muted"> Draft only: check it before you send.</span>
-              </div>
-            )}
+            </details>
           </>
         )}
       </section>
@@ -475,15 +565,26 @@ function Matches({ jobs, setJobs, onApplied, onError }: { jobs: Job[]; setJobs: 
   )
 }
 
-function Applied({ apps, active, setApps, setActive, onPractise, onError }: { apps: Application[]; active: number; setApps: (a: Application[]) => void; setActive: (n: number) => void; onPractise: () => void; onError: (e: string) => void }) {
-  const [openId, setOpenId] = useState<number | null>(null)
+function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActive, onError }: { username:string; focus: number | null; setJobs: (jobs: Job[]) => void; apps: Application[]; active: number; setApps: (a: Application[]) => void; setActive: (n: number) => void; onError: (e: string) => void }) {
+  const letters = useJobModel('Letter')
+  const judge = useJobModel('Judge')
+  const [review,setReview] = useState({id:0,status:''})
+  const [filter, setFilter] = useState('All')
+  const [selected, setSelected] = useState(focus)
+  const shown = apps.filter(a => filter === 'All' || !!a.applied_at === (filter === 'Applied'))
+  const a = shown.find(a => a.id === selected) ?? shown[0]
+  const openId = a?.id ?? null
+  const [uploads,setUploads]=useState({resume:0,cover_letter:0})
+  const [area,setArea] = useState('Job Description')
   const [full, setFull] = useState<ApplicationFull | null>(null)
   const [ask, setAsk] = useState('')
   const [busy, setBusy] = useState(false)
-  const [adding, setAdding] = useState(false)
+
   useEffect(() => {
     if (openId === null) return setFull(null)
-    jobsApi.application(openId).then((r) => setFull(r.application)).catch((e: Error) => onError(e.message))
+    let current = true
+    jobsApi.application(openId).then((r) => { if (current) setFull(r.application) }).catch((e: Error) => onError(e.message))
+    return () => { current = false }
   }, [openId])
   const run = async (f: () => Promise<void>) => {
     setBusy(true)
@@ -495,110 +596,221 @@ function Applied({ apps, active, setApps, setActive, onPractise, onError }: { ap
       setBusy(false)
     }
   }
-  const practise = (id: number) => run(async () => {
-    const r = await jobsApi.practise(id)
-    setActive(r.active); setApps(r.applications)
-    onPractise()
-  })
-  const reload = async (id: number) => setFull((await jobsApi.application(id)).application)
-  const add = (form: HTMLFormElement) => run(async () => {
-    const d = new FormData(form)
-    const r = await jobsApi.apply({ company: String(d.get('company') ?? ''), title: String(d.get('title') ?? ''), url: String(d.get('url') ?? ''), job_description: String(d.get('jd') ?? '') })
-    setApps(r.applications); setAdding(false); setOpenId(r.id)
-  })
+  const reload = async (id: number) => {
+    const data=(await jobsApi.application(id)).application
+    setFull(prev=>prev?.id===id ? data : prev)
+  }
   return (
-    <div className="jobs-list">
-      <p className="muted">Each job keeps its own job description and additional context (the research on its interview). <strong>Practise for this job</strong> makes Bespoke Questions, Progress, the coach and the interviewer follow it; your resume, stories and projects are shared by every job.</p>
-      <div className="controls">
-        <button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add a job by hand'}</button>
-        {active !== 0 && <button onClick={() => void practise(0)} disabled={busy}>Practise for my earlier job description</button>}
-      </div>
-      {adding && (
-        <form className="panel jobs-settings" onSubmit={(e) => (e.preventDefault(), void add(e.currentTarget))}>
-          <label className="jobs-field"><span>Company</span><input name="company" required /></label>
-          <label className="jobs-field"><span>Role</span><input name="title" required /></label>
-          <label className="jobs-field"><span>Link</span><input name="url" type="url" /></label>
-          <label className="jobs-field wide"><span>Job description</span><textarea name="jd" rows={6} /></label>
-          <button className="primary" disabled={busy}>Add</button>
-        </form>
-      )}
-      {!apps.length && !adding && <p className="empty muted">Nothing applied for yet. Press I've applied on a match, or add a job by hand.</p>}
-      {apps.map((a) => (
-        <article key={a.id} className={`job-card${a.id === active ? ' practising' : ''}`}>
+    <div className="jobs-split saved-split" data-open={selected === openId && openId !== null ? '1' : '0'}>
+      <section className="jobs-listcol panel" aria-label="Shortlisted jobs">
+        <div className="controls match-status">
+          {['All','Not applied','Applied'].map(label =>
+            <button key={label} className="chip" aria-pressed={filter === label} onClick={() => {
+              setFilter(label); setSelected(null); setArea('Job Description')
+            }}>{label} <span className="chip-n">{apps.filter(a => label === 'All' || !!a.applied_at === (label === 'Applied')).length}</span></button>)}
+        </div>
+        {!shown.length && <p className="empty muted">{apps.length ? 'No jobs match this filter.' : 'Add a role from Job Search.'}</p>}
+        <ul className="job-rows">
+          {shown.map(a => <li key={a.id}>
+            <button className={`job-row${openId === a.id ? ' on' : ''}`} aria-current={openId === a.id}
+              onClick={() => { setSelected(a.id); setArea('Job Description') }}>
+              <span className="job-mono" aria-hidden="true">{a.company[0]?.toUpperCase()}</span>
+              <span className="job-row-main"><strong>{a.title}</strong>
+                <span className="job-row-sub">{a.company}</span>
+                {a.applied_at && <span className="job-tag">Applied {fmt(a.applied_at)}</span>}
+              </span>
+            </button>
+          </li>)}
+        </ul>
+      </section>
+      <section key={openId} className="jobs-detail panel">
+        <button className="link-button jobs-back" onClick={() => setSelected(null)}>Back to shortlist</button>
+        {!a && <p className="muted">No role selected.</p>}
+        {a && (
+        <article key={a.id} className="saved-role">
           <div className="job-main">
             <h3>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">{a.title}</a> : a.title}</h3>
             <div className="job-meta">
               <strong>{a.company}</strong>
-              <span>Applied {fmt(a.applied_at)}</span>
+              <span>{!a.applied_at ? 'Shortlisted' : 'Applied ' + fmt(a.applied_at)}</span>
               {a.id === active && <span className="job-tag">Practising for this job</span>}
               {!a.jd_chars && <span className="job-tag warn">No job description yet</span>}
               {a.context_chars ? <span className="job-tag">Research added</span> : <span className="job-tag warn">No research yet</span>}
             </div>
-            {openId === a.id && full && (
+          <div className="job-side">
+            {!a.applied_at ? <button disabled={busy} onClick={() => void run(async () => { setApps((await jobsApi.setApplication(a.id, { markApplied: true })).applications) })}>I've applied</button> : <select value={a.status} onChange={(e) => void run(async () => setApps((await jobsApi.setApplication(a.id, { status: e.target.value })).applications))} aria-label="Where it is">
+              {APP_STATUS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+            </select>}
+            {a.applied_at && a.job_id !== null && (
+              <button onClick={() => (a.context_chars > 0 || a.letter_chars > 0 || a.context_file ? window.confirm(`Undo applying to ${a.title} at ${a.company}? The research, cover letter and files kept with this application are removed; the role goes back on your list as Interested.`) : true) && void run(async () => { const r = await jobsApi.undoApplication(a.id); setApps(r.applications); setActive(r.active) })} disabled={busy} title="Takes the application away again and puts the role back on your list as Interested">Undo apply</button>
+            )}
+            {!a.applied_at && <button disabled={busy} onClick={() => void run(async () => {
+              const r = await jobsApi.returnToSearch(a.id)
+              setJobs(r.jobs); setApps(r.applications); setActive(r.active); setSelected(null); setArea('Job Description')
+            })}>Move back to Job Search</button>}
+          </div>
+            {full?.id === a.id && (
               <div className="job-more">
-                <label className="jobs-field wide"><span>Job description</span><textarea rows={8} defaultValue={full.job_description} key={full.job_description.length} onBlur={(e) => e.target.value !== full.job_description && void run(async () => { setApps((await jobsApi.setApplication(a.id, { job_description: e.target.value })).applications); await reload(a.id) })} /></label>
-                <Research a={a} full={full} busy={busy} run={run} reload={() => reload(a.id)} setApps={setApps} />
+                <nav className="job-sections" aria-label="Job details">
+                  {['Job Description','Resume','Cover Letter','Research','Chat','Auto Fill Application'].map(section =>
+                    <button key={section} aria-pressed={area === section} onClick={()=>setArea(section)}>{section}</button>)}
+                </nav>
+                <div hidden={area !== 'Job Description'}>
+                <DescriptionCard key={full.job_description+full.jd_file} job={full} save={text=>void run(async()=>{
+                  setApps((await jobsApi.setApplication(a.id,{job_description:text})).applications)
+                  await reload(a.id)
+                })}/>
+                <label className="upload-button">Upload job description<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" disabled={busy} onChange={e=>{
+                  const file=e.target.files?.[0]
+                  e.target.value=''
+                  if (file) void run(async()=>{ await jobsApi.upload(a.id,'job_description',file); setApps((await jobsApi.applications()).applications); await reload(a.id) })
+                }}/></label>
+
                 <label className="jobs-field wide"><span>Notes</span><textarea rows={2} defaultValue={a.notes} onBlur={(e) => e.target.value !== a.notes && void run(async () => setApps((await jobsApi.setApplication(a.id, { notes: e.target.value })).applications))} /></label>
-                {full.cover_letter && <div className="job-letter"><strong>Cover letter</strong><pre>{full.cover_letter}</pre><button onClick={() => void navigator.clipboard.writeText(full.cover_letter).catch(() => null)}>Copy</button></div>}
+                </div>
+                <div hidden={area !== 'Research'}>
+                <Research a={a} full={full} busy={busy} run={run} reload={() => reload(a.id)} setApps={setApps} />
+                </div>
+                <ApplicationChat key={full.id} job={full} visible={area==='Chat'}/>
+                {area === 'Auto Fill Application' && <ApplicationFill job={full} />}
+                <div hidden={area !== 'Resume' && area !== 'Cover Letter'}>
+                  <div className="controls">
+                    <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
+                      const { downloadApplication } = await import('./applicationZip')
+                      await downloadApplication(username,a.id)
+                    })}>Download application documents (.zip)</button>
+                    <small className="muted">Job description, resume, cover letter and research</small>
+                  </div>
+                </div>
+                <div hidden={area !== 'Resume'}>
+                  <Replacement job={full} kind="resume" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,resume:u.resume+1}))}} />
+                  <TailorDialog key={a.id+'-'+uploads.resume} kind="app" id={a.id} title={a.title} company={a.company}
+                    original={full.originals?.resume} visible={area==='Resume'} initial={full.resume} onChanged={()=>void reload(a.id)} />
+                </div>
+                <div hidden={area !== 'Cover Letter'}>
+                  <Replacement job={full} kind="cover_letter" disabled={busy} refresh={async()=>{await reload(a.id);setUploads(u=>({...u,cover_letter:u.cover_letter+1}))}} />
+                <LetterHistory key={a.id+'-'+uploads.cover_letter} where="applications"  job={full} busy={busy}
+                  progress={review.id===a.id?review.status:''}
+                  generate={()=>void run(async()=>{
+                    await jobsApi.reviewLetter('applications',a.id,{kind:'cover_letter',model:letters.model(),judge:judge.model()},status=>setReview({id:a.id,status}))
+                    await reload(a.id)
+                  })}
+                  changed={()=>void reload(a.id)} />
                 {(JSON.parse(full.documents_json || '[]') as { name: string; text: string }[]).map((d, i) => (
                   <div key={i} className="job-letter"><strong>{d.name}</strong><pre>{d.text}</pre><button onClick={() => void navigator.clipboard.writeText(d.text).catch(() => null)}>Copy</button></div>
                 ))}
                 <div className="controls">
-                  <button onClick={() => void run(async () => (await jobsApi.write('applications', a.id, 'cover_letter', '', coachModel()), await reload(a.id)))} disabled={busy}>{full.cover_letter ? 'New cover letter' : 'Cover letter'}</button>
                   <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Other document, e.g. answers to the selection criteria" aria-label="Which document to write" />
                   <button onClick={() => void run(async () => (await jobsApi.write('applications', a.id, 'document', ask, coachModel()), setAsk(''), await reload(a.id)))} disabled={busy || !ask.trim()}>Write it</button>
+                </div>
                 </div>
               </div>
             )}
           </div>
-          <div className="job-side">
-            <button onClick={() => setOpenId(openId === a.id ? null : a.id)} aria-expanded={openId === a.id}>{openId === a.id ? 'Less' : 'Open'}</button>
-            {a.id !== active && <button className="primary" onClick={() => void practise(a.id)} disabled={busy}>Practise for this job</button>}
-            <select value={a.status} onChange={(e) => void run(async () => setApps((await jobsApi.setApplication(a.id, { status: e.target.value })).applications))} aria-label="Where it is">
-              {APP_STATUS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
-            </select>
-            {a.job_id !== null && (
-              <button onClick={() => (a.context_chars > 0 || a.letter_chars > 0 || a.context_file ? window.confirm(`Undo applying to ${a.title} at ${a.company}? The research, cover letter and files kept with this application are removed; the role goes back on your list as Interested.`) : true) && void run(async () => { const r = await jobsApi.undoApplication(a.id); setApps(r.applications); setActive(r.active) })} disabled={busy} title="Takes the application away again and puts the role back on your list as Interested">Undo apply</button>
-            )}
-            <button className="danger" onClick={() => window.confirm(`Remove ${a.title} at ${a.company}? Its questions and practice answers stay in your history but this job goes.`) && void run(async () => { const r = await jobsApi.removeApplication(a.id); setApps(r.applications); setActive(r.active) })}>Remove</button>
-          </div>
         </article>
-      ))}
+        )}
+      </section>
     </div>
   )
 }
 
 /** The job's additional context: research on its interview (process, questions candidates report, advice), made with AI
- *  from Glassdoor, Reddit and the like (the request below, run in Claude with a signed-in browser), uploaded as a PDF that
- *  stays here for download, or typed. */
+ *  from Glassdoor, Reddit and the like (the request below, run in Claude with a signed-in browser). The member gets it as a
+ *  PDF (user, 2026-12-16), shown here and kept for download; research uploaded as Word or text, or typed, is made into one.
+ *  Its words are kept beside it for the AI (Bespoke Questions, the coach, the interviewer), not shown. */
 function Research({ a, full, busy, run, reload, setApps }: { a: Application; full: ApplicationFull; busy: boolean; run: (f: () => Promise<void>) => Promise<void>; reload: () => Promise<void>; setApps: (x: Application[]) => void }) {
+  const research = useJobModel('Research')
+  const [report, setReport] = useState('')
+  const [source, setSource] = useState('')
+  const [searching, setSearching] = useState(false)
+  const search = async () => {
+    setSearching(true)
+    setNote(null)
+    try {
+      let state = await jobsApi.research(a.id, research.model())
+      for (let i = 0; i < 180 && state.status === 'running'; i++) {
+        await new Promise(resolve => setTimeout(resolve, 3000))
+        state = await jobsApi.report(state.id)
+      }
+      if (!state.result?.text) throw new Error(state.error || 'The search did not finish in time.')
+      setReport(state.result.text)
+      setSource(state.result.by)
+    } catch (e) {
+      setNote((e as Error).message)
+    } finally {
+      setSearching(false)
+    }
+  }
   const ask = RESEARCH_PROMPT.replace('[COMPANY]', a.company).replace('[JOB TITLE]', a.title).replace(' in [COUNTRY OR CITY]', '')
-  const upload = (kind: 'context' | 'job_description', f: File | undefined) => f && void run(async () => (await jobsApi.upload(a.id, kind, f), await reload()))
+  const [note, setNote] = useState<string | null>(null)
+  const typed = useRef<HTMLTextAreaElement>(null)
+  const isPdf = !!a.context_file && /\.pdf$/i.test(a.context_file)
+  const refresh = async () => (setApps((await jobsApi.applications()).applications), await reload())
+  const tooBig = 'The original file could not be saved. Please keep your copy.'
+  // The research as a PDF made from its words, kept with the job; the words go with it for the AI
+  const asPdf = async (text: string) => {
+    const blob = await researchPdf(text, `${a.company}: ${a.title}`)
+    const name = `Interview research - ${a.company} - ${a.title}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ')
+    const r = await jobsApi.upload(a.id, 'context', new File([blob], name, { type: 'application/pdf' }), text)
+    if (!r.file_kept) setNote(tooBig)
+  }
+  const upload = (kind: 'context' | 'job_description', f: File | undefined) => f && void run(async () => {
+    setNote(null)
+    const r = await jobsApi.upload(a.id, kind, f)
+    if (kind === 'context' && !/\.pdf$/i.test(f.name) && r.text) await asPdf(r.text)
+    else if (kind === 'context' && !r.file_kept) setNote(tooBig)
+    await refresh()
+  })
+  // Research kept before as words only (typed, or from a Word file) is made into its PDF once
+  const made = useRef(false)
+  useEffect(() => {
+    if (made.current || busy || isPdf || !full.context.trim()) return
+    made.current = true
+    void run(async () => (await asPdf(full.context), await refresh()))
+  }, [isPdf, full.context, busy])
   return (
     <div className="job-research">
       <div className="controls">
-        <label className="upload-button">Upload job description<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('job_description', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
-        <label className="upload-button">Upload research PDF<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
-        {a.context_file && <a href={jobsApi.fileUrl(a.id, 'context')} download>Download {a.context_file}</a>}
+        {research.picker(searching)}
+        <button disabled={busy || searching} onClick={() => void search()}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
       </div>
+      <p className="muted small-text">Codex or Claude Code searches Glassdoor Interviews and Community, Reddit, LinkedIn, Blind and employer pages using only the company and role. Check Sources for access limits. Keep this job open until you save. Upload private research below.</p>
+      {report && <div>
+        <label className="jobs-field wide">Review research from {source}<textarea rows={12} value={report} onChange={e => setReport(e.target.value)} /></label>
+        <button disabled={busy || searching || !report.trim()} onClick={() => void run(() => downloadResearch(report, a.company + ' - ' + a.title))}>Download illustrated PDF</button>
+        <button disabled={busy || searching || !report.trim()} onClick={() => void run(async () => { await asPdf(report); await refresh(); setReport('') })}>{a.context_chars ? 'Replace saved research with this PDF' : 'Save research as PDF'}</button>
+        <button disabled={busy} onClick={() => setReport('')}>Discard preview</button>
+      </div>}
+      <div className="controls">
+
+        <label className="upload-button">Upload research<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
+        {!isPdf && full.context.trim() && <button onClick={() => void run(() => downloadResearch(full.context, a.company + ' - ' + a.title))}>Download research as PDF</button>}
+        {isPdf && <a className="button" href={jobsApi.fileUrl(a.id, 'context')} download>Download original PDF</a>}
+        {isPdf && <a href={jobsApi.fileUrl(a.id, 'context', true)} target="_blank" rel="noopener noreferrer">Open it in a new tab</a>}
+      </div>
+      {note && <p className="muted small-text" role="status">{note}</p>}
+      {isPdf ? (
+        <iframe className="research-pdf" title={`Interview research for ${a.title} at ${a.company}`} src={`${jobsApi.fileUrl(a.id, 'context', true)}&v=${encodeURIComponent(full.updated_at)}`} />
+      ) : !full.context.trim() && <p className="muted">No research yet. Make it with the request below and upload the PDF, or type it in.</p>}
       <details>
         <summary>How to make the research PDF</summary>
-        <p className="muted">Paste this into Claude (desktop app, with your browser signed in to Glassdoor and Reddit), then upload the PDF it saves.</p>
+        <p className="muted">Paste this into a web-enabled assistant with your browser signed in to Glassdoor and Reddit, then upload the PDF it saves.</p>
         <pre className="context-prompt">{ask}</pre>
         <button onClick={() => void navigator.clipboard.writeText(ask).catch(() => null)}>Copy the request</button>
       </details>
-      <label className="jobs-field wide"><span>Additional context (research on this interview)</span>
-        <textarea rows={8} defaultValue={full.context} key={full.context.length} onBlur={(e) => e.target.value !== full.context && void run(async () => { setApps((await jobsApi.setApplication(a.id, { context: e.target.value })).applications); await reload() })}
-          placeholder="Interview stages, questions candidates were asked, what interviewers value, facts about the company" />
-      </label>
+      <details>
+        <summary>Type or paste the research instead</summary>
+        <p className="muted small-text">It is made into a PDF and replaces the research kept for this job.</p>
+        <textarea ref={typed} rows={8} placeholder="Interview stages, questions candidates were asked, what interviewers value, facts about the company" />
+        <button onClick={() => { const t = typed.current?.value.trim() ?? ''; if (t) void run(async () => { setNote(null); await asPdf(t); if (typed.current) typed.current.value = ''; await refresh() }) }} disabled={busy}>Make the PDF</button>
+      </details>
     </div>
   )
 }
 
-function Companies({ companies, jobs, onChange, onError }: { companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
-  const link = useCompanion()
-  const ready = link.found && link.where !== 'vast'
+function Companies({ ready, companies, jobs, onChange, onError }: { ready: boolean; companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
   const [find, setFind] = useState<ScanState | null>(null)
+  const [schedule, setSchedule] = useState<{ weekly: boolean; last: number } | null>(null)
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
@@ -608,11 +820,17 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
     const r = st.result
     if (!r) return
     if (localStorage.getItem('ms.find.stored') === st.id) return
-    localStorage.setItem('ms.find.stored', st.id)
     const cs = r.companies as Record<string, unknown>[]
-    for (let i = 0; i < cs.length; i += 200) await jobsApi.saveCompanies(cs.slice(i, i + 200))
-    const s = r.stats as { feeds: number; pages: number; nothing: number }
-    setFound(`Looked up ${cs.length} companies: ${s.feeds} job feeds, ${s.pages} careers pages only, ${s.nothing} nothing found. ${Math.max(0, lacking.length - cs.length)} still to do: press Find again to carry on.`)
+    const s = r.stats as { feeds: number; pages: number; nothing: number; discovered?: number; discovery_at?: string }
+    let added = 0
+    for (let i = 0; i < cs.length; i += 200) added += (await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)).saved
+    if (s.discovery_at) {
+      setSchedule(await jobsApi.discovery({ last: Date.parse(s.discovery_at) }))
+      setFound('Checked ' + s.discovered + ' potential suppliers. Added ' + added + ' employers to the scan queue.')
+    } else {
+      setFound('Looked up ' + cs.length + ' employers. Found ' + s.feeds + ' feeds and ' + s.pages + ' careers pages. ' + s.nothing + ' had no result.')
+    }
+    localStorage.setItem('ms.find.stored', st.id)
     onChange()
   }
   const watch = (id: string, misses = 0) => {
@@ -631,18 +849,24 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
     }, 3000)
   }
   useEffect(() => {
-    if (!ready) return
-    jobsApi.latestFind().then(async ({ find: st }) => {
-      if (!st) return
-      if (st.status === 'running') {
+    let cancelled = false
+    Promise.all([jobsApi.discovery(), ready ? jobsApi.latestFind() : Promise.resolve({ find: null })]).then(async ([d, { find: st }]) => {
+      if (cancelled) return
+      setSchedule(d)
+      if (st?.status === 'running') {
         setFinding(true); setFind(st); watch(st.id)
-      } else if (st.status === 'done') await collect(st)
-    }).catch(() => null)
+      } else if (st?.status === 'done' && localStorage.getItem('ms.find.stored') !== st.id) {
+        await collect(st)
+      } else if (ready && d.weekly && Date.now() - d.last >= 7 * 86400000) {
+        await startFind(true)
+      }
+    }).catch((e: Error) => onError(e.message))
+    return () => { cancelled = true }
   }, [ready])
-  const startFind = async () => {
+  const startFind = async (discover = false) => {
     setFinding(true); setFound(null)
     try {
-      const st = await jobsApi.findCompanies({ companies: lacking.map((c) => ({ slug: c.slug, name: c.name, sector: c.sector, size: c.size, sydney: c.sydney, remote: c.remote, site_checked: c.site_checked, notes: c.notes })), limit: 20, batch: 5, model: 'sonnet' })
+      const st = await jobsApi.findCompanies({ discover, companies: discover ? companies.map(({ slug, name }) => ({ slug, name })) : lacking.map((c) => ({ slug: c.slug, name: c.name, sector: c.sector, size: c.size, sydney: c.sydney, remote: c.remote, site_checked: c.site_checked, notes: c.notes })), limit: 20, batch: 5 })
       setFind(st)
       watch(st.id)
     } catch (e) {
@@ -676,10 +900,28 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
       setSeeding(false)
     }
   }
-  const open = (c: Company) => jobs.filter((j) => j.company_slug === c.slug && j.status !== 'not_interested').length
-  const shown = companies.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => open(b) - open(a) || a.name.localeCompare(b.name)).slice(0, 300)
+  const counts = new Map<string, number>()
+  for (const j of jobs) if (j.status !== 'not_interested') counts.set(j.company_slug, (counts.get(j.company_slug) ?? 0) + 1)
+  const open = (c: Company) => counts.get(c.slug) ?? 0
+  const [initial, setInitial] = useState('')
+  const letter = (c: Company) => c.name.trim().charAt(0).toUpperCase().match(/[A-Z]/)?.[0] ?? '#'
+  const [suppliersOnly, setSuppliersOnly] = useState(false)
+  const supplier = (c: Company) => /^(AusTender|Buy NSW)/.test(c.notes)
+  const matches = companies.filter(c => (!suppliersOnly || supplier(c)) && c.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const initials = new Set(matches.map(letter))
+  const shown = initial ? matches.filter(c => letter(c) === initial) : matches
+  shown.sort((a, b) => open(b) - open(a) || a.name.localeCompare(b.name))
   return (
     <div className="jobs-list">
+      <details className="panel jobs-discover">
+        <summary>Discover Australian software companies</summary>
+        <p className="muted">Check recent <a href="https://www.tenders.gov.au/" target="_blank" rel="noreferrer">AusTender</a> contracts and <a href="https://buy.nsw.gov.au/supplier/search" target="_blank" rel="noreferrer">Buy NSW</a> suppliers. Your companion writer checks up to 15 new employers for NSW offices or remote work in Australia and finds careers pages.</p>
+        <div className="controls">
+          <button className="primary" disabled={!ready || finding} onClick={() => void startFind(true)}>Discover companies</button>
+          <label><input type="checkbox" disabled={!schedule} checked={!!schedule?.weekly} onChange={e => void jobsApi.discovery({ weekly: e.target.checked }).then(setSchedule, (err: Error) => onError(err.message))} /> Run weekly when I open Companies with my PC connected</label>
+          {!!schedule?.last && <span className="muted">Last discovery {new Date(schedule.last).toLocaleString()}</span>}
+        </div>
+      </details>
       <section className="panel jobs-settings">
         <label className="jobs-field wide">
           <span>Add employers, one a line: name, careers page address. The scan finds their job feed, or learns their careers site once.</span>
@@ -689,11 +931,10 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
       </section>
       <div className="controls">
         <span className="muted">{companies.length.toLocaleString()} employers: {companies.filter((c) => c.ats).length} with a job feed, {companies.filter((c) => !c.ats && c.careers_url).length} with a careers page</span>
-        <button onClick={() => void startFind()} disabled={finding || !ready || !lacking.length} title="Claude Code looks up the careers page and job board of up to 20 companies that have neither, checks each answer, and saves what it finds. Press again to carry on with the next 20. Uses your Claude Code allowance.">{finding ? 'Looking up...' : `Find careers pages (${lacking.length.toLocaleString()} have none)`}</button>
+        <button onClick={() => void startFind()} disabled={finding || !ready || !lacking.length} title="Your selected companion writer looks up the careers page and job board of up to 20 companies that have neither, checks each answer, and saves what it finds. Press again to carry on with the next 20.">{finding ? 'Looking up...' : `Find careers pages (${lacking.length.toLocaleString()} have none)`}</button>
         {finding && find && <button onClick={() => void jobsApi.stopFind(find.id).then(setFind, (e: Error) => onError(e.message))} disabled={find.step === 'Stopping'}>Stop</button>}
         <button onClick={() => void seed()} disabled={seeding} title="Adds about 1,400 employers (Australian and global tech, 450 with a public job feed) to your list. Ones you already have are updated, never removed.">{seeding ? 'Adding...' : 'Add the starter list'}</button>
       </div>
-      {!ready && <p className="notice" role="status">Finding careers pages needs a companion running on your computer (it uses Claude Code). Start it, then press Connect companion.</p>}
       {find && (find.status === 'running' || find.status === 'failed' || find.status === 'stopped') && (
         <div className="jobs-progress" role="status">
           {find.status === 'running' && <span className="spinner" aria-hidden="true" />}
@@ -708,12 +949,20 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
         </div>
       )}
       {found && <p className="notice" role="status">{found}</p>}
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your companies" aria-label="Search your companies" />
+      <label><input type="checkbox" checked={suppliersOnly} onChange={e => { setSuppliersOnly(e.target.checked); setInitial('') }} /> Government suppliers only ({companies.filter(supplier).length})</label>
+      <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setInitial('') }} placeholder="Search your companies" aria-label="Search your companies" />
       {!companies.length && <p className="empty muted">No companies yet. Add the employers you want watched; job boards are scanned either way.</p>}
+      <nav className="company-index" aria-label="Companies by first letter">
+        {['', ...Array.from('#ABCDEFGHIJKLMNOPQRSTUVWXYZ')].map(k => <button key={k} aria-pressed={initial === k} disabled={!!k && !initials.has(k)} onClick={() => setInitial(k)}>{k || 'All'}</button>)}
+      </nav>
+      <span role="status" className="muted">{shown.length.toLocaleString()} of {companies.length.toLocaleString()} companies</span>
       <ul className="jobs-companies">
         {shown.map((c) => (
           <li key={c.id}>
             <strong>{c.name}</strong>
+            {supplier(c) && <details><summary className="job-tag">{c.notes.split(' ').slice(0, 2).join(' ')}</summary>
+              {c.notes.split('\n').map((line, i) => <p key={i}>{line.split(' ').map((token, j) => /^https:\/\//.test(token) ? <a key={j} href={token} target="_blank" rel="noreferrer">View source </a> : token + ' ')}</p>)}
+            </details>}
             {c.notes.startsWith('Found in a scan') && <span className="job-tag" title={c.notes}>Found by a scan</span>}
             {open(c) > 0 && <span className="job-tag">{open(c)} open {open(c) === 1 ? 'role' : 'roles'}</span>}
             <span className="muted">{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : 'no careers page yet'}</span>
@@ -726,3 +975,4 @@ function Companies({ companies, jobs, onChange, onError }: { companies: Company[
     </div>
   )
 }
+

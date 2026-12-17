@@ -1,5 +1,13 @@
--- MidSentence's own tables in the shared accounts database (`utility-forge`), beside `users`, `sessions` and `attempts`,
--- which belong to Utility Forge and are never changed from this project. Everything here is prefixed `midsentence_`.
+-- MidSentence's own D1 database `midsentence` (binding DB in hosted/wrangler.jsonc; its own since 2026-12-16, moved out of
+-- `utility-forge`). The accounts stay shared with the user's other sites: `users`, `sessions` and `attempts` are read and
+-- written in `shared-accounts` (binding ACCOUNTS) and never changed in shape from here. Run on a fresh database with
+-- `wrangler d1 execute midsentence --remote --file schema.sql`; changes go in migrations/ and are run the same way.
+-- The members' ids and names (no passwords), so the tables below can refer to users(id); `join` in index.ts fills it.
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- the shared account's id
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS midsentence_members (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     is_admin INTEGER NOT NULL DEFAULT 0,
@@ -124,6 +132,7 @@ CREATE TABLE IF NOT EXISTS midsentence_regen (
 -- The candidate's own stories: situations in their words, read by the advice and the coach (user, 2026-12-13).
 CREATE TABLE IF NOT EXISTS midsentence_stories (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, story TEXT NOT NULL,
+    included INTEGER NOT NULL DEFAULT 1 CHECK(included IN (0,1)),
     updated_at TEXT NOT NULL, advice TEXT NOT NULL DEFAULT '' -- the coach's advice on it (JSON), with a hash of the words it was for
 );
 CREATE INDEX IF NOT EXISTS midsentence_stories_user ON midsentence_stories (user_id);
@@ -159,7 +168,7 @@ CREATE TABLE IF NOT EXISTS midsentence_jobs (
 );
 CREATE INDEX IF NOT EXISTS midsentence_jobs_user ON midsentence_jobs (user_id, found);
 CREATE TABLE IF NOT EXISTS midsentence_applications (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, job_id INTEGER, -- the scanned role it came from, if any
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, in_search INTEGER NOT NULL DEFAULT 0, job_id INTEGER, -- the scanned role it came from, if any
     company TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
     job_description TEXT NOT NULL DEFAULT '', resume_name TEXT NOT NULL DEFAULT '', resume TEXT NOT NULL DEFAULT '', -- copies as sent
     cover_letter TEXT NOT NULL DEFAULT '', documents_json TEXT NOT NULL DEFAULT '[]',
@@ -174,4 +183,58 @@ CREATE TABLE IF NOT EXISTS midsentence_job_files (
     user_id INTEGER NOT NULL, application_id INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('context','job_description')),
     name TEXT NOT NULL, type TEXT NOT NULL, data_b64 TEXT NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, application_id, kind)
+);
+-- Tailored resumes, one row a job: owner 'job:<id>' or 'app:<id>' (tailor.ts, migrations/tailored_2026-12-16.sql).
+CREATE TABLE IF NOT EXISTS midsentence_tailored (
+    user_id INTEGER NOT NULL, owner TEXT NOT NULL, state_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, owner)
+);
+
+CREATE TABLE IF NOT EXISTS midsentence_job_file_parts (
+  user_id INTEGER NOT NULL, application_id INTEGER NOT NULL, kind TEXT NOT NULL,
+  seq INTEGER NOT NULL, data_b64 TEXT NOT NULL,
+  PRIMARY KEY(user_id, application_id, kind, seq),
+  FOREIGN KEY(user_id, application_id, kind) REFERENCES midsentence_job_files(user_id, application_id, kind) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS midsentence_letters (
+  review_json TEXT NOT NULL DEFAULT '',
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, owner TEXT NOT NULL,
+  draft TEXT NOT NULL, ask TEXT NOT NULL, reply TEXT NOT NULL, writer TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS midsentence_letters_owner ON midsentence_letters(user_id, owner, id);
+CREATE TRIGGER IF NOT EXISTS midsentence_letter_shortlist AFTER INSERT ON midsentence_applications
+WHEN NEW.job_id IS NOT NULL BEGIN
+  UPDATE midsentence_letters SET owner='app:'||NEW.id WHERE user_id=NEW.user_id AND owner='job:'||NEW.job_id;
+END;
+CREATE TRIGGER IF NOT EXISTS midsentence_letter_remove_job AFTER DELETE ON midsentence_jobs BEGIN
+  DELETE FROM midsentence_letters WHERE user_id=OLD.user_id AND owner='job:'||OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS midsentence_letter_remove_app AFTER DELETE ON midsentence_applications BEGIN
+  DELETE FROM midsentence_letters WHERE user_id=OLD.user_id AND owner='app:'||OLD.id;
+END;
+CREATE TABLE IF NOT EXISTS midsentence_application_uploads (
+  user_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL REFERENCES midsentence_applications(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('resume','cover_letter')),
+  digest TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  data_b64 TEXT NOT NULL,
+  PRIMARY KEY(user_id,application_id,kind,digest,seq)
+);
+
+CREATE TABLE IF NOT EXISTS midsentence_resume_files (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ digest TEXT NOT NULL, layout_digest TEXT NOT NULL DEFAULT '',
+ seq INTEGER NOT NULL, name TEXT NOT NULL, data_b64 TEXT NOT NULL,
+ PRIMARY KEY(user_id,digest,seq)
+);
+
+CREATE TABLE IF NOT EXISTS midsentence_application_chat (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL REFERENCES midsentence_applications(id) ON DELETE CASCADE,
+  previous INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
+  writer TEXT NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE(user_id, application_id, previous)
 );

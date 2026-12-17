@@ -1,7 +1,8 @@
+import { replyWriter } from '../replyWriter'
 import { useEffect, useRef, useState } from 'react'
 import { coachModel } from '../practice/practiceApi'
 
-type Turn = { q: string; a: string; by: string; why?: string }
+type Turn = { q: string; a: string; by: string; writer?: string; why?: string }
 
 /**
  * Chat about this (user, 2026-12-12): a chat with the coach about one saved answer or interview, in the same
@@ -73,7 +74,7 @@ export function SavedChat({ kind, id }: { kind: 'answer' | 'interview'; id: numb
               {t.q}
             </p>
             <p className="term-a">{t.a}</p>
-            <p className="term-by"># {t.by === 'companion' ? 'Claude Code on the companion' : `the free Llama${t.why ? ` (not Claude Code: ${t.why})` : ''}`}</p>
+            <p className="term-by"># {replyWriter(t)}</p>
           </div>
         ))}
         {waiting && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { InfoTip } from './InfoTip'
+import { firstReady, LABEL, refreshWriters, useWriters } from './writers'
 import { WritersPanel, WritesWith } from './WritersPanel'
 import { VoicesPanel } from './VoicesPanel'
 import { usePresence } from './Modal'
@@ -28,7 +29,7 @@ function InstallLine() {
       </button>
       <p className="muted">
         Paste into {os === 'win' ? 'PowerShell' : 'a terminal'} on that computer. It downloads what it needs into a MidSentence folder and starts with a pairing code; this site
-        open on that computer connects by itself. Claude Code writes there when it is installed; hearing and the voice run on the processor; the face needs a rented GPU.
+        open on that computer connects by itself. Codex or Claude Code can write there. Hearing and voice run on the processor. The face needs a rented GPU.
       </p>
     </div>
   )
@@ -141,6 +142,10 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   }, [on])
   // The companions this device uses and which does each job (user, 2026-12-12: "+ add a companion", "keep adding even more
   // than two"), asked of the site every half minute and after each change.
+  const writers = useWriters()
+  const provider = writers && firstReady(writers)
+  const writerName = provider === 'codex' || provider === 'claude_code' ? LABEL[provider] : 'Writing'
+  const writerIcon = provider === 'claude_code' ? 'claude' : 'spark'
   const [team, setTeam] = useState<Team | null>(null)
   const askTeam = () =>
     fetch('/api/companion/jobs')
@@ -151,6 +156,9 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
     const t = setInterval(() => document.visibilityState === 'visible' && void askTeam(), 30000)
     return () => clearInterval(t)
   }, [on, link.where, link.found])
+  useEffect(() => {
+    if (team?.jobs.write) void refreshWriters()
+  }, [team?.jobs.write, link.found])
   const chips = (team?.companions.length ?? 0) >= 1
   // A rented machine with a face that came online after the page looked (user, 2026-12-13: Practice read "Live voice: off
   // (needs a rented GPU)" with one ready, since the PC had answered first): look again, so the page talks to it, and load
@@ -235,7 +243,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   }
   const busy = looking || link.waking
   const tone = on ? 'live' : pairing && !busy ? 'pairing' : (link.found && !link.hasFace && !busy) ? 'live' : busy ? 'working' : link.found ? 'idle' : ''
-  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Claude Code connected' : ''
+  const state = on ? (link.where === 'vast' ? 'Companion on (rented machine)' : 'Companion on') : pairing && !busy ? 'Pairing on' : link.waking ? 'Loading the interviewer...' : looking ? 'Looking...' : link.found && !link.hasFace ? 'Text companion connected' : ''
   return (
     <div className={`rental-box companion-box ${on || busy || state ? '' : 'empty'} ${pairing ? 'is-pairing' : ''} ${open ? 'open' : ''} ${adding ? 'adding' : ''} ${chips ? 'has-chips' : ''}`} tabIndex={0} ref={boxRef}>
       {chips && team && (
@@ -258,17 +266,17 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                 {c.online && c.purpose?.purpose === 'studio' ? (
                   <span className="chip-tier studio" title="Used for splat training: no face or voice here">Studio</span>
                 ) : c.online && (
-                  <span className={`chip-tier ${c.face ? 'full' : 'text'}`} title={c.face ? 'Full instance: Claude Code, the moving face and the voice' : 'Text instance: Claude Code only, with no face and no voice'}>
+                  <span className={`chip-tier ${c.face ? 'full' : 'text'}`} title={c.face ? 'Full companion with a moving face and voice' : 'Text companion without a moving face'}>
                     {c.face ? 'Full' : 'Text'}
                   </span>
                 )}
                 {/* Its jobs in words where the header has room, as icons where it has not (user, 2026-12-13). */}
-                <span className="chip-jobs">{jobsOf(team, c) || 'idle'}</span>
+                <span className="chip-jobs">{jobsOf(team, c, writerName) || 'idle'}</span>
                 {/* Each small icon says what it is on hover (user, 2026-12-13). */}
                 <span className="chip-icons">
                   {team.jobs.write === c.id && c.writes && (
-                    <span className="claude-mark" title="Claude Code writes the interviewer's lines and scores answers here">
-                      <Icon name="claude" />
+                    <span className="claude-mark" title={writerName === 'Writing' ? 'Companion writer' : writerName}>
+                      <Icon name={writerIcon} />
                     </span>
                   )}
                   {team.jobs.hear === c.id && (
@@ -311,7 +319,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                 <span className="pop-jobs" aria-label="What it does">
                   {(
                     [
-                      ['claude', 'Writes', team.jobs.write === c.id && !!c.writes, !!c.writes],
+                      [writerIcon, 'Writes', team.jobs.write === c.id && !!c.writes, !!c.writes],
                       // A machine set to splat training (Studio) hears nothing: it has no Whisper (user, 2026-12-13).
                       ['mic', 'Hears', team.jobs.hear === c.id && c.purpose?.purpose !== 'studio', c.online && c.purpose?.purpose !== 'studio'],
                       ['profile', 'Face', team.jobs.face === c.id && !!c.face, !!c.face],
@@ -419,8 +427,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           {/* A phone has no room for the words: it shows this short form after the dot instead. */}
           <span className="companion-state" role="status" data-short={on ? 'On' : pairing && !busy ? 'Pairing' : ''}>{state}</span>
           {!pairing && !on && !busy && link.found && !link.hasFace && (
-            <span className="claude-mark" title="Claude Code connected" aria-hidden="true">
-              <Icon name="claude" />
+            <span className="claude-mark" title="Text companion connected" aria-hidden="true">
+              <Icon name={writerIcon} />
             </span>
           )}
         </>
@@ -432,7 +440,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
         </button>
       )}
       {!on && !busy && link.found && !link.hasFace && !chips && (
-        <button className="companion-off" onClick={disconnectCompanion} aria-label="Disconnect" title="Disconnect: stop using Claude Code on the companion from this device; the site's free model writes and scores until Connect is pressed again">
+        <button className="companion-off" onClick={disconnectCompanion} aria-label="Disconnect" title="Disconnect this device from the text companion">
           <span className="btn-text">Disconnect</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
@@ -660,7 +668,7 @@ const JOB_ROWS: [JobName, string][] = [
 ]
 /** Why a companion cannot take a job, for the dash's hover text. */
 const whyNot = (c: TeamMember, job: JobName) =>
-  !c.online ? 'Not answering' : job === 'hear' && studio(c) ? 'Set to splat training: no hearing there' : job === 'splat' ? 'Splat Studio is not set up there' : job === 'write' ? (c.kind === 'rented' ? 'A rented GPU never writes: Claude Code stays on a home computer' : 'Claude Code is not running there') : 'It has no face (Claude Code only)'
+  !c.online ? 'Not answering' : job === 'hear' && studio(c) ? 'Set to splat training: no hearing there' : job === 'splat' ? 'Splat Studio is not set up there' : job === 'write' ? (c.kind === 'rented' ? 'Writing runs on a home computer' : 'No writer is running there') : 'This companion has no face'
 const NAMES: Record<TeamMember['kind'], string> = { pc: 'The PC', paired: 'The paired companion', rented: 'The rented GPU' }
 /** One plain sentence: who does each job, e.g. "The PC writes the lines and transcribes. The rented GPU gives the face and voice." */
 function sentence(t: Team): string {
@@ -680,8 +688,8 @@ function sentence(t: Team): string {
 const studio = (c: TeamMember) => (c as { purpose?: { purpose?: string } | null }).purpose?.purpose === 'studio'
 const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : job === 'splat' ? !!c.splat : job === 'hear' ? !studio(c) : true)
 const shortName = (c: TeamMember) => c.short || (c.kind === 'rented' ? 'GPU' : c.kind === 'pc' ? 'PC' : c.name.replace('Paired companion', 'Paired'))
-const jobsOf = (t: Team, c: TeamMember) =>
-  [t.jobs.write === c.id && c.writes ? 'Claude Code' : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '', t.jobs.splat === c.id && c.splat ? 'splats' : '']
+const jobsOf = (t: Team, c: TeamMember, writerName: string) =>
+  [t.jobs.write === c.id && c.writes ? writerName : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '', t.jobs.splat === c.id && c.splat ? 'splats' : '']
     .filter(Boolean)
     .join(', ')
 

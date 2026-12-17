@@ -2,6 +2,12 @@
 // answer written for it, kept with the account so it can be read again. Only ever the signed-in person's own rows.
 import type { Env } from './index'
 
+// Explicit grants by shared account ID and username, independent of administrator privileges.
+const assistMembers = new Map<number, string>([[2, 'joncastillo']])
+export function canAssist(user: { id: number; name: string }): boolean {
+  return assistMembers.has(user.id) && assistMembers.get(user.id) === user.name
+}
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 const fail = (status: number, detail: string) => json({ detail }, status)
 const KEEP = 60 // sessions per person; the oldest go when a new one is saved

@@ -1,3 +1,4 @@
+import { replyWriter } from '../replyWriter'
 import { InfoTip } from '../InfoTip'
 import { Panes } from '../Panes'
 import { listenForCutIn, playback, recording } from '../phoneAudio'
@@ -194,7 +195,7 @@ export function Drill({
   const [history, setHistory] = useState<number[]>([])
   // Follow-ups (user, 2026-12-12): after every answer, spoken or written, the interviewer asks two follow-up questions
   // about it before the feedback is shown. `asking` is the one waiting for an answer ('' when all are answered).
-  const [follow, setFollow] = useState<{ answer: string; turns: FollowTurn[]; asking: string; by: string; why: string } | null>(null)
+  const [follow, setFollow] = useState<{ answer: string; turns: FollowTurn[]; asking: string; by: string; writer?: string; why: string } | null>(null)
   const followNow = useRef(follow)
   followNow.current = follow
   // Optional (user, 2026-12-12): a checkbox in Options, on unless switched off on this device.
@@ -426,7 +427,7 @@ export function Drill({
     try {
       const r = await practiceApi.followUp(section.id, group.id, question.id, answer, turns)
       const judged = r.judged ? turns.map((t, i) => (i === turns.length - 1 ? { ...t, ...r.judged } : t)) : turns
-      setFollow({ answer, turns: judged, asking: r.next, by: r.written_by, why: r.fallback_reason ?? '' })
+      setFollow({ answer, turns: judged, asking: r.next, by: r.written_by, writer: r.writer, why: r.fallback_reason ?? '' })
       if (r.next) {
         setPhase('ready')
         askAndListen(r.next, noted(r.next))
@@ -1074,10 +1075,10 @@ export function Drill({
           <div className="panel advice-panel">
             <header className="advice-head">
               {/* Who wrote it, in a few words (user, 2026-12-13); why the free model did it is in the hover text only. */}
-              <h2 title={advice?.written_by === 'llama' && advice.fallback_reason ? `Claude Code did not write it: ${advice.fallback_reason}` : undefined}>
+              <h2 title={advice?.written_by === 'llama' && advice.fallback_reason ? `Fallback reason: ${advice.fallback_reason}` : undefined}>
                 Advice
               </h2>
-              {advice?.id === adviceKey && !adviceBusy && <WriterPill by={advice.written_by === 'companion' ? advice.writer || 'Claude Code' : 'llama'} />}
+              {advice?.id === adviceKey && !adviceBusy && <WriterPill by={advice.written_by === 'companion' ? advice.writer || 'Writer not recorded' : 'llama'} />}
               {narrating && (
                 <button className="advice-stop" onClick={() => narrate()}>
                   Stop narration
@@ -1452,8 +1453,8 @@ export function Drill({
               { id: 'scores', label: 'Scores', node: (<>
           <ScoreBoard scores={result.scores} average={result.average} pass={result.pass_average} passed={result.passed} history={history} />
           {result.coached_by && (
-            <p className="scored-by" title={result.coached_by === 'llama' && result.fallback_reason ? `Claude Code did not score it: ${result.fallback_reason}` : undefined}>
-              Scored <WriterPill by={result.coached_by === 'companion' ? result.writer || 'Claude Code' : 'llama'} />
+            <p className="scored-by" title={result.coached_by === 'llama' && result.fallback_reason ? `Fallback reason: ${result.fallback_reason}` : undefined}>
+              Scored <WriterPill by={result.coached_by === 'companion' ? result.writer || 'Writer not recorded' : 'llama'} />
             </p>
           )}
               </>) },
@@ -1473,7 +1474,7 @@ export function Drill({
                             </div>
                           ))}
                           <p className="muted small-text">
-                            Asked by {follow.by === 'companion' ? 'Claude Code on the companion' : `the free Llama${follow.why ? ` (not Claude Code: ${follow.why})` : ''}`}. Kept with this answer.
+                            Asked by {replyWriter(follow)}. Kept with this answer.
                           </p>
                         </div>
                       ),

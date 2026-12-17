@@ -8,15 +8,15 @@ const MAX_STORIES = 30
 const MAX_STORY = 6000
 const MAX_TITLE = 80
 
-type Row = { id: number; title: string; story: string; updated_at: string; advice: string }
+type Row = { included: number; id: number; title: string; story: string; updated_at: string; advice: string }
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } })
 const rows = async (env: Env, userId: number) =>
-  (await env.DB.prepare('SELECT id, title, story, updated_at, advice FROM midsentence_stories WHERE user_id = ? ORDER BY id').bind(userId).all<Row>()).results
+  (await env.DB.prepare('SELECT id, title, story, updated_at, advice, included FROM midsentence_stories WHERE user_id = ? ORDER BY id').bind(userId).all<Row>()).results
 /** For the page: the advice kept with each story, parsed (null until asked for). */
-const list = async (env: Env, userId: number) => (await rows(env, userId)).map((r) => ({ ...r, advice: r.advice ? (JSON.parse(r.advice) as object) : null }))
+const list = async (env: Env, userId: number) => (await rows(env, userId)).map((r) => ({ ...r, included: !!r.included, advice: r.advice ? (JSON.parse(r.advice) as object) : null }))
 /** One story of this person's, for its advice. */
 export const storyOf = (env: Env, userId: number, id: number) =>
-  env.DB.prepare('SELECT id, title, story, updated_at, advice FROM midsentence_stories WHERE id = ? AND user_id = ?').bind(id, userId).first<Row>()
+  env.DB.prepare('SELECT id, title, story, updated_at, advice, included FROM midsentence_stories WHERE id = ? AND user_id = ?').bind(id, userId).first<Row>()
 /** Keeps the advice written for a story; the list comes back. */
 export async function keepStoryAdvice(env: Env, userId: number, id: number, advice: object) {
   await env.DB.prepare('UPDATE midsentence_stories SET advice = ? WHERE id = ? AND user_id = ?').bind(JSON.stringify(advice), id, userId).run()
@@ -27,12 +27,19 @@ export async function keepStoryAdvice(env: Env, userId: number, id: number, advi
 export async function storiesRoute(sub: string, request: Request, env: Env, userId: number): Promise<Response> {
   const id = /^\/(\d+)$/.exec(sub)?.[1]
   if (sub === '' && request.method === 'GET') return json({ stories: await list(env, userId) })
+  if (id && request.method === 'PATCH') {
+    const b = await request.json<{included?:unknown}>().catch(()=>null)
+    if (typeof b?.included !== 'boolean') return json({detail:'Choose whether to include this story.'},422)
+    const r = await env.DB.prepare('UPDATE midsentence_stories SET included=? WHERE id=? AND user_id=?')
+      .bind(Number(b.included),Number(id),userId).run()
+    return r.meta.changes ? json({included:b.included}) : json({detail:'Unknown story.'},404)
+  }
   if (id && request.method === 'DELETE') {
     await env.DB.prepare('DELETE FROM midsentence_stories WHERE id = ? AND user_id = ?').bind(Number(id), userId).run()
     return json({ stories: await list(env, userId) })
   }
   if (!((sub === '' && request.method === 'POST') || (id && request.method === 'PUT'))) return json({ detail: 'Not found' }, 404)
-  const b = (await request.json().catch(() => null)) as { title?: unknown; story?: unknown } | null
+  const b = (await request.json().catch(() => null)) as { title?: unknown; story?: unknown; included?: unknown } | null
   const story = typeof b?.story === 'string' ? b.story.trim() : ''
   if (!story) return json({ detail: 'Write the story first.' }, 422)
   if (story.length > MAX_STORY) return json({ detail: `A story can be at most ${MAX_STORY} characters.` }, 422)
@@ -40,19 +47,22 @@ export async function storiesRoute(sub: string, request: Request, env: Env, user
   const title = (given || story.split(/[.!?\n]/)[0]).slice(0, MAX_TITLE)
   const stamp = new Date().toISOString()
   if (id) {
-    // The advice was about the old words: it stays, marked as written for an earlier version (the page offers to ask again).
-    await env.DB.prepare('UPDATE midsentence_stories SET title = ?, story = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(title, story, stamp, Number(id), userId).run()
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(story))), b=>b.toString(16).padStart(2,'0')).join('')
+    await env.DB.prepare("UPDATE midsentence_stories SET title=?,story=?,updated_at=?,advice=CASE WHEN advice='' THEN '' WHEN json_extract(advice,'$.pending.for')=? THEN json_extract(advice,'$.pending') ELSE json_remove(advice,'$.pending') END WHERE id=? AND user_id=?")
+      .bind(title,story,stamp,hash,Number(id),userId).run()
   } else {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_stories WHERE user_id = ?').bind(userId).first<{ n: number }>()
     if ((n?.n ?? 0) >= MAX_STORIES) return json({ detail: `At most ${MAX_STORIES} stories. Remove one first.` }, 409)
-    await env.DB.prepare('INSERT INTO midsentence_stories (user_id, title, story, updated_at) VALUES (?,?,?,?)').bind(userId, title, story, stamp).run()
+    const created = await env.DB.prepare('INSERT INTO midsentence_stories (user_id, title, story, updated_at, included) VALUES (?,?,?,?,?)').bind(userId, title, story, stamp, b?.included === false ? 0 : 1).run()
+    return json({ id: created.meta.last_row_id, stories: await list(env, userId) })
   }
   return json({ stories: await list(env, userId) })
 }
 
 /** The stories as reference text for a prompt, within `room` characters, each cut evenly so one long story cannot crowd out the rest. */
 export async function storiesContext(env: Env, userId: number, room: number): Promise<string> {
-  const stories = await rows(env, userId).catch(() => [] as Row[]) // the table may not exist on a local copy
+  const stories = (await env.DB.prepare('SELECT title, story FROM midsentence_stories WHERE user_id=? AND included=1 ORDER BY id')
+    .bind(userId).all<Pick<Row,'title'|'story'>>()).results
   if (!stories.length) return ''
   const each = Math.max(300, Math.floor(room / stories.length) - 60)
   let out = ''

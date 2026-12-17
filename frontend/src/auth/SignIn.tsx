@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Logo } from '../Icons'
 
-export type User = { id: number; name: string; is_admin: boolean }
+export type User = { id: number; name: string; is_admin: boolean; can_assist?: boolean }
 type Policy = { can_register: boolean; min_password?: number }
 
 async function post(path: string, body?: unknown): Promise<User> {

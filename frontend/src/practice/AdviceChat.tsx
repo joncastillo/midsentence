@@ -1,3 +1,4 @@
+import { replyWriter } from '../replyWriter'
 import { useEffect, useRef, useState } from 'react'
 import { practiceApi, type FollowUp } from './practiceApi'
 
@@ -45,7 +46,7 @@ export function AdviceChat({ sectionId, groupId, questionId, initial }: { sectio
             </p>
             <p className="term-a">{t.a}</p>
             <p className="term-by">
-              # {t.by === 'companion' ? 'Claude Code on the companion' : `the free Llama${t.why ? ` (not Claude Code: ${t.why})` : ''}`}
+              # {replyWriter(t)}
             </p>
           </div>
         ))}

@@ -23,6 +23,7 @@ class DuplexMic extends AudioWorkletProcessor {
 registerProcessor('duplex-mic', DuplexMic)`
 
 export type DuplexEvents = {
+  onFrame?: (pcm: Int16Array) => void
   /** You started or stopped talking, as the model hears it. */
   onYou?: (state: 'started' | 'stopped') => void
   /** The model began a reply of its own (it decided your turn is over), or finished one. */
@@ -42,15 +43,22 @@ export type DuplexSession = {
 }
 
 /** Opens the conversation; rejects when the microphone is blocked or the model is not there. Call from a tap. */
-export async function openDuplex(instructions: string, ev: DuplexEvents, opts: { listenOnly?: boolean } = {}): Promise<DuplexSession> {
+export async function openDuplex(instructions: string, ev: DuplexEvents, opts: { listenOnly?: boolean; signal?:AbortSignal } = {}): Promise<DuplexSession> {
   recording()
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+  if(opts.signal?.aborted){stream.getTracks().forEach(t=>t.stop());playback();throw new Error('Cancelled')}
   const mic = new AudioContext({ sampleRate: 16000 })
   const out = new AudioContext()
   void out.resume()
   const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))
-  await mic.audioWorklet.addModule(url)
-  URL.revokeObjectURL(url)
+  try {
+    await mic.audioWorklet.addModule(url)
+    if(opts.signal?.aborted)throw new Error('Cancelled')
+  }catch(error){
+    stream.getTracks().forEach(t=>t.stop())
+    void mic.close();void out.close();playback()
+    throw error
+  }finally{URL.revokeObjectURL(url)}
   const node = new AudioWorkletNode(mic, 'duplex-mic')
   mic.createMediaStreamSource(stream).connect(node)
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/companion/duplex`)
@@ -86,13 +94,21 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
   }
 
   node.port.onmessage = (e: MessageEvent<Int16Array>) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(e.data.buffer as ArrayBuffer)
+    if (ws.readyState === WebSocket.OPEN) {
+      ev.onFrame?.(e.data)
+      ws.send(e.data.buffer as ArrayBuffer)
+    }
   }
   await new Promise<void>((resolve, reject) => {
     const fail = (why: string) => {
+      cleanup()
       close(why)
       reject(new Error(why))
     }
+    const abort=()=>fail('Cancelled')
+    opts.signal?.addEventListener('abort',abort,{once:true})
+    const timer=window.setTimeout(()=>fail('Live voice took too long to connect.'),30000)
+    const cleanup=()=>{clearTimeout(timer);opts.signal?.removeEventListener('abort',abort)}
     ws.onopen = () => ws.send(JSON.stringify({ type: 'start', instructions, listen_only: !!opts.listenOnly }))
     ws.onerror = () => fail('The live voice could not connect.')
     ws.onclose = () => fail('The live voice closed.')
@@ -100,6 +116,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
       if (typeof e.data !== 'string') return
       const m = JSON.parse(e.data) as { type: string; message?: string; voice_rate?: number; face?: boolean }
       if (m.type === 'started') {
+        cleanup()
         voiceRate = m.voice_rate ?? 24000
         faceLag = m.face ? 1.5 : 0
         resolve()
@@ -133,7 +150,8 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
       if (m.state !== 'started') {
         // The words still queued here finish first.
         const left = Math.max(0, next - out.currentTime) + (m.state === 'done' ? faceLag : 0)
-        setTimeout(settle, left * 1000)
+        const pending=saying
+        setTimeout(()=>{if(pending===saying)settle()}, left * 1000)
       }
       ev.onReply?.(m.state)
     } else if (m.type === 'interrupted') {

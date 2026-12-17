@@ -15,6 +15,7 @@ import { HostedRentalBox, OrphanCheck, PcRentalBox, RentalHud } from './RentalHu
 import { Settings } from './Settings'
 import { currentTheme, toggleTheme } from './theme'
 import { ModelsScreen } from './models/ModelsScreen'
+import {LiveInterviews} from './practice/technical/Launch'
 import { PracticeScreen } from './practice/PracticeScreen'
 import { GENERIC_SECTIONS, onPractise } from './practice/practiseAgain'
 import { SplatNeeds } from './splat/SplatNeeds'
@@ -22,17 +23,19 @@ import { ProfileScreen } from './profile/ProfileScreen'
 import { JobsScreen } from './jobs/JobsScreen'
 import { PracticeFor } from './jobs/PracticeFor'
 
-const SCREENS = ['Profile', 'Jobs', 'Interviewer', 'Practice', 'Custom', 'Mock interview', 'Assist', 'Progress', 'Models', 'Settings'] as const
+const SCREENS = ['Profile', 'Jobs', 'Shortlisted', 'Interviewer', 'Practice', 'Custom', 'Live', 'Mock interview', 'Assist', 'Progress', 'Models', 'Settings'] as const
 type Screen = (typeof SCREENS)[number]
 
 // Short labels so five tabs fit a 320 px screen.
 const TAB: Record<Screen, { label: string; short?: string; icon: IconName }> = {
   Practice: { label: 'Generic Questions', short: 'Generic', icon: 'practice' },
+  Live: {label:'Live Interviews', short:'Live', icon:'interview'},
   Custom: { label: 'Bespoke Questions', short: 'Bespoke', icon: 'practice' },
   'Mock interview': { label: 'Interview', icon: 'interview' },
   Assist: { label: 'Assist', icon: 'captions' }, // listens to a live conversation, writes an answer to each question, keeps the transcript (user, 2026-12-14)
   Profile: { label: 'Profile', icon: 'profile' },
-  Jobs: { label: 'Jobs', icon: 'spark' }, // scan job sites and careers sites, applied jobs, each with its own job description (user, 2026-12-15)
+  Jobs: { label: 'Job Search', short:'Search', icon: 'spark' },
+  Shortlisted: {label:'Shortlisted', short:'Shortlist', icon:'bookmark'}, // scan job sites and careers sites, applied jobs, each with its own job description (user, 2026-12-15)
   Progress: { label: 'Progress', icon: 'progress' },
   Interviewer: { label: 'Interviewer', short: 'Face', icon: 'profile' },
   Models: { label: 'Models', icon: 'models' },
@@ -81,7 +84,12 @@ export default function App() {
   // The hosted address has no settings or rental screens yet.
   const admin = !!user?.is_admin && !(health as { hosted?: boolean } | null)?.hosted
   // Interviewer (her face and voice) is the administrator's, on the site as well as on the PC.
-  const screens = SCREENS.filter((s) => (s === 'Interviewer' ? !!user?.is_admin : admin || (s !== 'Models' && s !== 'Settings')))
+  const screens = SCREENS.filter((s) => {
+    if (s === 'Live') return !!(health as {hosted?:boolean}|null)?.hosted
+    if (s === 'Assist') return !!user?.can_assist
+    if (s === 'Interviewer') return !!user?.is_admin
+    return admin || (s !== 'Models' && s !== 'Settings')
+  })
 
   useEffect(() => {
     authApi
@@ -149,7 +157,8 @@ export default function App() {
 
   return (
     <>
-      <a className="skip" href="#main">
+      {(screen==='Jobs' || theme==='dark') && <SceneBackground scene={screen==='Jobs'?'fern-jobs':darkScenes[screen] ?? 'forest'}/>}
+      <a className="skip"  href="#main">
         Skip to content
       </a>
       {/* The bar spans the window; its contents line up with the page below. */}
@@ -157,25 +166,7 @@ export default function App() {
         <header className="app-header">
           <div className="brand">
             <Logo />
-            <h1 className="wordmark">MidSentence</h1>
-            {/* Right after the name (user, 2026-12-13). */}
-            <button
-              className="theme-switch"
-              aria-label={theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
-              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-              onClick={() => setTheme(toggleTheme())}
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                {theme === 'dark' ? (
-                  <>
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-                  </>
-                ) : (
-                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
-                )}
-              </svg>
-            </button>
+            <h1 className="wordmark"><span>MidSentence</span> <span className="current-page">Ã¢â‚¬â€œ {TAB[screen].label}</span></h1>
           </div>
           {/* The companions are a panel of their own, apart from the theme, the name and Sign out (user, 2026-12-13). */}
           <div className="account companion-bar">
@@ -202,6 +193,23 @@ export default function App() {
               </svg>
               <span>Sign out</span>
             </button>
+            <button
+              className="theme-switch"
+              aria-label={theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
+              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              onClick={() => setTheme(toggleTheme())}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {theme === 'dark' ? (
+                  <>
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                  </>
+                ) : (
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+                )}
+              </svg>
+            </button>
           </div>
         </header>
       </div>
@@ -209,7 +217,6 @@ export default function App() {
         {admin && <RentalHud status={status} onStatus={setStatus} />}
 
         <main id="main" tabIndex={-1}>
-          <h2 className="page-title">{screen === "Practice" || screen === "Custom" ? TAB[screen].label : screen}</h2>
           {companion.face && companion.slow && (
             <p className="notice gpu-busy" role="alert">
               {companion.slowHere ? DEVICE_BUSY : companion.where === 'vast' ? gpuBusyRented(!!companion.duplex && companion.duplex.chosen !== 'none' && !companion.duplex.running && !/^failed/.test(companion.duplex.stage ?? ''), !!companion.duplex?.running) : companion.drawing ? GPU_DRAWING : GPU_BUSY}
@@ -221,12 +228,13 @@ export default function App() {
             </p>
           )}
           {admin && screen === 'Settings' && <Settings config={config} onSaved={setConfig} />}
-          {screen === 'Practice' && <PracticeScreen key="fixed" kind="fixed" onProfile={() => setScreen('Profile')} />}
-          {(screen === 'Custom' || screen === 'Progress' || screen === 'Mock interview') && <PracticeFor key={`pf-${screen}`} onChanged={() => setPracticeKey((k) => k + 1)} onJobs={() => setScreen('Jobs')} />}
-          {screen === 'Custom' && <PracticeScreen key={`generated-${practiceKey}`} kind="generated" onProfile={() => setScreen('Jobs')} />}
-          {screen === 'Profile' && <ProfileScreen />}
-          {screen === 'Jobs' && <JobsScreen onPractise={() => setPracticeKey((k) => k + 1)} />}
-          {screen === 'Assist' && <AssistScreen />}
+          {(screen === 'Practice' || screen === 'Live' || screen === 'Custom' || screen === 'Progress' || screen === 'Mock interview') && <PracticeFor key={`pf-${screen}`} onChanged={() => setPracticeKey((k) => k + 1)} onJobs={() => setScreen('Shortlisted')} />}
+          {screen === 'Practice' && <PracticeScreen key={`fixed-${practiceKey}`} kind="fixed" onProfile={() => setScreen('Profile')} />}
+          {screen === 'Live' && <LiveInterviews key={practiceKey} jobs={()=>setScreen('Shortlisted')} />}
+          {screen === 'Custom' && <PracticeScreen key={`generated-${practiceKey}`} kind="generated" onProfile={() => setScreen('Shortlisted')} />}
+          {screen === 'Profile' && <ProfileScreen hosted={health ? !!(health as { hosted?: boolean }).hosted : undefined} />}
+          {(screen === 'Jobs' || screen === 'Shortlisted') && <JobsScreen savedPage={screen==='Shortlisted'} openSaved={()=>setScreen('Shortlisted')} username={user.name} />}
+          {screen === 'Assist' && user?.can_assist && <AssistScreen />}
           {screen === 'Progress' && <SavedScreen key={`saved-${practiceKey}`} />}
           {screen === 'Interviewer' && user?.is_admin && <InterviewerScreen />}
           {screen === 'Mock interview' && <InterviewScreen key={`iv-${practiceKey}`} />}
@@ -239,7 +247,7 @@ export default function App() {
       <footer className="app-footer">
         <nav className="tabs" aria-label="Screens">
           {screens.map((s) => (
-            <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={s} onClick={() => go(s)}>
+            <button key={s} className={s === screen ? 'tab active' : 'tab'} aria-current={s === screen ? 'page' : undefined} aria-label={TAB[s].label} onClick={() => go(s)}>
               <Icon name={TAB[s].icon} />
               <span className="tab-label">
                 <span className="tab-long">{TAB[s].label}</span>
@@ -251,4 +259,29 @@ export default function App() {
       </footer>
     </>
   )
+}
+
+const darkScenes:Partial<Record<Screen,string>>={
+  Profile:'bg_profile_dark', Interviewer:'bg_interviewer_dark', Custom:'bg_custom_dark', Live:'bg_interview_dark',
+  'Mock interview':'bg_interview_dark', Progress:'bg_progress_dark'
+}
+
+function SceneBackground({scene}:{scene:string}) {
+  const poster='/art/'+scene+'.jpg'
+  const [play,setPlay]=useState(false)
+  useEffect(()=>{
+    const motion=matchMedia('(prefers-reduced-motion: reduce)')
+    const update=()=>setPlay(!motion.matches && !document.hidden)
+    update()
+    motion.addEventListener('change',update)
+    document.addEventListener('visibilitychange',update)
+    return ()=>{
+      motion.removeEventListener('change',update)
+      document.removeEventListener('visibilitychange',update)
+    }
+  },[])
+  return <div className={scene==='fern-jobs'?'jobs-background':'forest-background'} aria-hidden="true"
+    style={{backgroundImage:'url('+poster+')'}}>
+    {play && <video key={scene} src={'/art/'+scene+'.mp4'} poster={poster} autoPlay muted loop playsInline disablePictureInPicture />}
+  </div>
 }

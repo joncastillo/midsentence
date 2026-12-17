@@ -1,3 +1,4 @@
+import { applyBoardCooldown, lastBoardScan, legacyQueue } from './jobs.ts'
 // The companion (backend/midsentence/companion.py), reached through this Worker. Three kinds, all at once (user, 2026-12-12):
 //   - the owner's PC, through the private tunnel: her face and voice, and replies written by the owner's Claude Code.
 //     Administrator only. It tells us a random token made for that run (PUT /api/companion every minute, RUNTIME_KEY).
@@ -8,6 +9,7 @@
 import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
+import { jobSteps } from './jobModels'
 import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Picture, type Provider } from './writers'
 import { fits, purposeOf, type Purpose } from './purpose'
 import { companionThere, listRentals, slotPath, touchRental, type Rental } from './rentals'
@@ -297,17 +299,68 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
  * machine. The page sends what to look for with its resume and companies, then asks how the scan is going and stores what
  * it found through /api/jobs (jobs.ts), so every row lands under the member who asked.
  */
-const JOBSEARCH = /^jobsearch\/(profiles|signin|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
+const JOBSEARCH = /^jobsearch\/(profiles|signin|research|research\/[0-9a-f]{16}|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
 async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!JOBSEARCH.test(sub)) return json({ detail: 'Not found' }, 404)
   const reads = request.method === 'GET'
   if (!reads && request.method !== 'POST') return json({ detail: 'Method not allowed' }, 405)
-  const readRoute = sub === 'jobsearch/profiles' || sub === 'jobsearch/scan/latest' || sub === 'jobsearch/find/latest' || /^jobsearch\/(scan|find)\/[0-9a-f]{16}$/.test(sub)
+  const readRoute = sub === 'jobsearch/profiles' || sub === 'jobsearch/scan/latest' || sub === 'jobsearch/find/latest' || /^jobsearch\/(scan|find|research)\/[0-9a-f]{16}$/.test(sub)
   if (reads !== readRoute && !(sub === 'jobsearch/profiles' && request.method === 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await target(env, who, 'write')
   if (!reg || reg.rented) return json({ detail: 'Job scans run on your own companion. Start it on your computer (or pair one), then scan.' }, 503)
-  const body = reads ? undefined : await request.text()
+  let body = reads ? undefined : await request.text()
   if (body && body.length > 4_000_000) return json({ detail: 'Too large' }, 413)
+  if (sub === 'jobsearch/research') {
+    if (who.userId == null) return json({ detail: 'Sign in to search.' }, 401)
+    const input = await new Response(body).json<{ id: number; model: string }>().catch(() => null)
+    if (!input || !Number.isInteger(input.id) || typeof input.model !== 'string') return json({ detail: 'Choose an application.' }, 422)
+    const row = await env.DB.prepare('SELECT company, title FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first()
+    if (!row) return json({ detail: 'Application unavailable.' }, 404)
+    const health = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ interview_research?: boolean; models?: string[] }>()).catch(() => null)
+    if (!health?.interview_research) return json({ detail: 'Restart your updated PC companion to search interview reports.' }, 409)
+    const prefs = await loadPrefs(env, who.userId)
+    const web = prefs.order.filter(p => !prefs.off.includes(p) && (p === 'codex' || p === 'claude_code'))
+      .filter(p => health.models?.some(m => m.startsWith('codex') === (p === 'codex')))
+      .map(p => ({ p, model: prefs.model[p] || (p === 'codex' ? 'codex' : 'sonnet') }))
+    const selected = jobSteps(web, input.model)[0]
+    if (!selected) return json({ detail: 'Choose an enabled Codex or Claude Code model for web research.' }, 409)
+    body = JSON.stringify({ ...row, model: selected.model })
+  }
+  if (sub === 'jobsearch/scan' || sub === 'jobsearch/find') {
+    const scan = await new Response(body).json<Record<string, unknown>>().catch(() => null)
+    if (!scan || typeof scan !== 'object' || Array.isArray(scan)) return json({ detail: 'Send job settings.' }, 422)
+    if (sub === 'jobsearch/find' && scan.discover) {
+      const health = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ company_discovery?: boolean }>()).catch(() => null)
+      if (!health?.company_discovery) return json({ detail: 'Restart your updated PC companion to use company discovery.' }, 409)
+    }
+    const requested = typeof scan.model === 'string' ? scan.model : ''
+    const prefs = await loadPrefs(env, who.userId)
+    const preferred = prefs.order.find(p => (p === 'codex' || p === 'claude_code') && !prefs.off.includes(p))
+    if (!preferred) return json({ detail: 'Enable a companion writer in Companion settings to scan.' }, 409)
+    // Older pages send the interview's Claude model even after the writer changes.
+    if (preferred === 'codex' || /^codex(:|$)/.test(requested)) {
+      if (prefs.off.includes('codex')) return json({ detail: 'Codex is disabled. Refresh your writer selection.' }, 409)
+      if (sub === 'jobsearch/find') {
+        const h = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ codex_job_search?: boolean }>()).catch(() => null)
+        if (!h?.codex_job_search) return json({ detail: 'Restart your updated PC companion to find careers pages with Codex.' }, 409)
+      }
+      const chosen = prefs.model.codex || requested
+      scan.model = /^codex(:[\w.-]+)?$/.test(chosen) ? chosen : 'codex'
+    } else {
+      scan.model = prefs.model.claude_code || requested || 'sonnet'
+    }
+    if (sub === 'jobsearch/scan') {
+      if (who.userId == null) return json({ detail: 'Sign in to scan jobs.' }, 401)
+      applyBoardCooldown(scan, await lastBoardScan(env, who.userId))
+      if (scan.legacy_queue) legacyQueue(scan)
+    }
+    if (sub === 'jobsearch/scan' && scan.my_chrome) {
+      if (!scan.my_chrome_profile) return json({ detail: 'Choose a Chrome profile in Jobs.' }, 409)
+      const h = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ shared_profile_scan?: boolean }>()).catch(() => null)
+      if (!h?.shared_profile_scan) return json({ detail: 'Restart your updated PC companion on port 8766 to scan in your Chrome profile.' }, 409)
+    }
+    body = JSON.stringify(scan)
+  }
   try {
     const r = await reg.fetch(`/${sub}`, { method: request.method, headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(30000) })
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -428,8 +481,9 @@ export type Writer = { run: (model: string, inputs: Record<string, unknown>) => 
  * usable answer kept (`by` then names it). Null when none is set up; the caller then uses the free Llama, as it also does
  * when every one fails (the error lists what each said). Shaped like Workers AI's run, as coach.ts expects.
  */
-export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0): Promise<Writer | null> {
-  const { steps, pc, keys } = await writerSteps(env, who, model)
+export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0, jobChoice = false): Promise<Writer | null> {
+  const { steps: available, pc, keys } = await writerSteps(env, who, model)
+  const steps = jobChoice ? jobSteps(available, model) : available
   if (!steps.length) return null
   const w: Writer = {
     by: null,
@@ -458,7 +512,7 @@ export async function companionCoach(env: Env, who: Who, model = '', waitMs = 0)
             if (r.status === 422) throw new Error('not offered by the companion')
             if (!r.ok) throw new Error(`the companion answered ${r.status}`)
             reply = ((await r.json()) as { reply?: string }).reply ?? ''
-          } else if (s.p === 'api_claude') reply = await claudeAnswer(keys.claude!, s.model, instructions, prompt, wait, picture)
+          } else if (s.p === 'api_claude') reply = await claudeAnswer(keys.claude!, s.model, instructions, prompt, wait, picture, jobChoice)
           else reply = await openaiAnswer(keys.openai!, s.model, instructions, prompt, wait, picture)
           if (!reply.trim()) throw new Error('an empty answer')
           w.by = writerLabel(s.p, s.model)

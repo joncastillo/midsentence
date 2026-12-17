@@ -5,6 +5,8 @@
  * picked with the header switch (data-theme on <html>, set in theme.ts).
  */
 :root {
+  /* A page of paper (the resume as its Word file will look): white with black ink in both themes */
+  --paper: #ffffff; --paper-ink: #1a1a1a; --paper-muted: #555555; --paper-rule: #7f7f7f;
   --claude: #d97757; /* Claude's orange, for its mark in the header */
   /* Who wrote a piece of advice, a pill each (user, 2026-12-13: Llama dark red): the same in both themes, white words. */
   --by-llama: #8b1a1a; --by-opus: #b4532a; --by-sonnet: #c27a2c; --by-haiku: #9a7b1c; --by-fable: #7a3e9d; --by-claude: #d97757;

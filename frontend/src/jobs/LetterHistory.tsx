@@ -1,0 +1,118 @@
+import { useJobModel } from './JobModels'
+import { useEffect, useState } from 'react'
+import { jobsApi, type LetterEntry } from './jobsApi'
+import { downloadLetter } from './documents'
+
+type Props = {
+  where:'jobs'|'applications'
+  job:{id:number; title:string; company:string; cover_letter:string; originals?:{cover_letter?:unknown}}
+  generate:()=>void
+  progress:string
+  changed:(text:string)=>void
+  busy:boolean
+}
+
+export function LetterHistory({where,job,generate,progress,changed,busy}:Props) {
+  const [entries,setEntries]=useState<LetterEntry[]>([])
+  const [version,setVersion]=useState<number>()
+  const [askOnly,setAskOnly]=useState(false)
+  const [message,setMessage]=useState('')
+  const [status,setStatus]=useState('')
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+  const letters=useJobModel('Letter')
+  const judge=useJobModel('Judge')
+  const locked=pending || busy || letters.saving
+  const [refresh,setRefresh]=useState(0)
+  const drafts=entries.filter(e=>e.draft)
+  const latest=drafts.at(-1)
+  const selected=drafts.find(e=>e.id===version) || latest
+  const score=(e:LetterEntry)=>e.review_json?JSON.parse(e.review_json) as {target?:number; score:number; scores:Record<string,number>;feedback:string;judge:string;round:number;rejected:string[]}:undefined
+  const review=selected && score(selected)
+  const older=selected && latest && selected.id!==latest.id
+  const text=older ? selected.draft : job.cover_letter
+  useEffect(()=>{
+    if (!job.cover_letter && !progress) return
+    let active=true
+    jobsApi.letters(where,job.id).then(r=>{
+      if (active) { setEntries(r.entries); setError('') }
+    }).catch(e=>{if(active)setError(e.message)})
+    return ()=>{active=false}
+  },[where,job.id,job.cover_letter,refresh,busy])
+  async function send(restore=false) {
+    if (!selected || pending || busy || (!restore && !message.trim())) return
+    setPending(true)
+    setError('')
+    try {
+      const r=await jobsApi.reviseLetter(where,job.id,selected.id,restore?'':message,restore?'':letters.model(),restore,judge.model(),setStatus,askOnly)
+      if (!restore) setMessage('')
+      if (restore || !askOnly) setVersion(undefined)
+      if (r.text!==job.cover_letter) changed(r.text)
+      setRefresh(n=>n+1)
+    } catch(e) {setError((e as Error).message)}
+    finally {setPending(false);setStatus('')}
+  }
+  return <div className="letter-workspace">
+    <section className="job-letter letter-layout" aria-label="Cover letter editor">
+      <aside className="letter-history" aria-label="Generation history">
+        <strong>Generation history</strong>
+        <select aria-label="Cover letter version" value={selected?.id ?? ''} disabled={locked || !latest} onChange={e=>setVersion(Number(e.target.value))}>
+          {!latest && <option value="">No drafts yet</option>}
+          {drafts.map((e,i)=><option key={e.id} value={e.id}>Version {i+1}{e===latest?' · current':''} {score(e) && ' · '+score(e)?.score+'%'} {e.created_at && ' · '+new Date(e.created_at).toLocaleString()}</option>).reverse()}
+        </select>
+        {selected && <small className="muted">{selected.writer}{selected.created_at && ' · '+new Date(selected.created_at).toLocaleString()}</small>}
+        {older && <>
+          <button className="primary" disabled={locked} onClick={()=>void send(true)}>Restore this version</button>
+          <button disabled={locked} onClick={()=>setVersion(undefined)}>Back to current</button>
+        </>}
+        <button disabled={locked} onClick={()=>{setVersion(undefined);generate()}}>{!job.cover_letter?'Generate cover letter':'New cover letter'}</button>
+        {progress && <small role="status">{progress}</small>}
+      {review && <details open={window.matchMedia("(min-width: 900px)").matches}>
+        <summary><strong>{review.score}%</strong> · {review.score>=(review.target??95)?'Target reached':'Below target'} ({review.target??95}%) · Draft {review.round} · {review.judge}</summary>
+        <p>{review.feedback}</p>
+        <div className="letter-scores">{Object.entries(review.scores).map(([label,value])=>
+          <div key={label}>{label} <strong>{value}%</strong><meter min="0" max="100" value={value}/></div>)}</div>
+      </details>}
+      </aside>
+      <article className="letter-center">
+        <div className="controls"><strong>{older?'Version '+(drafts.indexOf(selected)+1)+' preview':'Current cover letter'}</strong>
+          {text && <small className="muted">{text.trim().split(/\s+/).length} words</small>}
+        </div>
+        {older && <small>Preview only. Restore to make this the current letter, or edit to create a new version.</small>}
+        <pre>{text || 'Your cover letter will appear here.'}</pre>
+        {text && <div className="controls">
+          {(!job.originals?.cover_letter || older) && <button onClick={()=>void downloadLetter(text,job.company,job.title)}>Download Word (.docx)</button>}
+          <button onClick={()=>void navigator.clipboard.writeText(text).catch(()=>null)}>Copy</button>
+        </div>}
+      </article>
+      <aside className="letter-tools" aria-label="Chat and model settings">
+        <div className="letter-chat">
+          <strong>Chat</strong>
+      <div className="letter-thread" role="log" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>
+        {entries.map(e=>e.ask || e.reply || score(e)?.rejected.length ? <div key={e.id}>
+          {!!score(e)?.rejected.length && <p>Draft {score(e)?.round} · {score(e)?.score}% {score(e)?.rejected.length?'· Rejected':''} · {score(e)?.feedback}</p>}
+          {e.ask && <p><strong>You</strong> {e.ask}</p>}
+          <p><strong>{e.writer}{e.draft?' · Version '+(drafts.indexOf(e)+1):''}</strong> {e.reply || (e.draft?'Draft updated.':'')}</p>
+        </div>:null)}
+      </div>
+      {!latest && <p className="muted">Generate a letter to start editing.</p>}
+      {latest && <form onSubmit={e=>{e.preventDefault();void send()}}>
+        <label className="jobs-field">Ask a question or request an edit
+          <textarea rows={2} maxLength={2000} value={message} disabled={pending} onChange={e=>setMessage(e.target.value)}
+            placeholder="Could you lead with my embedded work and shorten the closing paragraph?" />
+        </label>
+        <label><input type="checkbox" disabled={pending} checked={askOnly} onChange={e=>setAskOnly(e.target.checked)} /> Ask only (leave the letter unchanged)</label>
+        <button className="primary"  disabled={!selected || !message.trim() || locked}>{pending?status || 'Working…':askOnly?'Ask':'Apply changes'}</button>
+      </form>}
+        {error && <p role="alert">{error}</p>}
+        </div>
+        <div className="letter-settings">
+          <strong>Model settings</strong>
+          {letters.picker(locked)}
+          {judge.picker(locked)}
+          {letters.controls(locked)}
+        </div>
+      </aside>
+    </section>
+  </div>
+}

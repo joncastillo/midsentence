@@ -1,0 +1,32 @@
+import type { Company, Settings } from './jobsApi.ts'
+
+const DAY = 86400000
+export function scanQueue(companies: Company[], settings: Settings, lastBoard: number, read: Record<string, string>, now: number) {
+  const s = settings.sources
+  const boards = [
+    s.seek && 'SEEK', s.linkedin && 'LinkedIn', s.glassdoor && settings.my_chrome && 'Glassdoor',
+    s.iworkfornsw && 'I Work for NSW', s.apsjobs && 'APSJobs',
+  ].filter(Boolean)
+  const boardDue = lastBoard ? lastBoard + (settings.reread_days ?? 3) * DAY : 0
+  const boardPending = boards.length > 0 && boardDue <= now
+  let slots = (settings.pause_items ?? 12) || Infinity
+  if (boardPending) slots -= boards.reduce<number>((n, b) => n + (b === 'APSJobs' || b === 'I Work for NSW' ? 1 : Math.min(settings.keywords.length || 6, 10)), 0)
+  let places = (settings.companies_per_scan ?? 150) || Infinity
+  const rows = companies.map(c => {
+    const feed = !!(c.ats && c.ats_slug)
+    const method = feed ? c.ats : c.careers_url ? (c.site_how ? 'Saved search' : 'Careers page') : ''
+    const last = Math.max(Date.parse(c.last_checked) || 0, Date.parse(read['site:' + c.slug]) || 0)
+    const due = last ? last + (settings.employer_days ?? 3) * DAY : 0
+    const state = !method ? 'Needs lookup' : !(feed ? s.feeds : s.sites) ? 'Off' : due > now ? 'Waiting' : 'Pending'
+    return { c, method, feed, last, due, state: String(state) }
+  }).sort((a,b) => a.last - b.last || a.c.name.localeCompare(b.c.name))
+  for (const row of rows) {
+    if (row.state !== 'Pending') continue
+    if (places <= 0 || (!row.feed && slots <= 0)) row.state = 'Queued'
+    else {
+      places--
+      if (!row.feed) slots--
+    }
+  }
+  return { rows, boards, boardDue, boardPending, pending: rows.filter(r => r.state === 'Pending').map(r => r.c.slug) }
+}

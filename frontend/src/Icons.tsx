@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 /* Presentational only: line icons drawn with the current text colour, and the brand mark. */
 const PATHS = {
+  bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   practice: (
     <>
       <circle cx="12" cy="12" r="9" />

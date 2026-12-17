@@ -4,23 +4,41 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { activeApp, adviceKey, applicationsRoute, cleanCompany, cleanJob, coverInstructions, isStale, jobKey, jobsRoute } from '../src/jobs.ts'
+import { applyBoardCooldown, lastBoardScan, legacyQueue, activeApp, adviceKey, applicationsRoute, cleanCompany, cleanJob, coverInstructions, isStale, jobKey, jobsRoute } from '../src/jobs.ts'
+import { masterDownload,masterStatements,uploadStatements, currentFiles } from '../src/jobFiles.ts'
+import { tailorRoute, uploadResume } from '../src/tailor.ts'
+
+import { letterProblem, LETTER_RULES } from '../src/letterRules.ts'
+test('cover letters prefer supported engineering examples and reject evaluation and boilerplate', () => {
+  for (const topic of ['embedded software','backend server','low-latency systems at ANZ']) assert.ok(LETTER_RULES.includes(topic))
+  assert.equal(letterProblem('I debugged C++ firmware and built backend services. At ANZ I worked around low-latency systems.'), '')
+  for (const line of ['I would welcome a call', 'I evaluated LLMs', 'AI model reviewer', 'I worked on coding datasets', 'rating generated answers', 'RLHF']) assert.ok(letterProblem(line))
+})
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../migrations/jobs_2026-12-15.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/return_to_search.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_context_2026-12-15.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/tailored_2026-12-16.sql', import.meta.url), 'utf8'))
   db.exec(`CREATE TABLE midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE midsentence_profiles (user_id INTEGER PRIMARY KEY, resume TEXT NOT NULL DEFAULT '', resume_name TEXT NOT NULL DEFAULT '',
       job_description TEXT NOT NULL DEFAULT '', job_description_name TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
       generated_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`)
+  db.exec(readFileSync(new URL('../migrations/job_parts_2026-12-16.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/letters_2026-12-16.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/letter_reviews_2026-12-16.sql', import.meta.url), 'utf8'))
+  db.exec('CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY); INSERT INTO users(id) VALUES(1)')
+  db.exec(readFileSync(new URL('../migrations/resume_files.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/application_uploads.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/application_chat.sql', import.meta.url), 'utf8'))
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } } },
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     first: async () => db.prepare(sql).get(...args) ?? null,
   })
-  return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run() } }
+  return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map(s => s.all())) }
 }
 const env = () => ({ DB: fakeD1() })
 const req = (method, data) => new Request('https://x/api', { method, headers: { 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) })
@@ -84,6 +102,43 @@ test('no member sees or changes another member\'s roles, companies or applicatio
   assert.equal(made.applications.length, 1)
   assert.equal((await applicationsRoute(`/${made.id}`, req('GET'), e, 2, profile)).status, 404)
   assert.equal((await call(applicationsRoute, '', req('GET'), e, 2, profile)).applications.length, 0)
+})
+
+test('returning a shortlist entry restores a search match and preserves work until deletion', async () => {
+  const e = env()
+  const app = (path, method, body) => call(applicationsRoute, path, req(method, body), e, 1, profile)
+  const {id} = await app('', 'POST', {shortlist:true, title:'Engineer', company:'Acme', job_description:'Build things'})
+  await app('/'+id, 'PUT', {notes:'Keep this'})
+  assert.equal((await applicationsRoute('/'+id+'/return', req('POST'), e, 2, profile)).status,404)
+  const back = await app('/'+id+'/return', 'POST')
+  assert.equal(back.applications.length,0)
+  const [job] = back.jobs
+  assert.equal(job.status,'new')
+  assert.equal(job.description,'Build things')
+  const restored = await app('', 'POST', {shortlist:true, job_id:job.id})
+  assert.equal(restored.id,id)
+  assert.equal(restored.applications[0].notes,'Keep this')
+  await app('/'+id+'/return','POST')
+  await call(jobsRoute,'/'+job.id,req('PUT',{status:'not_interested'}),e,1)
+  await call(jobsRoute,'/'+job.id,req('DELETE'),e,1)
+  assert.equal((await call(jobsRoute,'',req('GET'),e,1)).jobs.length,0)
+  assert.equal((await applicationsRoute('/'+id,req('GET'),e,1,profile)).status,404)
+})
+
+test('a later scan fills an empty shortlist description and preserves edits', async () => {
+  const e = env()
+  const scan = description => call(jobsRoute, '/batch', req('POST', { jobs: [
+    { company: 'Acme', title: 'Engineer', url: 'https://acme.com/j/1', description }
+  ] }), e, 1)
+  await scan('')
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  const { id } = await call(applicationsRoute, '', req('POST', { job_id: job.id, shortlist: true }), e, 1, profile)
+  await scan('Build things.')
+  const list = await call(applicationsRoute, '', req('GET'), e, 1, profile)
+  assert.equal(list.applications[0].jd_preview, 'Build things.')
+  await call(applicationsRoute, '/'+id, req('PUT', {job_description:'Edited'}), e, 1, profile)
+  await scan('Build things in C++.')
+  assert.equal((await call(applicationsRoute, '/'+id, req('GET'), e, 1, profile)).application.job_description, 'Edited')
 })
 
 test('applying keeps copies of the job description and resume, and marks the role applied', async () => {
@@ -209,10 +264,10 @@ test('when each search was last read is kept, merged, and old entries drop out',
   const old = new Date(Date.now() - 40 * 864e5).toISOString()
   await call(jobsRoute, '/progress', req('PUT', { done: [], read: { 'seek:a': now, 'seek:b': old, 'bad:c': 'yesterday' } }), e, 1)
   let r = await call(jobsRoute, '/progress', req('GET'), e, 1)
-  assert.deepEqual(Object.keys(r.read), ['seek:a'], 'a 40 day old entry and a bad date are dropped')
+  assert.deepEqual(Object.keys(r.read), ['seek:a', 'boards'], 'a 40 day old entry and a bad date are dropped')
   await call(jobsRoute, '/progress', req('PUT', { done: [], read: { 'linkedin:a': now } }), e, 1)
   r = await call(jobsRoute, '/progress', req('GET'), e, 1)
-  assert.deepEqual(Object.keys(r.read).sort(), ['linkedin:a', 'seek:a'], 'a later scan adds to what was read')
+  assert.deepEqual(Object.keys(r.read).sort(), ['boards', 'linkedin:a', 'seek:a'], 'a later scan adds to what was read')
   assert.deepEqual((await call(jobsRoute, '/progress', req('GET'), e, 2)).read, {}, 'another member has their own')
 })
 
@@ -244,4 +299,504 @@ test('the same role and the same employer under other addresses and spellings ar
   const cos = (await call(jobsRoute, '/companies', req('GET'), e, 1)).companies
   assert.deepEqual(cos.map((c) => c.name).sort(), ['Fiserv', 'Macquarie Group', 'Macquarie Technology Group'], 'Fiserv Australia is Fiserv; Macquarie Technology Group is another employer')
   assert.equal(cos.find((c) => c.name === 'Fiserv').ats, 'workday', 'the feed the new spelling knew went to the one already there')
+})
+
+// Tailored resumes (tailor.ts) with stand-in writers: what each step keeps, and that it stays with the member and the job.
+const MASTER = 'Jane Doe\n\nExperience\n- Built trading systems in C++ at Acme, 2019-2023.\n'.padEnd(400, '.')
+const tailorDeps = (calls = []) => ({
+  master: async () => ({ resume: MASTER, resume_name: 'cv.docx' }),
+  projects: async () => '',
+  gaps: async (master, job) => (calls.push(['gaps', job.title]), { questions: [{ id: 'k8s', need: 'Kubernetes', ask: 'Have you run Kubernetes?' }, { id: 'lead', need: 'Leading a team', ask: 'Have you led a team?' }], summary: 'Close fit.', by: 'Claude Code' }),
+  write: async (master, job, projects, answers, revise) => {
+    calls.push(['write', answers.map((a) => a.answer), revise?.request ?? null])
+    return { resume: `${revise ? revise.current : master}\n${revise ? revise.request : 'Profile for ' + job.title}`.padEnd(250, ' '), changes: [{ kind: 'added', what: 'Kubernetes at Acme', why: 'The job asks for it', from: 'answers' }], reply: 'Done.', questions: revise ? [{ id: 'aws', need: 'AWS', ask: 'Have you used AWS?' }] : [], by: 'Claude Code' }
+  },
+})
+const tailor = async (kind, id, sub, method, body, e, user, deps = tailorDeps()) => (await tailorRoute(kind, id, sub, req(method, body), e, user, deps)).json()
+
+test('a tailored resume: questions, answers, a first version, a revision, a hand edit and undo', async () => {
+  const e = env(), calls = []
+  const deps = tailorDeps(calls)
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Platform Engineer', url: 'https://acme.com/j/1', description: 'Kubernetes and C++.' }] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal((await tailor('job', job.id, '', 'GET', undefined, e, 1, deps)).tailored, null)
+  const q = await tailor('job', job.id, '/questions', 'POST', {}, e, 1, deps)
+  assert.equal(q.tailored.questions.length, 2); assert.equal(q.tailored.summary, 'Close fit.')
+  await tailor('job', job.id, '/answers', 'PUT', { answers: { k8s: 'Yes, at Acme for two years', nope: 'x' } }, e, 1, deps)
+  const w = await tailor('job', job.id, '/write', 'POST', { answers: { lead: 'No' } }, e, 1, deps)
+  assert.deepEqual(calls.at(-1), ['write', ['Yes, at Acme for two years', 'No'], null], 'only answers to listed questions are sent')
+  assert.equal(w.tailored.versions.length, 1); assert.equal(w.tailored.versions[0].note, 'First draft'); assert.equal(w.by, 'Claude Code')
+  const c = await tailor('job', job.id, '/chat', 'POST', { ask: 'Lead with C++' }, e, 1, deps)
+  assert.equal(c.tailored.versions.length, 2); assert.equal(c.tailored.chat[0].q, 'Lead with C++')
+  assert.ok(c.tailored.questions.some((x) => x.id === 'aws'), 'a new question from the revision joins the list')
+  const h = await tailor('job', job.id, '/resume', 'PUT', { resume: 'My own edit' }, e, 1, deps)
+  assert.equal(h.tailored.versions.at(-1).by, 'you')
+  const u = await tailor('job', job.id, '/undo', 'POST', {}, e, 1, deps)
+  assert.equal(u.tailored.versions.length, 2); assert.match(u.tailored.versions.at(-1).resume, /Lead with C\+\+/)
+  assert.equal(u.master_changed, false)
+  const changed = { ...deps, master: async () => ({ resume: MASTER + ' more', resume_name: 'cv.docx' }) }
+  assert.equal((await tailor('job', job.id, '', 'GET', undefined, e, 1, changed)).master_changed, true)
+})
+
+test('a tailored resume belongs to its member, goes with the role into the application and back on undo', async () => {
+  const e = env(), deps = tailorDeps()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/j/2', description: 'C++.' }] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal((await tailorRoute('job', job.id, '', req('GET'), e, 2, deps)).status, 404, 'another member cannot see it')
+  assert.equal((await tailorRoute('job', job.id, '/write', req('POST', {}), e, 2, deps)).status, 404)
+  await tailor('job', job.id, '/write', 'POST', {}, e, 1, deps)
+  const { id } = await call(applicationsRoute, '', req('POST', { job_id: job.id }), e, 1, profile)
+  const app = (await call(applicationsRoute, `/${id}`, req('GET'), e, 1, profile)).application
+  assert.match(app.resume, /Profile for Engineer/, 'the tailored copy is the resume sent'); assert.equal(app.resume_name, 'Tailored for Acme')
+  assert.equal((await tailor('job', job.id, '', 'GET', undefined, e, 1, deps)).tailored, null, 'it moved to the application')
+  assert.equal((await tailor('app', id, '', 'GET', undefined, e, 1, deps)).tailored.versions.length, 1)
+  await tailor('app', id, '/chat', 'POST', { ask: 'Shorter' }, e, 1, deps)
+  assert.match((await call(applicationsRoute, `/${id}`, req('GET'), e, 1, profile)).application.resume, /Shorter/, 'the copy sent follows the current version')
+  await call(applicationsRoute, `/${id}/undo`, req('POST', {}), e, 1, profile)
+  assert.equal((await tailor('job', job.id, '', 'GET', undefined, e, 1, deps)).tailored.versions.length, 2, 'back with the role')
+  await jobsRoute(`/${job.id}`, req('DELETE'), e, 1)
+  assert.equal((await tailorRoute('job', job.id, '', req('GET'), e, 1, deps)).status, 404)
+})
+
+test('tailoring needs a master resume and a job description', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/j/3' }] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  assert.equal((await tailorRoute('job', job.id, '/write', req('POST', {}), e, 1, tailorDeps())).status, 409)
+  const none = { ...tailorDeps(), master: async () => ({ resume: '', resume_name: '' }) }
+  assert.equal((await tailorRoute('job', job.id, '/questions', req('POST', {}), e, 1, none)).status, 409)
+})
+
+test('one board scan pauses every board across profiles, leaving direct companies available', async () => {
+  const e = env()
+  const now = Date.now()
+  const stamp = new Date(now - 864e5).toISOString()
+  await call(jobsRoute, '/progress', req('PUT', { done: [], read: { 'chrome:Default:seek:engineer': stamp } }), e, 1)
+  const last = await lastBoardScan(e, 1)
+  assert.equal(last, Date.parse(stamp))
+  assert.equal(await lastBoardScan(e, 2), 0)
+  const scan = { my_chrome: true, my_chrome_profile: 'Profile 2', sources: { feeds: true, sites: true, glassdoor: true } }
+  applyBoardCooldown(scan, last, now)
+  assert.deepEqual(scan.sources, { feeds: true, sites: true, seek: false, linkedin: false, glassdoor: false, apsjobs: false, iworkfornsw: false })
+  assert.equal(scan.my_chrome, false)
+  for (const days of [0, 3]) {
+    const due = { reread_days: days, sources: { glassdoor: true } }
+    applyBoardCooldown(due, last, days ? last + 3 * 864e5 : now)
+    assert.equal(due.sources.glassdoor, true)
+  }
+  const pages = Object.fromEntries(Array.from({ length: 620 }, (_, i) => ['site:' + i, new Date(now).toISOString()]))
+  await call(jobsRoute, '/progress', req('PUT', { done: [], read: pages }), e, 1)
+  assert.equal(await lastBoardScan(e, 1), last)
+})
+
+test('legacy board matches count, direct employer results do not extend the cooldown', async () => {
+  const e = env()
+  const save = async job => call(jobsRoute, '/batch', req('POST', { jobs: [job] }), e, 1)
+  await save({ company: 'A', title: 'Software Engineer', direct: true, found: today })
+  assert.equal(await lastBoardScan(e, 1), 0)
+  await save({ company: 'B', title: 'Developer', direct: false, found: daysAgo(1), source: 'Your Chrome' })
+  assert.equal(await lastBoardScan(e, 1), Date.parse(daysAgo(1)))
+})
+
+import { scanQueue } from '../../frontend/src/jobs/queue.ts'
+
+test('scan queue rotates pending companies and uses separate board and employer clocks', () => {
+  const now = Date.now(), hour = 3600000
+  const settings = { sources: { seek: true, feeds: true, sites: true }, keywords: ['dev'], companies_per_scan: 2 }
+  const companies = ['a','b','c','d'].map((slug,i) => ({ name: slug, slug, ats: 'lever', ats_slug: slug,
+    last_checked: i === 0 ? '' : new Date(now - [0, 72, 71, 96][i] * hour).toISOString() }))
+  const plan = scanQueue(companies, settings, now - 71 * hour, {}, now)
+  assert.deepEqual(plan.pending, ['a','d'])
+  assert.equal(plan.boardPending, false)
+  assert.equal(plan.rows.find(r=>r.c.slug==='c').due, now+hour)
+  assert.deepEqual(scanQueue(companies,{...settings,employer_days:1,companies_per_scan:0},now,{},now).pending,['a','d','b','c'])
+  assert.deepEqual(plan.rows.map(r => r.state), ['Pending', 'Pending', 'Queued', 'Waiting'])
+  companies[0].last_checked = new Date(now).toISOString()
+  const next = scanQueue(companies, settings, now - 71 * hour, {}, now + hour)
+  assert.equal(next.boardPending, true)
+  assert.equal(next.rows.at(-1).c.slug, 'a')
+  assert.deepEqual(next.pending, ['d', 'b'])
+})
+
+test('discovery never overwrites saved feeds or site recipes', async () => {
+  const e = env()
+  const save = (companies, discovery) => call(jobsRoute, '/companies/batch', req('POST', {companies, discovery}), e, 1)
+  await save([{name:'Acme', ats:'lever', ats_slug:'acme',site_how:'recipe',last_checked:'2026-12-16T06:01:02.123Z'}])
+  await save([{name:'Acme', careers_url:'https://other.example'}, {name:'Acme Pty Ltd'}],true)
+  const {companies} = await call(jobsRoute, '/companies',req('GET'),e,1)
+  assert.equal(companies.length,1)
+  assert.equal(companies[0].ats_slug,'acme')
+  assert.equal(companies[0].site_how,'recipe')
+  assert.equal(companies[0].last_checked,'2026-12-16T06:01:02.123Z')
+})
+
+import { profileBackup } from '../src/profileBackup.ts'
+import { emptyBackup, fingerprint } from '../../frontend/src/profile/backup.ts'
+
+test('profile JSON round trip is private, additive and rejects stale or invalid imports', async () => {
+  const e = env()
+  for (const sql of [
+    "CREATE TABLE midsentence_stories (id INTEGER PRIMARY KEY, user_id INTEGER, title TEXT, story TEXT, advice TEXT, updated_at TEXT, included INTEGER DEFAULT 1)",
+    "CREATE TABLE midsentence_projects (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, url TEXT, description TEXT, readme TEXT, updated_at TEXT)",
+    "CREATE TABLE midsentence_documents (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, text TEXT, kind TEXT, updated_at TEXT)",
+    "CREATE TABLE midsentence_advice (user_id INTEGER, body_json TEXT)",
+    "INSERT INTO midsentence_profiles (user_id,resume,job_description,context) VALUES (1,'Current','Existing role','Context')",
+    "INSERT INTO midsentence_advice VALUES (1,'cached')",
+  ]) await e.DB.prepare(sql).run()
+  const read = async (id = 1) => call(profileBackup, req('GET'), e, id)
+  const post = async (profile, useResume, before, id = 1) => profileBackup(req('POST', { profile, useResume, before }), e, id)
+  const before = await fingerprint(await read())
+  const part = {ok:true,note:'Example'}
+  const advice = {parts:{situation:part,task:part,action:part,result:part},score:4,better:'Example',fits:[],tips:[],for:'hash'}
+  const incoming = { ...emptyBackup('New', 'new.txt'), versions:[{name:'One',text:'Saved'}],
+    stories:[{title:'One',story:'Fixture',advice,included:false}], projects:[{name:'Tool',url:'',description:'Example',readme:'README'}] }
+  assert.equal((await post({...incoming, projects:[{...incoming.projects[0],url:'javascript:void(0)'}]},true,before)).status,422)
+  assert.equal(await fingerprint(await read()),before)
+  assert.equal((await post(incoming,false,before)).status,200)
+  assert.equal((await read()).resume,'Current')
+  assert.equal((await post(incoming,true,before)).status,409)
+  assert.equal((await post(incoming,true,await fingerprint(await read()))).status,200)
+  assert.deepEqual(await read(),incoming)
+  assert.deepEqual(await read(2),emptyBackup())
+  assert.equal((await post(await read(),true,await fingerprint(await read(2)),2)).status,200)
+  assert.deepEqual(await read(2), incoming)
+  assert.equal((await e.DB.prepare('SELECT job_description FROM midsentence_profiles WHERE user_id=1').first()).job_description,'Existing role')
+  assert.equal(await e.DB.prepare('SELECT 1 FROM midsentence_advice WHERE user_id=1').first(),null)
+})
+
+test('older PC companions receive only pending scan targets and retain known employer names', () => {
+  const a = {name:'A',slug:'a',ats:'lever',ats_slug:'a'}
+  const b = {name:'B',slug:'b',careers_url:'https://b.example'}
+  const scan = { companies:[a,b], pending_employers:['a'], done:['site:a'], read:{'site:a':'2026-12-16'} }
+  legacyQueue(scan)
+  assert.deepEqual(scan.companies, [a,{name:'B',slug:'b'}])
+  assert.deepEqual(scan.done,[])
+  assert.deepEqual(scan.read,{})
+})
+
+import { jobSteps } from '../src/jobModels.ts'
+
+test('one job model overrides order and refuses unavailable or mismatched providers', () => {
+  const steps = [{p:'codex',model:'codex'}, {p:'claude_code',model:'sonnet'}]
+  assert.deepEqual(jobSteps(steps,'pick:claude_code:opus'), [{p:'claude_code',model:'opus'}])
+  assert.deepEqual(jobSteps(steps,'pick:codex:codex:gpt-5'), [{p:'codex',model:'codex:gpt-5'}])
+  assert.deepEqual(jobSteps(steps,'pick:api_openai:gpt-5'), [])
+  assert.deepEqual(jobSteps(steps,'pick:claude_code:codex'), [])
+  assert.equal(jobSteps(steps,''), steps)
+})
+
+test('shortlist preserves a complete posting, practice and letter through promotion', async () => {
+  const e = env()
+  const role = {company:'Example', title:'Developer',url:'https://example.org/jobs/1'}
+  const description = 'Complete posting '.repeat(500)
+  for (const text of ['Summary', description, 'Short']) {
+    await call(jobsRoute,'/batch',req('POST',{jobs:[{...role,description:text}]}),e,1)
+  }
+  const job = async () => (await call(jobsRoute,'',req('GET'),e,1)).jobs[0]
+  const job_id = (await job()).id
+  const save = () => call(applicationsRoute,'',req('POST',{job_id,shortlist:true}),e,1,profile)
+  const {id,applications} = await save()
+  assert.equal(applications[0].applied_at,'')
+  assert.equal(applications[0].status,'shortlisted')
+  assert.equal((await job()).status,'interested')
+  assert.equal((await save()).id,id)
+  const update = data => call(applicationsRoute,'/'+id,req('PUT',data),e,1,profile)
+  await update({cover_letter:'Example letter'})
+  await call(applicationsRoute,'/'+id+'/practise',req('POST',{}),e,1,profile)
+  await update({markApplied:true})
+  const {application} = await call(applicationsRoute,'/'+id,req('GET'),e,1,profile)
+  assert.equal(application.job_description,description.trim())
+  assert.equal(application.cover_letter,'Example letter')
+  assert.ok(application.applied_at)
+  assert.equal((await job()).status,'applied')
+  assert.equal(await activeApp(e,1),id)
+})
+
+import { fileParts, storeFile } from '../src/jobFiles.ts'
+test('original file bytes stay private and survive multipart storage and replacement', async () => {
+  const db = fakeD1()
+  for (const size of [4000000, 321]) {
+    const bytes = Uint8Array.from({length:size}, (_,i)=>i%251)
+    const file = new File([bytes], 'Original.pdf')
+    await db.batch(storeFile(db, 12, 2, 'context', file, bytes.buffer, today))
+    assert.equal((await fileParts(db, 13, 2, 'context')).results.length, 0)
+    const {results} = await fileParts(db, 12, 2, 'context')
+    assert.equal(results[0].name, file.name)
+    assert.ok(Buffer.from(results.map(r => r.data_b64).join(''), 'base64').equals(bytes))
+  }
+})
+
+import { writeJobDocument } from '../src/coach.ts'
+test('a cover letter gets one rewrite and repeated violations are refused', async () => {
+  const generate = (kind, ask, run) => writeJobDocument({run}, kind, {title:'Developer',company:'Fixture',description:''}, {resume:'Firmware'}, '', ask)
+  let calls = 0
+  const written = await generate('cover_letter', '', async (_, input) => {
+    assert.ok(input.messages[0].content.includes(LETTER_RULES))
+    return {response:{text: ++calls === 1 ? 'I evaluated AI models.' : 'I debugged firmware.'}}
+  })
+  assert.equal(written.text, 'I debugged firmware.')
+  assert.equal(calls, 2)
+  await assert.rejects(generate('document','Write a cover letter',async () => ({response:{text:'I would welcome a chat.'}})), /previous letter is unchanged/)
+})
+
+import { writingJob } from '../src/jobs.ts'
+test('letters use the job revision and only its own research and examples', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{company:'Fixture', title:'Engineer', description:'Firmware',url:'https://example.org/j'}] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  const revise = (owner,resume) => e.DB.prepare('INSERT INTO midsentence_tailored (user_id,owner,state_json,updated_at) VALUES (1,?,?,?)').bind(owner, JSON.stringify({versions:[{resume}]}),today).run()
+  await revise('job:'+job.id,'First revision')
+  assert.equal((await writingJob(e,1,'job',job.id)).resume,'First revision')
+  const {id} = await call(applicationsRoute,'',req('POST',{job_id:job.id,shortlist:true}),e,1,profile)
+  await e.DB.prepare('UPDATE midsentence_applications SET context=?, job_description=? WHERE id=?').bind('x'.repeat(17000)+'PDF finding','Edited vacancy',id).run()
+  await e.DB.prepare('UPDATE midsentence_tailored SET state_json=? WHERE owner=?').bind(JSON.stringify({versions:[{resume:'Newest revision'}]}),'app:'+id).run()
+  assert.equal(await writingJob(e,2,'application',id),null)
+  for (const [kind,key] of [['job',job.id],['application',id]]) {
+    const row = await writingJob(e,1,kind,key)
+    await writeJobDocument({run: async (_,input) => {
+      const prompt=input.messages[1].content
+      for (const term of ['Newest revision','PDF finding','Edited vacancy','Story one','Project two']) assert.ok(prompt.includes(term), term)
+      assert.ok(!prompt.includes('First revision'))
+      return {response:{text:'I built firmware.'}}
+    }},'cover_letter',row,row,'Story one and Project two','')
+  }
+})
+
+import { letterState } from '../src/letters.ts'
+test('letter history preserves old drafts, questions and revisions across shortlist and undo', async () => {
+  const e=env()
+  await call(jobsRoute,'/batch',req('POST',{jobs:[{company:'Test',title:'Engineer',url:'https://example.org/job',source:'SEEK'}]}),e,1)
+  const [job]=(await call(jobsRoute,'',req('GET'),e,1)).jobs
+  await call(jobsRoute,'/'+job.id,req('PUT',{cover_letter:'Legacy'}),e,1)
+  const state=()=>letterState(e,1,'job',job.id)
+  assert.equal(await letterState(e,2,'job',job.id),null)
+  await (await state()).save('Second','','','Fixture')
+  await (await state()).save('','Why?','Explanation','Fixture')
+  assert.equal((await state()).previous,'Second')
+  const {id}=await call(applicationsRoute,'',req('POST',{job_id:job.id,shortlist:true}),e,1,profile)
+  const app=await letterState(e,1,'application',id)
+  assert.deepEqual(app.entries.map(x=>x.draft),['Legacy','Second',''])
+  assert.equal((await writingJob(e,1,'application',id)).source,'SEEK')
+  await app.save('Third','Shorten','Done','Fixture')
+  await call(applicationsRoute,'/'+id+'/undo',req('POST',{}),e,1,profile)
+  assert.equal((await state()).previous,'Third')
+  assert.equal((await state()).entries.length,4)
+  await call(jobsRoute,'/'+job.id,req('DELETE'),e,1)
+  assert.equal((await e.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_letters').first()).n,0)
+})
+test('letter questions can return advice alone, with source, draft and prior chat in context', async () => {
+  const r=await writeJobDocument({run:async (_,input)=>{
+    const [system,user]=input.messages
+    assert.ok(system.content.includes('forward-looking'))
+    for (const term of ['SEEK','Earlier discussion','Current draft','Why this example?']) assert.ok(user.content.includes(term))
+    return {response:{reply:'It demonstrates debugging.',text:''}}
+  }},'cover_letter',{title:'Engineer',company:'Fixture',description:'Firmware',source:'SEEK'},{resume:'Firmware'},'','Why this example?','',{draft:'Current draft',conversation:'Earlier discussion'})
+  assert.equal(r.text,'')
+  assert.equal(r.reply,'It demonstrates debugging.')
+})
+
+import { coachStory } from '../src/coach.ts'
+test('story retelling retries blanks once and never returns a template', async () => {
+  const run = (...drafts) => coachStory({run:async()=>({response:{score:5,parts:{situation:{ok:true},task:{ok:true},action:{ok:true},result:{ok:false}},better:drafts.shift(),tips:['Add the outcome if known']},usage:{neurons:2}})}, {title:'Debugging',story:'I traced the fault.'},{resume:'',job_description:''})
+  const star={situation:'A service failed.',task:'I had to diagnose it.',action:'I traced the fault.',result:'I found the cause.'}
+  const fixed=await run({...star,result:'I saved [number] hours.'},star)
+  assert.equal(fixed.better,'Situation\nA service failed.\n\nTask\nI had to diagnose it.\n\nAction\nI traced the fault.\n\nResult\nI found the cause.')
+  assert.equal((await run({...star,result:''})).better,'')
+  assert.equal(fixed.neurons,4)
+  assert.equal(fixed.score,3)
+  for (const bad of ['[insert result]','It took ___ hours','It took X minutes','<outcome>','TBD','{metric}'])
+    await assert.rejects(run({...star,result:bad},{...star,result:bad}),/complete telling/)
+})
+
+import { storiesRoute } from '../src/stories.ts'
+test('saving promotes a STAR rescore only for the exact revised text', async ()=>{
+  const e=env()
+  await e.DB.prepare('CREATE TABLE midsentence_stories (id INTEGER PRIMARY KEY,user_id INTEGER,title TEXT,story TEXT,advice TEXT,updated_at TEXT,included INTEGER DEFAULT 1)').run()
+  const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('New telling'))).toString('hex')
+  const advice=JSON.stringify({score:3,pending:{for:hash,score:4}})
+  for (const [id,story,score] of [[1,'New telling',4],[2,'Changed telling',3]]) {
+    await e.DB.prepare('INSERT INTO midsentence_stories VALUES (?,1,?,?,?,?,1)').bind(id,'Test','Old',advice,today).run()
+    const result=await call(storiesRoute,'/'+id,req('PUT',{story}),e,1)
+    const saved=result.stories.find(s=>s.id===id)
+    assert.equal(saved.advice.score,score)
+    assert.equal(saved.advice.pending,undefined)
+  }
+})
+
+import { storiesContext } from '../src/stories.ts'
+import { parseBackup } from '../../frontend/src/profile/backup.ts'
+test('story inclusion filters prompt data, preserves saved text and remains private',async()=>{
+  const e=env()
+  await e.DB.prepare("CREATE TABLE midsentence_stories (id INTEGER PRIMARY KEY,user_id INTEGER,title TEXT,story TEXT,advice TEXT DEFAULT '',updated_at TEXT)").run()
+  await e.DB.prepare("INSERT INTO midsentence_stories (user_id,title,story) VALUES (1,'Original','Example')").run()
+  await e.DB.prepare(readFileSync(new URL('../migrations/story_inclusion_2026-12-16.sql',import.meta.url),'utf8')).run()
+  const prompt=()=>storiesContext(e,1,3000)
+  const hidden=await call(storiesRoute,'',req('POST',{story:'Hidden',title:'Excluded',included:false}),e,1)
+  assert.deepEqual(hidden.stories.map(s=>s.included),[true,false])
+  assert.match(await prompt(),/Example/)
+  assert.doesNotMatch(await prompt(),/Hidden|Excluded/)
+  assert.equal((await storiesRoute('/1',req('PATCH',{included:false}),e,2)).status,404)
+  assert.match(await prompt(),/Example/)
+  await call(storiesRoute,'/1',req('PATCH',{included:false}),e,1)
+  assert.equal(await prompt(),'')
+  const backup=parseBackup({...emptyBackup('',''),stories:hidden.stories})
+  assert.equal(backup.stories[1].included,false)
+  assert.equal(parseBackup({...backup,stories:[{title:'Legacy',story:'Example'}]}).stories[0].included,true)
+  await call(storiesRoute,'/1',req('PATCH',{included:true}),e,1)
+  assert.match(await prompt(),/Example/)
+})
+
+import { letterLimits } from '../src/jobs.ts'
+test('letter review preferences persist per account and reject invalid ranges',async()=>{
+  const e=env()
+  const put=(target,revisions)=>jobsRoute('/letter-limits',req('PUT',{target,revisions}),e,1)
+  for(const [t,n] of [[79,0],[101,1],[95,-1],[95,11],[95,1.5]]) assert.equal((await put(t,n)).status,422)
+  assert.equal((await put(80,0)).status,200)
+  assert.deepEqual(await letterLimits(e,1),{target:80,revisions:0})
+  assert.deepEqual(await letterLimits(e,2),{target:95,revisions:5})
+  await put(100,10)
+  assert.deepEqual((await call(jobsRoute,'/settings',req('GET'),e,1)).limits,{target:100,revisions:10})
+})
+
+test('cover chat retries unchanged edits and advice-only never applies an unsolicited rewrite', async()=>{
+  const run=(mode,outputs)=>writeJobDocument({run:async()=>({response:outputs.shift()})},'cover_letter',
+    {title:'Developer',company:'Fixture',description:'Firmware'},{resume:'Firmware'},'','Shorten the letter','',
+    {draft:'Original letter',conversation:'',mode})
+  for(const text of ['','Original letter']){
+    const revised=await run('edit',[{text,reply:'Advice'},{text:'Updated letter',reply:'Shortened'}])
+    assert.equal(revised.text,'Updated letter')
+  }
+  const answer=await run('ask',[{text:'Unwanted rewrite',reply:'Advice only'}])
+  assert.equal(answer.text,'')
+  assert.equal(answer.reply,'Advice only')
+})
+
+test('resume replacements keep the original only for matching text and owner, including after restore', async () => {
+  const e = env()
+  const { id } = await call(applicationsRoute, '', req('POST', { title:'Developer', company:'Test', job_description:'Develop software', shortlist:true }), e, 1, profile)
+  const app = async () => (await call(applicationsRoute, '/'+id, req('GET'), e, 1, profile)).application
+  for (const text of ['First upload','Replacement']) {
+    const file = new File([text],text+'.txt')
+    const stmts = await uploadStatements(e.DB,1,id,'resume',text,file,await file.arrayBuffer())
+    await uploadResume(e,1,id,text,stmts)
+    assert.equal((await app()).originals.resume.name,file.name)
+    assert.deepEqual(await currentFiles(e.DB,2,id,text,''),{})
+  }
+  const st = await tailor('app',id,'','GET',undefined,e,1)
+  const versions = st.tailored.versions
+  const index = versions.length-2
+  await tailor('app',id,'/restore','POST',{index,at:versions[index].at},e,1)
+  assert.equal((await app()).originals.resume.name,'First upload.txt')
+  assert.equal((await app()).resume,'First upload')
+  assert.deepEqual(await currentFiles(e.DB,1,id,'Edited',''),{})
+})
+
+test('master resume bytes survive multi-part storage and inherited application download',async()=>{
+  const {DB}=env()
+  const bytes=Uint8Array.from({length:1300000},(_,i)=>i%256)
+  const file=new File([bytes],'CV original.doc')
+  await DB.batch(await masterStatements(DB,1,'Sample CV',file))
+  const {resume}=await currentFiles(DB,1,9,'Sample CV','')
+  const result=await masterDownload(DB,1,resume.digest)
+  assert.match(result.headers.get('Content-Disposition'),/CV%20original.doc/)
+  assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes)
+  assert.equal((await masterDownload(DB,2,resume.digest)).status,404)
+})
+
+import * as CFB from 'cfb'
+import { legacyWord } from '../src/legacyWord.ts'
+test('legacy Word text reads compressed and Unicode pieces and refuses encrypted files',()=>{
+  for(const ansi of [true,false]) {
+    const word=Buffer.alloc(1024), table=Buffer.alloc(21)
+    const text=ansi?'Engineering':'RÃ©sumÃ©'
+    word.writeUInt16LE(0xa5ec,0)
+    word.writeUInt32LE(text.length,76)
+    word.writeUInt32LE(21,422)
+    word.write(text,512,ansi?'latin1':'utf16le')
+    table[0]=2
+    table.writeUInt32LE(16,1)
+    table.writeUInt32LE(text.length,9)
+    table.writeUInt32LE(ansi?0x40000400:512,15)
+    for(const encrypted of [false,true]){
+      const doc=CFB.utils.cfb_new()
+      word.writeUInt16LE(encrypted?256:0,10)
+      CFB.utils.cfb_add(doc,'WordDocument',word)
+      CFB.utils.cfb_add(doc,'0Table',table)
+      assert.equal(legacyWord(Uint8Array.from(CFB.write(doc,{type:'buffer'})).buffer),encrypted?'':text)
+    }
+  }
+})
+
+import {applicationChat} from '../src/applicationChat.ts'
+test('application conversation reads complete current sources, respects exclusions and isolates roles and members', async()=>{
+  const e=env(),db=e.DB
+  db.prepare('CREATE TABLE midsentence_stories(user_id,id,title,story,included)').run()
+  db.prepare('CREATE TABLE midsentence_projects(user_id,id,name,url,description,readme)').run()
+  await db.prepare("INSERT INTO midsentence_profiles(user_id,resume,context) VALUES(1,'master marker','unrelated practice')").run()
+  await db.prepare("INSERT INTO midsentence_projects VALUES(1,1,'project marker','','','readme marker')").run()
+  await db.prepare("INSERT INTO midsentence_stories VALUES(1,1,'A','included marker',1),(1,2,'B','excluded marker',0),(2,3,'C','other member',1)").run()
+  await db.prepare("INSERT INTO midsentence_settings VALUES('contact:1',?)").bind(JSON.stringify({Phone:'phone marker'})).run()
+  const make=async company=>(await call(applicationsRoute,'',req('POST',{company,title:'Role',shortlist:true}),e,1,profile)).id
+  const id=await make('One'),other=await make('Two')
+  await db.prepare("UPDATE midsentence_applications SET resume='job marker',cover_letter='letter marker',context='research marker',notes='notes marker',documents_json=?,job_description=? WHERE id=?")
+    .bind(JSON.stringify([{name:'extra',text:'extra marker'}]),'x'.repeat(85000)+'end marker',id).run()
+  const prompts=[]
+  const ask=async(model,sys,prompt)=>{
+    assert.equal(model,'pick:codex:test')
+    assert.ok(prompt.length<80000)
+    prompts.push(prompt)
+    return {writer:'Example',answer:'sample response'}
+  }
+  const send=(previous,question)=>applicationChat(db,1,id,req('POST',{model:'pick:codex:test',previous,question}),ask)
+  assert.equal((await applicationChat(db,2,id,req('GET'),ask)).status,404)
+  const {turns}=await (await send(0,'first question')).json()
+  for(const m of ['master','project','readme','included','phone','job','letter','research','notes','extra','end'])assert.ok(prompts.join('').includes(m+' marker'),m)
+  assert.doesNotMatch(prompts.join(''),/excluded marker|other member|unrelated practice/)
+  assert.equal((await send(0,'duplicate')).status,409)
+  prompts.length=0
+  await db.prepare("UPDATE midsentence_applications SET job_description='new posting' WHERE id=?").bind(id).run()
+  assert.equal((await (await send(turns[0].id,'follow up')).json()).turns.length,2)
+  for(const m of ['first question','sample response','new posting'])assert.ok(prompts.join('').includes(m))
+  assert.deepEqual((await (await applicationChat(db,1,other,req('GET'),ask)).json()).turns,[])
+})
+
+import { offers as technicalOffers } from '../src/technical.ts'
+import { exercise, preferredLanguage } from '../../frontend/src/practice/technical/exercises.ts'
+test('Live Interviews requires affirmative research for the active role', () => {
+  for (const text of ['', 'System design skills required', 'The job includes system design skills.',
+    'No coding interview reported', 'Candidates may have a coding round',
+    'Rumour: confirmed live coding interview', 'Other roles\nSystem design 45 min',
+    'Practice plan\nLive coding 60 min', 'Take-home coding exercise confirmed',
+    'Was a system design interview confirmed?']) assert.deepEqual(technicalOffers(text), [], text)
+  assert.deepEqual(technicalOffers('AI-assisted build\n60 min\nSystem design 45 min').map(o=>[o.kind,o.minutes]), [['coding',60],['design',45]])
+  assert.deepEqual(technicalOffers('@round | coding | reported | Live coding interview [1]').map(o=>o.kind), ['coding'])
+})
+test('Coding exercises follow the required language and work independently of the C++ source',()=>{
+  for(const [jd,lang] of [['Python optional, Java required','Java'],['TypeScript required, JavaScript preferred','TypeScript'],['Go engineer','Go'],['C++ required','C++'],['Strong experience in C#','C#'],['Go to our site. Rust required','Rust']])assert.equal(preferredLanguage(jd),lang)
+  for(let i=0;i<8;i++)assert.ok(exercise('coding','Python',i).tests.length>=5)
+  assert.equal(new Set(Array.from({length:8},(_,i)=>exercise('coding','Python',i).name)).size,8)
+})
+
+import { resumeTemplate } from '../src/resumeTemplate.ts'
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
+import { structuredDescription, postingUrl } from '../src/extractPosting.ts'
+
+test('Word tailoring preserves run properties, tables, headers and media across revisions', () => {
+  const xml = '<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Skills</w:t></w:r><w:r><w:t xml:space="preserve"> Build systems</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>'
+  const parts = {'word/document.xml':strToU8(xml),'word/header1.xml':strToU8('<w:hdr/>'),'word/media/image1.png':new Uint8Array([1,2,3])}
+  const bytes = zipSync(parts).buffer
+  const first = resumeTemplate(bytes,'source').apply([{id:1,text:'Build C++ & Go systems',why:'Relevant skills'}])
+  const result = unzipSync(new Uint8Array(first.buffer))
+  assert.equal(strFromU8(result['word/document.xml']),xml.replace('Build systems','Build C++ &amp; Go systems'))
+  for (const part of ['word/header1.xml','word/media/image1.png']) assert.deepEqual(result[part],parts[part])
+  const next = resumeTemplate(bytes,'source',first.layout).apply([{id:1,text:'Build Go services'}])
+  assert.equal(next.changes.length,1)
+  assert.match(next.changes[0].what,/Build systems.*Build Go services/)
+  assert.throws(()=>resumeTemplate(bytes,'other',first.layout))
+  assert.throws(()=>resumeTemplate(bytes,'source').apply([{id:999,text:'Invalid'}]))
+})
+
+test('posting metadata selects a JobPosting and rejects local or insecure links', () => {
+  assert.equal(structuredDescription({'@graph':[{description:'other'},{'@type':'JobPosting',description:'Job details'}]}),'Job details')
+  for (const url of ['https://127.0.0.1','https://[::1]','http://example.com','https://localhost','https://user@example.com']) assert.throws(()=>postingUrl(url))
 })

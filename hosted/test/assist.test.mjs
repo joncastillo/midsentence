@@ -5,6 +5,15 @@ import assert from 'node:assert/strict'
 import { Segmenter, wavOf } from '../../frontend/src/assist/capture.ts'
 import { RecentLines, removeRepeats, tidy } from '../../frontend/src/assist/heard.ts'
 
+import { canAssist } from '../src/assist.ts'
+
+test('Assist requires an explicit account grant even for administrators', () => {
+  assert.equal(canAssist({ id: 2, name: 'joncastillo', is_admin: false }), true)
+  assert.equal(canAssist({ id: 3, name: 'joncastillo', is_admin: true }), false)
+  assert.equal(canAssist({ id: 2, name: 'other' }), false)
+  assert.equal(canAssist({ id: 3, name: 'other', can_assist: true }), false)
+})
+
 const FRAME = 1600
 const frame = (level) => Float32Array.from({ length: FRAME }, (_, i) => level * Math.sin(i / 7))
 const feedSeconds = (seg, level, seconds) => { for (let i = 0; i < Math.round(seconds * 10); i++) seg.feed(frame(level)) }

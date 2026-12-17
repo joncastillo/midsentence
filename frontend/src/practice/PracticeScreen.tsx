@@ -1,3 +1,4 @@
+import {TaskModel} from '../jobs/JobModels'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panes } from '../Panes'
 import { Art } from '../Art'
@@ -36,6 +37,12 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
   const load = useCallback(() => practiceApi.course().then(setData).catch((e: Error) => setError(e.message)), [])
   // Who will write them, for the button's hover. Asked when the screen opens and again on each hover: the site checks
   // that the companion answers at that moment. The PC app has no such route and says nothing.
+  const [questionModel,setQuestionModel]=useState('')
+  const [localModels,setLocalModels]=useState<string[]>([])
+  const local=kind==='generated' && !!data && !data.stale
+  useEffect(()=>{
+    if(local)void practiceApi.questionModels().then(r=>setLocalModels(r.models)).catch(()=>setLocalModels([]))
+  },[local])
   const [writer, setWriter] = useState('')
   const [wrote, setWrote] = useState('') // after a run: who actually wrote the groups
   const [removed, setRemoved] = useState<RegenState['removed']>([])
@@ -51,6 +58,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         if (!now) return void setTimeout(() => void look(), 4000)
         if (now.status === 'running') {
           setJob(now)
+          setQuestionModel(now.selection ?? '')
           setBusy(now.total ? `${now.step || `Writing ${now.done + 1} of ${now.total}...`}` : now.step || 'Starting...')
           return void setTimeout(() => void look(), 2500)
         }
@@ -58,7 +66,8 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         setJob(null)
         if (busyRef.current) {
           // It finished while this page watched: say who wrote what, and what was removed.
-          const said = [now.by.companion ? `${now.by.companion} by Claude Code on the companion` : '', now.by.llama ? `${now.by.llama} by the free Llama${now.why ? ` (not Claude Code: ${now.why})` : ''}` : ''].filter(Boolean).join(', ')
+          const source = now.selection?.startsWith('pick:') ? now.selection.split(':').slice(2).join(':') : 'your configured writers'
+          const said = [now.by.companion ? `${now.by.companion} by ${source}` : '', now.by.llama ? `${now.by.llama} by the free Llama${now.why ? ` (not Claude Code: ${now.why})` : ''}` : ''].filter(Boolean).join(', ')
           setWrote(
             now.status === 'failed'
               ? `Stopped: ${now.error}${said ? ` Groups written before that: ${said}.` : ''}`
@@ -110,9 +119,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       .then((w) =>
         setWriter(
           w.by === 'companion'
-            ? w.model === 'codex'
-              ? 'Codex on the companion will write them. The free Llama takes over if it stops answering.'
-              : `Claude ${w.model.replace(/^./, (c) => c.toUpperCase())}, through Claude Code on the companion, will write them. The free Llama takes over if it stops answering.`
+            ? `${w.model} is first in your available writers. If it cannot answer, the next available writer takes over.`
             : `The free ${w.model} on Cloudflare will write them: no companion that writes answered for this device.`,
         ),
       )
@@ -221,7 +228,7 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       try {
         setBusy('Starting...')
         busyRef.current = 'x'
-        follow(await practiceApi.regenerate())
+        follow(await practiceApi.regenerate(questionModel))
       } catch (e) {
         setError((e as Error).message)
         setBusy(null)
@@ -246,14 +253,14 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       }
       for (const [i, x] of todo.entries()) {
         setBusy(`Writing ${i + 1} of ${todo.length}...`)
-        const made = await practiceApi.generate(x.s.id, x.g.id)
+        const made = await practiceApi.generate(x.s.id, x.g.id,questionModel)
         if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
         if (made.fallback_reason) why = made.fallback_reason
       }
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      const said = [by.companion ? `${by.companion} by Claude Code on the companion` : '', by.llama ? `${by.llama} by the free Llama${why ? ` (not Claude Code: ${why})` : ''}` : ''].filter(Boolean).join(', ')
+      const said = [by.companion ? `${by.companion} by your configured writers` : '', by.llama ? `${by.llama} by the free Llama${why ? ` (${why})` : ''}` : ''].filter(Boolean).join(', ')
       setWrote(said ? `Groups written: ${said}.${caps.length ? ` Behavioral questions follow the capabilities assessed: ${caps.join(', ')}.` : ''}` : '')
       await load()
       setBusy(null)
@@ -335,7 +342,6 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       {banner}
       {error && <p className="error" role="alert">{error}</p>}
       {profileNote(false)}
-      <h2 className="home-title">{kind === 'generated' ? 'Bespoke Questions' : 'Generic Questions'}</h2>
       <section className="panel home-progress" aria-label="Your progress">
         <div className="home-total">
           <b>{passed}</b>
@@ -357,16 +363,24 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       </section>
       <div className="sections">
         {kind === 'generated' && (due.length > 0 || busy) && hasProfile && (
-          <span className="regen-wrap" onMouseEnter={askWriter} onFocus={askWriter}>
+          <div className="regen-options">
+            {local ? <label className="job-model">Question model
+              <select value={questionModel} onChange={e=>setQuestionModel(e.target.value)} disabled={busy!==null}>
+                <option value="">Current coach</option>
+                {localModels.map(name=><option key={name}>{name}</option>)}
+              </select>
+            </label> : <TaskModel task="Question" value={questionModel} onChange={setQuestionModel} disabled={busy!==null}/>}
+          <span className="regen-wrap"  onMouseEnter={askWriter} onFocus={askWriter}>
             <button className="regen home-regen" disabled={busy !== null} onClick={() => void writeNew()} aria-describedby="regen-by">
               {busy ?? 'Regenerate all questions'}
             </button>
-            {writer && (
+            {!local && (writer || questionModel) && (
               <span className="regen-by" id="regen-by" role="tooltip">
-                {writer}
+                {questionModel?'Only the selected model will be used for this run.':writer}
               </span>
             )}
           </span>
+          </div>
         )}
         {kind === 'generated' && wrote && !busy && (
           <div className="regen-done" role="status">

@@ -1,3 +1,12 @@
+import { resumeTemplate } from './resumeTemplate.ts'
+import { offers as technicalOffers, criteria, interviewInstructions, interviewSchema } from './technical'
+import { applicationChat } from './applicationChat'
+import { chat } from './coach'
+import { grade, refineLetter, judgeSchema, judgeSystem } from './letterJudge'
+import { letterState } from './letters.ts'
+import { legacyWord } from './legacyWord'
+import { digest, masterFile, masterDownload, masterStatements, fileParts, storeFile, uploadStatements } from './jobFiles.ts'
+import { profileBackup } from './profileBackup'
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { extractText, getDocumentProxy } from 'unpdf'
 import installPs1 from '../../scripts/install/companion.ps1'
@@ -7,7 +16,7 @@ import installSh from '../../scripts/install/companion.sh'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, writeJobDocument, adviceFollowUp, adviseAnswer, assistAnswer, assistExplain, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, resumeGaps, editWordResume, tailorResume, writeJobDocument, adviceFollowUp, adviseAnswer, assistAnswer, assistExplain, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
@@ -22,13 +31,15 @@ import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn 
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
-import { assistRoute } from './assist'
-import { activeApp, adviceKey, applicationsRoute, coverInstructions, jobsRoute } from './jobs'
+import { assistRoute, canAssist } from './assist'
+import { activeApp, adviceKey, applicationsRoute, coverInstructions, jobsRoute, writingJob, letterLimits } from './jobs'
+import { tailorRoute, uploadResume, type TailorDeps } from './tailor'
 
 import type { ReadBucket } from './machinefiles'
 
 export interface Env {
-  DB: D1Database
+  DB: D1Database // MidSentence's own data: D1 `midsentence`
+  ACCOUNTS: D1Database // the accounts shared with the user's other sites: `users`, `sessions`, `attempts` in D1 `shared-accounts`
   REGEN: Workflow<{ user: User; model: string }> // writes all due question groups on the server, page or no page
   AI: Ai
   ASSETS: Fetcher
@@ -70,9 +81,11 @@ const fail = (status: number, detail: string) => json({ detail }, status)
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('')
 const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
 
-// Accounts are shared with the user's other sites (Utility Forge, Anzan): the `users`, `sessions` and `attempts` tables of
-// the `utility-forge` database, in exactly their format (PBKDF2-SHA256, base64 salt and hash, epoch-second expiry).
-// Never change those tables from here. MidSentence's own data lives in `midsentence_*` tables beside them.
+// Accounts are shared with the user's other sites (user, 2026-12-16: "i want users to be common"): `users`, `sessions` and
+// `attempts` in D1 `shared-accounts` (env.ACCOUNTS; its schema is owned by the tailwind-dojo repository), in exactly their format (PBKDF2-SHA256, base64 salt and hash, epoch-second
+// expiry); rows are added and read there, the tables are never changed. Everything of MidSentence's own is in D1
+// `midsentence` (env.DB), which keeps a list of its members' ids and names in its own `users` (no passwords) for its tables'
+// references; `join` fills it.
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
 const unb64 = (s: string) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0))
 async function pbkdf2(password: string, salt: Uint8Array): Promise<string> {
@@ -95,37 +108,37 @@ const cookieToken = (request: Request) => /(?:^|;\s*)midsentence_session=([^;]+)
 async function sessionUser(request: Request, env: Env): Promise<User | null> {
   const token = cookieToken(request)
   if (!token) return null
-  // Only people who have joined MidSentence count as signed in here.
-  const row = await env.DB.prepare(
-    'SELECT u.id, u.username, m.is_admin FROM sessions s JOIN users u ON u.id = s.user_id JOIN midsentence_members m ON m.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?',
-  )
+  const row = await env.ACCOUNTS.prepare('SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256(token), now())
-    .first<{ id: number; username: string; is_admin: number }>()
-  return row ? { id: row.id, name: row.username, is_admin: !!row.is_admin, holder: await holderFor(row.id) } : null
+    .first<{ id: number; username: string }>()
+  if (!row) return null
+  // Only people who have joined MidSentence count as signed in here (the two databases cannot be joined in one query).
+  const member = await env.DB.prepare('SELECT is_admin FROM midsentence_members WHERE user_id = ?').bind(row.id).first<{ is_admin: number }>()
+  return member ? { id: row.id, name: row.username, is_admin: !!member.is_admin, holder: await holderFor(row.id) } : null
 }
 
 async function startSession(env: Env, user: User): Promise<Response> {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)))
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+  await env.ACCOUNTS.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .bind(await sha256(token), user.id, now() + SESSION_DAYS * 86400)
     .run()
-  return json(user, 200, { 'Set-Cookie': `${COOKIE}=${token}; Max-Age=${SESSION_DAYS * 86400}; Path=/; HttpOnly; Secure; SameSite=Strict` })
+  return json({ ...user, can_assist: canAssist(user) }, 200, { 'Set-Cookie': `${COOKIE}=${token}; Max-Age=${SESSION_DAYS * 86400}; Path=/; HttpOnly; Secure; SameSite=Strict` })
 }
 
 const now = () => Math.floor(Date.now() / 1000)
 // Failed tries are counted in the shared `attempts` table under keys of our own ("ms:..."), so the other sites' counts are not touched.
 async function throttled(env: Env, keys: string[]): Promise<boolean> {
   for (const key of keys) {
-    const row = await env.DB.prepare('SELECT count FROM attempts WHERE key = ? AND window_start > ?').bind(key, now() - LOCK_SECONDS).first<{ count: number }>()
+    const row = await env.ACCOUNTS.prepare('SELECT count FROM attempts WHERE key = ? AND window_start > ?').bind(key, now() - LOCK_SECONDS).first<{ count: number }>()
     if ((row?.count ?? 0) >= MAX_FAILURES) return true
   }
   return false
 }
 async function recordFailure(env: Env, keys: string[]): Promise<void> {
   const start = now() - LOCK_SECONDS
-  await env.DB.batch(
+  await env.ACCOUNTS.batch(
     keys.map((key) =>
-      env.DB.prepare(
+      env.ACCOUNTS.prepare(
         'INSERT INTO attempts (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET ' +
           'count = CASE WHEN attempts.window_start <= ? THEN 1 ELSE attempts.count + 1 END, ' +
           'window_start = CASE WHEN attempts.window_start <= ? THEN excluded.window_start ELSE attempts.window_start END',
@@ -134,8 +147,11 @@ async function recordFailure(env: Env, keys: string[]): Promise<void> {
   )
 }
 
-/** Adds the account to MidSentence. The first member is the administrator. */
-async function join(env: Env, userId: number): Promise<boolean> {
+/** Adds the account to MidSentence (its id and name to the member list, no password). The first member is the administrator. */
+async function join(env: Env, userId: number, name: string): Promise<boolean> {
+  await env.DB.prepare("INSERT INTO users (id, username, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET username = excluded.username")
+    .bind(userId, name, now())
+    .run()
   await env.DB.prepare(
     'INSERT INTO midsentence_members (user_id, is_admin, joined_at) VALUES (?, (SELECT COUNT(*) = 0 FROM midsentence_members), ?) ON CONFLICT(user_id) DO NOTHING',
   )
@@ -159,12 +175,12 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
   if (path === 'policy') return json({ can_register: true, min_password: 8 }) // anyone may join (the user removed the invite code, 2026-12-11)
   if (path === 'me') {
     const user = await sessionUser(request, env)
-    return user ? json(user) : fail(401, 'Sign in first')
+    return user ? json({ ...user, can_assist: canAssist(user) }) : fail(401, 'Sign in first')
   }
   if (request.method !== 'POST') return fail(405, 'Method not allowed')
   if (path === 'logout') {
     const token = cookieToken(request)
-    if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
+    if (token) await env.ACCOUNTS.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
     return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict` })
   }
   const c = await credentials(request)
@@ -176,20 +192,20 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
     const salt = crypto.getRandomValues(new Uint8Array(16))
     let id: number
     try {
-      const done = await env.DB.prepare('INSERT INTO users (username, salt, hash, created_at) VALUES (?, ?, ?, ?)')
+      const done = await env.ACCOUNTS.prepare('INSERT INTO users (username, salt, hash, created_at) VALUES (?, ?, ?, ?)')
         .bind(c.name, b64(salt), await pbkdf2(c.password, salt), now())
         .run()
       id = Number(done.meta.last_row_id)
     } catch {
       return fail(409, 'That name is already taken. If it is yours from Utility Forge or Anzan, sign in with it instead.')
     }
-    return startSession(env, { id, name: c.name, is_admin: await join(env, id) })
+    return startSession(env, { id, name: c.name, is_admin: await join(env, id, c.name) })
   }
   if (path === 'login') {
     const keys = [ip, `ms:name:${c.name.toLowerCase()}`]
     if (await throttled(env, keys)) return fail(429, 'Too many tries. Wait a while and try again.')
     const row = NAME_RULE.test(c.name)
-      ? await env.DB.prepare('SELECT id, username, salt, hash FROM users WHERE username = ?').bind(c.name).first<{ id: number; username: string; salt: string; hash: string }>()
+      ? await env.ACCOUNTS.prepare('SELECT id, username, salt, hash FROM users WHERE username = ?').bind(c.name).first<{ id: number; username: string; salt: string; hash: string }>()
       : null
     // Hash even when the account does not exist, so both cases take as long.
     const hash = await pbkdf2(c.password, row ? unb64(row.salt) : new Uint8Array(16))
@@ -200,7 +216,7 @@ async function auth(path: string, request: Request, env: Env): Promise<Response>
     const member = await env.DB.prepare('SELECT is_admin FROM midsentence_members WHERE user_id = ?').bind(row.id).first<{ is_admin: number }>()
     if (member) return startSession(env, { id: row.id, name: row.username, is_admin: !!member.is_admin })
     // A valid account from the user's other sites joins MidSentence the first time it signs in here.
-    return startSession(env, { id: row.id, name: row.username, is_admin: await join(env, row.id) })
+    return startSession(env, { id: row.id, name: row.username, is_admin: await join(env, row.id, row.username) })
   }
   return fail(404, 'Not found')
 }
@@ -220,14 +236,15 @@ async function resumeChanged(env: Env, id: number, old: Profile, next: Profile):
   return next
 }
 
-async function saveProfile(env: Env, id: number, p: Profile): Promise<void> {
-  await env.DB.prepare(
+async function saveProfile(env: Env, id: number, p: Profile, attachments:D1PreparedStatement[]=[]): Promise<void> {
+  const write=env.DB.prepare(
     'INSERT INTO midsentence_profiles (user_id, resume, resume_name, job_description, job_description_name, context, generated_json) VALUES (?,?,?,?,?,?,?) ' +
       'ON CONFLICT(user_id) DO UPDATE SET resume = excluded.resume, resume_name = excluded.resume_name, job_description = excluded.job_description, ' +
       "job_description_name = excluded.job_description_name, context = excluded.context, generated_json = excluded.generated_json, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
   )
     .bind(id, p.resume, p.resume_name, p.job_description, p.job_description_name, p.context, p.generated_json)
-    .run()
+  if(attachments.length) await env.DB.batch([...attachments,write])
+  else await write.run()
 }
 
 // The interviewer's instructions for a live conversation: config/prompts/behavioral_default.md plus the spoken-style rule
@@ -374,7 +391,54 @@ function sectionsOf(generated: Generated): CourseData['sections'] {
 }
 const BOM = String.fromCharCode(65279)
 
+async function roundContext(env:Env,userId:number) {
+  const id=await activeApp(env,userId)
+  if(!id)return null
+  const app=await env.DB.prepare('SELECT title,company,job_description,context FROM midsentence_applications WHERE user_id=? AND id=?')
+    .bind(userId,id).first<{title:string;company:string;job_description:string;context:string}>()
+  if(!app)return null
+  const rounds=technicalOffers(app.context||"")
+  if(!rounds.length)return null
+  return {id,company:app.company,title:app.title,rounds,signature:await sha256(JSON.stringify([id,app.job_description,app.context])),description:app.job_description}
+}
+
+async function technicalInterview(request:Request,env:Env,user:User){
+  const body=await request.json<Record<string,unknown>>().catch(()=>null)
+  const job=await roundContext(env,user.id)
+  const offer=job?.rounds.find(r=>r.kind===body?.kind)
+  if(!body || !job || !offer || job.signature!==body.signature)return fail(409,'The active job or research has changed. Reopen Live Interviews.')
+  const kind=offer.kind
+  const review=body.review===true
+  const image=typeof body.image==='string'?body.image:''
+  if(image && (kind!=='design'||image.length>2400000||!image.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(image)))return fail(422,'Use the design whiteboard for the image.')
+  const selection=typeof body.model==='string'?body.model:''
+  if(selection && !selection.startsWith('pick:'))return fail(422,'Select an available interviewer model.')
+  const prompt=JSON.stringify({role:job.title,company:job.company,requirements:job.description.slice(0,8500),
+    format:offer.evidence,minutes:offer.minutes,brief:body.brief,phase:body.phase,remainingSeconds:body.remaining,
+    language:body.language,work:body.work,tests:body.tests,conversation:body.history})
+  if(prompt.length>78000)return fail(413,'The working file is too large. Shorten it and try again.')
+  const own=await companionCoach(env,asking(user),selection,review?120000:60000,!!selection).catch(()=>null)
+  if(!own && selection)return fail(409,'The selected writer is unavailable. Check Companion settings.')
+  const visionError='The whiteboard needs a vision writer. Enable a compatible OpenAI or Claude API model or Claude Code in Writers, or continue using your spoken explanation.'
+  if(!own && image)return fail(409,visionError)
+  try {
+    const runner=image && own ? {run:(name:string,input:Record<string,unknown>)=>own.run(name,{...input,image:{data:image,type:'image/jpeg'}})} : own ?? await freeModel(env)
+    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image),prompt,review?.2:.4,review?1700:260,interviewSchema(review))
+    await spend(env,neurons)
+    const writer=own?.by || 'Llama'
+    if(!review && typeof data.speech==='string' && data.speech.trim())
+      return json({speech:data.speech.trim().slice(0,700),advance:data.advance===true,writer,visual:!!image})
+    const {scores,notes,summary,next}=data
+    if(review && Array.isArray(scores) && Array.isArray(notes) && scores.length===5 && notes.length===5 &&
+       scores.every(n=>Number.isInteger(n)&&n>=0&&n<=4) && notes.every(n=>typeof n==='string'&&n.trim()) &&
+       typeof summary==='string' && typeof next==='string')
+      return json({scores,notes,summary,next,criteria:criteria[kind],writer,visual:!!image})
+    return fail(502,'The interviewer returned an incomplete response. Retry with your work still in place.')
+  }catch{return fail(502,image?visionError:'The interviewer could not respond. Check the writer and retry.')}
+}
+
 async function practice(path: string, request: Request, env: Env, user: User): Promise<Response> {
+  if(path==='technical' && request.method==='POST')return technicalInterview(request,env,user)
   if (path === 'course' && request.method === 'GET') {
     const profile = await loadProfile(env, user.id)
     const generated = JSON.parse(profile.generated_json) as Generated
@@ -394,7 +458,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     const progress = Object.fromEntries(
       rows.results.map((r) => [`${r.s}/${r.g}/${r.q}`, { attempts: r.n, best: Math.round(r.best * 100) / 100, passed: !!r.passed }]),
     )
-    return json({ course: data, progress, profile: publicProfile(profile), stale })
+    const technical=await roundContext(env,user.id)
+    return json({ course: data, progress, profile: publicProfile(profile), stale,technical:technical??undefined })
   }
   if (path === 'profile' && request.method === 'PUT') {
     const body = (await request.json().catch(() => null)) as { resume?: unknown; job_description?: unknown; context?: unknown } | null
@@ -414,6 +479,15 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     await saveProfile(env, user.id, kept)
     return json(publicProfile(kept))
   }
+  if (path === 'document/original' && request.method === 'GET') {
+    const params=new URL(request.url).searchParams
+    const key=params.get('digest')
+    if(key) return masterDownload(env.DB,user.id,key)
+    const profile=await loadProfile(env,user.id)
+    const matched=await masterFile(env.DB,user.id,await digest(profile.resume))
+    const source=matched ?? await env.DB.prepare('SELECT digest,name FROM midsentence_resume_files WHERE user_id=? AND seq=0 ORDER BY rowid DESC LIMIT 1').bind(user.id).first()
+    return json(source?{...source,matched:!!matched}:null,200,{'Cache-Control':'private, no-store'})
+  }
   if (path === 'document' && request.method === 'POST') {
     const form = await request.formData().catch(() => null)
     const kind = form?.get('kind')
@@ -422,11 +496,11 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     if (file.size > 4_000_000) return fail(422, 'That file is too large.')
     let text = ''
     if (/\.(txt|md|text)$/i.test(file.name)) text = await file.text()
+    else if (/\.doc$/i.test(file.name)) text=legacyWord(await file.arrayBuffer())
     else if (/\.pdf$/i.test(file.name) && (text = await pdfText(await file.arrayBuffer()))) {
       // Read with pdf.js (user, 2026-12-12): the converter below left tables empty, and a role description's focus
       // capabilities are a table. The text is every word on the pages, in reading order.
     } else if (/\.(pdf|docx)$/i.test(file.name)) {
-      // Only the extracted text is kept, not the file.
       const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }) }])
       text = ((read[0] as { data?: string } | undefined)?.data ?? '')
         .replace(/^# .*\n+/, '') // the converter puts the file name first as a heading,
@@ -444,7 +518,7 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     // Research notes (kind context) are kept as converted: they are long lists, and the tidying model is for resumes.
     const before = await loadProfile(env, user.id)
     const next = await resumeChanged(env, user.id, before, (kind === 'context' ? { ...before, context: text } : { ...before, [kind]: text, [`${kind}_name`]: file.name.slice(0, 120) }) as Profile)
-    await saveProfile(env, user.id, next)
+    await saveProfile(env, user.id, next,kind==='resume'?await masterStatements(env.DB,user.id,text,file):[])
     return json({ ...publicProfile(next), chars_read: extracted, chars_kept: text.length, layout_due: layoutDue })
   }
   // Claude Code on the device's companion lays out the uploaded text now saved for this kind (user, 2026-12-12). Its copy
@@ -475,7 +549,8 @@ async function practice(path: string, request: Request, env: Env, user: User): P
     if (String((now as Record<string, unknown>)[kind] ?? '') !== text) return said('not done: the text was changed meanwhile')
     const clean = made.text.slice(0, MAX_TEXT)
     const next = await resumeChanged(env, user.id, now, { ...now, [kind]: clean } as Profile)
-    await saveProfile(env, user.id, next)
+    const original=kind==='resume'?await masterFile(env.DB,user.id,await digest(text)):null
+    await saveProfile(env,user.id,next,original?[env.DB.prepare('UPDATE midsentence_resume_files SET layout_digest=? WHERE user_id=? AND digest=?').bind(await digest(clean),user.id,original.digest)]:[])
     return json({ ...publicProfile(next), formatted_by: 'companion', chars_kept: clean.length })
   }
   // Saved versions of a resume or job description: kept beside the one in use, so a person can switch between roles.
@@ -705,30 +780,42 @@ async function advise(request: Request, env: Env, user: User): Promise<Response>
  * the story, with a hash of the words it was written for. Claude Code on the companion first, else the free Llama.
  */
 async function storyAdvice(request: Request, env: Env, user: User, id: number): Promise<Response> {
-  const b = (await request.json().catch(() => null)) as { model?: unknown } | null
+  const b = (await request.json().catch(() => null)) as { model?: unknown; draft?: unknown } | null
   const story = await storyOf(env, user.id, id)
   if (!story) return fail(404, 'Unknown story')
+  const draft = typeof b?.draft === 'string' ? b.draft.trim() : story.story
+  if (!draft || draft.length > 6000) return fail(422,'Enter a story of up to 6000 characters.')
+  const preview = draft !== story.story
+  const input = { title: story.title, story: draft }
   const profile = await loadProfile(env, user.id)
   const model = typeof b?.model === 'string' ? b.model : ''
-  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  const own = await companionCoach(env, asking(user), model, 90000, model.startsWith('pick:')).catch(() => null)
   try {
     let made: Awaited<ReturnType<typeof coachStory>> | null = null
     let by = 'llama'
     let why = whyNot(model, own)
     if (own) {
       try {
-        made = await coachStory(own as never, story, profile)
+        made = await coachStory(own as never, input, profile)
         by = 'companion'
       } catch (e) {
         why = whyNot('', own, e)
         made = null
       }
     }
-    if (!made) made = await coachStory(await freeModel(env), story, profile)
+    if (!made && model.startsWith('pick:')) return fail(409, 'The selected story coach could not provide a complete telling. Try again or choose another model.')
+    if (!made) made = await coachStory(await freeModel(env), input, profile)
     await spend(env, made.neurons)
     const { neurons: _n, ...advice } = made
-    const words = await sha256(story.story)
+    const words = await sha256(draft)
     const body = { ...advice, for: words, at: new Date().toISOString(), written_by: by, ...(by === 'companion' && own?.by ? { writer: own.by } : {}), ...(by === 'llama' ? { fallback_reason: why } : {}) }
+    if (preview) {
+      // Keep the saved advice intact until this exact telling is saved.
+      const r = await env.DB.prepare("UPDATE midsentence_stories SET advice=json_set(advice,'$.pending',json(?)) WHERE user_id=? AND id=? AND story=? AND advice!=''")
+        .bind(JSON.stringify(body),user.id,id,story.story).run()
+      if (!r.meta.changes) return fail(409,'Reopen the story and try again.')
+      return json({ advice: body })
+    }
     return json({ stories: await keepStoryAdvice(env, user.id, id, body), advice: body })
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
@@ -782,7 +869,7 @@ async function followUp(request: Request, env: Env, user: User): Promise<Respons
       .bind(JSON.stringify(done), user.id, b.section, b.group, b.question, await activeApp(env, user.id))
       .run()
   }
-  return json({ judged: made.judged, next: made.next, total: FOLLOW_UPS, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : {}) })
+  return json({ judged: made.judged, next: made.next, total: FOLLOW_UPS, written_by: by, ...(by === 'llama' ? { fallback_reason: why } : { writer: own?.by ?? undefined }) })
 }
 
 /**
@@ -797,7 +884,7 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
   const key = adviceKey(await activeApp(env, user.id), `${b.section}/${b.group}/${b.question}`)
   const kept = await env.DB.prepare('SELECT body_json FROM midsentence_advice WHERE user_id = ? AND question_key = ?').bind(user.id, key).first<{ body_json: string }>()
   if (!kept) return fail(409, 'Write the advice first.')
-  const body = JSON.parse(kept.body_json) as { advice: string[]; ideal: string; followups?: { q: string; a: string; by: string; at: string }[] }
+  const body = JSON.parse(kept.body_json) as { advice: string[]; ideal: string; followups?: { q: string; a: string; by: string; writer?: string; at: string }[] }
   const profile = await loadProfile(env, user.id)
   const found = findQuestion(JSON.parse(profile.generated_json) as Generated, b.section, b.group, b.question)
   if (!found) return fail(404, 'Unknown question')
@@ -822,7 +909,7 @@ async function adviceAsk(request: Request, env: Env, user: User): Promise<Respon
     throw e
   }
   await spend(env, made.neurons)
-  const turn = { q: ask, a: made.answer, by, at: new Date().toISOString(), ...(by === 'llama' ? { why } : {}) }
+  const turn = { q: ask, a: made.answer, by, at: new Date().toISOString(), ...(by === 'llama' ? { why } : { writer: own?.by ?? undefined }) }
   body.followups = [...(body.followups ?? []), turn].slice(-30)
   await env.DB.prepare('UPDATE midsentence_advice SET body_json = ? WHERE user_id = ? AND question_key = ?').bind(JSON.stringify(body), user.id, key).run()
   return json(turn)
@@ -886,27 +973,34 @@ The review written at the end: ${i.review.slice(0, 4000) || '(none)'}`
     throw e
   }
   await spend(env, made.neurons)
-  return json({ q: ask, a: made.answer, by, ...(by === 'llama' ? { why } : {}) })
+  return json({ q: ask, a: made.answer, by, ...(by === 'llama' ? { why } : { writer: own?.by ?? undefined }) })
 }
 
 /**
  * /api/applications/<id>/file (user, 2026-12-15): POST a PDF, Word or text file as the job's research (`kind: context`,
  * the interview process, questions candidates report and advice, made by AI from Glassdoor, Reddit and the like) or its job
  * description. Its words become the job's text (and the profile's, while that job is practised for); the file itself is
- * kept, up to 1 MB, for download with GET ?kind=. Only the member's own jobs.
+ * kept in parts, up to 4 MB, for download with GET ?kind= (&inline=1 to show it in the page).
+ * The research reaches the member as a PDF (user, 2026-12-16): typed, Word or text research is made into one in the browser
+ * and sent with its words as `text`, used as fallback if extraction fails. Only the member's own jobs.
  */
-const JOB_FILE_MAX = 1_000_000
 async function jobFile(request: Request, env: Env, user: User, id: number): Promise<Response> {
   const app = await env.DB.prepare('SELECT id FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(id, user.id).first()
   if (!app) return fail(404, 'That job is no longer in your list.')
   if (request.method === 'GET') {
-    const kind = new URL(request.url).searchParams.get('kind') === 'job_description' ? 'job_description' : 'context'
-    const f = await env.DB.prepare('SELECT name, type, data_b64 FROM midsentence_job_files WHERE user_id = ? AND application_id = ? AND kind = ?').bind(user.id, id, kind).first<{ name: string; type: string; data_b64: string }>()
-    if (!f) return fail(404, 'No file was kept for this job.')
-    const bin = atob(f.data_b64)
+    const params = new URL(request.url).searchParams
+    const kind = params.get('kind')
+    const records = kind==='resume'||kind==='cover_letter'
+      ? await env.DB.prepare("SELECT name,'application/octet-stream' AS type,data_b64,seq FROM midsentence_application_uploads WHERE user_id=? AND application_id=? AND kind=? AND digest=? ORDER BY seq")
+        .bind(user.id,id,kind,params.get('digest') || '').all<{name:string;type:string;data_b64:string;seq:number}>()
+      : await fileParts(env.DB,user.id,id,kind==='job_description'?'job_description':'context')
+    if(kind==='resume' && !records.results.length) return masterDownload(env.DB,user.id,params.get('digest') || '')
+    const f = records.results[0]
+    if (!f || f.seq !== 0) return fail(404, 'No file was kept for this job.')
+    const bin = atob(records.results.map(part => part.data_b64).join(''))
     const bytes = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    return new Response(bytes, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.name.replace(/[^\w. -]/g, '_')}"`, 'Cache-Control': 'no-store' } })
+    return new Response(bytes, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `${new URL(request.url).searchParams.get('inline') ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\w. -]/g, '_')}"`, 'Cache-Control': 'no-store' } })
   }
   if (request.method !== 'POST') return fail(405, 'Method not allowed')
   const form = await request.formData().catch(() => null)
@@ -915,28 +1009,40 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
   if (!(file instanceof File)) return fail(422, 'Choose a file.')
   if (file.size > 4_000_000) return fail(422, 'That file is too large.')
   const bytes = await file.arrayBuffer()
-  let text = ''
-  if (/\.(txt|md|text)$/i.test(file.name)) text = new TextDecoder().decode(bytes)
-  else if (/\.pdf$/i.test(file.name) && (text = await pdfText(bytes))) {
-    // pdf.js read it (tables included)
-  } else if (/\.(pdf|docx)$/i.test(file.name)) {
+  const replacement=form?.get('kind')
+  if (replacement==='resume' || replacement==='cover_letter') {
+    if (!/\.(pdf|docx?|txt|md)$/i.test(file.name)) return fail(422,'Choose a PDF, DOC, DOCX, TXT or Markdown file.')
+    const raw = form?.get('text')
+    const text = (/\.pdf$/i.test(file.name) ? await pdfText(bytes.slice(0))
+      : /\.doc$/i.test(file.name) ? legacyWord(bytes) : /\.docx$/i.test(file.name) ? (typeof raw==='string'?raw:'') : new TextDecoder().decode(bytes)).trim()
+    if (!text || text.includes('\u0000')) return fail(422,'No readable text found. Choose a text-based document.')
+    if (text.length > 30000) return fail(422,'The document exceeds 30,000 characters. No changes were saved.')
+    const files=await uploadStatements(env.DB,user.id,id,replacement,text,file,bytes)
+    const saved = replacement==='resume' ? await uploadResume(env,user.id,id,text,files)
+      : await (await letterState(env,user.id,'application',id))?.save(text,'','Uploaded cover letter.','Uploaded',[],'',files)
+    return saved ? json({ok:true,chars:text.length,file_kept:true,text}) : fail(409,'Reopen the job and try again.')
+  }
+  const given = form?.get('text')
+  let text = typeof given === 'string' ? given : ''
+  if (/\.pdf$/i.test(file.name)) {
+    if (!new TextDecoder().decode(bytes.slice(0, 1024)).includes('%PDF-')) return fail(422, 'That file is not a PDF.')
+    text = (await pdfText(bytes.slice(0)).catch(() => '')) || text
+  }
+  if (text) {
+    // Prefer the parsed original. Generated files can also carry their source text.
+  } else if (/\.(txt|md|text)$/i.test(file.name)) text = new TextDecoder().decode(bytes)
+  else if (/\.(pdf|docx)$/i.test(file.name)) {
     const read = await env.AI.toMarkdown([{ name: file.name, blob: new Blob([bytes], { type: file.type || 'application/octet-stream' }) }])
     text = ((read[0] as { data?: string } | undefined)?.data ?? '').replace(/^# .*\n+/, '').replace(/^\s*## Metadata\b[\s\S]*?^## Contents[ \t]*\n/m, '').replace(/^### Page \d+[ \t]*\n/gm, '')
   } else return fail(422, 'Use a PDF, a Word .docx or a plain text file.')
-  text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, kind === 'context' ? 60000 : 20000)
+  text = plainLayout(text.replace(/^\uFEFF/, '')).trim().slice(0, 200000)
   if (!text) return fail(422, 'No text was found in that file.')
   const stamp = new Date().toISOString()
   const stmts = [env.DB.prepare(`UPDATE midsentence_applications SET ${kind} = ?, updated_at = ? WHERE id = ? AND user_id = ?`).bind(text, stamp, id, user.id)]
   if ((await activeApp(env, user.id)) === id) stmts.push(env.DB.prepare(`UPDATE midsentence_profiles SET ${kind} = ? WHERE user_id = ?`).bind(text, user.id))
-  if (bytes.byteLength <= JOB_FILE_MAX) {
-    let bin = ''
-    const u = new Uint8Array(bytes)
-    for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000))
-    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO midsentence_job_files (user_id, application_id, kind, name, type, data_b64, created_at) VALUES (?,?,?,?,?,?,?)')
-      .bind(user.id, id, kind, file.name.slice(0, 120), file.type || 'application/octet-stream', btoa(bin), stamp))
-  }
+  stmts.push(...storeFile(env.DB, user.id, id, kind, file, bytes, stamp))
   await env.DB.batch(stmts)
-  return json({ ok: true, chars: text.length, file_kept: bytes.byteLength <= JOB_FILE_MAX })
+  return json({ ok: true, chars: text.length, file_kept: true, ...(kind === 'context' ? { text } : {}) })
 }
 
 /**
@@ -944,47 +1050,178 @@ async function jobFile(request: Request, env: Env, user: User, id: number): Prom
  * kept with the role or the application) or another document (`kind: document`, `ask` says which; kept in the
  * application's documents) for one of the member's own jobs. Their writers in order, else the free Llama.
  */
-async function jobWrite(request: Request, env: Env, user: User, which: 'job' | 'application', id: number): Promise<Response> {
-  const b = (await request.json().catch(() => null)) as { kind?: unknown; ask?: unknown; model?: unknown } | null
-  const kind = b?.kind === 'document' ? 'document' : 'cover_letter'
-  const ask = typeof b?.ask === 'string' ? b.ask.trim().slice(0, 600) : ''
+function streamJobResponse(run:(report:(s:string)=>void)=>Promise<Response>) {
+  const encoder = new TextEncoder()
+  let cancelled=false
+  const body=new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send=(data:unknown)=>{if(!cancelled)controller.enqueue(encoder.encode(JSON.stringify(data)+'\n'))}
+      const heartbeat=setInterval(()=>send({}),15000)
+      try {
+        const result=await run(status=>send({status}))
+        send({result:await result.json(),ok:result.ok})
+      } catch { send({ok:false,result:{detail:'Request interrupted. Check history before retrying.'}}) }
+      finally {clearInterval(heartbeat); if(!cancelled)controller.close()}
+    },
+    cancel(){cancelled=true}
+  })
+  return new Response(body,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store, no-transform'}})
+}
+
+async function jobWrite(request: Request, env: Env, user: User, which: 'job' | 'application', id: number, report:(s:string)=>void=()=>{}): Promise<Response> {
+  const b = request.method === 'GET' ? null : await request.json().catch(() => null) as { kind?: unknown; ask?: unknown; model?: unknown; version?: unknown; restore?: unknown; judge?: unknown; askOnly?: unknown } | null
+  const ask = typeof b?.ask === 'string' ? b.ask.trim().slice(0, 2000) : ''
+  const kind = b?.kind === 'document' && !/\b(?:cover(?:ing)?[- ]?letter|letter of application|application letter)\b/i.test(ask) ? 'document' : 'cover_letter'
   if (kind === 'document' && !ask) return fail(422, 'Say which document to write.')
-  const row = which === 'job'
-    ? await env.DB.prepare('SELECT title, company, location, description FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(id, user.id).first<{ title: string; company: string; location: string; description: string }>()
-    : await env.DB.prepare("SELECT title, company, '' AS location, job_description AS description, context, documents_json FROM midsentence_applications WHERE id = ? AND user_id = ?").bind(id, user.id).first<{ title: string; company: string; location: string; description: string; context: string; documents_json: string }>()
+  const state = kind === 'cover_letter' ? await letterState(env,user.id,which,id) : null
+  if (kind === 'cover_letter' && !state) return fail(404, 'Job not found.')
+  if (request.method === 'GET') return json({entries:state?.entries})
+  if (!b) return fail(422,'Missing request.')
+  const conflict = () => fail(409,'The letter changed. Reopen this job and try again.')
+  const selected = state?.entries.find(e=>e.id===b.version && e.draft)
+  if (b.version !== undefined && !selected) return conflict()
+  if (b.restore === true) {
+    if (!selected || !state) return conflict()
+    if (!await state.save(selected.draft,'','Restored an earlier draft.','Restored',[],selected.review_json)) return conflict()
+    return json({text:selected.draft})
+  }
+  if (selected && !ask) return fail(422,'Enter a message.')
+  const revision = selected && state ? {
+    mode:b.askOnly===true ? 'ask' as const : 'edit' as const,
+    draft:selected.draft,
+    conversation:state.entries.filter(e=>e.ask).slice(-8).map(e=>'Applicant: '+e.ask+'\nWriter: '+e.reply).join('\n').slice(-6000)
+  } : undefined
+  const row = await writingJob(env, user.id, which, id)
   if (!row) return fail(404, 'That job is no longer in your list.')
-  // The research belongs to the job (user, 2026-12-15): an application's own, none for a role not applied for yet.
-  const profile = { resume: (await loadProfile(env, user.id)).resume, context: (row as { context?: string }).context ?? '' }
-  const projects = await projectsContext(env, user.id, 5000)
+  const profile = { resume: row.resume || (await loadProfile(env, user.id)).resume, context: row.context }
+  const projects = await projectsContext(env, user.id, 20000)
   const instructions = await coverInstructions(env, user.id)
   const model = typeof b?.model === 'string' ? b.model : ''
-  const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
-  let made: { text: string; neurons: number } | null = null
+  if (state) {
+    const judgeModel = typeof b.judge === 'string' && b.judge ? b.judge : model
+    const evidence = {evidence:''}
+    async function invoke<T extends {neurons:number}>(choice:string, role:string, run:(ai:never)=>Promise<T>) {
+      if (request.signal.aborted) throw new CoachError('Cancelled.')
+      const writer = await companionCoach(env,asking(user),choice,120000,choice.startsWith('pick:')).catch(()=>null)
+      let result:T|undefined
+      if (writer) result = await run(writer as never).catch(()=>undefined)
+      if (!result && choice.startsWith('pick:')) throw new CoachError('The selected '+role+' could not respond. Check the model and try again.')
+      const by = result ? writer?.by || 'companion' : 'llama'
+      result ??= await run(await freeModel(env))
+      await spend(env,result.neurons)
+      return {...result,by}
+    }
+    try {
+      const limits=await letterLimits(env,user.id)
+      const {best,rounds,answer,stopped} = await refineLetter(
+        prior => {
+          const edit = prior ? {draft:prior.text,conversation:revision?.conversation || ''} : revision
+          const requestText = prior ? 'Return a complete improved letter and briefly describe changes. Preserve the original request: '+ask+
+            '\nAddress the following critique without inventing evidence. '+prior.rejected.join(', ')+' '+prior.feedback : ask
+          return invoke(model,'writer',ai=>writeJobDocument(ai,kind,row,profile,projects,requestText,instructions,edit,evidence))
+        },
+        async draft=>{
+          const prompt = evidence.evidence + '\nApplicant preferences:\n'+instructions.slice(0,1500)+'\nRequest:\n'+ask+'\nDraft to assess:\n'+draft
+          const r=await invoke(judgeModel,'judge',ai=>chat(ai,judgeSystem,prompt,0.1,1200,judgeSchema))
+          return {...grade(r.data,draft),judge:r.by}
+        },report,limits)
+      if (answer) {
+        if (!await state.save('',ask,answer.reply || '',answer.by)) return conflict()
+        return json({text:state.previous,by:answer.by})
+      }
+      const items=rounds.map(({text,reply,by,...review})=>({
+        draft:review.rejected.length ? '' : text,writer:by,reply:reply || '',review:JSON.stringify({...review,...limits})
+      }))
+      const winner=best && items[best.round-1]
+      const summary=best ? 'Best score '+best.score+'% Â· '+rounds.length+' draft'+(rounds.length===1?'':'s')+
+        (best.score>=limits.target?' Â· target reached':' Â· below '+limits.target+'%') : 'All drafts were rejected. The previous letter is unchanged.'
+      const message=[summary,stopped].filter(Boolean).join(' ')
+      if (best && best.round===rounds.length) items.pop()
+      if (!await state.save(winner?.draft || '',ask,[winner?.reply,message].filter(Boolean).join('\n'),winner?.writer || 'Review',items,winner?.review)) return conflict()
+      if (!winner) return fail(409,message+' '+rounds.at(-1)?.feedback)
+      return json({text:winner.draft,by:winner.writer,summary:message})
+    } catch(e) {
+      return fail(409,e instanceof CoachError ? e.message : 'The review could not be completed. No draft was replaced.')
+    }
+  }
+  const own = await companionCoach(env, asking(user), model, 120000, model.startsWith('pick:')).catch(() => null)
+  let made: { text: string; neurons: number; reply?: string } | null = null
   let by = 'llama'
   let why = whyNot(model, own)
   try {
     if (own)
       try {
-        made = await writeJobDocument(own as never, kind, row, profile, projects, ask, instructions)
-        by = 'companion'
+        made = await writeJobDocument(own as never, kind, row, profile, projects, ask, instructions, revision)
+        by = own.by || 'companion'
       } catch (e) {
         why = whyNot('', own, e)
       }
-    if (!made) made = await writeJobDocument(await freeModel(env), kind, row, profile, projects, ask, instructions)
+    if (!made && model.startsWith('pick:')) return fail(409, 'The selected model could not write this document. Check your writer or choose another model.')
+    if (!made) made = await writeJobDocument(await freeModel(env), kind, row, profile, projects, ask, instructions, revision)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
     throw e
   }
   await spend(env, made.neurons)
   const stamp = new Date().toISOString()
-  if (kind === 'cover_letter' && which === 'job') await env.DB.prepare('UPDATE midsentence_jobs SET cover_letter = ?, cover_letter_at = ? WHERE id = ? AND user_id = ?').bind(made.text, stamp, id, user.id).run()
-  if (kind === 'cover_letter' && which === 'application') await env.DB.prepare('UPDATE midsentence_applications SET cover_letter = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(made.text, stamp, id, user.id).run()
   if (kind === 'document' && which === 'application') {
     const docs = (JSON.parse((row as { documents_json?: string }).documents_json || '[]') as { name: string; text: string }[]).slice(-19)
     docs.push({ name: ask.slice(0, 120), text: made.text })
     await env.DB.prepare('UPDATE midsentence_applications SET documents_json = ?, updated_at = ? WHERE id = ? AND user_id = ?').bind(JSON.stringify(docs), stamp, id, user.id).run()
   }
   return json({ text: made.text, by, ...(by === 'llama' ? { why } : {}) })
+}
+
+/**
+ * /api/tailor/<job|app>/<id>[/...] (user, 2026-12-16; tailor.ts): a resume tailored to one job from the master resume in
+ * Profile. Each writing step goes to the member's writers in order (2 minutes), else the free Llama.
+ */
+async function tailorRequest(request: Request, env: Env, user: User, kind: 'job' | 'app', id: number, sub: string): Promise<Response> {
+  const model = new URL(request.url).searchParams.get('model') ?? ''
+  // One writing job: the member's writers, then the free Llama; who wrote it, and why not a writer, go back to the page.
+  const withWriter = async <T extends { neurons: number }>(f: (ai: never) => Promise<T>): Promise<T & { by: string; why?: string }> => {
+    const own = await companionCoach(env, asking(user), model, 120000, model.startsWith('pick:')).catch(() => null)
+    let why = whyNot(model, own)
+    if (own)
+      try {
+        const made = await f(own as never)
+        return { ...made, by: own.by || 'Claude Code' }
+      } catch (e) {
+        why = whyNot('', own, e)
+      }
+    if (model.startsWith('pick:')) throw new CoachError('The selected model could not refine this resume. Check your writer or choose another model.')
+    const made = await f(await freeModel(env))
+    await spend(env, made.neurons)
+    return { ...made, by: 'llama', why }
+  }
+  const deps: TailorDeps = {
+    master: async () => {
+      const p = await loadProfile(env, user.id)
+      return { resume: p.resume ?? '', resume_name: p.resume_name ?? '' }
+    },
+    projects: () => projectsContext(env, user.id, 5000),
+    gaps: (master, job, projects) => withWriter((ai) => resumeGaps(ai, master, job, job.context, projects)),
+    write: async (master, job, projects, answers, revise) => {
+      if (kind !== 'app') return withWriter(ai => tailorResume(ai, master, job, job.context, projects, answers, revise))
+      const file = await masterFile(env.DB,user.id,await digest(master))
+      if (!file || !/\.docx$/i.test(file.name))
+        throw new CoachError('To preserve formatting, upload the master resume as a Word DOCX in Profile first.')
+      if (revise && !revise.layout && revise.current !== master)
+        throw new CoachError('Generate a custom resume from the Word master before revising this version.')
+      const bytes = await (await masterDownload(env.DB,user.id,file.digest)).arrayBuffer()
+      const template = resumeTemplate(bytes,file.digest,revise?.layout)
+      const result = await withWriter(ai => editWordResume(ai,master,job,projects,answers,template.input,revise?.request))
+      const output = template.apply(result.edits)
+      if (!revise && !output.changes.length) throw new CoachError('No changes were suggested. The master resume is unchanged.')
+      return {...result,...output}
+    },
+  }
+  try {
+    return await tailorRoute(kind, id, sub, request, env, user.id, deps)
+  } catch (e) {
+    if (e instanceof CoachError) return fail(409, e.message)
+    throw e
+  }
 }
 
 /**
@@ -1058,13 +1295,14 @@ async function assistPicture(request: Request, env: Env, user: User): Promise<Re
  * before the questions are written: the behavioural section is then grouped by them. Claude Code on the companion first,
  * else the free Llama.
  */
+const QUESTION_MODEL_ERROR='The selected question model could not respond. Check the connection or choose another model. No fallback was used.'
 async function capabilities(env: Env, user: User, model: string): Promise<Response> {
   const profile = await loadProfile(env, user.id)
   const generated = JSON.parse(profile.generated_json) as Generated
   const basis = await basisOf(profile)
   const had = generated._capabilities as { basis?: string; names?: string[] } | undefined
   if (had?.basis === basis) return json({ names: had.names ?? [], fresh: false })
-  const own = await companionCoach(env, asking(user), model, 90000).catch(() => null)
+  const own = await companionCoach(env, asking(user), model, 90000, model.startsWith("pick:")).catch(() => null)
   let found: Awaited<ReturnType<typeof findCapabilities>> | null = null
   let by = 'llama'
   try {
@@ -1073,9 +1311,11 @@ async function capabilities(env: Env, user: User, model: string): Promise<Respon
         found = await findCapabilities(own as never, profile)
         by = 'companion'
       } catch (e) {
+        if(model.startsWith('pick:')) return fail(409,QUESTION_MODEL_ERROR)
         console.log('capabilities: the companion did not answer, the free model looks:', e instanceof Error ? e.message.slice(0, 120) : 'error')
       }
     }
+    if (!found && model.startsWith('pick:')) return fail(409,QUESTION_MODEL_ERROR)
     if (!found) found = await findCapabilities(await freeModel(env), profile)
   } catch (e) {
     if (e instanceof CoachError) return fail(409, e.message)
@@ -1100,7 +1340,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
   let made: Awaited<ReturnType<typeof generateQuestions>>
   // Written by the companion's Claude Code when it is there (the administrator's own account), else by the free Llama;
   // and by the Llama too whenever the companion does not answer.
-  const own = await companionCoach(env, asking(user), model, 120000).catch(() => null)
+  const own = await companionCoach(env, asking(user), model, 120000, model.startsWith("pick:")).catch(() => null)
   let writtenBy = 'llama'
   let why = whyNot(model, own)
   try {
@@ -1109,6 +1349,7 @@ async function generate(where: string, env: Env, user: User, model = ''): Promis
       made = await generateQuestions(own as never, group, profile, avoid)
       writtenBy = 'companion'
     } catch (e) {
+      if(model.startsWith('pick:')) return fail(409,QUESTION_MODEL_ERROR)
       if (own) why = whyNot('', own, e)
       if (own) console.log('generate: the companion did not write the questions, the free model does', String((e as Error).message).slice(0, 120))
       made = await generateQuestions(await freeModel(env), group, profile, avoid)
@@ -1291,7 +1532,7 @@ async function attempt(request: Request, env: Env, user: User): Promise<Response
 // ---------------------------------------------------------------- writing every due group on the server
 // "Regenerate all questions" runs as a Workflow (user, 2026-12-12: moving tab or reloading must not stop it). The page only
 // starts it and reads its state from midsentence_regen; each group is a step, so one failing does not lose the others.
-type RegenState = { status: 'idle' | 'running' | 'done' | 'failed'; step: string; done: number; total: number; by: Record<string, number>; why: string; caps: string[]; error: string; updated: string; removed: { title: string; text: string; why: string }[]; pruned_by: string }
+type RegenState = { selection?:string; status: 'idle' | 'running' | 'done' | 'failed'; step: string; done: number; total: number; by: Record<string, number>; why: string; caps: string[]; error: string; updated: string; removed: { title: string; text: string; why: string }[]; pruned_by: string }
 const IDLE: RegenState = { status: 'idle', step: '', done: 0, total: 0, by: {}, why: '', caps: [], error: '', updated: '', removed: [], pruned_by: '' }
 
 async function regenState(env: Env, userId: number): Promise<RegenState> {
@@ -1322,7 +1563,7 @@ async function putRegen(env: Env, userId: number, state: Partial<RegenState>, in
 async function startRegen(env: Env, user: User, model: string): Promise<Response> {
   const now = await regenState(env, user.id)
   if (now.status === 'running') return json(now)
-  const state = await putRegen(env, user.id, { ...IDLE, status: 'running', step: 'Starting...' })
+  const state = await putRegen(env, user.id, { ...IDLE, selection:model.startsWith('pick:')?model:'', status: 'running', step: 'Starting...' })
   const instance = await env.REGEN.create({ params: { user, model } })
   await putRegen(env, user.id, {}, instance.id)
   return json(state)
@@ -1348,7 +1589,7 @@ async function prune(env: Env, user: User, model: string): Promise<{ removed: Re
     .flatMap((s) => s.groups.map((g) => ({ where: `${s.id}/${g.id}`, title: `${s.title}: ${g.title}`, questions: ((generated[`${s.id}/${g.id}`] as Question[] | undefined) ?? []).map((q) => ({ id: q.id, text: q.text })) })))
     .filter((g) => g.questions.length)
   if (!groups.length) return { removed: [], by: '' }
-  const own = await companionCoach(env, asking(user), model, 240000).catch(() => null)
+  const own = await companionCoach(env, asking(user), model, 240000, model.startsWith("pick:")).catch(() => null)
   let found: Awaited<ReturnType<typeof pruneQuestions>> | null = null
   let by = 'llama'
   if (own)
@@ -1356,9 +1597,11 @@ async function prune(env: Env, user: User, model: string): Promise<{ removed: Re
       found = await pruneQuestions(own as never, profile, groups)
       by = 'companion'
     } catch (e) {
+      if(model.startsWith('pick:')) throw new Error(QUESTION_MODEL_ERROR)
       console.log('prune: the companion did not answer, the free model looks:', e instanceof Error ? e.message.slice(0, 120) : 'error')
     }
   if (!found) {
+    if(model.startsWith('pick:')) throw new Error(QUESTION_MODEL_ERROR)
     if (!(await allowanceLeft(env))) return { removed: [], by: 'skipped' }
     found = await pruneQuestions(env.AI as never, profile, groups)
   }
@@ -1413,7 +1656,8 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
         if ('written_by' in made) {
           if (made.written_by) by[made.written_by] = (by[made.written_by] ?? 0) + 1
           if (made.fallback_reason) why = made.fallback_reason
-        } else why = why || made.failed
+        } else if(model.startsWith('pick:')) throw new Error(QUESTION_MODEL_ERROR)
+        else why = why || made.failed
         await putRegen(env, user.id, { done: i + 1, by, why })
       }
       // Then every customized question looked at together: near-duplicates and unlikely ones go (user, 2026-12-12).
@@ -1423,6 +1667,7 @@ export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: 
           return prune(env, user, model)
         })
         .catch(() => ({ removed: [] as RegenState['removed'], by: 'failed' }))
+      if(pruned.by==='failed' && model.startsWith('pick:')) throw new Error('Questions saved. The selected model could not finish removing duplicates.')
       await putRegen(env, user.id, { status: 'done', step: '', by, why, removed: pruned.removed, pruned_by: pruned.by })
     } catch (e) {
       await putRegen(env, user.id, { status: 'failed', error: e instanceof Error ? e.message.slice(0, 200) : 'The run failed.' })
@@ -1653,15 +1898,39 @@ export default {
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
-      if (path === '/api/assist/answer' && request.method === 'POST') return await assistReply(request, env, user)
-      if (path === '/api/assist/explain' && request.method === 'POST') return await assistPicture(request, env, user)
-      if (path === '/api/assist' || path.startsWith('/api/assist/')) return await assistRoute(path.slice(11), request, env, user.id)
+      if (path === '/api/assist' || path.startsWith('/api/assist/')) {
+        if (!canAssist(user)) return fail(403, 'Assist is unavailable for this account.')
+        if (path === '/api/assist/answer' && request.method === 'POST') return await assistReply(request, env, user)
+        if (path === '/api/assist/explain' && request.method === 'POST') return await assistPicture(request, env, user)
+        return await assistRoute(path.slice(11), request, env, user.id)
+      }
       // Job search (user, 2026-12-15; jobs.ts): the member's own companies, scanned roles and applications, never another's.
       {
+        const conversation=/^\/api\/applications\/(\d+)\/chat$/.exec(path)
+        if(conversation){
+          const run=(report:(s:string)=>void)=>applicationChat(env.DB,user.id,Number(conversation[1]),request,async(model,system,prompt)=>{
+            if(request.signal.aborted) throw new Error('Cancelled')
+            const explicit=model.startsWith('pick:')
+            const writer=await companionCoach(env,asking(user),model,120000,explicit)
+            if(explicit && !writer) throw new Error('Selected writer unavailable')
+            const result=await chat(writer ?? await freeModel(env),system,prompt,0.35,2600,{
+              type:'object',properties:{answer:{type:'string'}},required:['answer']
+            })
+            await spend(env,result.neurons)
+            if(typeof result.data.answer!=='string'||!result.data.answer.trim())throw new Error('No answer')
+            return {answer:result.data.answer.trim(),writer:writer?.by || 'Llama'}
+          },report)
+          return request.method==='POST' && request.headers.get('Accept')==='application/x-ndjson'
+            ? streamJobResponse(run) : await run(()=>{})
+        }
         const jw = /^\/api\/(jobs|applications)\/(\d+)\/write$/.exec(path)
-        if (jw && request.method === 'POST') return await jobWrite(request, env, user, jw[1] === 'jobs' ? 'job' : 'application', Number(jw[2]))
+        if (jw && request.method==='POST' && request.headers.get('Accept')==='application/x-ndjson')
+          return streamJobResponse(report=>jobWrite(request,env,user,jw[1]==='jobs'?'job':'application',Number(jw[2]),report))
+        if (jw && (request.method === 'POST' || request.method === 'GET')) return await jobWrite(request, env, user, jw[1] === 'jobs' ? 'job' : 'application', Number(jw[2]))
         const jf = /^\/api\/applications\/(\d+)\/file$/.exec(path)
         if (jf) return await jobFile(request, env, user, Number(jf[1]))
+        const tr = /^\/api\/tailor\/(job|app)\/(\d+)(\/[a-z]+)?$/.exec(path)
+        if (tr) return await tailorRequest(request, env, user, tr[1] as 'job' | 'app', Number(tr[2]), tr[3] ?? '')
       }
       if (path === '/api/jobs' || path.startsWith('/api/jobs/')) return await jobsRoute(path.slice(9), request, env, user.id)
       if (path === '/api/applications' || path.startsWith('/api/applications/')) return await applicationsRoute(path.slice(17), request, env, user.id, () => loadProfile(env, user.id))
@@ -1680,6 +1949,25 @@ export default {
         const sa = /^\/api\/profile\/stories\/(\d+)\/advice$/.exec(path)
         if (sa && request.method === 'POST') return await storyAdvice(request, env, user, Number(sa[1]))
       }
+      if (path === '/api/profile/contact') {
+        const key='contact:'+user.id
+        if(request.method==='GET'){
+          const row=await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key=?').bind(key).first<{value:string}>()
+          return json({contact:row?JSON.parse(row.value):null},200,{'Cache-Control':'private, no-store'})
+        }
+        if(request.method!=='PUT') return fail(405,'Method not allowed')
+        const body=await request.json<Record<string,unknown>>().catch(()=>null)
+        const fields=['First name','Last name','Email','Phone','LinkedIn','GitHub']
+        const contact:Record<string,string>={}
+        for(const k of fields){
+          const v=body?.[k]
+          if(typeof v!=='string'||v.length>500||/[\r\n]/.test(v)) return fail(422,'Check the '+k+' field.')
+          contact[k]=v.trim()
+        }
+        await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings(key,value) VALUES(?,?)').bind(key,JSON.stringify(contact)).run()
+        return json({contact},200,{'Cache-Control':'private, no-store'})
+      }
+      if (path === '/api/profile/backup') return await profileBackup(request, env, user.id)
       if (path === '/api/profile/stories' || path.startsWith('/api/profile/stories/')) return await storiesRoute(path.slice(20), request, env, user.id)
       if (path === '/api/interview/help' && request.method === 'POST') {
         // Hints for the question she has just asked. `prepare` returns the instructions for a model on the visitor's own computer.
