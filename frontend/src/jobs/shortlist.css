@@ -1,0 +1,5 @@
+/* Scoped utilities only. Keep the rest of MidSentence's existing controls and theme. */
+@import "tailwindcss/theme.css" layer(theme) prefix(ms);
+@import "tailwindcss/utilities.css" source(none) prefix(ms);
+@source "./JobsScreen.tsx";
+@source "./DocumentPreview.tsx";

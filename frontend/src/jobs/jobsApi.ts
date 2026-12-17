@@ -123,8 +123,16 @@ export const jobsApi = {
   returnToSearch: (id: number) => call<{ applications: Application[]; active: number; jobs: Job[] }>(`/api/applications/${id}/return`, 'POST', {}),
   undoApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}/undo`, 'POST', {}),
   removeApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}`, 'DELETE'),
-  upload: async (id: number, kind: 'context' | 'job_description' | 'resume' | 'cover_letter', file: File, text = '') => {
+  researchVersions: (id:number) => call<{versions:{id:number;created_at:string;question:string;reply:string}[]}>(`/api/applications/${id}/research-history`),
+  researchPreview: (id:number,version:number) => call<{body:string}>(`/api/applications/${id}/research-history?version=${version}`),
+  editResearch: (id:number,version:number,question:string,model:string) => call<{body:string;reply:string;stamp:string}>(`/api/applications/${id}/research-history`,'POST',{version,question,model}),
+  restoreResearch: (id:number,version:number,restore:number) => call(`/api/applications/${id}/research-history`,'POST',{version,restore}),
+  upload: async (id: number, kind: 'context' | 'job_description' | 'resume' | 'cover_letter', file: File, text = '', edit?:{question:string;reply:string;stamp:string}) => {
     const form = new FormData()
+    if(edit) {
+      form.append('researchEdit','1')
+      for(const [key,value] of Object.entries(edit)) form.append(key,value)
+    }
     form.append('kind', kind)
     form.append('file', file)
     if (text) form.append('text', text)

@@ -1,3 +1,5 @@
+import { ResearchHistory } from './ResearchHistory'
+import './shortlist.css'
 import { ApplicationChat } from './ApplicationChat'
 import { DescriptionCard } from './DocumentPreview'
 import { defaultLimits } from './letterLimits'
@@ -285,7 +287,7 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
               {[...new Set([settings.profile, ...(profiles ?? [])])].map((p) => <option key={p} value={`own:${p}`}>{p}</option>)}
             </optgroup>
             <optgroup disabled={!writer} label="Your signed-in Chrome profiles">
-              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`}>{p.name}{p.email ? ` (${p.email})` : ''} Ã‚Â· {p.dir}</option>)}
+              {mine.map((p) => <option key={p.dir} value={`chrome:${p.dir}`}>{p.name}{p.email ? ` (${p.email})` : ''} · {p.dir}</option>)}
               {!mine.length && <option disabled>{ready ? 'None found: restart your companion' : 'Connect your companion to list them'}</option>}
             </optgroup>
           </select>
@@ -445,7 +447,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const fitClass = (j: Job) => (j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo')
   const ring = (j: Job) => (
     <div className={`job-ring ${fitClass(j)}`} style={{ '--p': `${j.fit ?? 0}%` } as CSSProperties} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
-      <span>{j.fit ?? 'Ã¢â‚¬â€œ'}</span>
+      <span>{j.fit ?? '–'}</span>
     </div>
   )
   return (
@@ -458,7 +460,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
           </select>
         </div>
         <details className="job-filters" open={filtering}>
-          <summary>Filters{filtering ? ` Ã‚Â· ${shown.length} of ${jobs.length}` : ''}</summary>
+          <summary>Filters{filtering ? ` · ${shown.length} of ${jobs.length}` : ''}</summary>
           <div className="job-filter-grid">
             <label className="jobs-field small"><span>Work mode</span>
               <select value={f.mode} onChange={(e) => setFilter({ mode: e.target.value })}>
@@ -497,7 +499,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                 <span className="job-mono" aria-hidden="true">{(j.company.trim()[0] ?? '?').toUpperCase()}</span>
                 <span className="job-row-main">
                   <strong>{j.title}</strong>
-                  <span className="job-row-sub">{j.company}{j.location ? ` Ã‚Â· ${j.location}` : ''}</span>
+                  <span className="job-row-sub">{j.company}{j.location ? ` · ${j.location}` : ''}</span>
                   <span className="job-row-tags">
                     {j.direct ? <span className="job-tag">Direct</span> : null}
                     {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
@@ -575,6 +577,7 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
   const a = shown.find(a => a.id === selected) ?? shown[0]
   const openId = a?.id ?? null
   const [uploads,setUploads]=useState({resume:0,cover_letter:0})
+  const [extractTarget,setExtractTarget] = useState<HTMLSpanElement | null>(null)
   const [area,setArea] = useState('Job Description')
   const [full, setFull] = useState<ApplicationFull | null>(null)
   const [ask, setAsk] = useState('')
@@ -601,8 +604,8 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
     setFull(prev=>prev?.id===id ? data : prev)
   }
   return (
-    <div className="jobs-split saved-split" data-open={selected === openId && openId !== null ? '1' : '0'}>
-      <section className="jobs-listcol panel" aria-label="Shortlisted jobs">
+    <div className="shortlist-grid ms:grid ms:flex-1 ms:min-h-0 ms:min-w-0 ms:grid-rows-[minmax(0,1fr)] ms:grid-cols-[minmax(0,1fr)] ms:min-[901px]:grid-cols-[clamp(18rem,27vw,32rem)_minmax(0,1fr)] ms:gap-3" data-open={selected === openId && openId !== null ? '1' : '0'}>
+      <section className="jobs-listcol panel ms:min-h-0 ms:overflow-auto" aria-label="Shortlisted jobs">
         <div className="controls match-status">
           {['All','Not applied','Applied'].map(label =>
             <button key={label} className="chip" aria-pressed={filter === label} onClick={() => {
@@ -623,11 +626,11 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
           </li>)}
         </ul>
       </section>
-      <section key={openId} className="jobs-detail panel">
+      <section key={openId} aria-label="Selected job" className="panel ms:min-w-0 ms:min-h-0 ms:overflow-auto ms:overscroll-contain ms:[overflow-wrap:anywhere]">
         <button className="link-button jobs-back" onClick={() => setSelected(null)}>Back to shortlist</button>
         {!a && <p className="muted">No role selected.</p>}
         {a && (
-        <article key={a.id} className="saved-role">
+        <article key={a.id} className="saved-role ms:w-full ms:min-w-0">
           <div className="job-main">
             <h3>{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">{a.title}</a> : a.title}</h3>
             <div className="job-meta">
@@ -638,6 +641,8 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
               {a.context_chars ? <span className="job-tag">Research added</span> : <span className="job-tag warn">No research yet</span>}
             </div>
           <div className="job-side">
+            <span ref={setExtractTarget} className="ms:contents" />
+            {full?.id !== a.id && <button disabled>Loading job details...</button>}
             {!a.applied_at ? <button disabled={busy} onClick={() => void run(async () => { setApps((await jobsApi.setApplication(a.id, { markApplied: true })).applications) })}>I've applied</button> : <select value={a.status} onChange={(e) => void run(async () => setApps((await jobsApi.setApplication(a.id, { status: e.target.value })).applications))} aria-label="Where it is">
               {APP_STATUS.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
             </select>}
@@ -650,13 +655,13 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
             })}>Move back to Job Search</button>}
           </div>
             {full?.id === a.id && (
-              <div className="job-more">
+              <div className="job-more ms:min-w-0 ms:[&>*]:min-w-0">
                 <nav className="job-sections" aria-label="Job details">
                   {['Job Description','Resume','Cover Letter','Research','Chat','Auto Fill Application'].map(section =>
                     <button key={section} aria-pressed={area === section} onClick={()=>setArea(section)}>{section}</button>)}
                 </nav>
                 <div hidden={area !== 'Job Description'}>
-                <DescriptionCard key={full.job_description+full.jd_file} job={full} save={text=>void run(async()=>{
+                <DescriptionCard target={extractTarget} showDescription={()=>setArea('Job Description')} key={full.job_description+full.jd_file} job={full} save={text=>void run(async()=>{
                   setApps((await jobsApi.setApplication(a.id,{job_description:text})).applications)
                   await reload(a.id)
                 })}/>
@@ -748,10 +753,10 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
   const refresh = async () => (setApps((await jobsApi.applications()).applications), await reload())
   const tooBig = 'The original file could not be saved. Please keep your copy.'
   // The research as a PDF made from its words, kept with the job; the words go with it for the AI
-  const asPdf = async (text: string) => {
+  const asPdf = async (text: string,edit?:{question:string;reply:string;stamp:string}) => {
     const blob = await researchPdf(text, `${a.company}: ${a.title}`)
     const name = `Interview research - ${a.company} - ${a.title}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ')
-    const r = await jobsApi.upload(a.id, 'context', new File([blob], name, { type: 'application/pdf' }), text)
+    const r = await jobsApi.upload(a.id, 'context', new File([blob], name, { type: 'application/pdf' }), text,edit)
     if (!r.file_kept) setNote(tooBig)
   }
   const upload = (kind: 'context' | 'job_description', f: File | undefined) => f && void run(async () => {
@@ -762,13 +767,8 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
     await refresh()
   })
   // Research kept before as words only (typed, or from a Word file) is made into its PDF once
-  const made = useRef(false)
-  useEffect(() => {
-    if (made.current || busy || isPdf || !full.context.trim()) return
-    made.current = true
-    void run(async () => (await asPdf(full.context), await refresh()))
-  }, [isPdf, full.context, busy])
   return (
+    <ResearchHistory job={full} busy={busy || searching} run={run} model={research.model} save={asPdf} refresh={refresh}>
     <div className="job-research">
       <div className="controls">
         {research.picker(searching)}
@@ -791,7 +791,7 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
       {note && <p className="muted small-text" role="status">{note}</p>}
       {isPdf ? (
         <iframe className="research-pdf" title={`Interview research for ${a.title} at ${a.company}`} src={`${jobsApi.fileUrl(a.id, 'context', true)}&v=${encodeURIComponent(full.updated_at)}`} />
-      ) : !full.context.trim() && <p className="muted">No research yet. Make it with the request below and upload the PDF, or type it in.</p>}
+      ) : full.context.trim() ? <pre>{full.context}</pre> : <p className="muted">No research yet. Make it with the request below and upload the PDF, or type it in.</p>}
       <details>
         <summary>How to make the research PDF</summary>
         <p className="muted">Paste this into a web-enabled assistant with your browser signed in to Glassdoor and Reddit, then upload the PDF it saves.</p>
@@ -805,6 +805,7 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
         <button onClick={() => { const t = typed.current?.value.trim() ?? ''; if (t) void run(async () => { setNote(null); await asPdf(t); if (typed.current) typed.current.value = ''; await refresh() }) }} disabled={busy}>Make the PDF</button>
       </details>
     </div>
+    </ResearchHistory>
   )
 }
 

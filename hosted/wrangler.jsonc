@@ -30,7 +30,7 @@
   ],
   // Set-up files for a rented machine, bundled so the machine can fetch them with its per-rental key.
   "rules": [
-    { "type": "Text", "globs": ["**/*.sh", "**/*.py", "**/*.ps1"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.sh", "**/*.py", "**/*.ps1", "**/interview-research.txt"], "fallthrough": true },
     { "type": "Data", "globs": ["**/*.wav", "**/*.png"], "fallthrough": true }
   ],
   // Ready-made environments and model files for rented machines, fetched through /api/machine/pack/<name> with the rental's key.

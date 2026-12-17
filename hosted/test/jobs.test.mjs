@@ -32,6 +32,7 @@ function fakeD1() {
   db.exec(readFileSync(new URL('../migrations/resume_files.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/application_uploads.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/application_chat.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/research_versions.sql', import.meta.url), 'utf8'))
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } } },
@@ -708,7 +709,7 @@ import { legacyWord } from '../src/legacyWord.ts'
 test('legacy Word text reads compressed and Unicode pieces and refuses encrypted files',()=>{
   for(const ansi of [true,false]) {
     const word=Buffer.alloc(1024), table=Buffer.alloc(21)
-    const text=ansi?'Engineering':'RÃ©sumÃ©'
+    const text=ansi?'Engineering':'RÃƒÂ©sumÃƒÂ©'
     word.writeUInt16LE(0xa5ec,0)
     word.writeUInt32LE(text.length,76)
     word.writeUInt32LE(21,422)
@@ -799,4 +800,32 @@ test('Word tailoring preserves run properties, tables, headers and media across 
 test('posting metadata selects a JobPosting and rejects local or insecure links', () => {
   assert.equal(structuredDescription({'@graph':[{description:'other'},{'@type':'JobPosting',description:'Job details'}]}),'Job details')
   for (const url of ['https://127.0.0.1','https://[::1]','http://example.com','https://localhost','https://user@example.com']) assert.throws(()=>postingUrl(url))
+})
+
+import {snapshot, researchHistory, applyResearchEdits} from '../src/researchHistory.ts'
+test('research edits and restores keep original bytes, versions and member isolation',async()=>{
+  const e=env(), db=e.DB
+  const {id}=await call(applicationsRoute,'',req('POST',{shortlist:true,company:'Example',title:'Engineer',context:'First text'}),e,1,profile)
+  const writer=async()=>({reply:'Updated',edits:[{before:'First',after:'New'}]})
+  const history=(body,user=1)=>researchHistory(e,user,id,body?req('POST',body):req('GET'),writer)
+  await db.prepare("INSERT INTO midsentence_job_files(user_id,application_id,kind,name,type,data_b64,created_at) VALUES(1,?,'context','A.pdf','application/pdf','YWJj','date')").bind(id).run()
+  await db.prepare("INSERT INTO midsentence_job_file_parts VALUES(1,?,'context',1,'ZGVm')").bind(id).run()
+  const edit=await (await history({question:'Revise',version:0})).json()
+  assert.equal(edit.body,'New text')
+  assert.throws(()=>applyResearchEdits('abc abc',[{before:'abc',after:'def'}]))
+  await db.batch([...snapshot(db,1,id,'','Original',true),
+    db.prepare('UPDATE midsentence_applications SET context=? WHERE id=?').bind(edit.body,id),
+    db.prepare("DELETE FROM midsentence_job_file_parts WHERE application_id=?").bind(id),
+    db.prepare("UPDATE midsentence_job_files SET data_b64='dGVz' WHERE application_id=?").bind(id),
+    ...snapshot(db,1,id,'Revise',edit.reply)])
+  const {versions}=await (await history()).json()
+  assert.equal(versions.length,2)
+  assert.equal(versions[1].question,'Revise')
+  const restore={version:versions[1].id,restore:versions[0].id}
+  assert.equal((await history(restore,2)).status,404)
+  assert.equal((await history(restore)).status,200)
+  assert.equal((await history(restore)).status,409)
+  assert.equal((await (await history()).json()).versions.length,3)
+  assert.equal((await db.prepare('SELECT context FROM midsentence_applications WHERE id=?').bind(id).first()).context,'First text')
+  assert.equal((await db.prepare('SELECT data_b64 FROM midsentence_job_files WHERE application_id=?').bind(id).first()).data_b64,'YWJjZGVm')
 })

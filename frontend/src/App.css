@@ -4404,15 +4404,37 @@ a.employer-link:hover { text-decoration:underline }
 .regen-options .regen-wrap {min-width:0;max-width:100%}
 @media(max-width:56.24em){.regen-options .regen-wrap,.regen-options .job-model {width:100%}.regen-options .job-model select {flex:1}}
 
-.saved-split .job-row { grid-template-columns: 2.4rem minmax(0, 1fr); }
+.shortlist-grid .job-row { grid-template-columns: 2.4rem minmax(0, 1fr); }
 .saved-role .job-side { flex-direction: row; flex-wrap: wrap; margin: .75rem 0; }
 .saved-role .job-main { min-width: 0; }
 .saved-role .job-sections { position: sticky; top: 0; background: var(--surface); z-index: 1; }
-.shell:has(.saved-split) { max-width: none; padding-inline: var(--space-3); padding-bottom: var(--space-3); }
+.shell:has(.shortlist-grid) { max-width: none; padding-inline: var(--space-3); padding-bottom: var(--space-3); }
 .jobs-page[data-mode="saved"] { flex: 1 1 0; min-width: 0; }
-.jobs-split.saved-split { flex: 1 1 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
-.jobs-split.saved-split > .panel { max-height: none; min-height: 0; overflow-y: auto; position: static; }
-.saved-split .job-rows { flex: 1 1 0; min-height: 0; max-height: none; }
-@media (min-width: 901px) {
-  .jobs-split.saved-split { grid-template-columns: clamp(20rem, 28vw, 34rem) minmax(0, 1fr); }
+.shortlist-grid .job-rows { flex: 1 1 0; min-height: 0; max-height: none; }
+.shortlist-grid .job-side > button, .shortlist-grid .job-sections button { white-space: normal; height: auto; max-width: 100%; }
+.shortlist-grid :is(.letter-layout, .letter-history, .letter-center, .letter-tools, .tailor-panel, .controls, .jobs-field, select, input, textarea) { min-width: 0; max-width: 100%; }
+@media (max-width: 900px) {
+  .shortlist-grid[data-open='1'] .jobs-listcol, .shortlist-grid[data-open='0'] [aria-label='Selected job'] { display: none; }
+  .shortlist-grid .jobs-back { display: inline-block; margin-bottom: .6rem; }
+}
+.shortlist-grid > .panel { position: relative; background: var(--solid); }
+.shortlist-grid > .panel::before { content: none; }
+/* Keep chat beside the document, with the version picker above the preview. */
+.shortlist-grid .letter-layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "history" "tools" "preview";
+}
+.shortlist-grid .letter-history { grid-area: history; }
+.shortlist-grid .letter-center { grid-area: preview; }
+.shortlist-grid .letter-tools { grid-area: tools; }
+.shortlist-grid .letter-chat { min-width: 0; }
+.shortlist-grid .letter-chat strong { overflow-wrap: anywhere; }
+.shortlist-grid .letter-history select { max-width: 100%; }
+@container (min-width: 40rem) {
+  .shortlist-grid .letter-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 31cqw, 23rem);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "history tools" "preview tools";
+  }
+  .shortlist-grid .letter-tools { position:sticky; top:5rem; }
 }

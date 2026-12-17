@@ -141,15 +141,15 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
         <button className="ghost" onClick={onClose} aria-label="Close">Close</button>
       </header>}
       {error && <p className="error" role="alert">{error}</p>}
-      {busy && <p className="tailor-busy" role="status"><span className="spinner" aria-hidden="true" /> {busy}Ã¢â‚¬Â¦ {seconds} s</p>}
-      {!st && !error && <p className="muted">Loading resumeÃ¢â‚¬Â¦</p>}
+      {busy && <p className="tailor-busy" role="status"><span className="spinner" aria-hidden="true" /> {busy}… {seconds} s</p>}
+      {!st && !error && <p className="muted">Loading resume…</p>}
       {st && <div className="letter-workspace">
         <section className="job-letter letter-layout" aria-label="Resume editor">
           <aside className="letter-history">
-            <strong>Generation history</strong>
+            <strong>Version history</strong>
             <select aria-label="Resume version" disabled={!cur || !!busy} value={index} onChange={e=>{setSelected(Number(e.target.value));setView('resume')}}>
               {!cur && <option value={-1}>{initial && initial!==st.master?'Saved resume':'Master resume (preview)'}</option>}
-              {versions.map((v,i)=><option key={i} value={i}>Version {i+1}{i===versions.length-1?' Ã‚Â· current':''} Ã‚Â· {new Date(v.at).toLocaleString()}</option>).reverse()}
+              {versions.map((v,i)=><option key={i} value={i}>Version {i+1}{i===versions.length-1?' · current':''} · {new Date(v.at).toLocaleString()}</option>).reverse()}
             </select>
             {cur && <small>{cur.note}</small>}
             {by && <small className="muted">{by==='you'?'Saved by you':by}</small>}
@@ -162,12 +162,12 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
             {!current && <small>Uses the Word (.docx) master in Profile to keep its formatting.</small>}
             {st.master_changed && <small>Your master resume changed since the last revision.</small>}
             {t?.summary && <small>{t.summary}</small>}
-            {current && <button className="danger" disabled={!!busy} onClick={()=>window.confirm('Remove this jobÃ¢â‚¬â„¢s resume history and restore the master resume?') && void run('Removing',()=>jobsApi.tailor.remove(kind,id)).then(ok=>{if(ok)onClose?.()})}>Reset to master</button>}
+            {current && <button className="danger" disabled={!!busy} onClick={()=>window.confirm('Remove this job’s resume history and restore the master resume?') && void run('Removing',()=>jobsApi.tailor.remove(kind,id)).then(ok=>{if(ok)onClose?.()})}>Reset to master</button>}
           </aside>
           <article className="letter-center">
             <strong>{older?'Resume preview':current?'Current resume':initial && initial!==st.master?'Saved resume':'Master resume (preview)'}</strong>
             {t && t.questions.length>0 && <details key={t.questions.length} open={!current}>
-              <summary>Job fit questions Ã‚Â· {t.questions.length-open.length} of {t.questions.length} answered</summary>
+              <summary>Job fit questions · {t.questions.length-open.length} of {t.questions.length} answered</summary>
               <div className="tailor-questions">
                 <h3>{cur ? 'Worth adding, if true' : 'Before writing: what the job asks for'} <span className="muted">{t.questions.length - open.length} of {t.questions.length} answered</span></h3>
                 <p className="muted small-text">Say where you did it and what came of it. "I haven't" keeps it out. Leave one blank to skip it.</p>
@@ -205,7 +205,7 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
               {!current && <p className="muted">No custom resume generated yet. The preview shows the saved starting copy.</p>}
               {visible && <ResumeDocument text={shown} file={previewFile} url={previewUrl}/>}
               {formatted && previewUrl && <a className="button" href={previewUrl} download>Download custom resume</a>}
-              {!formatted && (!original || older || shown!==initial) && <button disabled={saving} onClick={()=>void download()}>{saving?'Preparing WordÃ¢â‚¬Â¦':'Download Word'}</button>}
+              {!formatted && (!original || older || shown!==initial) && <button disabled={saving} onClick={()=>void download()}>{saving?'Preparing Word…':'Download Word'}</button>}
             </>}
             {!shown && <p>Upload a resume or add a master resume in Profile.</p>}
             {cur && <>
@@ -229,19 +229,19 @@ export function TailorDialog({ kind, id, title, company, onClose, initial, onCha
             </>}
           </article>
           <aside className="letter-tools">
-            {current && <div className="letter-chat">
-              <strong>Chat</strong>
+            <div className="letter-chat">
+              <strong>Resume chat</strong>
               <div className="letter-thread" ref={log} role="log">
                 {t?.chat.map((turn,i)=><div key={i}><p><strong>You</strong>{turn.q}</p><p><strong>{turn.by}</strong>{turn.a}</p></div>)}
               </div>
               {older && <small>Restore this version before editing it.</small>}
               <form onSubmit={e=>{e.preventDefault();void send(ask)}}>
                 <label className="jobs-field">Ask a question or request an edit
-                  <textarea rows={3} value={ask} onChange={e=>setAsk(e.target.value)} placeholder="Lead with my embedded software workÃ¢â‚¬Â¦" aria-label="What to change" disabled={!!busy || !!older} maxLength={2000}/>
+                  <textarea rows={3} value={ask} onChange={e=>setAsk(e.target.value)} placeholder="Lead with my embedded software work…" aria-label="What to change" disabled={!!busy || !!older} maxLength={2000}/>
                 </label>
                 <button className="primary" disabled={!!busy || !!older || !shown || !ask.trim()}>Apply changes</button>
               </form>
-            </div>}
+            </div>
             <div className="letter-settings"><strong>Model settings</strong>{resumeModel.picker(!!busy)}</div>
           </aside>
         </section>

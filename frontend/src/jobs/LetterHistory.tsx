@@ -54,8 +54,8 @@ export function LetterHistory({where,job,generate,progress,changed,busy}:Props) 
   }
   return <div className="letter-workspace">
     <section className="job-letter letter-layout" aria-label="Cover letter editor">
-      <aside className="letter-history" aria-label="Generation history">
-        <strong>Generation history</strong>
+      <aside className="letter-history" aria-label="Version history">
+        <strong>Version history</strong>
         <select aria-label="Cover letter version" value={selected?.id ?? ''} disabled={locked || !latest} onChange={e=>setVersion(Number(e.target.value))}>
           {!latest && <option value="">No drafts yet</option>}
           {drafts.map((e,i)=><option key={e.id} value={e.id}>Version {i+1}{e===latest?' · current':''} {score(e) && ' · '+score(e)?.score+'%'} {e.created_at && ' · '+new Date(e.created_at).toLocaleString()}</option>).reverse()}
@@ -87,7 +87,7 @@ export function LetterHistory({where,job,generate,progress,changed,busy}:Props) 
       </article>
       <aside className="letter-tools" aria-label="Chat and model settings">
         <div className="letter-chat">
-          <strong>Chat</strong>
+          <strong>Cover letter chat</strong>
       <div className="letter-thread" role="log" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>
         {entries.map(e=>e.ask || e.reply || score(e)?.rejected.length ? <div key={e.id}>
           {!!score(e)?.rejected.length && <p>Draft {score(e)?.round} · {score(e)?.score}% {score(e)?.rejected.length?'· Rejected':''} · {score(e)?.feedback}</p>}

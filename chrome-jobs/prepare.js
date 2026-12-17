@@ -1,0 +1,25 @@
+// Leave the browser's default link action intact when autofill isn't installed.
+document.addEventListener('ms-fill-probe', event => {
+  try {
+    if (chrome.runtime.id && chrome.runtime.getManifest().permissions.includes('activeTab')) event.preventDefault()
+  } catch { /* invalidated by an extension reload */ }
+})
+document.addEventListener('ms-prepare', async event => {
+  const packet = JSON.parse(event.detail)
+  const ok = await chrome.runtime.sendMessage({ prepare: packet }).catch(() => false)
+  document.dispatchEvent(new CustomEvent(packet.id, { detail: ok }))
+})
+
+document.addEventListener('ms-read-posting', async event => {
+  if (!navigator.userActivation.isActive || window !== window.top) return
+  const {id,url} = JSON.parse(event.detail)
+  if (!/^ms-posting-[a-f0-9-]{36}$/.test(id)) return
+  try {
+    if (!chrome.runtime.id) return
+    event.preventDefault()
+    const result = await chrome.runtime.sendMessage({posting:url})
+    document.dispatchEvent(new CustomEvent(id,{detail:result?.description || ''}))
+  } catch {
+    document.dispatchEvent(new CustomEvent(id,{detail:''}))
+  }
+})
