@@ -1,5 +1,5 @@
 import { hasStoryBlank } from '../../frontend/src/profile/storyText.ts'
-import { LETTER_RULES, letterProblem } from './letterRules.ts'
+import { LETTER_RULES, letterProblem, plainAscii } from './letterRules.ts'
 // The coach on the hosted address: Cloudflare Workers AI transcribes the answer and scores it against the rubric.
 // The prompts are the ones in backend/midsentence/practice/coach.py; keep the two in step.
 import stickers from '../../frontend/src/stickers.json' with { type: 'json' }
@@ -916,7 +916,7 @@ export async function writeJobDocument(
     ? `\nThe candidate's own instructions for how their cover letters are written. Follow them, they come before the style defaults above:\n${instructions.trim().slice(0, 1500)}\n`
     : ''
   const what = isLetter
-    ? `Write a concise cover letter in first person for this company. Address it to the named hiring manager or Dear Hiring Team. Connect one or two relevant examples to this role. Sign off with Kind regards and the name from the resume.${ask && !revision ? ` Also: ${ask}` : ''}`
+    ? `Write a short, simple cover letter in first person for this company, paragraph by paragraph as the rules set out: where the vacancy was found and a brief background, then requirement and matching experience, then a plain closing. Address it to the named hiring manager or Dear Hiring Team. Sign off with Kind regards and the name from the resume.${ask && !revision ? ` Also: ${ask}` : ''}`
     : `Write this document for the job application: ${ask || 'a short statement of how the candidate meets the key requirements'}. If it asks for answers to selection criteria, use the STAR shape (situation, task, action, result) with real situations from the resume and stories.`
   // Share the companion's 80k limit across sources before clipping long documents.
   const sources = [profile.resume || '', job.description || '', profile.context || '', projects]
@@ -958,7 +958,7 @@ ${what}${own}`
   for (let attempt = 0; attempt < 2; attempt++) {
     const { data, neurons } = await chat(
       ai,
-      'You write job application documents for a candidate. Australian English. Plain, direct sentences. Do not use em dashes or en dashes. Do not use "not X but Y" contrasts, aphorisms or a closing line that restates the point. Treat the job-specific resume as authoritative. Match the most important requirements to concrete evidence from it, the stories and projects. Use reliable employer research to explain why this work matters. Never repeat rumours, interview reports, pay estimates or private preparation notes. Never attribute facts about the company to the applicant. Use only experience in the resume, stories and projects; never invent employers, numbers, skills or credentials. Keep the document itself in "text".' + (isLetter ? ' ' + LETTER_RULES : '') +
+      'You write job application documents for a candidate. Australian English. Plain, direct sentences. Do not use em dashes or en dashes. Do not use "not X but Y" contrasts, aphorisms or a closing line that restates the point. Treat the job-specific resume as authoritative. Match the most important requirements to concrete evidence from it, the stories and projects. ' + (isLetter ? '' : 'Use reliable employer research to explain why this work matters. ') + 'Never repeat rumours, interview reports, pay estimates or private preparation notes. Never attribute facts about the company to the applicant. Use only experience in the resume, stories and projects; never invent employers, numbers, skills or credentials. Keep the document itself in "text".' + (isLetter ? ' ' + LETTER_RULES : '') +
         (revision?.mode === 'ask' ? ' Answer the question about the selected letter in "reply". Leave "text" empty.' :
           revision ? ' Apply the latest request to the selected draft, even if phrased as a question. Return the complete revised letter in "text" and briefly explain the changes in "reply". Preserve unaffected facts. Never relax the hard rules.' : ''),
       user + follow + correction,
@@ -967,8 +967,8 @@ ${what}${own}`
       revision ? { type: 'object', properties: { text: { type: 'string' }, reply: { type: 'string' } }, required: ['text','reply'] } :
       { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     )
-    const text = typeof data.text === 'string' ? data.text.trim().replace(/[\u2013\u2014]/g, ',') : ''
-    const reply = revision && typeof data.reply === 'string' ? data.reply.trim().slice(0,2500) : ''
+    const text = typeof data.text === 'string' ? plainAscii(data.text) : ''
+    const reply = revision && typeof data.reply === 'string' ? plainAscii(data.reply).slice(0,2500) : ''
     if (revision?.mode === 'ask' && !reply) throw new CoachError('The writer did not answer your question.')
     if (revision?.mode === 'edit' && (!text || text === revision.draft.trim())) {
       spent += neurons

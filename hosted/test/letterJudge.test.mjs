@@ -42,10 +42,10 @@ test('discussion skips judgement and later model failure preserves a scored draf
 })
 
 import { judgeSystem } from '../src/letterJudge.ts'
-import { LETTER_RULES } from '../src/letterRules.ts'
+import { LETTER_RULES, plainAscii } from '../src/letterRules.ts'
 test('cover letter stories must match the posting and follow the requirement',()=>{
   assert.match(LETTER_RULES,/directly demonstrates a specific requirement stated in the job description/)
-  assert.match(LETTER_RULES,/paraphrase that requirement first/)
+  assert.match(LETTER_RULES,/Name that requirement first/)
   assert.match(LETTER_RULES,/one or two sentences/)
   assert.match(judgeSystem,/penalise unrelated anecdotes/)
   assert.match(judgeSystem,/no penalty for omitting one/)
@@ -67,4 +67,21 @@ test('second-person wording fails even at 100 percent, while names and contact l
   for (const draft of ['I can help Mistral’s engineering team.', 'I worked at YouTube.', 'you@example.org https://example.org/your']) {
     assert.equal(grade(fixture(100),draft).rejected.length,0)
   }
+})
+
+test('letters follow the usual structure and never explain the employer to itself',()=>{
+  for (const part of ['where the vacancy was found','brief background','The requirements mention','is a great fit because','available for an interview'])
+    assert.ok(LETTER_RULES.includes(part),part)
+  assert.match(LETTER_RULES,/Never tell the employer what it already knows/)
+  assert.match(judgeSystem,/no higher than 60 when any sentence tells the employer what it already knows/)
+  assert.match(judgeSystem,/Never penalise or flag phrases such as "I am writing to apply for"/)
+  assert.equal(grade(fixture(100),'I am writing to apply for the role. The requirements mention C++. I believe my background in firmware is a great fit because I shipped it.').rejected.length,0)
+})
+
+test('letters come out in plain ASCII',()=>{
+  assert.equal(plainAscii('I\u{2019}m \u{201c}ready\u{201d} \u{2014} really\u{2026}'),'I\'m "ready", really...')
+  assert.equal(plainAscii('2019\u{2013}2024 at Caf\u{e9} Nestl\u{e9}\u{ae}'),'2019-2024 at Cafe Nestle')
+  assert.equal(plainAscii('\u{2022} C++ \u{2192} 50 \u{3bc}s \u{1F680}\nRegards :)\r\nJos\u{e9}'),'- C++ to 50 us\nRegards\nJose')
+  assert.equal(plainAscii('Dear Hiring Team,\n\nC++ (Linux); C#.\nhttps://example.org/a?b=1'),'Dear Hiring Team,\n\nC++ (Linux); C#.\nhttps://example.org/a?b=1')
+  assert.match(plainAscii('\u{1F600}\u{4e2d} A\u{a0}B'),/^[\x20-\x7e]+$/)
 })

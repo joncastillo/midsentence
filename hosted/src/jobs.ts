@@ -635,7 +635,7 @@ export async function writingJob(env: Env, userId: number, which: 'job' | 'appli
   const posting = match || (app?.job_id ? await env.DB.prepare('SELECT source, direct, url FROM midsentence_jobs WHERE id=? AND user_id=?')
     .bind(app.job_id,userId).first<{source:string;direct:number;url:string}>() : null)
   const host = (app?.url || posting?.url || '').match(/^https?:\/\/([^/?#]+)/i)?.[1] || ''
-  const source = posting?.direct ? 'the employer careers site' : posting?.source || (/\b(linkedin|seek|glassdoor|iworkfor\.nsw|apsjobs)\./i.test(host) ? host : '')
+  const source = posting?.direct ? 'the employer careers site' : (posting?.source !== 'Shortlist' && posting?.source) || (/\b(linkedin|seek|glassdoor|iworkfor\.nsw|apsjobs)\./i.test(host) ? host : '')
   const owner = app ? 'app:' + app.id : 'job:' + id
   const revised = currentResume(await loadTailored(env, userId, owner))
   return {
