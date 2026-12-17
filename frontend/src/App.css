@@ -4186,7 +4186,8 @@ textarea.tailor-resume { width: 100%; min-height: 52dvh; resize: vertical; }
 .resume-page .bullet { position: relative; padding-left: 1.1rem; margin-bottom: 0.15rem; }
 .resume-page .bullet::before { content: '\2022'; position: absolute; left: 0.3rem; }
 @media (max-width: 600px) { .resume-page { padding: 1.2rem 1rem; font-size: 0.78rem; } }
-.research-pdf { width: 100%; height: min(70dvh, 46rem); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--paper); }
+.job-research .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block: .5rem; }
+.research-pdf { display: block; width: 100%; height: min(70dvh, 46rem); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--paper); }
 @media (max-width: 600px) { .research-pdf { height: 60dvh; } }
 .scan-queue .controls { display: flex; align-items: center; gap: .6rem; margin: 1rem 0; flex-wrap: wrap; }
 .scan-queue .controls :is(input, select) { min-width: 0; flex: 1 1 9rem; font: inherit; padding: .55rem; border-radius: .6rem; border: 1px solid #80808066; color: inherit; background: var(--surface); }
@@ -4428,7 +4429,7 @@ a.employer-link:hover { text-decoration:underline }
 /* Keep chat beside the document, with the version picker above the preview. */
 .shortlist-grid .letter-layout {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "history" "tools" "preview";
+  grid-template-areas: "history" "preview" "tools";
 }
 .shortlist-grid .letter-history { grid-area: history; }
 .shortlist-grid .letter-center { grid-area: preview; }
@@ -4447,13 +4448,9 @@ a.employer-link:hover { text-decoration:underline }
 
 /* The resume itself comes first (user, 2026-12-17: the revised one sat below the fold): versions in one row above it,
    the questions, uploads and downloads below. */
-.shortlist-grid .tailor-panel .letter-layout { grid-template-areas: "history" "preview" "tools"; }
 .shortlist-grid .tailor-panel[data-made] .letter-history { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: 0; border: 0; background: none; }
 .shortlist-grid .tailor-panel[data-made] .letter-history > strong { display: none; }
 .shortlist-grid .tailor-panel[data-made] .letter-history select { flex: 1 1 12rem; width: auto; min-height: 2.4rem; }
 .shortlist-grid .tailor-panel[data-made] .letter-history button { padding: .45rem .8rem; }
 .shortlist-grid .tailor-panel[data-made] .letter-history small { order: 1; }
 .shortlist-grid .tailor-panel[data-made] .letter-center > details { order: 1; }
-@container (min-width: 40rem) {
-  .shortlist-grid .tailor-panel .letter-layout { grid-template-areas: "history tools" "preview tools"; }
-}

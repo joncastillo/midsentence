@@ -121,10 +121,6 @@ const latin = (s: string) =>
   s.replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').replace(/[–—−]/g, '-')
     .replace(/…/g, '...').replace(/[•▪●◦]/g, '-').replace(/ /g, ' ').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '')
 
-export async function downloadResearch(text: string, title: string) {
-  save(await researchPdf(text, title), ('Interview prep - ' + title).slice(0, 158) + '.pdf')
-}
-
 /** An A4 study guide. Draw at print resolution and retain real text and source links. */
 export async function researchPdf(text: string, title: string): Promise<Blob> {
   const { jsPDF } = await import('jspdf')

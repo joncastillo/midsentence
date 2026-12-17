@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { jobsApi, type ApplicationFull } from './jobsApi'
+import { ResearchPdf } from './ResearchPdf'
 
 type Version = Awaited<ReturnType<typeof jobsApi.researchVersions>>['versions'][number]
 type Props = {
@@ -9,13 +10,15 @@ type Props = {
   save: (body:string, edit:{question:string;reply:string;stamp:string})=>Promise<void>
   refresh: ()=>Promise<void>
   run: (work:()=>Promise<void>)=>Promise<void>
+  title: string
+  name: string
   children: ReactNode
 }
 
-export function ResearchHistory({job,busy,model,save,refresh,run,children}:Props) {
+export function ResearchHistory({job,busy,model,save,refresh,run,title,name,children}:Props) {
   const [versions,setVersions]=useState<Version[]>([])
   const [selected,setSelected]=useState<number>()
-  const [preview,setPreview]=useState('')
+  const [preview,setPreview]=useState<{body:string;pdf?:boolean}|null>(null)
   const [message,setMessage]=useState('')
   const [error,setError]=useState('')
   const current=versions.at(-1)
@@ -31,8 +34,8 @@ export function ResearchHistory({job,busy,model,save,refresh,run,children}:Props
   useEffect(()=>{
     if(!older || selected===undefined)return
     let active=true
-    setPreview('')
-    jobsApi.researchPreview(job.id,selected).then(({body})=>{if(active)setPreview(body)})
+    setPreview(null)
+    jobsApi.researchPreview(job.id,selected).then(got=>{if(active)setPreview(got)})
       .catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
   },[selected,older,job.id])
@@ -63,7 +66,7 @@ export function ResearchHistory({job,busy,model,save,refresh,run,children}:Props
         </>}
         {error && <p role="alert">{error}</p>}
       </aside>
-      <article className="letter-center">{older?<><strong>Research preview</strong><pre>{preview||'Loading...'}</pre></>:children}</article>
+      <article className="letter-center">{older?<><strong>Research preview</strong>{preview?<ResearchPdf title={title} name={name} text={preview.body} url={preview.pdf?jobsApi.researchVersionUrl(job.id,selected!):undefined}/>:<p role="status">Loading...</p>}</>:children}</article>
       <aside className="letter-tools">
         <div className="letter-chat">
           <strong>Research chat</strong>

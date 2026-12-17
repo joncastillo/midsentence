@@ -51,9 +51,15 @@ export async function researchHistory(env:Env,user:number,id:number,req:Request,
   if(req.method==='GET'){
     const preview=new URL(req.url).searchParams.get('version')
     if(preview){
-      const row=await db.prepare('SELECT body FROM midsentence_research_versions WHERE user_id=? AND application_id=? AND id=?')
-        .bind(user,id,Number(preview)).first()
-      return row?Response.json(row):fail('Version not found.',404)
+      const row=await db.prepare('SELECT v.body,v.name,EXISTS(SELECT 1 FROM midsentence_research_parts p WHERE p.version_id=v.id) AS kept FROM midsentence_research_versions v WHERE v.user_id=? AND v.application_id=? AND v.id=?')
+        .bind(user,id,Number(preview)).first<{body:string;name:string;kept:number}>()
+      if(!row)return fail('Version not found.',404)
+      const pdf=!!row.kept && /\.pdf$/i.test(row.name)
+      if(new URL(req.url).searchParams.get('file')!=='1')return Response.json({body:row.body,pdf})
+      // The PDF as it was kept with that version
+      if(!pdf)return fail('No PDF was kept with this version.',404)
+      const parts=(await db.prepare('SELECT data_b64 FROM midsentence_research_parts WHERE version_id=? ORDER BY seq').bind(Number(preview)).all<{data_b64:string}>()).results
+      return new Response(Uint8Array.from(atob(parts.map(p=>p.data_b64).join('')),c=>c.charCodeAt(0)),{headers:{'Content-Type':'application/pdf','Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
     }
     if(!versions.length && app.context) versions.push({id:0,question:'',reply:'Original research',created_at:app.updated_at})
     return Response.json({versions})

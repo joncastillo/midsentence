@@ -88,10 +88,6 @@ export async function startSearch(id: number, model: string): Promise<void> {
     put(id, { status: 'failed', text: '', by: '', error: (e as Error).message })
   }
 }
-export function editSearch(id: number, text: string) {
-  const s = state.searches[id]
-  if (s) put(id, { ...s, text })
-}
 export function dropSearch(id: number) {
   keep(id, null)
   put(id, null)

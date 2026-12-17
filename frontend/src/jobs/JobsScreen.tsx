@@ -13,10 +13,11 @@ import { coachModel, practiceApi } from '../practice/practiceApi'
 import { RESEARCH_PROMPT } from '../profile/ProfileScreen'
 import { JobModels, useJobModel } from './JobModels'
 import { LetterHistory } from './LetterHistory'
-import { downloadJobDescription, downloadResearch, researchPdf } from './documents'
+import { downloadJobDescription, researchPdf } from './documents'
+import { ResearchPdf } from './ResearchPdf'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
-import { dropSearch, editSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
+import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
 import { DEFAULT_SETTINGS, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
@@ -775,11 +776,12 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
   const isPdf = !!a.context_file && /\.pdf$/i.test(a.context_file)
   const refresh = reload
   const tooBig = 'The original file could not be saved. Please keep your copy.'
+  const pdfTitle = `${a.company}: ${a.title}`
+  const pdfName = `Interview research - ${a.company} - ${a.title}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ')
   // The research as a PDF made from its words, kept with the job; the words go with it for the AI
   const asPdf = async (text: string,edit?:{question:string;reply:string;stamp:string}) => {
-    const blob = await researchPdf(text, `${a.company}: ${a.title}`)
-    const name = `Interview research - ${a.company} - ${a.title}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ')
-    const r = await jobsApi.upload(a.id, 'context', new File([blob], name, { type: 'application/pdf' }), text,edit)
+    const blob = await researchPdf(text, pdfTitle)
+    const r = await jobsApi.upload(a.id, 'context', new File([blob], pdfName, { type: 'application/pdf' }), text,edit)
     if (!r.file_kept) setNote(tooBig)
   }
   const upload = (kind: 'context' | 'job_description', f: File | undefined) => f && void run(async () => {
@@ -789,33 +791,26 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
     else if (kind === 'context' && !r.file_kept) setNote(tooBig)
     await refresh()
   })
-  // Research kept before as words only (typed, or from a Word file) is made into its PDF once
   return (
-    <ResearchHistory job={full} busy={busy || searching} run={run} model={research.model} save={asPdf} refresh={refresh}>
+    <ResearchHistory job={full} busy={busy || searching} run={run} model={research.model} save={asPdf} refresh={refresh} title={pdfTitle} name={pdfName}>
     <div className="job-research">
+      {found?.error && <p role="alert">{found.error}</p>}
+      {report !== null ? <>
+        <div className="controls">
+          <strong>New research, not saved yet</strong> <small className="muted">{found?.by}</small>
+          <button className="primary" disabled={busy} onClick={() => void run(async () => { await asPdf(report); dropSearch(a.id); await refresh() })}>{a.context_chars ? 'Replace saved research' : 'Save research'}</button>
+          <button disabled={busy} onClick={() => dropSearch(a.id)}>Discard</button>
+        </div>
+        <ResearchPdf title={pdfTitle} name={pdfName} text={report} />
+      </> : isPdf ? <ResearchPdf title={pdfTitle} name={a.context_file ?? pdfName} url={`${jobsApi.fileUrl(a.id, 'context', true)}&v=${encodeURIComponent(full.updated_at)}`} />
+        : full.context.trim() ? <ResearchPdf title={pdfTitle} name={pdfName} text={full.context} /> : null}
+      {note && <p className="muted small-text" role="status">{note}</p>}
       <div className="controls">
         {research.picker(searching)}
         <button disabled={busy || searching} onClick={search}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
-      </div>
-      <p className="muted small-text">Codex or Claude Code searches Glassdoor Interviews and Community, Reddit, LinkedIn, Blind and employer pages using only the company and role. Check Sources for access limits. The search continues if the page is left, and its report waits here for review. Upload private research below.</p>
-      {found?.error && <p role="alert">{found.error}</p>}
-      {report !== null && <div>
-        <label className="jobs-field wide">Review research from {found?.by}<textarea rows={12} value={report} onChange={e => editSearch(a.id, e.target.value)} /></label>
-        <button disabled={busy || searching || !report.trim()} onClick={() => void run(() => downloadResearch(report, a.company + ' - ' + a.title))}>Download illustrated PDF</button>
-        <button disabled={busy || searching || !report.trim()} onClick={() => void run(async () => { await asPdf(report); dropSearch(a.id); await refresh() })}>{a.context_chars ? 'Replace saved research with this PDF' : 'Save research as PDF'}</button>
-        <button disabled={busy} onClick={() => dropSearch(a.id)}>Discard preview</button>
-      </div>}
-      <div className="controls">
-
         <label className="upload-button">Upload research<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
-        {!isPdf && full.context.trim() && <button onClick={() => void run(() => downloadResearch(full.context, a.company + ' - ' + a.title))}>Download research as PDF</button>}
-        {isPdf && <a className="button" href={jobsApi.fileUrl(a.id, 'context')} download>Download original PDF</a>}
-        {isPdf && <a href={jobsApi.fileUrl(a.id, 'context', true)} target="_blank" rel="noopener noreferrer">Open it in a new tab</a>}
       </div>
-      {note && <p className="muted small-text" role="status">{note}</p>}
-      {isPdf ? (
-        <iframe className="research-pdf" title={`Interview research for ${a.title} at ${a.company}`} src={`${jobsApi.fileUrl(a.id, 'context', true)}&v=${encodeURIComponent(full.updated_at)}`} />
-      ) : full.context.trim() ? <pre>{full.context}</pre> : <p className="muted">No research yet. Make it with the request below and upload the PDF, or type it in.</p>}
+      <p className="muted small-text">Codex or Claude Code searches the web in the background for public interview reports on Glassdoor, Reddit, LinkedIn, Blind and employer pages, using only the company and role. No browser tabs open. The search continues if the page is left, and its PDF waits here to be saved.</p>
       <details>
         <summary>How to make the research PDF</summary>
         <p className="muted">Paste this into a web-enabled assistant with your browser signed in to Glassdoor and Reddit, then upload the PDF it saves.</p>

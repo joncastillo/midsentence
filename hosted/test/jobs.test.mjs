@@ -853,6 +853,12 @@ test('research edits and restores keep original bytes, versions and member isola
   const {versions}=await (await history()).json()
   assert.equal(versions.length,2)
   assert.equal(versions[1].question,'Revise')
+  const old=(user,file='')=>researchHistory(e,user,id,new Request('https://x/api?version='+versions[0].id+file),writer)
+  assert.deepEqual(await (await old(1)).json(),{body:'First text',pdf:true})
+  const kept=await old(1,'&file=1')
+  assert.equal(kept.headers.get('Content-Type'),'application/pdf')
+  assert.equal(await kept.text(),'abcdef')
+  assert.equal((await old(2,'&file=1')).status,404)
   const restore={version:versions[1].id,restore:versions[0].id}
   assert.equal((await history(restore,2)).status,404)
   assert.equal((await history(restore)).status,200)

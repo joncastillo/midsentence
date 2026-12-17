@@ -124,7 +124,8 @@ export const jobsApi = {
   undoApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}/undo`, 'POST', {}),
   removeApplication: (id: number) => call<{ applications: Application[]; active: number }>(`/api/applications/${id}`, 'DELETE'),
   researchVersions: (id:number) => call<{versions:{id:number;created_at:string;question:string;reply:string}[]}>(`/api/applications/${id}/research-history`),
-  researchPreview: (id:number,version:number) => call<{body:string}>(`/api/applications/${id}/research-history?version=${version}`),
+  researchPreview: (id:number,version:number) => call<{body:string;pdf?:boolean}>(`/api/applications/${id}/research-history?version=${version}`),
+  researchVersionUrl: (id:number,version:number) => `/api/applications/${id}/research-history?version=${version}&file=1`,
   editResearch: (id:number,version:number,question:string,model:string) => call<{body:string;reply:string;stamp:string}>(`/api/applications/${id}/research-history`,'POST',{version,question,model}),
   restoreResearch: (id:number,version:number,restore:number) => call(`/api/applications/${id}/research-history`,'POST',{version,restore}),
   upload: async (id: number, kind: 'context' | 'job_description' | 'resume' | 'cover_letter', file: File, text = '', edit?:{question:string;reply:string;stamp:string}) => {

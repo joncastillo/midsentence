@@ -20,6 +20,8 @@ def test_generation_survives_leaving_the_tab(tmp_path):
 
     def route(r):
         req, u = r.request, urlsplit(r.request.url)
+        if u.scheme not in ("http", "https"):
+            return r.continue_()  # the browser's own PDF viewer
         if u.hostname != "midsentence.joncastillo.dev":
             return r.abort()
         if u.path == "/api/writing":
@@ -94,7 +96,12 @@ def test_generation_survives_leaving_the_tab(tmp_path):
         row(2).get_by_text("Research to review").wait_for()
         row(2).click()
         section("Research")
-        assert page.get_by_label("Review research from sonnet").input_value() == "Two interview stages."
+        # As the PDF it will be saved as, not as text
+        frame = page.locator('iframe[title="Interview research: Example 2: Engineer 2"]')
+        frame.wait_for()
+        assert page.evaluate("async () => (await (await fetch(document.querySelector('iframe.research-pdf').src.split('#')[0])).text()).slice(0, 5)") == "%PDF-"
+        assert not page.get_by_text("Two interview stages.").count()
+        page.wait_for_timeout(1500)
         page.screenshot(path=str(tmp_path / "done.png"))
         # A reload finds the unsaved report again
         page.reload()
