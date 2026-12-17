@@ -11,7 +11,7 @@ from typing import Any, Callable
 import json
 
 from ..config import REPO_ROOT
-from . import boards, browser, chrome_agent, rules, scoring, sites
+from . import boards, browser, profile_scan, rules, scoring, sites
 from .feeds import Feeds
 
 Ask = Callable[[str, str], str]
@@ -37,6 +37,20 @@ def company_slug(name: str) -> str:
 
 
 def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Callable[[str], None]) -> dict:
+    session = None
+    if payload.get("my_chrome") and any((payload.get("sources") or {}).get(k, True) for k in profile_scan.HOSTS):
+        profile = payload.get("my_chrome_profile")
+        if not profile or profile not in {p["dir"] for p in browser.chrome_profiles()}:
+            raise RuntimeError("Choose an available Chrome profile in Jobs.")
+        session = profile_scan.Session(profile, payload.get("_stop"))
+    try:
+        return _run(payload, ask, progress, log, session)
+    finally:
+        if session:
+            session.close()
+
+
+def _run(payload, ask, progress, log, session):
     raw_progress = progress
 
     def progress(m: str, done: int | None = None, total: int | None = None) -> None:  # noqa: F811 - the caller's may take only the message
@@ -67,8 +81,23 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
     # Individual companies: at most companies_per_scan a scan (feeds and careers pages together), those not looked at for longest
     # first, so pressing Scan again carries on with the next ones and every company gets its turn.
     feed_days = int(payload.get("feed_days") or 30)   # a feed lists only roles still open, so it may reach further back than a board
-    touched = lambda c: max(c.get("last_checked") or "", c.get("site_checked") or "")  # noqa: E731
-    pool = sorted((c for c in companies if (c.get("ats") and c.get("ats_slug")) or c.get("careers_url")), key=lambda c: (touched(c), c.get("name") or ""))
+    pending = set(payload["pending_employers"]) if isinstance(payload.get("pending_employers"), list) else None
+    employer_days = float(payload.get("employer_days", 3))
+    cutoff = time.time() - employer_days * 86400
+
+    def eligible(c):
+        feed = bool(c.get("ats") and c.get("ats_slug"))
+        if not (want("feeds") if feed else want("sites") and c.get("careers_url")):
+            return False
+        if pending is not None and c.get("slug") not in pending:
+            return False
+        try:
+            stamp = datetime.fromisoformat(c.get("last_checked") or "")
+            return employer_days <= 0 or (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp() <= cutoff
+        except ValueError:
+            return True
+
+    pool = sorted(filter(eligible, companies), key=lambda c: (c.get("last_checked") or "", c.get("name") or ""))
     per = int(payload.get("companies_per_scan") if payload.get("companies_per_scan") is not None else (payload.get("feeds_per_scan") or 150))
     take = pool[:per] if per > 0 else pool
     feed_cos = [c for c in take if c.get("ats") and c.get("ats_slug")]
@@ -78,8 +107,14 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
         roles, status = feeds.scan(feed_cos, keep_tl, feed_days, progress)
         found += roles
         ok = [x for x in status if x["ok"]]
-        for c in feed_cos:   # every one tried counts as looked at, so a feed that keeps failing does not hold up the next scan
-            update(c, last_checked=today.isoformat())
+        # Feed requests complete concurrently. Preserve completion order even within one millisecond.
+        by_slug = {c["slug"]: c for c in feed_cos}
+        finished = time.time_ns() // 1_000_000
+        for i, result in enumerate(status):
+            c = by_slug.get(result.get("slug"))
+            if c:
+                when = datetime.fromtimestamp((finished - len(status) + i) / 1000, timezone.utc)
+                update(c, last_checked=when.isoformat(timespec="milliseconds"))
         stats["feeds"] = {"companies": len(status), "answered": len(ok), "roles": len(roles)}
         log(f"Job feeds: {len(ok)} of {len(status)} companies answered, {len(roles)} roles passed the rules")
 
@@ -87,14 +122,17 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
     seek_area = ("" if area.lower().startswith("all ") else "All ") + area.replace(",", " ") if area else str(payload.get("seek_where") or "All Sydney NSW")
     linkedin_area = area or str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia")
 
-    my_chrome = bool(payload.get("my_chrome"))  # their own Chrome reads every site that needs a browser: none is opened here
+    writer = "Codex" if str(payload.get("model")).split(":")[0] == "codex" else "Claude Code"
+    source = "the selected Chrome profile" if session else "MidSentence Chrome"
+    log(f"Reading job boards in {source}." + (f" Scoring with {writer}." if ask else ""))
     # The work is cut into units (a search on a board, a government listing, a careers site) so a scan can pause after a
     # few and the next click carries on with the rest (user, 2026-12-16): pause_items units or pause_minutes, whichever comes first.
     cmap = {c["slug"]: c for c in companies if c.get("slug")}
     units: list[tuple[str, str]] = []
-    for k in ("seek", "linkedin"):
+    prefix = f"chrome:{session.profile}:" if session else ""
+    for k in (profile_scan.HOSTS if session else ("seek", "linkedin")):
         if want(k):
-            units += [(k, kw) for kw in keywords]
+            units += [(prefix + k, kw) for kw in keywords]
     units += [(k, "") for k in ("iworkfornsw", "apsjobs") if want(k)]
     if want("sites"):
         units += [("site", c["slug"]) for c in site_cos]
@@ -104,23 +142,53 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
     now = time.time()
 
     def read_lately(u: tuple[str, str]) -> bool:
+        interval = employer_days if u[0] == "site" else reread
         t = read_at.get(unit_key(u))
         try:
-            return reread > 0 and isinstance(t, str) and now - datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp() < reread * 86400
+            return interval > 0 and isinstance(t, str) and now - datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp() < interval * 86400
         except ValueError:
             return False
 
     lately = [u for u in units if read_lately(u)]
     if lately:
-        log(f"Left {len(lately)} of {len(units)} searches alone: each was read in the last {reread:g} days.")
+        log(f"Left {len(lately)} of {len(units)} searches alone: still within the waiting period.")
         units = [u for u in units if not read_lately(u)]
-    done_before = {d for d in payload.get("done") or [] if isinstance(d, str)}
+    done_before = set() if pending is not None else {d for d in payload.get("done") or [] if isinstance(d, str)}
     todo, done_before = next_units(units, done_before, int(payload.get("pause_items") or 0))
     budget = float(payload.get("pause_minutes") or 0) * 60
     t0 = time.time()
     out_of_time = lambda: budget > 0 and time.time() - t0 > budget  # noqa: E731
     ran: list[str] = []
-    use_browser = not my_chrome and bool(todo)
+    skipped: set[str] = set()
+    unavailable: set[str] = set()
+    chrome_gone = False
+    if session:
+        for i, unit in enumerate(todo):
+            if not unit[0].startswith(prefix) or out_of_time():
+                break
+            kind, keyword = unit[0][len(prefix):], unit[1]
+            if kind in unavailable:
+                skipped.add(unit_key(unit))
+                continue
+            progress(f"Reading {kind} in Chrome: {keyword}", i, len(todo))
+            try:
+                rows = session.search(kind, keyword, seek_area, linkedin_area, s.days, keep)
+                found.extend(rows)
+                log(f"{kind}: {len(rows)} matching listings")
+                ran.append(unit_key(unit))
+            except boards.BoardUnavailable as exc:
+                log(f"{kind} skipped: {exc}")
+                unavailable.add(kind)
+                skipped.add(unit_key(unit))
+            except RuntimeError as exc:
+                if not ran and not found:
+                    raise   # nothing to lose yet: the page says what to do
+                # Chrome was closed or stopped answering: keep what was found, and leave these searches for the next scan.
+                log(f"Stopped reading in Chrome: {exc}")
+                chrome_gone = True
+                break
+        todo = [u for u in todo if not u[0].startswith(prefix)]
+    use_browser = bool(todo)
     missing = browser.available() if use_browser else None
     if use_browser and missing:
         log(missing + " Boards and careers sites were skipped.")
@@ -130,7 +198,7 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
         if not browser.lock(name).acquire(timeout=5):
             log(f"The Chrome profile {name} is in use (a sign-in window or another scan): boards and careers sites were skipped.")
         else:
-            b = browser.Browser(name, headless=bool(payload.get("headless", True)))
+            b = browser.Browser(name, headless=bool(payload.get("my_chrome")) or bool(payload.get("headless", True)))
             visited = feeds_found = learned = 0
             try:
                 page = b.page()
@@ -138,6 +206,9 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
                     if out_of_time():
                         log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next Scan now.")
                         break
+                    if kind in unavailable:
+                        skipped.add(unit_key((kind, arg)))
+                        continue
                     try:
                         if kind == "seek":
                             progress(f"Reading SEEK: {arg} ({n_done + 1} of {len(todo)})", n_done, len(todo))
@@ -160,7 +231,8 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
                             finally:
                                 p.close()
                             visited += 1
-                            fields: dict[str, Any] = {"site_checked": today.isoformat(), "notes": f"{today.isoformat()}: {v['note']}"}
+                            fields: dict[str, Any] = {"site_checked": today.isoformat(), "last_checked": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                                                      "notes": (str(c.get("notes") or "").split("\nLast scan ")[0][:700] + f"\nLast scan {today.isoformat()}: {v['note']}").strip()}
                             if v["feed"]:
                                 fields["ats"], fields["ats_slug"] = v["feed"]
                                 feeds_found += 1
@@ -178,7 +250,13 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
                     except Stopped:
                         raise
                     except Exception as e:  # noqa: BLE001 - one board failing must not stop the scan
-                        log(f"{kind} {arg} failed: {type(e).__name__}: {str(e)[:120]}")
+                        skipped.add(unit_key((kind, arg)))
+                        if kind == "site" and arg in cmap:
+                            update(cmap[arg], last_checked=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
+                        if isinstance(e, boards.BoardUnavailable):
+                            unavailable.add(kind)
+                        log(f"{kind} {arg} skipped: {e if isinstance(e, boards.BoardUnavailable) else type(e).__name__}")
+                        continue
                     ran.append(unit_key((kind, arg)))
                 if visited:
                     stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}
@@ -186,20 +264,6 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
             finally:
                 b.close()
                 browser.lock(name).release()
-
-    if my_chrome and todo:
-        places = ", ".join(s.places) if getattr(s, "places", None) else "Sydney NSW"
-        model, prof = str(payload.get("my_chrome_model") or "sonnet"), str(payload.get("my_chrome_profile") or "")
-        for i in range(0, len(todo), 3):   # three at a time, so a pause or a stop loses little
-            if out_of_time():
-                log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next Scan now.")
-                break
-            chunk = todo[i:i + 3]
-            names = "; ".join((cmap.get(a, {}).get("name") or (f"{k} {a}".strip())) for k, a in chunk)
-            progress(f"Reading in your own Chrome: {names} ({i + 1} to {i + len(chunk)} of {len(todo)})", i, len(todo))
-            lines = [chrome_agent.describe(k, a, cmap.get(a, {}).get("careers_url", "")) for k, a in chunk]
-            found += chrome_agent.scan(lines, places, s.days, model, log, profile=prof if i == 0 else "", stop=payload.get("_stop"))
-            ran += [unit_key(u) for u in chunk]
 
     progress("Checking and scoring the roles found")
     terms = rules.terms_in(resume)
@@ -247,6 +311,23 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
             best[g] = r
     roles = sorted(unique.values(), key=lambda r: -r["pre_score"])
     min_pre, max_ai, min_fit = float(payload.get("min_pre") or 35), int(payload.get("max_ai") or 25), int(payload.get("min_fit") or 60)
+    if session and not chrome_gone:
+        # LinkedIn cards often have only a title. Check details before applying the score cutoff.
+        candidates = [r for r in roles if r.get("url") in session.links]
+        for role in candidates[:max_ai]:
+            if not out_of_time():
+                progress("Reading job details in Chrome")
+                try:
+                    role["description"] = session.read(role["url"], detail=True)["description"]
+                    role["pre_score"] = rules.pre_score(terms, role["title"], role["description"])
+                    role["salary"] = role.get("salary") or rules.salary_in_text(role["description"])
+                    role["work_mode"] = role.get("work_mode") or rules.work_mode_of(role["location"], role["description"])
+                except boards.BoardUnavailable:
+                    log("Full description unavailable. Using the listing summary.")
+                except RuntimeError as exc:
+                    log(f"Stopped reading job details: {exc}")
+                    break
+        roles.sort(key=lambda r: -r["pre_score"])
     short = [r for r in roles if r["pre_score"] >= min_pre][:max_ai]
     calls = scoring.score(short, resume, context, ask, log=log) if ask and short else 0
     if calls:
@@ -259,11 +340,16 @@ def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Call
             r["employment_type"] = "contract"
     stats.update(found=len(found), new=len(unique), shortlisted=len(short), model_calls=calls, kept=len(keep_roles))
     log(f"{len(unique)} new roles passed the rules; {len(short)} shortlisted by the pre-score; {calls} model calls; {len(keep_roles)} kept")
-    done_all = done_before | set(ran)
+    # Move past blocked boards in this round, without stamping them as read for the next round.
+    done_all = done_before | set(ran) | skipped
     left = [u for u in units if unit_key(u) not in done_all]
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    read = {key: stamp for key in ran}
+    for key in ran:
+        if key.startswith("site:"):
+            read[key] = updates[key[5:]]["last_checked"]
     prog = {"done": sorted(done_all) if left else [], "total": len(units), "ran": len(ran), "remaining": len(left),
-            "skipped": len(lately), "read": {k: stamp for k in ran}}
+            "skipped": len(lately), "read": read}
     return {"jobs": keep_roles, "companies": list(updates.values()), "stats": stats, "progress": prog}
 
 
@@ -278,10 +364,13 @@ class Scans:
     """The companion's scans: one at a time. A finished one is kept (also on disk, so a restart keeps it) until a page
     collects it: the scan goes on whether or not a page is open."""
 
-    def __init__(self, work: Callable[..., dict] | None = None, last: Any = None) -> None:
+    def __init__(self, work: Callable[..., dict] | None = None, last: Any = None, *, persist: bool = True) -> None:
+        self.persist = persist
         self.work, self.last = work, last
         self.jobs: dict[str, dict] = {}
         self.stops: dict[str, threading.Event] = {}
+        if not persist:
+            return
         try:
             old = json.loads((self.last or LAST).read_text(encoding="utf-8"))
             if isinstance(old, dict) and old.get("id") and old.get("status") in ("done", "failed", "stopped"):
@@ -305,6 +394,8 @@ class Scans:
         return self.state(jid)
 
     def _save(self, jid: str, job: dict) -> None:
+        if not self.persist:
+            return
         try:
             f = self.last or LAST
             f.parent.mkdir(parents=True, exist_ok=True)

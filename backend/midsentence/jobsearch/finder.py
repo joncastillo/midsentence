@@ -65,9 +65,9 @@ def parse(text: str) -> list[dict]:
     return []
 
 
-def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: int = 420) -> str:
+def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: int = 420, rules: str = RULES) -> str:
     cmd = [shutil.which("claude") or "claude", "-p", "--model", model or "sonnet", "--no-session-persistence", "--allowedTools", TOOLS,
-           "--append-system-prompt", RULES, "--output-format", "text"]
+           "--append-system-prompt", rules, "--output-format", "text"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     out: dict[str, str] = {}
     threading.Thread(target=lambda: out.update(zip(("o", "e"), proc.communicate(prompt))), daemon=True).start()
@@ -86,6 +86,18 @@ def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: in
     if proc.returncode != 0:
         raise RuntimeError((out.get("e") or out.get("o") or "no reason given").strip()[-200:])
     return out.get("o", "")
+
+
+def interview(payload: dict, ask, step, log) -> dict:
+    step("Searching public interview reports")
+    from pathlib import Path
+    rules = (Path(__file__).resolve().parents[3] / "config/interview-research.txt").read_text(encoding="utf-8-sig")
+    prompt = json.dumps({k: payload[k] for k in ("company", "title")})
+    model = payload["model"]
+    text = ask(rules, prompt) if ask else ask_web(prompt, model, payload.get("_stop"), rules=rules)
+    if not text.strip():
+        raise RuntimeError("The selected model returned no research.")
+    return {"text": text.strip(), "by": model}
 
 
 def check(c: dict, answer: dict, feeds: Feeds, today: str) -> dict[str, Any]:
@@ -116,7 +128,10 @@ def check(c: dict, answer: dict, feeds: Feeds, today: str) -> dict[str, Any]:
 def run(payload: dict, _ask: Any, progress: Callable[..., None], log: Callable[[str], None]) -> dict:
     """payload: companies (the ones with neither a feed nor a careers page, as the page lists them), limit (how many this time),
     batch (how many to ask Claude about at once), model. Returns {companies: [...fields to save], stats}."""
-    why = available()
+    use_codex = str(payload.get("model") or "").split(":")[0] == "codex"
+    if use_codex and not _ask:
+        raise RuntimeError("Codex is unavailable for careers searches.")
+    why = None if use_codex else available()
     if why:
         raise RuntimeError(why)
     raw_progress = progress
@@ -129,7 +144,19 @@ def run(payload: dict, _ask: Any, progress: Callable[..., None], log: Callable[[
 
     today = date.today().isoformat()
     cos = [c for c in payload.get("companies") or [] if isinstance(c, dict) and c.get("name") and c.get("slug") and not c.get("ats") and not c.get("careers_url")]
-    cos.sort(key=lambda c: (c.get("site_checked") or "", c["name"].lower()))   # never searched first, then the longest ago
+    discover = bool(payload.get("discover"))
+    if discover:
+        from . import discovery
+
+        def search(instructions, query):
+            if use_codex:
+                return parse(_ask(instructions, query))
+            return parse(ask_web(query, str(payload.get("model") or "sonnet"), payload.get("_stop"), rules=instructions))
+
+        cos = discovery.shortlist(payload.get("companies") or [], search, progress, log)
+        log(f"Checking careers pages for {len(cos)} new suppliers.")
+    else:
+        cos.sort(key=lambda c: (c.get("site_checked") or "", c["name"].lower()))   # never searched first, then the longest ago
     limit = max(1, min(100, int(payload.get("limit") or 20)))
     batch = max(1, min(10, int(payload.get("batch") or 5)))
     todo = cos[:limit]
@@ -137,18 +164,40 @@ def run(payload: dict, _ask: Any, progress: Callable[..., None], log: Callable[[
     feeds = Feeds()
     saved: list[dict] = []
     stats = {"asked": 0, "feeds": 0, "pages": 0, "nothing": 0}
+    if discover:
+        stats["discovered"] = len(todo)
+        stats["discovery_at"] = datetime.now(timezone.utc).isoformat()
     for i in range(0, len(todo), batch):
         chunk = todo[i:i + batch]
         progress(f"Looking up {', '.join(c['name'] for c in chunk)[:80]} ({i + 1} to {i + len(chunk)} of {len(todo)})", i, len(todo))
         lines = "\n".join(f"- {c['name']}" + (f" ({c['sector']}, {'Sydney' if c.get('sydney') else 'overseas'})" if c.get("sector") else "") for c in chunk)
+        instructions = RULES
+        if discover:
+            lines = "\n".join(f"- {c['name']} ({c['notes']})" for c in chunk)
+            instructions += """
+For each supplier verify it develops software and has a Sydney/NSW office or explicitly hires remotely within
+Australia. Ignore resellers and recruitment firms. Return only verified matches. Add boolean fields software,
+nsw, sydney and remote, plus evidence_url for a public company page supporting the match. Do not infer a hiring
+location from a government contract. Use the official HTTPS careers page, never a job board or a guessed address."""
         try:
-            answers = parse(ask_web(f"Find the careers page and job board for each of these companies:\n{lines}", str(payload.get("model") or "sonnet"), stop))
+            prompt = f"Find the careers page and job board for each of these companies:\n{lines}"
+            if use_codex:
+                answers = parse(_ask(instructions.replace("WebSearch and WebFetch", "web search"), prompt))
+            else:
+                answers = parse(ask_web(prompt, str(payload.get("model") or "sonnet"), stop, **({"rules": instructions} if discover else {})))
         except TimeoutError as e:
             log(f"Skipped {len(chunk)} companies: {e}")
             continue
         by = {re.sub(r"[^a-z0-9]+", "", str(a.get("name") or "").lower()): a for a in answers}
         for c in chunk:
             a = by.get(re.sub(r"[^a-z0-9]+", "", c["name"].lower()), {})
+            if discover:
+                if (a.get("software") is not True or not any(a.get(k) is True for k in ("nsw", "sydney", "remote"))
+                        or not discovery.valid_careers(str(a.get("evidence_url") or ""))
+                        or not discovery.valid_careers(str(a.get("careers_url") or ""))):
+                    continue
+                c.update(sydney=int(a.get("sydney") is True), remote=int(a.get("remote") is True))
+                c["notes"] += "\nEvidence " + a["evidence_url"][:300]
             r = check(c, a, feeds, today)
             saved.append(r)
             stats["asked"] += 1

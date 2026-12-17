@@ -158,3 +158,15 @@ def test_sockets_refuse_people_who_are_not_signed_in(tmp_path, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as e, TestClient(app).websocket_connect(path) as ws:
             ws.receive_text()
         assert e.value.code == 1008
+
+def test_resume_import_preserves_job_and_rejects_stale_preview(app):
+    client = TestClient(app)
+    url = "/api/practice/profile/resume"
+    data = dict(resume="Updated", resume_name="Updated.txt", previous="Original")
+    assert client.put(url, json=data).status_code == 401
+    client.post("/api/auth/register", json={"name": "Demo", "password": "secret-one"})
+    client.put("/api/practice/profile", json={"resume": "Original", "job_description": "Example role"})
+    assert client.put(url, json=data).status_code == 200
+    assert client.put(url, json=data).status_code == 409
+    profile = client.get("/api/practice/course").json()["profile"]
+    assert profile["resume_name"] == "Updated.txt" and profile["job_description"] == "Example role"

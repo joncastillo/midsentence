@@ -48,7 +48,7 @@ from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
 from .jobsearch import browser as job_browser
 from .jobsearch import finder as job_finder
-from .jobsearch import runner as job_runner
+from .jobsearch import profile_scan, runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
 log = logging.getLogger("midsentence.companion")
@@ -677,6 +677,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.middleware("http")
     async def only_our_pages(request: Request, call_next):
+        if request.url.path == profile_scan.PATH and port == 8766:
+            return await profile_scan.connect(request)
         # A page from any other site could otherwise spend the owner's Claude allowance or start the GPU: no listed Origin, no answer.
         # The site itself comes through the tunnel with this run's token instead of an Origin.
         origin = request.headers.get("origin")
@@ -708,7 +710,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if engines is not None and not claude:
             engines["claude_code"] = None
         return {"ok": True, "model": model if writes else None, "models": names if writes else [],
-                "engines": engines,
+                "engines": engines, "codex_job_search": codex_ok, "interview_research": writes, "company_discovery": writes, "shared_profile_scan": writes and port == 8766 and not rented,
                 # None also on a rented machine whose face is off or which trains splats: the site takes the face elsewhere.
                 "face": None if text_only or (purpose is not None and not purpose.wants_face) else face_state(),
                 "drawing_faces": portrait.drawing(),   # the page says the drawing, not another program, holds the card
@@ -865,7 +867,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/jobsearch/profiles")
     def job_profiles() -> dict[str, Any]:
-        return {"profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles()}
+        return {"scan_queue": True, "profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles()}
 
     @app.post("/jobsearch/profiles")
     async def job_profile_add(request: Request) -> dict[str, Any]:
@@ -906,9 +908,38 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not isinstance(body, dict):
             raise HTTPException(422, detail="Send the scan settings as an object.")
         try:
-            return scans.start(body, job_ask(str(body.get("model") or "")))
+            chosen, _ = pick(str(body.get("model") or "") or None)
+            if bridge.is_codex(chosen) and not codex_ok:
+                raise HTTPException(409, detail="Codex is unavailable. Sign in to Codex and restart the companion.")
+            body["model"] = chosen
+            return scans.start(body, job_ask(chosen))
         except RuntimeError as e:
             raise HTTPException(409, detail=str(e)) from e
+
+    reports = job_runner.Scans(work=job_finder.interview, persist=False)
+
+    @app.post("/jobsearch/research")
+    async def interview_research(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        if not isinstance(body, dict) or not all(isinstance(body.get(k), str) and 0 < len(body[k]) <= 500 for k in ("company", "title", "model")):
+            raise HTTPException(422, detail="Choose a company, job title and model.")
+        chosen, _ = pick(body["model"])
+        use_codex = bridge.is_codex(chosen)
+        if not writes or not (codex_ok if use_codex else claude):
+            raise HTTPException(409, detail="The selected model is unavailable.")
+        try:
+            if use_codex:
+                return reports.start(body, lambda ins, prompt: bridge.codex_answer(codex, ins, prompt, chosen, search=True))
+            return reports.start(body, None)
+        except RuntimeError as e:
+            raise HTTPException(409, detail=str(e)) from e
+
+    @app.get("/jobsearch/research/{job_id}")
+    def research_state(job_id: str) -> dict[str, Any]:
+        try:
+            return reports.state(job_id)
+        except KeyError as e:
+            raise HTTPException(404, detail="That research is no longer available.") from e
 
     @app.post("/jobsearch/find")
     async def job_find(request: Request) -> dict[str, Any]:
@@ -916,6 +947,12 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not isinstance(body, dict):
             raise HTTPException(422, detail="Send the companies to look up as an object.")
         try:
+            chosen, _ = pick(str(body.get("model") or "") or None)
+            body["model"] = chosen
+            if bridge.is_codex(chosen):
+                if not codex_ok:
+                    raise HTTPException(409, detail="Codex is unavailable on this companion.")
+                return finds.start(body, lambda ins, prompt: bridge.codex_answer(codex, ins, prompt, chosen, search=True))
             return finds.start(body, None)
         except RuntimeError as e:
             raise HTTPException(409, detail=str(e).replace("scan", "lookup")) from e
@@ -1725,26 +1762,28 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    p = argparse.ArgumentParser(description="Claude Code replies and the interviewer's animated face for the interview page, on this computer.")
+    p = argparse.ArgumentParser(description="MidSentence companion for Codex, Claude Code, voice and animation.")
     p.add_argument("--port", type=int, default=8766)
     p.add_argument("--model", default="sonnet")
     p.add_argument("--no-tunnel", action="store_true", help="this computer only: do not start the tunnel for other devices")
     p.add_argument("--tunnel-port", type=int, default=8001, help="where the tunnel delivers on this computer")
     p.add_argument("--site", default="https://midsentence.joncastillo.dev")
     p.add_argument("--replies", choices=["claude", "none"], default="claude",
-                   help="who writes the interviewer's lines here: Claude Code on this computer, or none (the site writes them; voice and face only)")
+                   help="enable local writers (claude) or let the site write (none)")
     p.add_argument("--duplex", choices=duplex_choice.CHOICES, default="auto",
                    help="the full-duplex voice model: auto = the largest this graphics card holds beside the face; the site's setting is the ceiling")
     p.add_argument("--pair", action="store_true", help="phone access through a throwaway tunnel and a pairing code (the default where the project's own tunnel keys are absent)")
     p.add_argument("--writer", choices=["auto", "claude", "codex"], default="auto",
-                   help="who writes here: Claude Code, Codex, or whichever is signed in (auto)")
-    p.add_argument("--text", action="store_true", help="Claude Code, no face: Whisper hears and Kokoro speaks (a clone of the chosen Fish voice) on the processor; the graphics card is not used")
+                   help="Offer both writers in Companion settings (auto) or restrict this PC to Claude Code or Codex.")
+    p.add_argument("--text", action="store_true", help="Run without a face. Whisper and Kokoro use the processor.")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
-    who = f"Claude Code {a.model}" if a.replies == "claude" else "written by the site"
     if a.text and (a.replies != "claude" or a.rented):
-        p.error("--text is Claude Code only: it cannot go with --replies none or --rented")
+        p.error("--text cannot go with --replies none or --rented")
+    who = {"auto": "available writers in site order", "codex": "Codex", "claude": f"Claude Code {a.model}"}[a.writer]
+    if a.replies == "none":
+        who = "written by the site"
     print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
     app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")

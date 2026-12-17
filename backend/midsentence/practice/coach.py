@@ -65,14 +65,19 @@ def _chat(cfg: AppConfig, messages: list[dict[str, str]], *, temperature: float 
         raise CoachError("The coaching model returned something unreadable. Try again.") from e
 
 
-def _first_model(cfg: AppConfig) -> str:
+def question_models(cfg: AppConfig) -> list[str]:
     try:
         models = httpx.get(f"{cfg.coach.base_url.rstrip('/')}/models", timeout=10).json().get("data", [])
     except (httpx.HTTPError, ValueError) as e:
         raise CoachError(f"The coaching model at {cfg.coach.base_url} is not reachable ({e}).") from e
+    return [m["id"] for m in models if isinstance(m, dict) and isinstance(m.get("id"), str)]
+
+
+def _first_model(cfg: AppConfig) -> str:
+    models = question_models(cfg)
     if not models:
         raise CoachError("No coaching model is installed.")
-    return models[0]["id"]
+    return models[0]
 
 
 def model_name(cfg: AppConfig) -> str | None:

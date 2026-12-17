@@ -7,8 +7,21 @@ from typing import Callable
 
 INSTRUCTIONS = """You screen job listings for one candidate. For each numbered role, score the fit 0-100 against the resume
 (languages and domains, seniority, location and work rights) and give one or two plain sentences: why it fits and the main gap.
+Address the reader directly as "you" and "your". Never infer gender or use gendered third-person pronouns.
+Describe missing evidence as a gap in what the resume shows, not a claim that the person lacks experience.
 Australian English, no em dashes or en dashes. Answer with one JSON object and nothing else:
 {"results": [{"n": 1, "fit": 0, "reason": "..."}]}"""
+
+
+def fit_reason(raw: str) -> str:
+    """Use the candidate as a neutral fallback if a writer ignores the direct-address instruction."""
+    def neutral(m: re.Match) -> str:
+        word = m[0].lower()
+        possessive = word in ("his", "hers") or (word == "her" and bool(re.match(
+            r"\s+(?!for\b|to\b|in\b|on\b|at\b|with\b|and\b|as\b|a\b|an\b|the\b)\w", raw[m.end():], re.I)))
+        label = "the candidate" + ("'s" if possessive else "")
+        return label.capitalize() if not raw[:m.start()].strip() or raw[:m.start()].rstrip()[-1] in ".!?" else label
+    return re.sub(r"\b(?:he|she|him|her|his|hers)\b", neutral, raw, flags=re.I)[:600]
 
 
 def parse(reply: str) -> dict[int, tuple[int, str]]:
@@ -22,7 +35,7 @@ def parse(reply: str) -> dict[int, tuple[int, str]]:
     out: dict[int, tuple[int, str]] = {}
     for r in data.get("results", []) if isinstance(data, dict) else []:
         try:
-            out[int(r["n"])] = (max(0, min(100, int(round(float(r["fit"]))))), str(r.get("reason", "")).replace("—", ",").replace("–", "-")[:600])
+            out[int(r["n"])] = (max(0, min(100, int(round(float(r["fit"]))))), fit_reason(str(r.get("reason", "")).replace("—", ",").replace("–", "-")))
         except (KeyError, TypeError, ValueError):
             continue
     return out
@@ -35,7 +48,7 @@ def score(roles: list[dict], resume: str, context: str, ask: Callable[[str, str]
     for i in range(0, len(roles), batch):
         part = roles[i:i + batch]
         listing = "\n\n".join(f"Role {n + 1}: {r['title']} at {r['company']} ({r.get('location') or 'location not given'})\n"
-                              f"{(r.get('description') or '(no description)')[:1500]}" for n, r in enumerate(part))
+                              f"{(r.get('description') or '(no description)')[:8000]}" for n, r in enumerate(part))
         prompt = f"Candidate's resume:\n{resume[:6000]}\n\n{'Candidate notes: ' + context[:1500] + chr(10) * 2 if context else ''}Roles:\n\n{listing}"
         try:
             got = parse(ask(INSTRUCTIONS, prompt))

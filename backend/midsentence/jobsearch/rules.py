@@ -180,7 +180,7 @@ def work_mode_of(location: str, description: str = "") -> str:
         return "remote"
     if re.search(r"on[- ]?site|in[- ]office|in[- ]person", loc):
         return "onsite"
-    d = (description or "")[:4000].lower()
+    d = (description or "").lower()
     if re.search(r"\bhybrid (?:role|position|work|working|model|arrangement|environment|policy|setup|set-up)\b|\bthis is a hybrid\b|\b\d days? (?:a|per|in the) (?:week )?(?:in|at the) (?:the )?office\b|\bhybrid\b", d):
         return "hybrid"
     if re.search(r"\bfully remote\b|\b100% remote\b|\bremote[- ]first\b|\bthis is a remote\b|\bremote (?:role|position)\b|\bwork from anywhere\b", d):

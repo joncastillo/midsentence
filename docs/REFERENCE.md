@@ -217,7 +217,7 @@ session** ("if by phone, then all the models will be through vast"), sign-ups by
 are then stored on Cloudflare, which ends "data stays local" for the hosted copy only. The product name is written **MidSentence**
 in everything a person sees (user, same day); code, package and folder names stay `midsentence`.
 
-- **Accounts are shared with the user's other sites** (user, 2026-12-10: "there already exists a database for logins in there, shared
+- **Accounts are shared with the user's other sites** (user, 2026-12-10, and again 2026-12-16: "i want users to be common") (user, 2026-12-10: "there already exists a database for logins in there, shared
   across different projects"). D1 `utility-forge` holds `users` (username, base64 salt + PBKDF2-SHA256 hash), `sessions` (epoch
   expiry) and `attempts`; Utility Forge (`D:\dev\projects\utility-forge`, owner of those tables and their migrations) and Anzan use
   them. **Never alter or migrate those three tables from here.** MidSentence adds only `midsentence_members` (who has joined, and the
@@ -225,9 +225,26 @@ in everything a person sees (user, same day); code, package and folder names sta
   other sites. An existing account signs in and is asked for the invite code once to join; a new account needs it at sign-up.
   Our rate-limit rows in `attempts` use keys starting `ms:`. Own cookie (`midsentence_session`), 30 days. `hosted/shared_local.sql`
   recreates the shared tables for `wrangler dev` only; `.dev.vars` needs `LOCAL_DEV=1` (dev serves http under the production host).
-- **Live:** https://midsentence.joncastillo.dev = Worker `midsentence` on D1 `utility-forge` (id in `hosted/wrangler.jsonc`), deployed with
+- **Own database since 2026-12-16** (user: "it should be moved to its own database, utility-forge should remove all midsentence
+  related data too"): D1 `midsentence` (id 66bec25a-..., region OC) holds every `midsentence_*` table and MidSentence's own
+  `users`, `sessions` and `attempts`, with the members' accounts copied (same ids, names, salts and hashes, live sessions too),
+  so nobody signed in again. Later the same day (user: separate the users "to a different database", "name it with
+  something common for all") the accounts moved again, into D1 `shared-accounts` (id 14ce29ab-...), owned by the tailwind-dojo
+  repository (renamed from utility-forge, `accounts-migrations/`); Tailwind Dojo's progress went to D1 `tailwind-dojo` and
+  Anzan's to D1 `anzan`, each site with bindings `DB` (its own) and `ACCOUNTS`. Before that, the same day: the Worker now has two bindings,
+  `DB` (`midsentence`) and `ACCOUNTS` (`utility-forge`); sign-up, sign-in, sessions and the lockout counters use `ACCOUNTS`
+  as before the move, membership and everything else `DB`. D1 cannot join across databases, so `sessionUser` reads the
+  session there and the membership here. `midsentence` keeps `users` only as the members' ids and names (salt and hash
+  columns dropped, its `sessions` and `attempts` dropped), because its tables refer to `users(id)` and D1 enforces that;
+  `join` adds a member there. For `wrangler dev`, run `shared_local.sql` on the local `shared-accounts` and `schema.sql` on
+  the local `midsentence`. The move: `wrangler d1 export` of the tables, rows over D1's 100 KB statement limit split into an
+  INSERT and `UPDATE ... || '...'` parts, import, indexes from `schema.sql`, the AUTOINCREMENT counters, a row-by-row hash
+  comparison of every table, then the binding switched and deployed; all 21 `midsentence_*` tables, their counters and the
+  `ms:` rows of `attempts` were then dropped from `utility-forge` (the `ms:` lockout rows return there as sign-ins fail).
+  Its `users` and `sessions` were never touched. Backup of the tables as moved: git-ignored `data/db_move/`.
+- **Live:** https://midsentence.joncastillo.dev = Worker `midsentence` on D1 `midsentence` (id in `hosted/wrangler.jsonc`), deployed with
   `pnpm --dir hosted run deploy` after `pnpm --dir frontend run build`. `hosted/src/index.ts` is one file, no framework; tables in
-  `hosted/schema.sql` (`wrangler d1 execute utility-forge --remote --file schema.sql`). `pnpm --dir hosted run course` regenerates
+  `hosted/schema.sql` (`wrangler d1 execute midsentence --remote --file schema.sql`; a migration: `--file migrations/<name>.sql`). `pnpm --dir hosted run course` regenerates
   `hosted/src/course.json` from `config/curriculum.yaml`: **rerun and redeploy after editing the curriculum.**
 - **The practice drill works there without any GPU (2026-12-11, user: "do whats needed for midsentence.joncastillo.dev to work").**
   Cloudflare Workers AI does the model work from the Worker (`ai` binding): `@cf/openai/whisper-large-v3-turbo` transcribes

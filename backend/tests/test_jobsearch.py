@@ -115,7 +115,9 @@ def test_a_feeds_only_scan_scores_only_the_shortlist(monkeypatch):
     assert len(asked) == 1 and "Frontend" not in asked[0], "the frontend role is below the pre-score and never reaches the model"
     assert [j["title"] for j in out["jobs"]] == ["Senior C++ Engineer"]  # the Java one is already known, the others below 60
     assert out["jobs"][0]["employment_type"] == "contract" and out["jobs"][0]["direct"] is True
-    assert out["companies"][0]["last_checked"] == date.today().isoformat()
+    from datetime import datetime, timezone
+    stamp = datetime.fromisoformat(out["companies"][0]["last_checked"])
+    assert abs((datetime.now(timezone.utc) - stamp).total_seconds()) < 60
 
 
 def test_scan_stop_and_latest(monkeypatch, tmp_path):
@@ -148,7 +150,8 @@ def test_scan_stop_and_latest(monkeypatch, tmp_path):
 
 def test_pause_units_and_resume(monkeypatch):
     """A scan does at most pause_items units; the next one carries on with the rest, and a finished round starts over."""
-    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch import profile_scan, runner
+    monkeypatch.setattr(runner.browser, "chrome_profiles", lambda: [{"dir": "Default"}])
 
     units = [("seek", "a"), ("seek", "b"), ("seek", "c"), ("apsjobs", "")]
     todo, done = runner.next_units(units, set(), 3)
@@ -158,32 +161,33 @@ def test_pause_units_and_resume(monkeypatch):
     todo, done = runner.next_units(units, {runner.unit_key(u) for u in units}, 3)
     assert todo == units[:3] and done == set(), "everything done: a new round"
 
-    seen: list[list[str]] = []
+    seen: list[str] = []
 
-    def fake(lines, places, days, model, log, **kw):
-        seen.append(lines)
+    def fake(self, kind, keyword, *args):
+        seen.append(keyword)
         return []
 
-    monkeypatch.setattr(chrome_agent, "scan", fake)
-    base = {"my_chrome": True, "keywords": ["a", "b", "c", "d"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False}, "pause_items": 3}
+    monkeypatch.setattr(profile_scan.Session, "search", fake)
+    base = {"my_chrome": True, "my_chrome_profile": "Default", "keywords": ["a", "b", "c", "d"], "sources": {"feeds": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False}, "pause_items": 3}
     first = runner.run(dict(base), None, lambda m: None, lambda m: None)
     assert first["progress"]["ran"] == 3 and first["progress"]["remaining"] == 1 and len(first["progress"]["done"]) == 3
-    assert len(seen) == 1 and len(seen[0]) == 3
+    assert seen == ["a", "b", "c"]
     second = runner.run(dict(base, done=first["progress"]["done"]), None, lambda m: None, lambda m: None)
     assert second["progress"]["ran"] == 1 and second["progress"]["remaining"] == 0 and second["progress"]["done"] == []
-    assert len(seen) == 2 and 'search for "d"' in seen[1][0]
+    assert seen == ["a", "b", "c", "d"]
 
 
 def test_scan_adds_employers_it_sees_and_keeps_salary(monkeypatch):
     """Employers seen in a scan join the list (not the ones already there), and a salary range goes through."""
-    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch import profile_scan, runner
+    monkeypatch.setattr(runner.browser, "chrome_profiles", lambda: [{"dir": "Default"}])
 
-    def fake(lines, places, days, model, log, **kw):
+    def fake(self, kind, keyword, *args):
         return [dict(company="Nasdaq", company_slug="", title="Senior Java Developer", location="Sydney, NSW", url="https://x.test/1", posted="", salary="$180k - $200k", source="Your Chrome"),
                 dict(company="Cisco Systems Australia", company_slug="", title="Software Engineer", location="North Sydney NSW (Remote)", url="https://x.test/2", posted="", salary="", source="Your Chrome")]
 
-    monkeypatch.setattr(chrome_agent, "scan", fake)
-    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+    monkeypatch.setattr(profile_scan.Session, "search", fake)
+    payload = {"my_chrome": True, "my_chrome_profile": "Default", "keywords": ["java"], "sources": {"feeds": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
                "companies": [{"name": "Cisco Systems Australia", "slug": "cisco-systems-australia"}], "search": {"places": ["sydney", "nsw"]}, "resume": "senior java developer, software engineer, nasdaq trading systems", "min_pre": 0}
     out = runner.run(payload, None, lambda m: None, lambda m: None)
     slugs = {c["slug"]: c for c in out["companies"]}
@@ -210,21 +214,22 @@ def test_searches_read_lately_are_left_alone(monkeypatch):
     """A search read within reread_days is skipped; the others run, and what ran is stamped for the site to keep."""
     from datetime import datetime, timedelta, timezone
 
-    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch import profile_scan, runner
+    monkeypatch.setattr(runner.browser, "chrome_profiles", lambda: [{"dir": "Default"}])
 
-    seen: list[list[str]] = []
-    monkeypatch.setattr(chrome_agent, "scan", lambda lines, *a, **k: (seen.append(lines), [])[1])
+    seen: list[str] = []
+    monkeypatch.setattr(profile_scan.Session, "search", lambda self, kind, keyword, *a, **k: (seen.append(keyword), [])[1])
     stamp = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
-    base = {"my_chrome": True, "keywords": ["a", "b", "c"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
-            "read": {"seek:a": stamp(1), "seek:b": stamp(5)}}
+    base = {"my_chrome": True, "my_chrome_profile": "Default", "keywords": ["a", "b", "c"], "sources": {"feeds": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+            "read": {"chrome:Default:seek:a": stamp(1), "chrome:Default:seek:b": stamp(5)}}
     out = runner.run(dict(base), None, lambda m: None, lambda m: None)
-    assert len(seen) == 1 and len(seen[0]) == 2 and 'search for "a"' not in " ".join(seen[0]), "a was read a day ago: left alone; b (5 days) and c run"
-    assert out["progress"]["skipped"] == 1 and set(out["progress"]["read"]) == {"seek:b", "seek:c"}
+    assert seen == ["b", "c"], "a was read a day ago: left alone; b (5 days) and c run"
+    assert out["progress"]["skipped"] == 1 and set(out["progress"]["read"]) == {"chrome:Default:seek:b", "chrome:Default:seek:c"}
     seen.clear()
     out = runner.run(dict(base, reread_days=0), None, lambda m: None, lambda m: None)
-    assert len(seen[0]) == 3 and out["progress"]["skipped"] == 0, "0 days: read everything"
+    assert len(seen) == 3 and out["progress"]["skipped"] == 0, "0 days: read everything"
     seen.clear()
-    out = runner.run(dict(base, read={"seek:a": stamp(1), "seek:b": stamp(1), "seek:c": stamp(1)}), None, lambda m: None, lambda m: None)
+    out = runner.run(dict(base, read={"chrome:Default:seek:a": stamp(1), "chrome:Default:seek:b": stamp(1), "chrome:Default:seek:c": stamp(1)}), None, lambda m: None, lambda m: None)
     assert seen == [] and out["progress"]["total"] == 0 and out["progress"]["skipped"] == 3
 
 
@@ -257,7 +262,7 @@ def test_individual_companies_are_read_oldest_first_up_to_the_limit(monkeypatch)
 
     monkeypatch.setattr(Feeds, "scan", fake)
     cos = [dict(slug=s, name=s, ats="greenhouse", ats_slug=s, last_checked=d) for s, d in (("a", "2026-12-14"), ("b", ""), ("c", "2026-12-10"), ("d", "2026-12-15"))]
-    payload = {"sources": {"feeds": True, "sites": False, "seek": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False}, "companies": cos, "companies_per_scan": 2}
+    payload = {"sources": {"feeds": True, "sites": False, "seek": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False}, "companies": cos, "employer_days": 0, "companies_per_scan": 2}
     out = runner.run(dict(payload), None, lambda m: None, lambda m: None)
     assert asked[-1] == ["b", "c"], "never read first, then the oldest"
     stamped = {c["slug"] for c in out["companies"] if c.get("slug") in ("b", "c")}
@@ -272,13 +277,14 @@ def test_individual_companies_are_read_oldest_first_up_to_the_limit(monkeypatch)
 def test_feed_roles_use_the_feed_window_and_boards_the_scan_window(monkeypatch):
     from datetime import datetime, timedelta, timezone
 
-    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch import profile_scan, runner
+    monkeypatch.setattr(runner.browser, "chrome_profiles", lambda: [{"dir": "Default"}])
     from midsentence.jobsearch.feeds import Feeds
 
     old = (datetime.now(timezone.utc) - timedelta(days=20)).date().isoformat()
     monkeypatch.setattr(Feeds, "scan", lambda self, cos, keep, days, progress=None, limit=0: ([dict(company="Feed Co", company_slug="feed-co", title="Software Engineer", location="Sydney NSW", url="https://f.test/1", posted=old, description="java", direct=True, source="Feed Co careers feed")], []))
-    monkeypatch.setattr(chrome_agent, "scan", lambda *a, **k: [dict(company="Board Co", company_slug="", title="Software Engineer", location="Sydney NSW", url="https://b.test/1", posted=old, description="java", direct=False, source="SEEK")])
-    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": True, "sites": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False},
+    monkeypatch.setattr(profile_scan.Session, "search", lambda *a, **k: [dict(company="Board Co", company_slug="", title="Software Engineer", location="Sydney NSW", url="https://b.test/1", posted=old, description="java", direct=False, source="SEEK")])
+    payload = {"my_chrome": True, "my_chrome_profile": "Default", "keywords": ["java"], "sources": {"feeds": True, "sites": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False},
                "companies": [dict(slug="feed-co", name="Feed Co", ats="greenhouse", ats_slug="x")], "search": {"days": 7, "places": ["sydney"]}, "resume": "java software engineer", "min_pre": 0}
     out = runner.run(dict(payload), None, lambda m: None, lambda m: None)
     assert [j["company"] for j in out["jobs"]] == ["Feed Co"], "a 20 day old feed role is inside the 30 day feed window; the same age on a board is past 7 days"
@@ -330,19 +336,68 @@ def test_company_spellings_are_one_employer_and_different_employers_stay_apart()
 
 
 def test_one_role_found_several_ways_is_kept_once_with_the_real_link(monkeypatch):
-    from midsentence.jobsearch import chrome_agent, runner
+    from midsentence.jobsearch import profile_scan, runner
+    monkeypatch.setattr(runner.browser, "chrome_profiles", lambda: [{"dir": "Default"}])
 
-    def fake(lines, places, days, model, log, **kw):
+    def fake(self, kind, keyword, *args):
         base = dict(company="Nasdaq", title="Senior Core Java Developer - Trading", location="Sydney, NSW", posted="", source="Your Chrome", description="java trading")
         return [dict(base, url="https://www.linkedin.com/jobs/search/?keywords=java&location=Sydney"), dict(base, url="https://www.linkedin.com/jobs/view/4499366135", description="java trading, much longer detail"),
                 dict(base, url="https://www.linkedin.com/jobs/search/?keywords=other&location=Sydney"),
                 dict(base, company="Nasdaq Inc", url="https://x.test/nasdaq/1")]
 
-    monkeypatch.setattr(chrome_agent, "scan", fake)
-    payload = {"my_chrome": True, "keywords": ["java"], "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
+    monkeypatch.setattr(profile_scan.Session, "search", fake)
+    payload = {"my_chrome": True, "my_chrome_profile": "Default", "keywords": ["java"], "sources": {"feeds": False, "glassdoor": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False},
                "companies": [dict(slug="nasdaq", name="Nasdaq")], "resume": "senior java developer trading", "min_pre": 0, "search": {"places": ["sydney"]}}
     out = runner.run(payload, None, lambda m: None, lambda m: None)
     assert len(out["jobs"]) == 1, [j["url"] for j in out["jobs"]]
     assert out["jobs"][0]["url"] in ("https://www.linkedin.com/jobs/view/4499366135", "https://x.test/nasdaq/1")
     assert all("Nasdaq" not in c["name"] for c in out["companies"]), "an employer already listed is not added again under another spelling"
     assert out["jobs"][0]["company_slug"] == "nasdaq"
+
+def test_codex_scan_uses_profile_without_claude_and_retries_blocked_searches(monkeypatch):
+    from types import SimpleNamespace
+    from midsentence.jobsearch import browser, chrome_agent, runner
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Codex selected but Claude was invoked")
+
+    monkeypatch.setattr(chrome_agent, "scan", forbidden)
+    monkeypatch.setattr(chrome_agent, "full_text", forbidden)
+    monkeypatch.setattr(browser, "available", lambda: None)
+    monkeypatch.setattr(browser, "create", lambda name: None)
+    monkeypatch.setattr(browser, "Browser", lambda *a, **kw: SimpleNamespace(page=lambda: object(), close=lambda: None))
+    tried = []
+
+    def blocked(page, keywords, *args):
+        tried.extend(keywords)
+        raise boards.BoardUnavailable("SEEK denied access")
+
+    monkeypatch.setattr(boards, "seek", blocked)
+    payload = {"my_chrome": False, "model": "codex:gpt-5", "keywords": ["a", "b"],
+               "sources": {"feeds": False, "linkedin": False, "iworkfornsw": False, "apsjobs": False, "sites": False}}
+    messages = []
+    result = runner.run(payload, None, lambda *args: None, messages.append)
+    assert tried == ["a"]
+    assert result["progress"]["read"] == {}
+    assert any("SEEK denied access" in msg for msg in messages)
+
+
+def test_codex_careers_lookup_never_invokes_claude(monkeypatch):
+    from midsentence.jobsearch import finder
+
+    def forbidden(*args):
+        raise AssertionError("Unexpected Claude call")
+
+    monkeypatch.setattr(finder, "available", forbidden)
+    monkeypatch.setattr(finder, "ask_web", forbidden)
+    payload = {"model": "codex", "companies": [{"name": "Example", "slug": "example"}]}
+    reply = '{"companies":[{"name":"Example","careers_url":"https://example.org/jobs"}]}'
+    result = finder.run(payload, lambda *args: reply, lambda *args: None, lambda msg: None)
+    assert result["companies"][0]["careers_url"] == "https://example.org/jobs"
+
+
+def test_job_fit_uses_direct_address_with_neutral_fallback():
+    from midsentence.jobsearch.scoring import fit_reason
+    assert fit_reason("Your background meets the role.") == "Your background meets the role."
+    assert fit_reason("She has C++ experience. Her AI work is relevant.") == "The candidate has C++ experience. The candidate's AI work is relevant."
+    assert fit_reason("It suits him and his interests.") == "It suits the candidate and the candidate's interests."

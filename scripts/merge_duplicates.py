@@ -1,7 +1,7 @@
 """Merge duplicate companies and roles for one member (user, 2026-12-16), from dumps of their midsentence_companies and midsentence_jobs.
 
-    wrangler d1 execute utility-forge --remote --json --command "SELECT * FROM midsentence_companies WHERE user_id = 2" > data/dup_companies.json
-    wrangler d1 execute utility-forge --remote --json --command "SELECT * FROM midsentence_jobs WHERE user_id = 2" > data/dup_jobs.json
+    wrangler d1 execute midsentence --remote --json --command "SELECT * FROM midsentence_companies WHERE user_id = 2" > data/dup_companies.json
+    wrangler d1 execute midsentence --remote --json --command "SELECT * FROM midsentence_jobs WHERE user_id = 2" > data/dup_jobs.json
     python scripts/merge_duplicates.py 2 data/dup_companies.json data/dup_jobs.json     # prints the plan, writes data/merge_duplicates.sql
 
 Same rules as the scan and the Worker: an employer is one by company_key (legal and country words at the end dropped), a role is one by

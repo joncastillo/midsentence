@@ -11,7 +11,11 @@ from urllib.parse import quote
 
 Keep = Callable[[str, str, str], bool]  # (title, location, company) -> passes the rules
 Log = Callable[[str], None]
-CHECK = re.compile(r"verify you are human|verify your browser|security check|captcha|unusual traffic", re.I)
+CHECK = re.compile(r"attention required!|verify you are human|verify your browser|security check|captcha|unusual traffic", re.I)
+
+
+class BoardUnavailable(RuntimeError):
+    """The scan must leave this search available for retry."""
 
 
 def _blocked(page: Any) -> bool:
@@ -28,7 +32,9 @@ def _slug(words: str) -> str:
 SEEK_JS = """async ([paths, days]) => {
   const out = {};
   for (const path of paths) for (const pg of [1, 2]) {
-    const h = await fetch(`${path}?daterange=${days}&sortmode=ListedDate&page=${pg}`).then(r => r.ok ? r.text() : '');
+    const response = await fetch(`${path}?daterange=${days}&sortmode=ListedDate&page=${pg}`);
+    if (!response.ok) return {blocked: response.status};
+    const h = await response.text();
     const d = new DOMParser().parseFromString(h, 'text/html');
     d.querySelectorAll('article').forEach(a => {
       const g = s => { const e = a.querySelector(`[data-automation="${s}"]`); return e ? e.innerText.trim() : '' };
@@ -60,12 +66,13 @@ def listed_to_date(listed: str, today: date) -> str:
 
 
 def seek(page: Any, keywords: list[str], where: str, days: int, keep: Keep, log: Log, limit: int = 40) -> list[dict]:
-    page.goto("https://www.seek.com.au/", wait_until="domcontentloaded")
-    if _blocked(page):
-        log("SEEK asked for a security check: skipped")
-        return []
+    response = page.goto("https://www.seek.com.au/", wait_until="domcontentloaded")
+    if (response and not response.ok) or _blocked(page):
+        raise BoardUnavailable("SEEK denied access. Check the site in the selected Chrome profile.")
     paths = [f"/{_slug(k)}-jobs/in-{_slug(where)}" for k in keywords]
     cards = page.evaluate(SEEK_JS, [paths, days])
+    if isinstance(cards, dict) and "blocked" in cards:
+        raise BoardUnavailable(f"SEEK returned HTTP {cards['blocked']}. Try again later.")
     today = date.today()
     short = [c for c in cards if keep(c["title"], c["location"], c["company"])][:limit]
     detail = page.evaluate(SEEK_DETAIL_JS, [c["id"] for c in short]) if short else {}
@@ -74,7 +81,7 @@ def seek(page: Any, keywords: list[str], where: str, days: int, keep: Keep, log:
         d = detail.get(c["id"], {})
         out.append(dict(company=c["company"], title=c["title"], location=d.get("location") or c["location"], url=f"https://www.seek.com.au/job/{c['id']}",
                         posted=listed_to_date(c["listed"], today), salary=d.get("salary", ""), commitment="contract" if c["contract"] or "Contract" in d.get("type", "") else "",
-                        description=d.get("desc", "")[:2500], source="SEEK", direct=False))
+                        description=d.get("desc", ""), source="SEEK", direct=False))
     log(f"SEEK: {len(cards)} listed, {len(out)} passed the rules")
     return out
 
@@ -101,6 +108,8 @@ def linkedin(request: Any, keywords: list[str], where: str, days: int, keep: Kee
             r = request.get(f"https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords={quote(k)}&location={quote(where)}"
                             f"&f_TPR=r{days * 86400}&start={start}", timeout=20000)
             if not r.ok:
+                if not seen:
+                    raise BoardUnavailable(f"LinkedIn returned HTTP {r.status}. Try again later.")
                 log(f"LinkedIn answered {r.status}: skipped the rest")
                 break
             for c in linkedin_cards(r.text()):
@@ -112,7 +121,7 @@ def linkedin(request: Any, keywords: list[str], where: str, days: int, keep: Kee
         r = request.get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{c['id']}", timeout=20000)
         if r.ok:
             m = re.search(r'show-more-less-html__markup[^>]*>(.*?)</div>', r.text(), re.S)
-            desc = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip()[:2500] if m else ""
+            desc = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip() if m else ""
         out.append(dict(company=c["company"], title=c["title"], location=c["location"], url=f"https://www.linkedin.com/jobs/view/{c['id']}/",
                         posted=c["posted"], description=desc, source="LinkedIn", direct=False))
     log(f"LinkedIn: {len(seen)} listed, {len(out)} passed the rules")
@@ -134,8 +143,7 @@ def iworkfornsw(page: Any, keywords: list[str], keep: Keep, log: Log, limit: int
                   wait_until="domcontentloaded")
         page.wait_for_timeout(3000)
         if _blocked(page):
-            log("I Work for NSW asked for a browser check: skipped (open it once in this profile and pass the check)")
-            return []
+            raise BoardUnavailable("I Work for NSW asked for a browser check.")
         for row in page.evaluate(IWFN_JS):
             lines = [x.strip() for x in row["text"].split("\n") if x.strip()]
             if len(lines) < 2 or "Information and Communications Technology" not in row["text"]:
@@ -147,7 +155,7 @@ def iworkfornsw(page: Any, keywords: list[str], keep: Keep, log: Log, limit: int
     for r in [r for r in seen.values() if keep(r["title"], r["location"], r["company"])][:limit]:
         page.goto("https://iworkfor.nsw.gov.au" + r["href"], wait_until="domcontentloaded")
         page.wait_for_timeout(1500)
-        desc = re.sub(r"\s+", " ", page.inner_text("main"))[:2500]
+        desc = re.sub(r"\s+", " ", page.inner_text("main"))
         out.append(dict(company=r["company"], title=r["title"], location=r["location"] or "NSW", salary=r["salary"], commitment=r["commitment"],
                         url="https://iworkfor.nsw.gov.au" + r["href"], posted="", description=desc, source="I Work for NSW", direct=True))
     log(f"I Work for NSW: {len(seen)} technology roles listed, {len(out)} passed the rules")
@@ -169,8 +177,7 @@ def apsjobs(page: Any, keywords: list[str], days: int, keep: Keep, log: Log) -> 
         page.goto(f"https://www.apsjobs.gov.au/s/job-search?searchString={quote(k)}", wait_until="domcontentloaded")
         page.wait_for_timeout(8000)
         if _blocked(page):
-            log("APSJobs asked for a check: skipped")
-            return []
+            raise BoardUnavailable("APSJobs asked for a browser check.")
         for r in page.evaluate(APS_JS):
             try:
                 posted = datetime.strptime(r["posted"], "%d/%m/%Y").date()

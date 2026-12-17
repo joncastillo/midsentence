@@ -39,9 +39,10 @@ def workday_posted(text: str | None, now: datetime) -> datetime | None:
     return now - timedelta(days=int(m.group(1))) if m else None
 
 
-def clean(t: str | None, n: int = 2500) -> str:
+def clean(t: str | None) -> str:
+    """A posting's text with the markup out, whole (never cut: user, 2026-12-16)."""
     t = re.sub(r"<[^>]+>", " ", html.unescape(t or ""))
-    return re.sub(r"\s+", " ", t).strip()[:n]
+    return re.sub(r"\s+", " ", t).strip()
 
 
 class Feeds:

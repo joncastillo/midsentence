@@ -30,6 +30,10 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 
 ## Rules that must hold
 
+- **Stories in cover letters and revisions**. Use a story only when it directly demonstrates a specific requirement stated in the job description. Briefly paraphrase that requirement first, then summarise the relevant action and any verified outcome in one or two sentences. Omit unrelated background, STAR labels and unsupported results. If no requirement clearly matches, omit the story. For Job alignment and Relevant experience, penalise unrelated anecdotes, stories without a brief requirement first, and lengthy retellings. Request a concise rewrite or removal. Give no bonus for including a story and no penalty for omitting one.
+- Avoid second-person language throughout cover letters and revisions, including the closing. Never use you, your, yours, yourself, yourselves or contractions of you. Name the employer and, only when verified by the job description or reliable research, the relevant team. Otherwise use the employer name alone or describe the contribution directly. Never invent team names.
+- **Cover letters and revisions**. Lead with what the applicant can contribute. Mention company research only when a brief detail connects a specific hiring need to verified applicant experience and explains how that experience would help the team. Omit weak connections. Never spend a paragraph recounting a customer case study. The judge must deduct points for standalone company facts under both Company specifics and Hiring appeal, and request a rewrite focused on the applicant. Naming a customer earns no credit by itself.
+
 - Wording a person reads never calls the interviewer "she" or "her" (user, 2026-12-12: the interviewer can be a man): say
   "the interviewer", "the face", "the voice". These notes and code comments still say "her" in places.
 
@@ -40,8 +44,14 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 - Secrets live in `.env`, `data/keys/` and Worker secrets. Never log them, never send them to the frontend. Never log a
   resume or an answer.
 - Backend binds to 127.0.0.1. `data/` and `config/local.yaml` are git-ignored.
-- D1 `utility-forge` is shared with the user's other sites: **never alter or migrate `users`, `sessions`, `attempts`**;
-  only `midsentence_*` tables are ours. Do not create accounts in the live database.
+- Databases (user, 2026-12-16): every site has its own D1 and the accounts are shared in D1 `shared-accounts`. MidSentence:
+  `midsentence` (binding `DB`: every `midsentence_*` table and a `users` list of members' ids and names, no passwords) and
+  `shared-accounts` (binding `ACCOUNTS`: `users`, `sessions`, `attempts`, shared with Tailwind Dojo and Anzan; their schema is
+  owned by the tailwind-dojo repository, `accounts-migrations/`). There, only add and read rows (our `attempts` keys start
+  `ms:`); **never alter or migrate those tables from here, and put nothing of MidSentence's in them**. Tailwind Dojo's data is
+  in D1 `tailwind-dojo`, Anzan's in D1 `anzan`; the old `utility-forge` database is no longer used by any site. Migrations
+  here run on `midsentence`. A backup of the tables as moved is in git-ignored `data/db_move/`. Do not create accounts in
+  the live database.
 - Cloudflare tunnels `kinetic-tx2` and `oryx-api` belong to other projects: never touch them.
 - Voices: the interviewer is `emma` (Kokoro `bf_emma`; `clone_emmainterviewer` on Sophon v2). Never use Sophon's
   `chelsie`. Never clone a real person who has not agreed. Fish Audio: free model only unless the user approves a paid one.
@@ -435,7 +445,23 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   attempts carry `application_id`, advice keys `adviceKey`. Companion scanner: `backend/midsentence/jobsearch/`. Seen
   with made-up data in headless Chromium only; the scanner has never run against the real sites or a real companion.
 - **Jobs, later the same day** (user, 2026-12-15): Scan now and the sign-in buttons are off, with a notice, until a companion on the PC is connected (`useCompanion`). One "Search area" (`area`) replaces the SEEK area, LinkedIn location and "Where you work on site" (LinkedIn gets it as typed, SEEK gets "All " before it, the on-site places are its words, `placesOf`). "Also read SEEK and LinkedIn in my own Chrome" (`my_chrome`, `jobsearch/chrome_agent.py`): Claude Code started with `--chrome` drives the member's everyday Chrome through the Claude in Chrome extension, in its coloured tab group; told to pick an already signed-in Google account, never type a password or code, only read. Only a one-line `tabs_context_mcp` test was run; never a real scan. Matches are a list beside the open role with a figures strip, search, sort and fit rings (`.jobs-split`); seen by type check only, never in a page.
+- **Since 2026-12-17**: the everyday-Chrome scan goes through the MidSentence Jobs extension (`chrome-jobs/`, `jobsearch/profile_scan.py`), and SEEK's move to au.seek.com is followed in the extension, the scans and posting extraction. Chrome closing mid-scan keeps the roles already found. Shortlisted shows each job's match score and pills for job description, custom resume, cover letter and research.
 - **Company list** (user, 2026-12-16): the Job Hunt page (a Claude artifact, "Jon's Job Hunt", its `companies` collection) held 1,394 employers, 458 with a public job feed, built up by a Claude task that grows it about 25 a run from the boards, funded startups, government agencies and software-heavy employers, then probes a feed address and checks it belongs to the company. Exported as a CSV and turned into `frontend/public/companies_seed.json` (public, no notes) by `scripts/import_companies.py`; the Companies tab's "Add the starter list" copies it into a member's own list. The owner's account (user 2) got all 1,394 rows with their notes through `data/companies_import.sql` (git-ignored). Scans add every employer they see (`Found in a scan`) and look for a Greenhouse, Lever, Ashby, SmartRecruiters or Workable feed for those with none, 10 a scan. Run against test data only.
+- **Master resume and Tailor my resume** (user, 2026-12-16; `hosted/src/tailor.ts`, `jobs/TailorResume.tsx`, `/api/tailor/<job|app>/<id>[/questions|/answers|/write|/chat|/resume|/undo]`,
+  table `midsentence_tailored`, migrations/tailored_2026-12-16.sql, one row a job, owner `job:<id>` or `app:<id>`): the
+  Profile resume is the master. On a match or an application, Tailor my resume first asks (`resumeGaps` in `coach.ts`) about
+  what the job wants that the master does not show; only the answers, stories and projects may add a fact ("I haven't"
+  sends "No": never claimed). Then `tailorResume` writes the copy with every change (added, reworded, moved, removed, cut,
+  and from where) and may ask more questions; the conversation revises it (12 versions kept, Back one version, Edit by
+  hand, a line diff against the master or the version before). The member's writers, then Llama. Applying moves a role's
+  copy to the application and makes it the resume sent (`resume_name` "Tailored for <company>"); undo moves it back. The
+  practice coach and the interviewer still read the master. The member gets **documents, not text** (user, 2026-12-16: the
+  text forms are for the AI only): the writer marks the resume (`#` name, `##` section, `###` "Role | Employer | dates", `-`
+  bullet), the dialog shows it as a page and Download Word builds a .docx in the browser (`documents.ts`, `docx`; A4,
+  Calibri; opened cleanly in Word). Research reaches the member as a PDF, shown in the job and kept for download (up to
+  1.4 MB): one uploaded as Word or text, typed, or kept before as words only is made into a PDF in the browser (`jspdf`) and
+  sent with its words (`text` on `/api/applications/<id>/file`); its words are not shown. Tests with stand-in writers; seen with made-up data in headless
+  Chromium (wide and phone size). In use on the live site since 2026-12-16. An application's custom resume is written into the master's own Word file (`hosted/src/resumeTemplate.ts`: the original DOCX kept in `midsentence_resume_files` when it is uploaded in Profile; one saved before 2026-12-17 has only its text and must be uploaded again).
 - **Job search** (user, 2026-12-15; all five stages built, see Jobs tab above). Each member's tracked companies,
   the roles their scans found and the jobs they applied to: tables `midsentence_companies`, `midsentence_jobs`,
   `midsentence_applications` (`hosted/migrations/jobs_2026-12-15.sql`), routes in `hosted/src/jobs.ts` (`/api/jobs`,

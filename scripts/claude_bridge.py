@@ -100,6 +100,10 @@ def find_codex() -> str | None:
     found = shutil.which("codex")
     if found:
         return found
+    if sys.platform == "win32":
+        desktop = Path.home() / "AppData/Local/Programs/OpenAI/Codex/bin/codex.exe"
+        if desktop.is_file():
+            return str(desktop)
     inside = sorted(Path(r"C:\Program Files\WindowsApps").glob(r"OpenAI.Codex_*\app\resources\codex.exe")) if sys.platform == "win32" else []
     return str(inside[-1]) if inside else None
 
@@ -113,15 +117,15 @@ def codex_ready(codex: str | None) -> bool:
         return False
 
 
-def codex_answer(codex: str, instructions: str, prompt: str, name: str = CODEX) -> str:
+def codex_answer(codex: str, instructions: str, prompt: str, name: str = CODEX, *, search: bool = False) -> str:
     """One answer from Codex: read-only, in the empty folder, nothing kept. It has no separate instructions, so they lead the request."""
     out = workdir / f"codex_{threading.get_ident()}.txt"
     out.unlink(missing_ok=True)
     try:
         done = subprocess.run(
-            [codex, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
+            [codex, *(["--search"] if search else []), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
              "-c", 'model_reasoning_effort="low"', *(["-m", name.split(":", 1)[1]] if ":" in name else []), "-o", str(out), "-"],
-            input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=workdir)
+            input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=420 if search else 120, cwd=workdir)
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(str(e)[:300]) from None
     text = out.read_text(encoding="utf-8").strip() if out.exists() else ""

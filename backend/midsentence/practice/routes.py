@@ -104,6 +104,28 @@ def put_profile(body: ProfileText, request: Request, user_id: int = User) -> dic
     return _public_profile(_profile(request, user_id))
 
 
+class ImportedResume(BaseModel):
+    resume: str
+    resume_name: str
+    previous: str
+
+
+@router.put("/profile/resume")
+def import_resume(body: ImportedResume, request: Request, user_id: int = User) -> dict[str, bool]:
+    """Restore just the master resume, preserving the current role and questions."""
+    if not body.resume.strip() or len(body.resume) > 40000 or len(body.resume_name) > 120:
+        raise HTTPException(422, detail="Invalid resume or filename.")
+    with closing(_conn(request)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT resume FROM practice_profiles WHERE user_id = ?", (user_id,)).fetchone()
+        if (row[0] if row else "") != body.previous:
+            raise HTTPException(409, detail="The master resume changed. Preview the file again.")
+        conn.execute("INSERT INTO practice_profiles (user_id, resume, resume_name) VALUES (?,?,?) "
+                     "ON CONFLICT(user_id) DO UPDATE SET resume=excluded.resume, resume_name=excluded.resume_name, "
+                     "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')", (user_id, body.resume, body.resume_name))
+    return {"ok": True}
+
+
 @router.post("/document")
 def upload_document(request: Request, kind: Literal["resume", "job_description"] = Form(...), file: UploadFile = File(...),
                     user_id: int = User) -> dict[str, str]:
@@ -117,8 +139,16 @@ def upload_document(request: Request, kind: Literal["resume", "job_description"]
     return _public_profile(_profile(request, user_id))
 
 
+@router.get("/question-models")
+def question_models(request: Request, user_id: int = User) -> dict[str, list[str]]:
+    try:
+        return {"models": coach.question_models(request.app.state.config)}
+    except coach.CoachError as e:
+        raise HTTPException(409, detail=str(e)) from e
+
+
 @router.post("/generate/{section_id}/{group_id}")
-def generate(section_id: str, group_id: str, request: Request, user_id: int = User) -> dict[str, Any]:
+def generate(section_id: str, group_id: str, request: Request, user_id: int = User, model: str = "") -> dict[str, Any]:
     """Writes this group's questions from the job description (never the resume: they are for the role). Replaces the
     group's previous questions."""
     course = curriculum()
@@ -134,7 +164,12 @@ def generate(section_id: str, group_id: str, request: Request, user_id: int = Us
     avoid = [q["text"] for name, qs in generated.items() if name != "_serial" for q in qs]
     serial = int(generated.get("_serial", 0)) + 1          # new ids, so progress on replaced questions is not inherited
     try:
-        questions = coach.generate_questions(request.app.state.config, group, profile, avoid)
+        cfg = request.app.state.config
+        if model:
+            if model not in coach.question_models(cfg):
+                raise coach.CoachError("The selected question model is unavailable.")
+            cfg = cfg.model_copy(update={"coach": cfg.coach.model_copy(update={"model": model})})
+        questions = coach.generate_questions(cfg, group, profile, avoid)
     except coach.CoachError as e:
         raise HTTPException(409, detail=str(e)) from e
     generated[f"{section_id}/{group_id}"] = [{**q.model_dump(), "id": f"{q.id}_v{serial}"} for q in questions]

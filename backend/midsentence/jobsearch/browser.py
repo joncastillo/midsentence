@@ -30,15 +30,12 @@ def chrome_profiles() -> list[dict[str, str]]:
         info = json.loads(path.read_text(encoding="utf-8"))["profile"]["info_cache"]
     except (OSError, ValueError, KeyError):
         return []
-    ext = path.parent / "{dir}" / "Extensions" / "fcoeoabgfenejglbffodgkkbkcdhcgfn"  # the Claude in Chrome extension
-    return sorted(({"dir": k, "name": str(v.get("name") or k), "email": str(v.get("user_name") or ""),
-                    "claude": Path(str(ext).replace("{dir}", k)).is_dir()} for k, v in info.items()),
+    return sorted(({"dir": k, "name": str(v.get("name") or k), "email": str(v.get("user_name") or "")} for k, v in info.items()),
                   key=lambda p: (p["dir"] != "Default", p["name"].lower(), p["dir"]))
 
 
-def open_chrome_profile(profile_dir: str) -> bool:
-    """Opens a window of the person's everyday Chrome in that profile (a normal start, no automation), so the Claude in
-    Chrome extension installed there can be driven. Only a profile Chrome itself lists."""
+def open_chrome_profile(profile_dir: str, connect_url: str = "") -> bool:
+    """Launch normal Chrome in a listed profile, optionally opening the local Jobs connector."""
     import shutil
     import subprocess
 
@@ -48,7 +45,7 @@ def open_chrome_profile(profile_dir: str) -> bool:
                                                        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe") if Path(p).is_file()), "")
     if not exe:
         return False
-    subprocess.Popen([exe, f"--profile-directory={profile_dir}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen([exe, f"--profile-directory={profile_dir}", *([connect_url] if connect_url else [])], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
 
 
