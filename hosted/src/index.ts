@@ -1217,8 +1217,12 @@ async function tailorRequest(request: Request, env: Env, user: User, kind: 'job'
     write: async (master, job, projects, answers, revise) => {
       if (kind !== 'app') return withWriter(ai => tailorResume(ai, master, job, job.context, projects, answers, revise))
       const file = await masterFile(env.DB,user.id,await digest(master))
-      if (!file || !/\.docx$/i.test(file.name))
-        throw new CoachError('To preserve formatting, upload the master resume as a Word DOCX in Profile first.')
+      if (!file || !/\.docx$/i.test(file.name)) {
+        const any = file ?? await env.DB.prepare('SELECT name FROM midsentence_resume_files WHERE user_id=? AND seq=0 LIMIT 1').bind(user.id).first()
+        throw new CoachError(file ? 'The master resume in Profile is not a Word DOCX. Upload a DOCX there to preserve its formatting.'
+          : any ? 'The master resume text in Profile no longer matches its Word file. Upload the updated DOCX there to preserve its formatting.'
+            : 'Profile has the text of the master resume, but not the original Word file. Upload the DOCX there again to preserve its formatting.')
+      }
       if (revise && !revise.layout && revise.current !== master)
         throw new CoachError('Generate a custom resume from the Word master before revising this version.')
       const bytes = await (await masterDownload(env.DB,user.id,file.digest)).arrayBuffer()

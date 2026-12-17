@@ -444,12 +444,6 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const ageDays = (d: string) => (d ? Math.floor((Date.now() - Date.parse(d)) / 864e5) : -1)
   const ageText = (n: number) => (n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`)
   const MODE: Record<string, string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
-  const fitClass = (j: Job) => (j.fit === null ? 'none' : j.fit >= 80 ? 'hi' : j.fit >= 65 ? 'mid' : 'lo')
-  const ring = (j: Job) => (
-    <div className={`job-ring ${fitClass(j)}`} style={{ '--p': `${j.fit ?? 0}%` } as CSSProperties} title={j.fit === null ? `Not scored by a model (pre-score ${j.pre_score ?? '?'})` : 'Fit to your resume'}>
-      <span>{j.fit ?? '–'}</span>
-    </div>
-  )
   return (
     <div className="jobs-split" data-open={sel ? '1' : '0'}>
       <div className="jobs-listcol panel">
@@ -510,7 +504,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                     {ageDays(j.posted) >= 21 ? <span className="job-tag warn" title="Still on the employer's list, but posted a while ago">Posted {ageText(ageDays(j.posted))}</span> : <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>}
                   </span>
                 </span>
-                {ring(j)}
+                <FitRing job={j} />
               </button>
             </li>
           ))}
@@ -535,7 +529,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                   <span className="muted">via {sel.source}</span>
                 </div>
               </div>
-              {ring(sel)}
+              <FitRing job={sel} />
             </header>
             {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
             <div className="job-actions">
@@ -564,6 +558,39 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
         )}
       </section>
     </div>
+  )
+}
+
+/** The job search's match score, in Job Search and in Shortlisted. */
+function FitRing({ job }: { job: Pick<Job, 'fit' | 'pre_score'> }) {
+  const { fit, pre_score } = job
+  const level = fit === null ? 'none' : fit >= 80 ? 'hi' : fit >= 65 ? 'mid' : 'lo'
+  const label = fit === null ? `Not scored by a model (pre-score ${pre_score ?? '?'})` : `Match with the resume: ${fit} out of 100`
+  return (
+    <span className={`job-ring ${level}`} style={{ '--p': `${fit ?? 0}%` } as CSSProperties} role="img" aria-label={label} title={label}>
+      <span>{fit ?? '-'}</span>
+    </span>
+  )
+}
+
+/** What a shortlisted job has so far: filled with a tick when it is there, outlined when it is still to do. */
+function JobParts({ a }: { a: Application }) {
+  const parts: [string, string, boolean][] = [
+    ['JD', 'Job description', a.jd_chars > 0],
+    ['Resume', 'Custom resume', /^(Tailored for |Uploaded resume$)/.test(a.resume_name)], // the names tailor.ts gives; else a copy of the master
+    ['Letter', 'Cover letter', a.letter_chars > 0],
+    ['Research', 'Research', a.context_chars > 0 || !!a.context_file],
+  ]
+  return (
+    <span className="job-row-tags">
+      {a.applied_at && <span className="job-tag">Applied {fmt(a.applied_at)}</span>}
+      {parts.map(([short, name, done]) => (
+        <span key={short} className={`job-part${done ? ' done' : ''}`} title={`${name}: ${done ? 'ready' : 'not yet'}`}>
+          {done && <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" /></svg>}
+          {short}<span className="visually-hidden"> {done ? 'ready' : 'not yet'}</span>
+        </span>
+      ))}
+    </span>
   )
 }
 
@@ -599,8 +626,10 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
     }
   }
   const reload = async (id: number) => {
-    const data=(await jobsApi.application(id)).application
-    setFull(prev=>prev?.id===id ? data : prev)
+    // The list too: its pills say what this job has
+    const [one, list] = await Promise.all([jobsApi.application(id), jobsApi.applications()])
+    setFull(prev=>prev?.id===id ? one.application : prev)
+    setApps(list.applications)
   }
   return (
     <div className="shortlist-grid ms:grid ms:flex-1 ms:min-h-0 ms:min-w-0 ms:grid-rows-[minmax(0,1fr)] ms:grid-cols-[minmax(0,1fr)] ms:min-[901px]:grid-cols-[clamp(18rem,27vw,32rem)_minmax(0,1fr)] ms:gap-3" data-open={selected === openId && openId !== null ? '1' : '0'}>
@@ -619,8 +648,9 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
               <span className="job-mono" aria-hidden="true">{a.company[0]?.toUpperCase()}</span>
               <span className="job-row-main"><strong>{a.title}</strong>
                 <span className="job-row-sub">{a.company}</span>
-                {a.applied_at && <span className="job-tag">Applied {fmt(a.applied_at)}</span>}
+                <JobParts a={a} />
               </span>
+              {(a.fit ?? a.pre_score ?? null) !== null && <FitRing job={a} />}
             </button>
           </li>)}
         </ul>
@@ -659,20 +689,17 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                     <button key={section} aria-pressed={area === section} onClick={()=>setArea(section)}>{section}</button>)}
                 </nav>
                 <div hidden={area !== 'Job Description'}>
-                <DescriptionCard key={full.job_description+full.jd_file+full.id} job={full} refresh={async()=>{
-                  await reload(a.id)
-                  setApps((await jobsApi.applications()).applications)
-                }}/>
+                <DescriptionCard key={full.job_description+full.jd_file+full.id} job={full} refresh={()=>reload(a.id)}/>
                 <label className="upload-button">Upload job description<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" disabled={busy} onChange={e=>{
                   const file=e.target.files?.[0]
                   e.target.value=''
-                  if (file) void run(async()=>{ await jobsApi.upload(a.id,'job_description',file); setApps((await jobsApi.applications()).applications); await reload(a.id) })
+                  if (file) void run(async()=>{ await jobsApi.upload(a.id,'job_description',file); await reload(a.id) })
                 }}/></label>
 
                 <label className="jobs-field wide"><span>Notes</span><textarea rows={2} defaultValue={a.notes} onBlur={(e) => e.target.value !== a.notes && void run(async () => setApps((await jobsApi.setApplication(a.id, { notes: e.target.value })).applications))} /></label>
                 </div>
                 <div hidden={area !== 'Research'}>
-                <Research a={a} full={full} busy={busy} run={run} reload={() => reload(a.id)} setApps={setApps} />
+                <Research a={a} full={full} busy={busy} run={run} reload={() => reload(a.id)} />
                 </div>
                 <ApplicationChat key={full.id} job={full} visible={area==='Chat'}/>
                 {area === 'Auto Fill Application' && <ApplicationFill job={full} />}
@@ -721,7 +748,7 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
  *  from Glassdoor, Reddit and the like (the request below, run in Claude with a signed-in browser). The member gets it as a
  *  PDF (user, 2026-12-16), shown here and kept for download; research uploaded as Word or text, or typed, is made into one.
  *  Its words are kept beside it for the AI (Bespoke Questions, the coach, the interviewer), not shown. */
-function Research({ a, full, busy, run, reload, setApps }: { a: Application; full: ApplicationFull; busy: boolean; run: (f: () => Promise<void>) => Promise<void>; reload: () => Promise<void>; setApps: (x: Application[]) => void }) {
+function Research({ a, full, busy, run, reload }: { a: Application; full: ApplicationFull; busy: boolean; run: (f: () => Promise<void>) => Promise<void>; reload: () => Promise<void> }) {
   const research = useJobModel('Research')
   const [report, setReport] = useState('')
   const [source, setSource] = useState('')
@@ -748,7 +775,7 @@ function Research({ a, full, busy, run, reload, setApps }: { a: Application; ful
   const [note, setNote] = useState<string | null>(null)
   const typed = useRef<HTMLTextAreaElement>(null)
   const isPdf = !!a.context_file && /\.pdf$/i.test(a.context_file)
-  const refresh = async () => (setApps((await jobsApi.applications()).applications), await reload())
+  const refresh = reload
   const tooBig = 'The original file could not be saved. Please keep your copy.'
   // The research as a PDF made from its words, kept with the job; the words go with it for the AI
   const asPdf = async (text: string,edit?:{question:string;reply:string;stamp:string}) => {

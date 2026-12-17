@@ -11,6 +11,7 @@ type Report = { id: string; status: string; result?: { text: string; by: string 
 export type Application = {
   id: number; job_id: number | null; company: string; title: string; url: string; status: 'shortlisted' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'withdrawn'
   notes: string; applied_at: string; updated_at: string; resume_name: string; jd_chars: number; jd_preview?: string; context_chars: number; letter_chars: number; context_file: string | null
+  fit: number | null; pre_score: number | null // the job search's match score; null when the role was added by hand
 }
 export type ApplicationFull = Application & { originals?: Partial<Record<'resume'|'cover_letter',{name:string;digest:string}>>; jd_file?: string; job_description: string; context: string; cover_letter: string; documents_json: string; resume: string }
 export type Settings = {

@@ -127,6 +127,18 @@ test('returning a shortlist entry restores a search match and preserves work unt
   assert.equal((await applicationsRoute('/'+id,req('GET'),e,1,profile)).status,404)
 })
 
+test('the shortlist carries the match score from the job search, and none for a role added by hand', async () => {
+  const e = env()
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/7', posted: daysAgo(1), fit: 82, pre_score: 9 }] }), e, 1)
+  const [job] = (await call(jobsRoute, '', req('GET'), e, 1)).jobs
+  await call(applicationsRoute, '', req('POST', { job_id: job.id, shortlist: true }), e, 1, profile)
+  await call(applicationsRoute, '', req('POST', { company: 'Other', title: 'Developer', shortlist: true }), e, 1, profile)
+  const { applications } = await call(applicationsRoute, '', req('GET'), e, 1, profile)
+  const of = company => applications.find(a => a.company === company)
+  assert.deepEqual([of('Acme').fit, of('Acme').pre_score], [82, 9])
+  assert.deepEqual([of('Other').fit, of('Other').pre_score], [null, null])
+})
+
 test('a later scan fills an empty shortlist description and preserves edits', async () => {
   const e = env()
   const scan = description => call(jobsRoute, '/batch', req('POST', { jobs: [

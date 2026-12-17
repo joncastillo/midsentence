@@ -114,7 +114,7 @@ def test_shortlist_pdf(tmp_path):
         page = ctx.new_page()
         page.goto("https://midsentence.joncastillo.dev/")
         page.locator('button[aria-label="Shortlisted"]:visible').first.click()
-        assert page.locator(".current-page").text_content().strip() == "\u2013 Shortlisted"
+        page.locator(".current-page", has_text="Shortlisted").wait_for()  # the tab changes in a view transition, a moment after the click
         page.locator(".description-card").get_by_role("button",name="Extract job description").click()
         page.get_by_title("Job description PDF").wait_for()
         assert saved["file"].startswith(b"%PDF-")

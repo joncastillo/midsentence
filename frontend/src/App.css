@@ -4405,6 +4405,10 @@ a.employer-link:hover { text-decoration:underline }
 @media(max-width:56.24em){.regen-options .regen-wrap,.regen-options .job-model {width:100%}.regen-options .job-model select {flex:1}}
 
 .shortlist-grid .job-row { grid-template-columns: 2.4rem minmax(0, 1fr); }
+.job-part { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.05rem 0.45rem; border: 1px dashed var(--border-strong, var(--border)); border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); white-space: nowrap; }
+.job-part.done { border: 1px solid transparent; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.job-part svg { width: 0.65rem; height: 0.65rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shortlist-grid .job-row:has(.job-ring) { grid-template-columns: 2.4rem minmax(0, 1fr) 2.8rem; }
 .saved-role .job-side { flex-direction: row; flex-wrap: wrap; margin: .75rem 0; }
 .saved-role .job-main { min-width: 0; }
 .saved-role .job-sections { position: sticky; top: 0; background: var(--surface); z-index: 1; }
