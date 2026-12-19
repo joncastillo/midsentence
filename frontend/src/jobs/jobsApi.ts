@@ -98,6 +98,8 @@ export const jobsApi = {
   letters: (where:'jobs'|'applications',id:number)=>call<{entries:LetterEntry[]}>('/api/'+where+'/'+id+'/write'),
   jobs: () => call<{ jobs: Job[]; keep_days: number }>('/api/jobs'),
   saveJobs: (jobs: Record<string, unknown>[]) => call<{ saved: number; skipped: number }>('/api/jobs/batch', 'POST', { jobs }),
+  /** The description read again from the posting itself, by the companion's browser, else the site's plain request. */
+  rereadJob: (id: number) => call<{ job: Job }>('/api/companion/jobsearch/posting', 'POST', { id }),
   setJob: (id: number, change: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => call<{ job: Job }>(`/api/jobs/${id}`, 'PUT', change),
   removeJob: (id: number) => call<{ ok: boolean }>(`/api/jobs/${id}`, 'DELETE'),
   writing: () => call<{ runs: WritingRun[] }>('/api/writing'),

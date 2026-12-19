@@ -592,6 +592,18 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
     return ()=>mq.removeEventListener('change',update)
   },[])
   const sel = shown.find(j=>j.id===openId) ?? (wide?shown[0]:null)
+  // The description read again from the posting (user, 2026-12-19: a role had been kept with only its title)
+  const [rereading, setRereading] = useState(0)
+  const reread = async (j: Job) => {
+    setRereading(j.id)
+    try {
+      onChange((await jobsApi.rereadJob(j.id)).job)
+    } catch (e) {
+      onError((e as Error).message)
+    } finally {
+      setRereading(0)
+    }
+  }
   const change = async (j: Job, c: Partial<Pick<Job, 'status' | 'notes' | 'cover_letter'>>) => {
     try {
       const { job } = await jobsApi.setJob(j.id, c)
@@ -741,8 +753,8 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
       <PaneBar label="Width of the role" onSize={w => setPane(1, w)} />
       {/* The posting itself, as a page, in a panel of its own (user, 2026-12-19: list, details, PDF side by side) */}
       <section className="jobs-pdf panel" aria-label="Job description">
-        {!sel ? null : sel.description ? <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />
-          : <p className="empty muted">This listing came without a description.{sel.url ? ' Its title opens the posting.' : ''}</p>}
+        {!sel ? null : sel.description ? <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} onReread={sel.url ? () => void reread(sel) : undefined} rereading={rereading === sel.id} />
+          : <p className="empty muted">This listing came without a description.{sel.url ? ' Its title opens the posting.' : ''} {sel.url && <button onClick={() => void reread(sel)} disabled={rereading === sel.id}>{rereading === sel.id ? 'Reading the posting...' : 'Read the posting again'}</button>}</p>}
       </section>
     </div>
   )

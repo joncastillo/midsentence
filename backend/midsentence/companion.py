@@ -49,6 +49,7 @@ from .config import REPO_ROOT, load_config
 from .jobsearch import browser as job_browser
 from .jobsearch import finder as job_finder
 from .jobsearch import openmodel as job_open
+from .jobsearch import sites as job_sites
 from .jobsearch import profile_scan, runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
@@ -882,6 +883,14 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             return {"profiles": job_browser.create(str(body.get("name", "")).strip()), "missing": job_browser.available()}
         except ValueError as e:
             raise HTTPException(422, detail=str(e)) from e
+
+    @app.post("/jobsearch/posting")
+    async def job_posting(request: Request) -> dict[str, Any]:
+        """A posting's words read again in a hidden browser, by code only; the site sends the address kept with the role."""
+        url = str((await request.json()).get("url", "")).strip()
+        if not re.match(r"https?://", url, re.I):
+            raise HTTPException(422, detail="A posting's address is needed.")
+        return {"description": await asyncio.to_thread(job_sites.read_posting, url)}
 
     @app.post("/jobsearch/signin")
     async def job_sign_in(request: Request) -> dict[str, Any]:

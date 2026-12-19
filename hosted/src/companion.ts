@@ -10,6 +10,7 @@ import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
 import { jobSteps } from './jobModels'
+import { extractPosting } from './extractPosting.ts'
 import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Picture, type Provider } from './writers'
 import { fits, purposeOf, type Purpose } from './purpose'
 import { companionThere, listRentals, slotPath, touchRental, type Rental } from './rentals'
@@ -308,7 +309,30 @@ export function modelLabel(model: string): string {
   return n ? `Claude Code (${n})` : 'Claude Code'
 }
 
-const JOBSEARCH = /^jobsearch\/(profiles|signin|research|research\/[0-9a-f]{16}|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
+/** A match's job description read again from its posting (user, 2026-12-19: "a button to re-read JD"; roles had been kept
+ * with only their title). The companion opens the page in a browser, so sites drawn by script are read too; with no
+ * companion, or one that reads nothing, the Worker's own plain request is tried. Code only: no model touches the words.
+ * Only the member's own row, and only the address kept with it. */
+const POSTING_LEAST = 200
+async function rereadPosting(request: Request, env: Env, who: Who, reg: { fetch: (path: string, init?: RequestInit) => Promise<Response> } | null): Promise<Response> {
+  if (who.userId == null) return json({ detail: 'Sign in first.' }, 401)
+  const input = await request.json<{ id?: number }>().catch(() => null)
+  if (!input || !Number.isInteger(input.id)) return json({ detail: 'Choose a role.' }, 422)
+  const row = await env.DB.prepare('SELECT url FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first<{ url: string }>()
+  if (!row) return json({ detail: 'Not found' }, 404)
+  if (!/^https?:\/\//i.test(row.url)) return json({ detail: 'This role has no link to read.' }, 422)
+  let text = ''
+  if (reg) {
+    const r = await reg.fetch('/jobsearch/posting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: row.url }), signal: AbortSignal.timeout(75000) }).catch(() => null)
+    if (r?.ok) text = String((await r.json<{ description?: string }>().catch(() => null))?.description ?? '')
+  }
+  if (text.length < POSTING_LEAST) text = await extractPosting(row.url).catch(() => '') || text
+  if (text.length < POSTING_LEAST) return json({ detail: reg ? 'The posting could not be read: the page gave no description (it may be closed, or ask for a sign-in). If the companion was started before today, restart it.' : 'The posting could not be read from here. Start the companion on the PC and try again: it opens the page in a browser.' }, 422)
+  await env.DB.prepare('UPDATE midsentence_jobs SET description = ? WHERE id = ? AND user_id = ?').bind(text.slice(0, 200000), input.id, who.userId).run()
+  return json({ job: await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first() })
+}
+
+const JOBSEARCH = /^jobsearch\/(profiles|signin|posting|research|research\/[0-9a-f]{16}|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
 async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!JOBSEARCH.test(sub)) return json({ detail: 'Not found' }, 404)
   const reads = request.method === 'GET'
@@ -316,6 +340,7 @@ async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who)
   const readRoute = sub === 'jobsearch/profiles' || sub === 'jobsearch/scan/latest' || sub === 'jobsearch/find/latest' || /^jobsearch\/(scan|find|research)\/[0-9a-f]{16}$/.test(sub)
   if (reads !== readRoute && !(sub === 'jobsearch/profiles' && request.method === 'POST')) return json({ detail: 'Method not allowed' }, 405)
   const reg = await target(env, who, 'write')
+  if (sub === 'jobsearch/posting') return rereadPosting(request, env, who, reg && !reg.rented ? reg : null)
   if (!reg || reg.rented) return json({ detail: 'Job scans run on your own companion. Start it on your computer (or pair one), then scan.' }, 503)
   let body = reads ? undefined : await request.text()
   if (body && body.length > 4_000_000) return json({ detail: 'Too large' }, 413)

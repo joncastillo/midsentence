@@ -106,7 +106,7 @@ function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:
 /** A match's job description as a document (user, 2026-12-19: the plain words were hard to read). A scan brings only
  *  the posting's words, so the PDF is made from them, the same one a shortlisted job keeps; the words stay folded
  *  under it for a browser that shows no PDF inside a page. */
-export function MatchDescription({text,title,company,url}:{text:string;title:string;company:string;url:string}) {
+export function MatchDescription({text,title,company,url,onReread,rereading}:{text:string;title:string;company:string;url:string;onReread?:()=>void;rereading?:boolean}) {
   const [made,setMade]=useState('')
   const [error,setError]=useState('')
   useEffect(()=>{
@@ -120,6 +120,7 @@ export function MatchDescription({text,title,company,url}:{text:string;title:str
   const name=['Job description',company,title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,' ').slice(0,160)+'.pdf'
   return <section className="match-description">
     <div className="controls"><strong>Job description</strong>
+      {onReread && <button onClick={onReread} disabled={rereading} title="Opens the posting again and replaces these words with what it says now. No AI model changes them.">{rereading?'Reading the posting...':'Read the posting again'}</button>}
       {made && <a className="button" href={made} download={name}>Download PDF</a>}
     </div>
     {made ? <iframe title="Job description PDF" src={made+'#view=FitH&navpanes=0'}/> : <p role={error?'alert':'status'}>{error||'Preparing PDF...'}</p>}

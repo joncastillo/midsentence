@@ -268,6 +268,23 @@ def detail(page: Any, href: str) -> str:
         return ""
 
 
+def read_posting(url: str) -> str:
+    """One posting's words, read in a hidden browser of its own (the page's "Read the posting again"). "" when unreadable."""
+    if not re.match(r"https?://", url or "", re.I):
+        return ""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        try:
+            b = pw.chromium.launch(channel="chrome", headless=True)
+        except Exception:  # noqa: BLE001 - no Chrome installed: Playwright's own Chromium, if it was downloaded
+            b = pw.chromium.launch(headless=True)
+        try:
+            return detail(b.new_page(viewport={"width": 1280, "height": 900}), url)
+        finally:
+            b.close()
+
+
 RELEARN_DAYS = 14   # a recipe that lists nothing is learned again at most this often: a company may simply have no openings
 
 
