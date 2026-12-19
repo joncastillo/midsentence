@@ -526,3 +526,20 @@ def test_the_list_and_the_file_are_brought_to_the_latest():
     for c, f in to_list:
         c.update(f)
     assert recipes.align(cos) == ([], 0)   # aligned once, nothing left to do
+
+
+def test_the_job_list_is_found_from_the_shape_of_the_links():
+    from midsentence.jobsearch import sites
+    links = [{"text": t, "href": h} for t, h in [
+        ("About us", "https://x.example/about"), ("Careers", "https://x.example/careers"), ("Privacy", "https://x.example/privacy"),
+        ("Senior Software Engineer", "https://x.example/careers/jobs/12345-senior-software-engineer"),
+        ("Product Manager Sydney", "https://x.example/careers/jobs/12346-product-manager"),
+        ("Data Analyst", "https://x.example/careers/jobs/12350-data-analyst"),
+        ("Partner portal", "https://x.example/partners/portal"), ("Find a Partner", "https://x.example/partners/find"),
+        ("Our engineering blog", "https://x.example/blog/engineering-at-x"), ("Meet the developer team", "https://x.example/blog/developer-team"),
+    ]]
+    selector, found = sites.job_group(links)
+    assert selector == 'a[href*="/careers/jobs/"]' and [a["text"] for a in found] == ["Senior Software Engineer", "Product Manager Sydney", "Data Analyst"]
+    assert sites.job_group(links[:3] + links[6:]) is None
+    by_id = [{"text": "Software Engineer", "href": "https://jobs.example/apply?jobid=1"}, {"text": "Test Engineer", "href": "https://jobs.example/apply?jobid=2"}]
+    assert sites.job_group(by_id)[0] == 'a[href*="jobid="]'

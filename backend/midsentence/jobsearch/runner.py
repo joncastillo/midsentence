@@ -47,6 +47,9 @@ def scored_by(model: object) -> str:
     return f"Claude Code ({name})" if name else "Claude Code"
 
 
+SITE_READS = 10   # postings opened and read on one careers site in a scan
+
+
 def judge(payload: dict) -> object:
     """The model that scores and learns recipes in this scan: Search settings' open model when one is chosen, else the writer."""
     return "ollama:" + str(payload["open_model"]) if payload.get("open_model") else payload.get("model")
@@ -268,11 +271,26 @@ def _run(payload, ask, progress, log, session):
                             if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
                                 fields["site_how"] = json.dumps(v["recipe"])
                                 learned += 1
+                            # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
+                            # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
+                            # title rule is opened and read, a few a site; one whose page names another place is left out.
+                            reads = 0
+                            somewhere = [*(s.places or []), *(s.country or []), "remote", "australia"]
                             for r in v["roles"]:
                                 card = r.get("card") or ""
-                                if rules.title_ok(r["title"], s) and (rules.place_ok(card, s) or not card):
-                                    found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
-                                                      description=card, source=f"{c['name']} careers site", direct=True))
+                                if not rules.title_ok(r["title"], s) or rules.job_key(r["href"], c["name"], r["title"]) in known:
+                                    continue
+                                text = ""
+                                if reads < SITE_READS and not out_of_time():
+                                    reads += 1
+                                    text = sites.detail(p, r["href"])
+                                # the place is said near the top of a posting; a footer naming every office does not count
+                                if text and not rules._has(somewhere, (card + " " + text[:3000]).lower()):
+                                    continue
+                                if not text and not (rules.place_ok(card, s) or card == r["title"]):
+                                    continue
+                                found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
+                                                  description=text or card, source=f"{c['name']} careers site", direct=True))
                             update(c, **fields)
                     except Stopped:
                         raise
