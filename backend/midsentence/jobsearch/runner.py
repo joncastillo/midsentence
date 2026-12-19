@@ -267,8 +267,7 @@ def _run(payload, ask, progress, log, session):
                 # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
                 # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
                 # title rule is opened and read, a few a site; one whose page names another place is left out.
-                reads = unread = later = 0
-                somewhere = [*(s.places or []), *(s.country or []), "remote", "australia"]
+                reads = unread = later = elsewhere = 0
                 for r in v["roles"]:
                     card = r.get("card") or ""
                     if not rules.title_ok(r["title"], s) or rules.job_key(r["href"], c["name"], r["title"]) in known:
@@ -277,18 +276,25 @@ def _run(payload, ask, progress, log, session):
                     if tried:
                         reads += 1
                         text = sites.detail(p, r["href"])
-                    # the place is said near the top of a posting; a footer naming every office does not count
-                    if text and not rules._has(somewhere, (card + " " + text[:3000]).lower()):
-                        continue
+                    # the place the posting states decides (user, 2026-12-19: roles abroad were listed); with none stated
+                    # the top of the posting must name the member's place or country: a footer of offices does not count
+                    where = ""
+                    if text:
+                        fits, where = rules.posting_place_ok(card, text, s)
+                        if not fits:
+                            elsewhere += 1
+                            continue
                     # never kept with no posting (user, 2026-12-19: Arm's roles had an empty job description):
                     # one not read this time is not marked known, so a later scan reads it
                     if not text:
                         unread, later = unread + tried, later + (not tried)
                         continue
-                    found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
+                    found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location=where, url=r["href"], posted="",
                                       description=text or card, source=f"{c['name']} careers site", direct=True))
                 if unread:
                     log(f"{c['name']}: {count(unread, 'role')} could not be opened and read this time, so they were skipped; a later scan tries again.")
+                if elsewhere:
+                    log(f"{c['name']}: {count(elsewhere, 'role')} left out, in a place outside the search area.")
                 if later:
                     log(f"{c['name']}: {count(later, 'more role')} left for a later scan (a scan reads at most {SITE_READS} postings a site).")
                 update(c, **fields)

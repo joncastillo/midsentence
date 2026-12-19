@@ -314,6 +314,9 @@ export function modelLabel(model: string): string {
  * companion, or one that reads nothing, the Worker's own plain request is tried. Code only: no model touches the words.
  * Only the member's own row, and only the address kept with it. */
 const POSTING_LEAST = 200
+/** A site's refusal standing in for the posting (SEEK's "you have been blocked" page was saved as a description); as REFUSED in jobsearch/sites.py */
+const REFUSED = /you have been blocked|cloudflare ray id|verify(ing)? (that )?you are (a )?human|are you a robot|access denied|unusual (activity|traffic)|enable javascript and cookies|checking your browser|captcha|pardon our interruption|sign in to (view|see|continue)|join linkedin|page (was )?not found|no longer (available|accepting)/i
+const posting = (text: string) => text.length >= POSTING_LEAST && !REFUSED.test(text.slice(0, 1500))
 async function rereadPosting(request: Request, env: Env, who: Who, reg: { fetch: (path: string, init?: RequestInit) => Promise<Response> } | null): Promise<Response> {
   if (who.userId == null) return json({ detail: 'Sign in first.' }, 401)
   const input = await request.json<{ id?: number }>().catch(() => null)
@@ -326,8 +329,8 @@ async function rereadPosting(request: Request, env: Env, who: Who, reg: { fetch:
     const r = await reg.fetch('/jobsearch/posting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: row.url }), signal: AbortSignal.timeout(75000) }).catch(() => null)
     if (r?.ok) text = String((await r.json<{ description?: string }>().catch(() => null))?.description ?? '')
   }
-  if (text.length < POSTING_LEAST) text = await extractPosting(row.url).catch(() => '') || text
-  if (text.length < POSTING_LEAST) return json({ detail: reg ? 'The posting could not be read: the page gave no description (it may be closed, or ask for a sign-in). If the companion was started before today, restart it.' : 'The posting could not be read from here. Start the companion on the PC and try again: it opens the page in a browser.' }, 422)
+  if (!posting(text)) text = await extractPosting(row.url).catch(() => '')
+  if (!posting(text)) return json({ detail: /seek\.com|linkedin\.com/i.test(row.url) ? 'This job board does not let the posting be read again from here (it blocks automatic readers). The description kept from the scan is unchanged; the title opens the posting.' : reg ? 'The posting could not be read: the page gave no description (it may be closed, or ask for a sign-in). If the companion was started before today, restart it.' : 'The posting could not be read from here. Start the companion on the PC and try again: it opens the page in a browser.' }, 422)
   await env.DB.prepare('UPDATE midsentence_jobs SET description = ? WHERE id = ? AND user_id = ?').bind(text.slice(0, 200000), input.id, who.userId).run()
   return json({ job: await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first() })
 }

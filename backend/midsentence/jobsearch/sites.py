@@ -250,6 +250,15 @@ DETAIL_JS = """() => { const tidy = (el) => (el.innerText || '').replace(/[ \\t]
   if (best.length < 400 && document.body) best = tidy(document.body);
   return best.slice(0, 12000) }"""
 DETAIL_LEAST = 200   # fewer characters than this is not a posting
+# A site's refusal is not a posting (user, 2026-12-19: SEEK's "Sorry, you have been blocked" page became a job description)
+REFUSED = re.compile(r"you have been blocked|cloudflare ray id|verify(ing)? (that )?you are (a )?human|are you a robot|access denied|"
+                     r"unusual (activity|traffic)|enable javascript and cookies|checking your browser|captcha|pardon our interruption|"
+                     r"sign in to (view|see|continue)|join linkedin|page (was )?not found|no longer (available|accepting)", re.I)
+
+
+def refused(text: str) -> bool:
+    """A page that stood in for the posting: a bot check, a block, a sign-in wall, a closed job. Looked for near the top."""
+    return bool(REFUSED.search((text or "")[:1500]))
 
 
 def detail(page: Any, href: str) -> str:
@@ -272,7 +281,7 @@ def detail(page: Any, href: str) -> str:
                             pass
                 best = max((t for t in texts if isinstance(t, str)), key=len, default="")
             if len(best) >= DETAIL_LEAST:
-                return best
+                return "" if refused(best) else best
         return ""
     except Exception:  # noqa: BLE001
         return ""

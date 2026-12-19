@@ -73,6 +73,37 @@ def place_ok(location: str, s: Search) -> bool:
     return False
 
 
+# A posting read from a careers site has no location field: it is found in the page's own words (user, 2026-12-19: roles
+# in Shanghai, Lund and Bengaluru were listed). "Location: Sydney", or the label on a line and the place on the next.
+STATED = re.compile(r"^[ \t]*(?:job |primary |work |office )?locations?[ \t]*(?:[:\-|][ \t]*)?(.*)$", re.I | re.M)
+
+
+def stated_location(text: str) -> str:
+    """Where a posting says the job is, from the top of its words; "" when it does not say."""
+    top = (text or "")[:4000]
+    for m in STATED.finditer(top):
+        said = m.group(1).strip()
+        if not said:   # the label alone: the place is the next line with words
+            rest = top[m.end():].lstrip().splitlines()
+            said = rest[0].strip() if rest else ""
+        if 2 < len(said) <= 160 and not said.endswith("?"):
+            return said
+    return ""
+
+
+def posting_place_ok(card: str, text: str, s: Search) -> tuple[bool, str]:
+    """A careers-site posting: (may it be kept, the place it states). A stated place decides, by the same rule as every
+    other source; with none stated, the posting must name one of the member's places, or their country near the top (a
+    bare "remote" is not enough: it is said of jobs anywhere)."""
+    said = stated_location(text) or stated_location(card)
+    if said:
+        return place_ok(said, s), said
+    # the member's own places anywhere in the posting (Betashares names Sydney only in its last lines); a country only
+    # near the top, where a footer listing every office does not reach
+    low = (card + " " + text).lower()
+    return _has(s.places, low) or _has([*[c for c in s.country if len(c) > 2], "australia"], low[:3000]), ""
+
+
 def employer_ok(company: str, s: Search) -> bool:
     c = (company or "").lower()
     return not AGENCIES.search(company or "") and not any(w in c for w in s.exclude_employers)

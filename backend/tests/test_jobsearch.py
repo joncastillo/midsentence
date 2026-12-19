@@ -96,6 +96,18 @@ def test_linkedin_cards_are_read_from_the_public_list():
     assert boards.linkedin_cards(html) == [dict(id="4500366911", title="C++ Engineer", company="Macquarie Group", location="Sydney, NSW", posted="2026-12-15")]
 
 
+def test_a_careers_site_posting_is_kept_only_in_the_search_area():
+    from midsentence.jobsearch import rules
+    s = rules.Search.of({"places": ["sydney", "nsw"], "country": ["australia", "apac", "anz"], "remote_ok": True})
+    place = lambda text: rules.posting_place_ok("", text, s)  # noqa: E731
+    assert place("AI Engineer\nJob ID\n1\nLocation\nShanghai, China\nCategory\nremote friendly") == (False, "Shanghai, China")
+    assert place("Compiler Engineer\nLocation Lund, Sweden; Cambridge, United Kingdom\n") == (False, "Lund, Sweden; Cambridge, United Kingdom")
+    assert place("Engineer\nLocation: Sydney, NSW, Australia\nAbout") == (True, "Sydney, NSW, Australia")
+    assert place("Engineer\nLocation: Remote - Australia\n")[0] and not place("Engineer\nLocation: Remote, United States\n")[0]
+    # none stated: the member's place or country must be named near the top; a bare "remote" is not enough
+    assert place("Engineer\nJoin our Sydney office") == (True, "") and place("Engineer\nA remote first company in Berlin") == (False, "")
+
+
 def test_a_feeds_only_scan_scores_only_the_shortlist(monkeypatch):
     from midsentence.jobsearch import runner
     from midsentence.jobsearch.feeds import Feeds
