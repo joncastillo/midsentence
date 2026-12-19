@@ -22,6 +22,7 @@ function fakeD1() {
   db.exec(readFileSync(new URL('../migrations/job_scored_by_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_found_at_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/company_watch_2026-12-19.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/company_lookups_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_context_2026-12-15.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/tailored_2026-12-16.sql', import.meta.url), 'utf8'))
   db.exec(`CREATE TABLE midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -113,6 +114,23 @@ test('an employer keeps when its scans began, how many there were and when it la
   assert.deepEqual([c.scans, c.first_scanned], [0, ''])
   await call(jobsRoute, `/companies/${c.id}/keep`, req('POST', {}), e, 1)
   assert.ok((await co()).first_scanned)
+})
+
+test('an employer leaves the list after three lookups found no careers page, and a scan does not add it again', async () => {
+  const e = env()
+  const names = async () => (await call(jobsRoute, '/companies', req('GET'), e, 1)).companies.map(c => c.name + ':' + c.lookups)
+  const looked = d => call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Ghost', site_checked: d }, { name: 'Real', site_checked: d, careers_url: 'https://real.example/careers' }] }), e, 1)
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Ghost' }, { name: 'Real' }] }), e, 1)
+  await looked('2026-10-01'); await looked('2026-10-01')
+  assert.deepEqual(await names(), ['Ghost:1', 'Real:0'], 'the same lookup saved twice counts once; one that found a page counts none')
+  await looked('2026-11-01')
+  const third = await looked('2026-12-01')
+  assert.deepEqual(third.removed, ['Ghost']); assert.deepEqual(await names(), ['Real:0'])
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Ghost', notes: 'Found in a scan' }] }), e, 1)
+  assert.deepEqual(await names(), ['Real:0'], 'not added again by a scan')
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Ghost' }], manual: true }), e, 1)
+  assert.equal((await names()).length, 2, 'typed in by the member, it is')
+  assert.equal((await call(jobsRoute, '/companies', req('GET'), e, 2)).companies.length, 0)
 })
 
 test('no member sees or changes another member\'s roles, companies or applications', async () => {

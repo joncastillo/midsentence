@@ -390,7 +390,14 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     const byKey = new Map(have.map((h) => [companyKey(h.name), h]))
     const cs: CompanyIn[] = []
     const pending = new Map<string, CompanyIn>()
+    // Employers taken off the list after three lookups found no careers page (user, 2026-12-19) are not added again by a
+    // scan or the starter list; one typed in by the member, or one that comes with a feed or a careers page, is.
+    const goneKey = `nocareers:${userId}`
+    const goneRow = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(goneKey).first<{ value: string }>()
+    let gone: Record<string, string> = {}
+    try { gone = goneRow ? JSON.parse(goneRow.value) as Record<string, string> : {} } catch { /* unreadable: none */ }
     for (const c of all) {
+      if (gone[c.slug] && !b?.manual && !(c.ats && c.ats_slug) && !c.careers_url) continue
       if (b?.discovery && (bySlug.has(c.slug) || byKey.has(companyKey(c.name)))) continue
       const sib = bySlug.has(c.slug) ? undefined : pending.get(companyKey(c.name))
       if (sib) {   // two spellings in one batch: one row, with whatever either knew
@@ -411,8 +418,11 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     }
     if (cs.length) {
       await env.DB.batch(cs.map((c) => env.DB.prepare(
-        'INSERT INTO midsentence_companies (user_id, slug, name, sector, size, sydney, remote, careers_url, ats, ats_slug, site_how, last_checked, site_checked, added_on, notes, last_role, first_scanned, scans) ' +
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, ' +
+        'INSERT INTO midsentence_companies (user_id, slug, name, sector, size, sydney, remote, careers_url, ats, ats_slug, site_how, last_checked, site_checked, added_on, notes, last_role, first_scanned, scans, lookups) ' +
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, ' +
+        // a later site_checked with still no feed and no careers page is one more lookup that found nothing
+        "lookups = CASE WHEN excluded.ats != '' OR excluded.careers_url != '' OR midsentence_companies.careers_url != '' THEN 0 " +
+        'WHEN excluded.site_checked > midsentence_companies.site_checked THEN midsentence_companies.lookups + 1 ELSE midsentence_companies.lookups END, ' +
         // a later last_checked is one more scan of it; the first one starts the eight weeks (every value here is the row's old one)
         'scans = midsentence_companies.scans + (excluded.last_checked > midsentence_companies.last_checked), ' +
         "first_scanned = CASE WHEN midsentence_companies.first_scanned = '' AND excluded.last_checked > midsentence_companies.last_checked THEN excluded.first_scanned ELSE midsentence_companies.first_scanned END, " +
@@ -424,9 +434,19 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
         "site_how = CASE WHEN excluded.site_how != '' THEN excluded.site_how ELSE midsentence_companies.site_how END, " +
         'last_checked = MAX(midsentence_companies.last_checked, excluded.last_checked), site_checked = MAX(midsentence_companies.site_checked, excluded.site_checked), ' +
         "notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE midsentence_companies.notes END",
-      ).bind(userId, c.slug, c.name, c.sector, c.size, c.sydney, c.remote, c.careers_url, c.ats, c.ats_slug, c.site_how, c.last_checked, c.site_checked, c.added_on, c.notes, c.last_role, c.last_checked ? today : '', c.last_checked ? 1 : 0)))
+      ).bind(userId, c.slug, c.name, c.sector, c.size, c.sydney, c.remote, c.careers_url, c.ats, c.ats_slug, c.site_how, c.last_checked, c.site_checked, c.added_on, c.notes, c.last_role, c.last_checked ? today : '', c.last_checked ? 1 : 0, c.site_checked && !c.ats && !c.careers_url ? 1 : 0)))
     }
-    return json({ saved: cs.length, skipped: list.length - cs.length })
+    // Three lookups and still nowhere to read its jobs: off the member's list (the starter list and the project's files keep it)
+    const lost = (await env.DB.prepare("SELECT id, slug, name FROM midsentence_companies WHERE user_id = ? AND lookups >= 3 AND ats = '' AND careers_url = ''").bind(userId).all()).results as { id: number; slug: string; name: string }[]
+    if (lost.length) {
+      for (const l of lost) gone[l.slug] = today
+      const kept = Object.fromEntries(Object.entries(gone).sort((a, b) => b[1].localeCompare(a[1])).slice(0, 4000))
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(goneKey, JSON.stringify(kept)),
+        env.DB.prepare("DELETE FROM midsentence_companies WHERE user_id = ? AND lookups >= 3 AND ats = '' AND careers_url = ''").bind(userId),
+      ])
+    }
+    return json({ saved: cs.length, skipped: list.length - cs.length, removed: lost.map(l => l.name) })
   }
   // "Keep watching" on a flagged employer: its eight weeks start again
   const keep = /^\/companies\/(\d+)\/keep$/.exec(sub)?.[1]

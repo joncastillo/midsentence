@@ -33,6 +33,8 @@ const placesOf = (s: Settings) => {
   return w.length ? [...new Set([...w, ...(w.includes('nsw') ? ['new south wales'] : [])])] : s.places
 }
 type View = 'shortlist' | 'queue' | 'matches' | 'companies'
+/** What a save of looked-up employers took off the list (three lookups with no careers page; user, 2026-12-19) */
+const dropped = (n: string[]) => n.length ? ` Removed ${n.length} ${n.length === 1 ? 'employer' : 'employers'} from the list: three lookups found no careers page (${n.slice(0, 6).join(', ')}${n.length > 6 ? ', and more' : ''}).` : ''
 const STATUS: [Job['status'] | 'all', string, IconName][] = [['new', 'New', 'inbox'], ['interested', 'Interested', 'bookmark'], ['not_interested', 'Not interested', 'ban'], ['all', 'All', 'list']]
 const APP_STATUS: Application['status'][] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
 const fmt = (d: string) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
@@ -304,10 +306,11 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         if (st.status === 'done' && st.result && localStorage.getItem('ms.find.stored') !== st.id) {
           const cs = st.result.companies
           const s = st.result.stats as { feeds?: number; pages?: number; discovered?: number }
-          for (let i = 0; i < cs.length; i += 200) await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)
+          const out: string[] = []
+          for (let i = 0; i < cs.length; i += 200) out.push(...((await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)).removed ?? []))
           localStorage.setItem('ms.find.stored', st.id)
-          if (continuous.current) onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0), st.usage)} so far.`)
-          else onDone(lastNote.current = `${lastNote.current} Looked up ${cs.length} employers with no careers page: ${s.feeds ?? 0} job feeds and ${s.pages ?? 0} careers pages found.${usageText(st.usage) ? ' Used ' + usageText(st.usage) + '.' : ''}`.trim())
+          if (continuous.current) onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0), st.usage)} so far.${dropped(out)}`)
+          else onDone(lastNote.current = `${lastNote.current} Looked up ${cs.length} employers with no careers page: ${s.feeds ?? 0} job feeds and ${s.pages ?? 0} careers pages found.${usageText(st.usage) ? ' Used ' + usageText(st.usage) + '.' : ''}${dropped(out)}`.trim())
         }
         if (st.status === 'done' && (continuous.current || stage.current === 'lookup')) { stage.current = null; left.current = Infinity; return void start(true) }
         setContinuous(false)
@@ -1080,12 +1083,13 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
     const cs = r.companies as Record<string, unknown>[]
     const s = r.stats as { feeds: number; pages: number; nothing: number; discovered?: number; discovery_at?: string }
     let added = 0
-    for (let i = 0; i < cs.length; i += 200) added += (await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)).saved
+    const out: string[] = []
+    for (let i = 0; i < cs.length; i += 200) { const r = await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null); added += r.saved; out.push(...(r.removed ?? [])) }
     if (s.discovery_at) {
       setSchedule(await jobsApi.discovery({ last: Date.parse(s.discovery_at) }))
       setFound('Checked ' + s.discovered + ' potential suppliers. Added ' + added + ' employers to the scan queue.')
     } else {
-      setFound('Looked up ' + cs.length + ' employers. Found ' + s.feeds + ' feeds and ' + s.pages + ' careers pages. ' + s.nothing + ' had no result.')
+      setFound('Looked up ' + cs.length + ' employers. Found ' + s.feeds + ' feeds and ' + s.pages + ' careers pages. ' + s.nothing + ' had no result.' + dropped(out))
     }
     localStorage.setItem('ms.find.stored', st.id)
     onChange()
@@ -1137,7 +1141,7 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
   const add = async () => {
     const rows = text.split('\n').map((l) => l.split(',').map((x) => x.trim())).filter((r) => r[0])
     try {
-      await jobsApi.saveCompanies(rows.map(([name, url]) => ({ name, careers_url: url ?? '' })))
+      await jobsApi.saveCompanies(rows.map(([name, url]) => ({ name, careers_url: url ?? '' })), false, true)
       setText('')
       onChange()
     } catch (e) {
@@ -1227,7 +1231,7 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
             {open(c) > 0 && <span className="job-tag">{open(c)} open {open(c) === 1 ? 'role' : 'roles'}</span>}
             {flagged(c) && <span className="job-tag warn" title={`Scanned ${c.scans} times since ${c.first_scanned} and it listed no role that fits the search${c.last_role ? ' since ' + c.last_role : ''}. It is now read every 90 days. Remove takes it off this list only.`}>No fitting roles in 8 weeks</span>}
             {flagged(c) && <button onClick={() => void jobsApi.keepCompany(c.id).then(onChange, (e: Error) => onError(e.message))} title="Clears the flag and counts another 8 weeks">Keep watching</button>}
-            <span className="muted">{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : 'no careers page yet'}</span>
+            <span className="muted" title={!c.ats && !c.careers_url && c.lookups ? 'After three lookups that find no careers page the employer is taken off this list.' : undefined}>{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : c.lookups ? `no careers page yet, looked up ${c.lookups} of 3 times` : 'no careers page yet'}</span>
             <span className="muted">{c.last_checked || c.site_checked ? `checked ${fmt(c.last_checked > c.site_checked ? c.last_checked : c.site_checked)}` : 'not checked yet'}</span>
             {c.careers_url && <a href={c.careers_url} target="_blank" rel="noopener noreferrer">Careers</a>}
             <button className="danger" onClick={() => void jobsApi.removeCompany(c.id).then(onChange, (e: Error) => onError(e.message))}>Remove</button>

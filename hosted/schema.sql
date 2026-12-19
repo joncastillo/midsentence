@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS midsentence_companies (
     last_checked TEXT NOT NULL DEFAULT '', site_checked TEXT NOT NULL DEFAULT '', added_on TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
     -- for "No fitting roles in 8 weeks": the day scans of it began, how many, the last day it listed a fitting role
     first_scanned TEXT NOT NULL DEFAULT '', scans INTEGER NOT NULL DEFAULT 0, last_role TEXT NOT NULL DEFAULT '',
+    lookups INTEGER NOT NULL DEFAULT 0, -- careers page lookups that found nothing; at 3 the employer leaves the list
     UNIQUE (user_id, slug)
 );
 CREATE TABLE IF NOT EXISTS midsentence_jobs (
