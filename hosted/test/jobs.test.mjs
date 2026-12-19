@@ -20,6 +20,7 @@ function fakeD1() {
   db.exec(readFileSync(new URL('../migrations/jobs_2026-12-15.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/return_to_search.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_scored_by_2026-12-19.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/job_found_at_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_context_2026-12-15.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/tailored_2026-12-16.sql', import.meta.url), 'utf8'))
   db.exec(`CREATE TABLE midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

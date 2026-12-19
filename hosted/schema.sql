@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS midsentence_jobs (
     direct INTEGER NOT NULL DEFAULT 0, -- 1 when found on the employer's own careers site or job feed, not a job board
     found TEXT NOT NULL, pre_score REAL, fit INTEGER, fit_reason TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
     scored_by TEXT NOT NULL DEFAULT '', -- the model that judged the match, as the page names writers
+    found_at TEXT NOT NULL DEFAULT '', -- when it was first kept (ISO, to the second); roles of one save share it
     status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','interested','applied','not_interested')),
     notes TEXT NOT NULL DEFAULT '', cover_letter TEXT NOT NULL DEFAULT '', cover_letter_at TEXT NOT NULL DEFAULT '',
     UNIQUE (user_id, key)

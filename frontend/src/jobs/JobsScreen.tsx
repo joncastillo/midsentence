@@ -574,16 +574,19 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const q = query.trim().toLowerCase()
   const counts = (k: Job['status'] | 'all') => jobs.filter((j) => k === 'all' || j.status === k).length
   // The day of the latest finds, while it is today or yesterday: older finds are no longer news
-  const latest = jobs.reduce((d, j) => (j.found > d ? j.found : d), '')
-  const newest = latest >= new Date(Date.now() - 864e5).toISOString().slice(0, 10) ? latest : ''
+  // (user, 2026-12-19: with only the day known, a day's finds fell back to best match and the same roles stayed on top:
+  // now the time a role was first kept decides, the roles of one save sharing it)
+  const at = (j: Job) => j.found_at || j.found
+  const since = new Date(Date.now() - 864e5).toISOString()
+  const fresh = (j: Job) => at(j) >= since
   const shown = jobs
     .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
-    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) || (b.fit ?? -1) - (a.fit ?? -1) :
+    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? at(b).localeCompare(at(a)) || (b.fit ?? -1) - (a.fit ?? -1) :
       // a role with no posting date goes after the dated ones
       sort === 'posted' ? (b.posted || '0').localeCompare(a.posted || '0') || (b.fit ?? -1) - (a.fit ?? -1) :
       // Best match first, with the newest finds on top (user, 2026-12-19: "most recently found should get bumped to the top"):
-      // what the latest scan day kept leads, best match first, then everything else
-      Number(b.found === newest) - Number(a.found === newest) || (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
+      // what was kept in the last day leads, the latest save first (best match first within one save), then everything else
+      Number(fresh(b)) - Number(fresh(a)) || (fresh(a) && fresh(b) ? at(b).localeCompare(at(a)) : 0) || (b.fit ?? -1) - (a.fit ?? -1) || at(b).localeCompare(at(a))))
   const [wide,setWide]=useState(()=>matchMedia('(min-width:901px)').matches)
   useEffect(()=>{
     const mq=matchMedia('(min-width:901px)')

@@ -306,16 +306,17 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       fresh.push(j)
     }
     if (fresh.length) {
+      const foundAt = new Date().toISOString()   // kept on the first save only: a later scan that sees the role again leaves it
       await env.DB.batch(fresh.map((j) => env.DB.prepare(
-        'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description, scored_by) ' +
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, key) DO UPDATE SET company = excluded.company, title = excluded.title, location = excluded.location, ' +
+        'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description, scored_by, found_at) ' +
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, key) DO UPDATE SET company = excluded.company, title = excluded.title, location = excluded.location, ' +
         'work_mode = excluded.work_mode, employment_type = excluded.employment_type, salary = excluded.salary, source = excluded.source, ' +
         "posted = CASE WHEN excluded.posted != '' THEN excluded.posted ELSE midsentence_jobs.posted END, direct = MAX(midsentence_jobs.direct, excluded.direct), " +
         'pre_score = COALESCE(excluded.pre_score, midsentence_jobs.pre_score), fit = COALESCE(excluded.fit, midsentence_jobs.fit), ' +
         "fit_reason = CASE WHEN excluded.fit_reason != '' THEN excluded.fit_reason ELSE midsentence_jobs.fit_reason END, " +
         "scored_by = CASE WHEN excluded.scored_by != '' THEN excluded.scored_by ELSE midsentence_jobs.scored_by END, " +
         "description = CASE WHEN length(excluded.description) >= length(midsentence_jobs.description) THEN excluded.description ELSE midsentence_jobs.description END",
-      ).bind(userId, j.key, j.company, j.company_slug, j.title, j.location, j.work_mode, j.employment_type, j.salary, j.url, j.source, j.posted, j.direct, j.found, j.pre_score, j.fit, j.fit_reason, j.description, j.scored_by)))
+      ).bind(userId, j.key, j.company, j.company_slug, j.title, j.location, j.work_mode, j.employment_type, j.salary, j.url, j.source, j.posted, j.direct, j.found, j.pre_score, j.fit, j.fit_reason, j.description, j.scored_by, foundAt)))
     }
     // A later scan may supply text missing when the role was shortlisted.
     if (jobs.some(j => j.description)) {

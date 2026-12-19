@@ -2,7 +2,7 @@
 // and the scan on their own companion (/api/companion/jobsearch/*, backend/midsentence/jobsearch).
 export type Job = {
   id: number; key: string; company: string; company_slug: string; title: string; location: string; work_mode: string
-  employment_type: string; salary: string; url: string; source: string; posted: string; direct: number; found: string
+  employment_type: string; salary: string; url: string; source: string; posted: string; direct: number; found: string; found_at?: string
   pre_score: number | null; fit: number | null; fit_reason: string; description: string; scored_by?: string
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
 }
