@@ -204,7 +204,7 @@ def _run(payload, ask, progress, log, session):
                 page = b.page()
                 for n_done, (kind, arg) in enumerate(todo):
                     if out_of_time():
-                        log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next Scan now.")
+                        log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next scan.")
                         break
                     if kind in unavailable:
                         skipped.add(unit_key((kind, arg)))

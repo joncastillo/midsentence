@@ -115,8 +115,8 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
   const matches = jobs.filter(j => j.status !== 'applied' && !savedIds.has(j.id))
   return (
     <JobModels initial={limits}><div className="jobs-page" data-mode={savedPage?'saved':'search'}>
-      {view === "queue" && boardsDue > Date.now() && <p className="notice">Job boards are on hold until {new Date(boardsDue).toLocaleString()}. Scan now checks enabled employer feeds and careers pages.</p>}
-      <div hidden={savedPage} className="scan-strip"><ScanPanel connection={connection} lastBoard={lastBoardScan} settings={settings} setSettings={setSettings} jobs={jobs} onDone={(m) => (setNote(m), void load())} /></div>
+      {view === "queue" && boardsDue > Date.now() && <p className="notice">Job boards are on hold until {new Date(boardsDue).toLocaleString()}. A scan checks enabled employer feeds and careers pages.</p>}
+      <div hidden={savedPage} className="scan-strip"><ScanPanel connection={connection} lastBoard={lastBoardScan} next={plan.pending.length} boardsNext={plan.boardPending} waiting={plan.rows.filter(r => r.state === 'Pending' || r.state === 'Queued').length} settings={settings} setSettings={setSettings} jobs={jobs} onDone={(m) => (setNote(m), void load())} /></div>
       {!savedPage && note && <p className="notice" role="status">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!savedPage && <div className="pane-tabs" role="tablist" aria-label="Job search">
@@ -132,7 +132,7 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
   )
 }
 
-function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone }: { connection: ReturnType<typeof useJobsConnection>; lastBoard: number; settings: Settings; setSettings: (s: Settings) => void; jobs: Job[]; onDone: (m: string) => void }) {
+function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, settings, setSettings, jobs, onDone }: { connection: ReturnType<typeof useJobsConnection>; lastBoard: number; next: number; boardsNext: boolean; waiting: number; settings: Settings; setSettings: (s: Settings) => void; jobs: Job[]; onDone: (m: string) => void }) {
   const writers = useWriters()
   const writer = writers?.order.find(p => (p === 'codex' || p === 'claude_code') && !writers.off.includes(p))
   const codex = writer === 'codex'
@@ -146,6 +146,16 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
+  // Continuous scanning (user, 2026-12-19): batch after batch until the scan queue is done. Kept on the device, so a
+  // reload carries on; it needs this page open, since the page hands each batch to the companion.
+  const continuous = useRef(localStorage.getItem('ms.scan.continuous') === '1')
+  const [nonstop, setNonstop] = useState(continuous.current)
+  const left = useRef(Infinity)
+  const setContinuous = (on: boolean) => {
+    continuous.current = on; setNonstop(on)
+    if (on) localStorage.setItem('ms.scan.continuous', '1')
+    else { localStorage.removeItem('ms.scan.continuous'); left.current = Infinity }
+  }
   const { info, off, problem, retry } = connection
   const ready = !!info && !off
   useEffect(() => {
@@ -164,6 +174,10 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
       } else if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
         setBusy(true)
         try { await finish(st) } finally { setBusy(false) }
+        if (continuous.current) void start(true)
+      } else if (continuous.current) {
+        if (st.status === 'done') void start(true)
+        else setContinuous(false)
       }
     }).catch((e: Error) => setWhy(e.message))
   }, [ready])
@@ -199,25 +213,38 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
         if (st.status === 'done' && localStorage.getItem('ms.scan.stored') !== st.id) {
           await finish(st, true)
         }
+        if (st.status === 'done' && continuous.current) return void start(true)
+        setContinuous(false)
         setBusy(false)
       } catch (e) {
         // One missed answer (a busy tunnel) does not end the watching: the scan goes on in the companion
         if (misses < 20) return poll(id, misses + 1)
+        setContinuous(false)
         setBusy(false)
         setWhy((e as Error).message)
       }
     }, 3000)
   }
-  const start = async () => {
-    setBusy(true); setWhy(null)
+  const start = async (again = false) => {
+    setBusy(true); if (!again) setWhy(null)
     try {
       const course = await practiceApi.course()
       const [prog, fresh] = await Promise.all([jobsApi.progress(), jobsApi.companies()])
       const next = scanQueue(fresh.companies, settings, Math.max(lastBoard, Date.parse(prog.read.boards) || 0), prog.read, Date.now())
       if (!next.pending.length && !next.boardPending) {
-        setBusy(false); setWhy('No pending searches. Check the Scan queue for the next due time.')
+        setBusy(false); setContinuous(false)
+        if (again) onDone('Continuous scanning finished: the scan queue is done.')
+        else setWhy('No pending searches. Check the Scan queue for the next due time.')
         return
       }
+      // A batch that leaves the queue as long as it was (a source that keeps failing) must not go round for ever
+      const remaining = next.rows.filter(r => r.state === 'Pending' || r.state === 'Queued').length + Number(next.boardPending)
+      if (again && continuous.current && remaining >= left.current) {
+        setBusy(false); setContinuous(false)
+        setWhy('Continuous scanning stopped: the last batch did not shorten the scan queue. ' + remaining + ' sources are still pending.')
+        return
+      }
+      left.current = remaining
       const st = await jobsApi.scan({
         ...settings, employer_days: settings.employer_days ?? 3, legacy_queue: !info?.scan_queue, pending_employers: next.pending, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
         companies: fresh.companies, resume: course.profile.resume, known: jobs.map((j) => j.key),
@@ -227,11 +254,13 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
       setScan(st)
       poll(st.id)
     } catch (e) {
+      setContinuous(false)
       setBusy(false)
       setWhy((e as Error).message)
     }
   }
   const stopScan = async () => {
+    setContinuous(false)
     if (!scan) return
     try {
       setScan(await jobsApi.stopScan(scan.id))
@@ -270,6 +299,7 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
       <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
     </label>
   )
+  const scanLabel = !next && boardsNext ? 'Scan job boards' : 'Scan next (' + next + ') ' + (next === 1 ? 'company' : 'companies') + (boardsNext ? ' and job boards' : '')
   return (
     <section className="panel jobs-scan" aria-label="Scan job sites">
       <div className="jobs-scan-row">
@@ -296,7 +326,8 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
         </label>
         {open && <>        <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
         {!personalChrome && <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>}</>}
-        <button className="primary" onClick={() => void start()} disabled={busy || !ready || !writer || missingProfile}>{busy ? 'Scanning...' : 'Scan now'}</button>
+        <button className="primary" onClick={() => void start()} disabled={busy || !ready || !writer || missingProfile} title={waiting > next ? waiting + ' companies are waiting in the scan queue; one batch reads ' + next + '.' : undefined}>{busy ? (nonstop ? 'Scanning continuously...' : 'Scanning...') : scanLabel}</button>
+        {!nonstop && <button onClick={() => { setContinuous(true); if (!busy) void start() }} disabled={!ready || !writer || missingProfile || (!busy && !next && !boardsNext)} title="Scans batch after batch until the whole scan queue is done. Keep this page open. Stop scanning ends it.">Continuous scanning</button>}
         {busy && <button onClick={() => void stopScan()} disabled={scan?.step === 'Stopping'}>{scan?.step === 'Stopping' ? 'Stopping...' : 'Stop scanning'}</button>}
         <button onClick={() => setOpen(!open)} aria-expanded={open}>Search settings</button>
       </div>
@@ -334,7 +365,7 @@ function ScanPanel({ connection, lastBoard, settings, setSettings, jobs, onDone 
           {num('keep_days', 'Remove roles older than (days)', 1, 365, 'Roles leave the list this many days after they were posted. A role with no posting date counts from the day it was found. Applied roles stay.')}
           {num('employer_days', 'Days between employer scans', 0, 30, 'Each employer waits from its last scan. Set to 0 for no delay.')}
           {num('reread_days', 'Days between job board scans', 0, 30, 'All job boards share one waiting period across profiles and writers. Employers follow their own schedule. Set to 0 to check every time.')}
-          {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. Scan now carries on with the next ones until a whole round is done. 0: no limit.')}
+          {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. The next scan carries on with the following ones until a whole round is done. 0: no limit.')}
           {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
@@ -405,7 +436,8 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
     (!f.mode || (f.mode === 'unstated' ? !j.work_mode : j.work_mode === f.mode)) &&
     (f.minFit <= 0 || (j.fit ?? -1) >= f.minFit) &&
     (!f.salary || !!j.salary) &&
-    (f.minSalary <= 0 || salaryCeiling(j.salary) >= f.minSalary) &&
+    // A role that states no pay (or none that can be read) always stays (user, 2026-12-19): only stated pay is compared
+    (f.minSalary <= 0 || !salaryCeiling(j.salary) || salaryCeiling(j.salary) >= f.minSalary) &&
     (!f.type || j.employment_type === f.type) &&
     (!f.direct || !!j.direct) &&
     (f.days <= 0 || (j.posted ? (today - Date.parse(j.posted)) / 864e5 <= f.days : true))
@@ -466,7 +498,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
             <label className="jobs-field small" title="Roles the model has not scored are hidden while this is above 0"><span>Minimum match: {f.minFit}</span>
               <input type="range" min={0} max={100} step={5} value={f.minFit} onChange={(e) => setFilter({ minFit: Number(e.target.value) })} />
             </label>
-            <label className="jobs-field small" title="Compares with the top of the stated range, a year (hourly and daily rates are scaled)"><span>Salary at least ($ a year)</span>
+            <label className="jobs-field small" title="Compares with the top of the stated range, a year (hourly and daily rates are scaled). Roles that state no salary are always shown."><span>Minimum salary ($ a year)</span>
               <input type="number" min={0} step={10000} value={f.minSalary || ''} placeholder="Any" onChange={(e) => setFilter({ minSalary: Number(e.target.value) || 0 })} />
             </label>
             <label className="jobs-field small"><span>Type</span>
@@ -487,7 +519,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
         <div className="controls match-status">
           {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label} <span className="chip-n">{counts(k)}</span></button>)}
         </div>
-        {!shown.length && <p className="empty muted">{jobs.length ? 'No roles match.' : 'No matches yet. Press Scan now: your companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
+        {!shown.length && <p className="empty muted">{jobs.length ? 'No roles match.' : 'No matches yet. Start a scan above: the companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
         <ul className="job-rows">
           {shown.map((j) => (
             <li key={j.id}>

@@ -27,7 +27,7 @@ export function ScanQueue({ plan, jobs, lastBoard }: { plan: ReturnType<typeof s
   const state = !plan.boards.length ? 'Off' : plan.boardPending ? 'Pending' : 'Waiting'
   return <section className="panel scan-queue">
     <strong>{plan.pending.length} employers pending · Job boards {state.toLowerCase()}</strong>
-    <p className="muted">Scan now checks pending sources first. Queued employers follow in later batches. Expand a row for saved jobs.</p>
+    <p className="muted">A scan checks the pending sources. Queued employers follow in later batches; Continuous scanning goes through them all. Expand a row for saved jobs.</p>
     <div className="controls">
       <input type="search" placeholder="Search employers" aria-label="Search scan queue" value={term} onChange={e => { setTerm(e.target.value); setCount(50) }} />
       <select aria-label="Scan status" value={filter} onChange={e => { setFilter(e.target.value); setCount(50) }}>
