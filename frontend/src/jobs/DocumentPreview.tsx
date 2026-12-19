@@ -103,6 +103,31 @@ function readPosting(job:ApplicationFull, signal:AbortSignal, progress:(message:
   })
 }
 
+/** A match's job description as a document (user, 2026-12-19: the plain words were hard to read). A scan brings only
+ *  the posting's words, so the PDF is made from them, the same one a shortlisted job keeps; the words stay folded
+ *  under it for a browser that shows no PDF inside a page. */
+export function MatchDescription({text,title,company,url}:{text:string;title:string;company:string;url:string}) {
+  const [made,setMade]=useState('')
+  const [error,setError]=useState('')
+  useEffect(()=>{
+    setMade(''); setError('')
+    let active=true, object=''
+    jobDescriptionPdf(text,title,company,url).then(blob=>{
+      if(active)setMade(object=URL.createObjectURL(blob))
+    }).catch(()=>{if(active)setError('The PDF could not be made. The description is below as text.')})
+    return ()=>{active=false; if(object)URL.revokeObjectURL(object)}
+  },[text,title,company,url])
+  const name=['Job description',company,title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,' ').slice(0,160)+'.pdf'
+  return <section className="match-description">
+    <div className="controls"><strong>Job description</strong>
+      {made && <><a href={made} target="_blank" rel="noopener noreferrer">Open PDF</a>
+        <a className="button" href={made} download={name}>Download PDF</a></>}
+    </div>
+    {made ? <iframe title="Job description PDF" src={made+'#view=FitH&navpanes=0'}/> : <p role={error?'alert':'status'}>{error||'Preparing PDF...'}</p>}
+    <details open={!!error}><summary>As text</summary><p className="job-desc">{text}</p></details>
+  </section>
+}
+
 export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>Promise<void>}) {
   const [text,setText]=useState(job.job_description)
   const [generated,setGenerated]=useState('')

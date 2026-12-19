@@ -4379,6 +4379,11 @@ a.employer-link:hover { text-decoration:underline }
 .job-card:has(.job-more > div:not([hidden]) :is(.description-card,.application-chat)) .job-side {grid-row:1;flex-direction:row;flex-wrap:wrap}
 .description-card,.application-chat {min-width:0; background:var(--surface); padding:clamp(.65rem,1.5vw,1.2rem); border:1px solid var(--border); border-radius:var(--radius-lg); display:grid; grid-template-columns:minmax(0,1fr); gap:.85rem}
 .description-card .controls strong {margin-right:auto}
+.match-description {min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem}
+.match-description .controls {display:flex; flex-wrap:wrap; align-items:center; gap:.7rem}
+.match-description .controls strong {margin-right:auto}
+.match-description iframe {display:block; border:1px solid var(--border); border-radius:var(--radius-sm); width:100%; height:clamp(25rem,70dvh,60rem); background:var(--paper)}
+.match-description summary {cursor:pointer; font-size:var(--fs-sm)}
 .description-card textarea {width:100%;display:block;margin-block:.7rem}
 .description-card summary,.application-chat summary {cursor:pointer;font-size:var(--fs-sm)}
 .resume-preview {min-width:0;width:100%}

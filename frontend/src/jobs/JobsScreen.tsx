@@ -1,7 +1,7 @@
 import { ResearchHistory } from './ResearchHistory'
 import './shortlist.css'
 import { ApplicationChat } from './ApplicationChat'
-import { DescriptionCard } from './DocumentPreview'
+import { DescriptionCard, MatchDescription } from './DocumentPreview'
 import { defaultLimits } from './letterLimits'
 import { ApplicationFill } from './ApplicationFill'
 import { scanQueue } from './queue'
@@ -13,7 +13,7 @@ import { coachModel, practiceApi } from '../practice/practiceApi'
 import { RESEARCH_PROMPT } from '../profile/ProfileScreen'
 import { JobModels, useJobModel } from './JobModels'
 import { LetterHistory } from './LetterHistory'
-import { downloadJobDescription, researchPdf } from './documents'
+import { researchPdf } from './documents'
 import { ResearchPdf } from './ResearchPdf'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
@@ -550,9 +550,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
               }}>Delete</button>}
               {sel.url && <a className="button" href={sel.url} target="_blank" rel="noopener noreferrer">Open the posting</a>}
             </div>
-            {sel.description && <details key={sel.id} open><summary>Job description</summary>
-              <button onClick={()=>void downloadJobDescription(sel.description,sel.title,sel.company,sel.url).catch(e=>onError(e.message))}>Download job description PDF</button>
-              <p className="job-desc">{sel.description}</p></details>}
+            {sel.description && <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />}
             <details><summary>Notes</summary>
             <label className="jobs-field"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={3} onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
             </details>
