@@ -495,3 +495,34 @@ def test_a_learned_recipe_is_kept_in_the_repository_file():
     assert recipes.known(co) == {"jobs_url": "https://acme.test/jobs", "link_selector": "a.job", "note": "n"}
     assert list(recipes.load()) == ["acme"] and recipes.load()["acme"]["careers_url"] == "https://acme.test/careers"
     assert recipes.known({"slug": "other"}) is None
+
+
+def test_the_list_and_the_file_are_brought_to_the_latest():
+    import json as j
+    from midsentence.jobsearch import recipes
+    how = lambda url, day="": j.dumps({"jobs_url": url, "link_selector": "a", **({"learned": day} if day else {})})  # noqa: E731
+    recipes.remember({"slug": "only-file", "name": "F", "careers_url": "https://f.test/careers"}, {"jobs_url": "https://f.test/jobs", "link_selector": "a"}, "2026-12-01")
+    recipes.remember({"slug": "file-newer", "name": "N"}, {"jobs_url": "https://n.test/new", "link_selector": "a"}, "2026-12-10")
+    recipes.remember({"slug": "list-newer", "name": "L"}, {"jobs_url": "https://l.test/old", "link_selector": "a"}, "2026-12-01")
+    recipes.remember({"slug": "undated", "name": "U"}, {"jobs_url": "https://u.test/file", "link_selector": "a"}, "")
+    recipes.remember({"slug": "noted", "name": "P"}, {"jobs_url": "https://p.test/jobs", "link_selector": "a"}, "2026-12-01")
+    cos = [
+        {"slug": "only-file", "name": "F", "site_how": "", "careers_url": "", "ats": ""},
+        {"slug": "file-newer", "name": "N", "site_how": how("https://n.test/old", "2026-12-02"), "careers_url": "https://n.test"},
+        {"slug": "list-newer", "name": "L", "site_how": how("https://l.test/new", "2026-12-15")},
+        {"slug": "undated", "name": "U", "site_how": how("https://u.test/list")},
+        {"slug": "only-list", "name": "O", "site_how": how("https://o.test/jobs", "2026-12-05")},
+        {"slug": "noted", "name": "P", "site_how": "ask for Sam at the front desk"},
+        {"slug": "neither", "name": "X", "site_how": ""},
+    ]
+    to_list, to_file = recipes.align(cos)
+    took = {c["slug"]: f for c, f in to_list}
+    assert set(took) == {"only-file", "file-newer"} and to_file == 3
+    assert took["only-file"]["careers_url"] == "https://f.test/careers" and "f.test/jobs" in took["only-file"]["site_how"]
+    assert "n.test/new" in took["file-newer"]["site_how"] and "careers_url" not in took["file-newer"]
+    data = recipes.load()
+    assert data["list-newer"]["jobs_url"] == "https://l.test/new" and data["list-newer"]["learned"] == "2026-12-15"
+    assert data["undated"]["jobs_url"] == "https://u.test/list" and data["only-list"]["jobs_url"] == "https://o.test/jobs"
+    for c, f in to_list:
+        c.update(f)
+    assert recipes.align(cos) == ([], 0)   # aligned once, nothing left to do

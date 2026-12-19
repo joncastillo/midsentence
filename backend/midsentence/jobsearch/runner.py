@@ -11,7 +11,7 @@ from typing import Any, Callable
 import json
 
 from ..config import REPO_ROOT
-from . import boards, browser, profile_scan, rules, scoring, sites
+from . import boards, browser, profile_scan, recipes, rules, scoring, sites
 from .feeds import Feeds
 
 Ask = Callable[[str, str], str]
@@ -93,6 +93,17 @@ def _run(payload, ask, progress, log, session):
     def update(c: dict, **fields: Any) -> None:
         u = updates.setdefault(c["slug"], {k: c.get(k) for k in ("slug", "name", "sector", "size", "sydney", "remote", "careers_url", "ats", "ats_slug", "site_how", "notes")})
         u.update(fields)
+
+    # The list and the repository's careers_sites.json are brought to the latest of the two before anything is read
+    try:
+        to_list, to_file = recipes.align(companies)
+        for c, fields in to_list:
+            c.update(fields)
+            update(c, **fields)
+        if to_list or to_file:
+            log(f"Careers-site recipes aligned: {len(to_list)} taken from the repository, {to_file} written to it")
+    except Exception as e:  # noqa: BLE001 - the scan goes on with what the list has
+        log(f"Careers-site recipes could not be aligned ({type(e).__name__})")
 
     # Individual companies: at most companies_per_scan a scan (feeds and careers pages together), those not looked at for longest
     # first, so pressing Scan again carries on with the next ones and every company gets its turn.

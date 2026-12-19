@@ -80,7 +80,8 @@ def _learn(page: Any, company: dict, ask: Callable[[str, str], str], failed: dic
     r = json.loads(m.group(0)) if m else {}
     if not (r.get("jobs_url") and r.get("link_selector")):
         return None
-    return {"jobs_url": urljoin(page.url, r["jobs_url"]), "link_selector": str(r["link_selector"])[:200], "note": str(r.get("note", ""))[:200]}
+    return {"jobs_url": urljoin(page.url, r["jobs_url"]), "link_selector": str(r["link_selector"])[:200], "note": str(r.get("note", ""))[:200],
+            "learned": date.today().isoformat()}
 
 
 def _listed(page: Any, recipe: dict, seen: list[str], verify: Callable[[str, str], int]) -> tuple[tuple[str, str] | None, list[dict]]:
