@@ -369,6 +369,7 @@ class Scans:
         self.work, self.last = work, last
         self.jobs: dict[str, dict] = {}
         self.stops: dict[str, threading.Event] = {}
+        self.threads: list[threading.Thread] = []
         if not persist:
             return
         try:
@@ -389,8 +390,14 @@ class Scans:
         if not job:
             raise KeyError(jid)
         if job["status"] == "running" and jid in self.stops:
+            # Stopped for the page at once (user, 2026-12-19: Stop waited for the page or model call in hand, and a stop
+            # pressed during scoring was not noticed at all). The work itself ends at its next step, in the background.
             self.stops[jid].set()
-            job["step"] = "Stopping"
+            job["status"], job["step"] = "stopped", ""
+            job.pop("done", None)
+            job.pop("total", None)
+            job["log"].append("Stopped by you. Nothing from this scan was kept.")
+            self._save(jid, job)
         return self.state(jid)
 
     def _save(self, jid: str, job: dict) -> None:
@@ -406,6 +413,9 @@ class Scans:
     def start(self, payload: dict, ask: Ask | None) -> dict:
         if any(j["status"] == "running" for j in self.jobs.values()):
             raise RuntimeError("A scan is already running. Wait for it to finish.")
+        if any(t.is_alive() for t in self.threads):
+            raise RuntimeError("The stopped scan is still closing. Try again in a few seconds.")
+        self.threads.clear()
         for old in [k for k, j in self.jobs.items() if j["status"] != "running" and time.time() - j["started"] > 3600]:
             self.jobs.pop(old, None)
         jid = secrets.token_hex(8)
@@ -420,23 +430,34 @@ class Scans:
             if total is not None:   # "3 of 12": what has been read and what there is to read, for the page's bar
                 job["done"], job["total"] = done or 0, total
 
+        def asking(instructions: str, prompt: str) -> str:
+            if stop.is_set():   # no new model call once stopped; one already running is left to end
+                raise Stopped()
+            return ask(instructions, prompt)  # type: ignore[misc]
+
         def work() -> None:
             try:
                 payload["_stop"] = stop
-                job["result"] = (self.work or run)(payload, ask, step, lambda m: job["log"].append(m))
+                result = (self.work or run)(payload, asking if ask else None, step, lambda m: None if stop.is_set() else job["log"].append(m))
+                if stop.is_set():   # stop() already told the page; what was found is not kept
+                    return
+                job["result"] = result
                 job["status"] = "done"
             except Stopped:
-                job["status"] = "stopped"
-                job["log"].append("Stopped by you. Nothing from this scan was kept.")
+                pass
             except Exception as e:  # noqa: BLE001 - reported to the page
-                job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"[:300]
+                if not stop.is_set():
+                    job["status"], job["error"] = "failed", f"{type(e).__name__}: {e}"[:300]
             finally:
-                job["step"] = ""
-                job.pop("done", None)
-                job.pop("total", None)
-                self._save(jid, job)
+                if not stop.is_set():
+                    job["step"] = ""
+                    job.pop("done", None)
+                    job.pop("total", None)
+                    self._save(jid, job)
 
-        threading.Thread(target=work, daemon=True).start()
+        thread = threading.Thread(target=work, daemon=True)
+        self.threads.append(thread)
+        thread.start()
         return self.state(jid)
 
     def state(self, jid: str) -> dict:

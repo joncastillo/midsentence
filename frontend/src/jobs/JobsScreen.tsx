@@ -263,7 +263,12 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, settings,
     setContinuous(false)
     if (!scan) return
     try {
-      setScan(await jobsApi.stopScan(scan.id))
+      const st = await jobsApi.stopScan(scan.id)
+      setScan(st)
+      if (st.status !== 'running') {   // a companion from 2026-12-19 on stops at once; an older one says "Stopping" and is polled
+        if (timer.current) clearTimeout(timer.current)
+        setBusy(false)
+      }
     } catch (e) {
       setWhy((e as Error).message)
     }
