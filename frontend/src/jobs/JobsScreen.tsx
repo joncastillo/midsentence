@@ -16,6 +16,7 @@ import { LetterHistory } from './LetterHistory'
 import { researchPdf } from './documents'
 import { ResearchPdf } from './ResearchPdf'
 import { WriterPill } from '../WriterPill'
+import { Icon, type IconName } from '../Icons'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
 import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
@@ -32,7 +33,7 @@ const placesOf = (s: Settings) => {
   return w.length ? [...new Set([...w, ...(w.includes('nsw') ? ['new south wales'] : [])])] : s.places
 }
 type View = 'shortlist' | 'queue' | 'matches' | 'companies'
-const STATUS: [Job['status'] | 'all', string][] = [['new', 'New'], ['interested', 'Interested'], ['not_interested', 'Not interested'], ['all', 'All']]
+const STATUS: [Job['status'] | 'all', string, IconName][] = [['new', 'New', 'inbox'], ['interested', 'Interested', 'bookmark'], ['not_interested', 'Not interested', 'ban'], ['all', 'All', 'list']]
 const APP_STATUS: Application['status'][] = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
 const fmt = (d: string) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
 
@@ -654,7 +655,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
           </div>
         </details>
         <div className="controls match-status">
-          {STATUS.map(([k, label]) => <button key={k} className="chip" aria-pressed={status === k} onClick={() => setStatus(k)}>{label} <span className="chip-n">{counts(k)}</span></button>)}
+          {STATUS.map(([k, label, icon]) => <button key={k} className="chip" title={label} aria-label={`${label}: ${counts(k)}`} aria-pressed={status === k} onClick={() => setStatus(k)}><Icon name={icon} /><span className="chip-n">{counts(k)}</span></button>)}
         </div>
         {!shown.length && <p className="empty muted">{jobs.length ? 'No roles match.' : 'No matches yet. Start a scan above: the companion reads the job sites and careers sites, and keeps the roles that fit your resume.'}</p>}
         <ul className="job-rows">

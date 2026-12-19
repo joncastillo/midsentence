@@ -37,6 +37,14 @@ const PATHS = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  inbox: <path d="M4 13 6.5 5h11L20 13v6H4zM4 13h4.5l1 2.5h5l1-2.5H20" />,
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.7 5.7 12.6 12.6" />
+    </>
+  ),
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   back: <path d="M19 12H5m6-6-6 6 6 6" />,
   next: <path d="M5 12h14m-6-6 6 6-6 6" />,
