@@ -4406,6 +4406,7 @@ a.employer-link:hover { text-decoration:underline }
 .match-description {min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem}
 /* Matches as three panels (user, 2026-12-19): the list, the role (score, buttons, why it matches, gap, notes), the PDF */
 .jobs-pdf {min-width:0}
+.pane-bar {display:none}
 .jobs-split.three .job-head {grid-template-columns:minmax(0,1fr) auto; gap:var(--space-2); align-items:start}
 .jobs-split.three .job-head .job-mono {display:none}
 .jobs-split.three .job-head > div:first-of-type {grid-column:1}
@@ -4421,14 +4422,19 @@ a.employer-link:hover { text-decoration:underline }
 @media (min-width:901px) {
   /* between a phone and a wide screen: the list down the left, the role over its PDF */
   .jobs-split.three > .jobs-listcol {grid-row:1 / span 2}
-  .jobs-split.three > .jobs-detail {position:static; max-height:none; overflow:visible}
+  /* relative, never static: the pane's blurred backing is placed against it, and loose it blurred the whole window */
+  .jobs-split.three > .jobs-detail {position:relative; top:auto; max-height:none; overflow:visible}
   .jobs-split.three > .jobs-pdf {grid-column:2; height:max(26rem,75dvh); max-height:none}
   .jobs-pdf.panel {display:flex; flex-direction:column; overflow:hidden}
   .jobs-pdf .match-description {flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
   .jobs-pdf .match-description iframe {flex:1 1 auto; height:auto; min-height:24rem}
 }
 @media (min-width:1300px) {
-  .jobs-split.three {grid-template-columns:minmax(18rem,23rem) minmax(20rem,27rem) minmax(0,1fr)}
+  .jobs-split.three {grid-template-columns:clamp(14rem,var(--pane-list,22rem),40%) var(--space-3) clamp(15rem,var(--pane-role,26rem),45%) var(--space-3) minmax(0,1fr); column-gap:0}
+  .pane-bar {display:block; align-self:stretch; cursor:col-resize; touch-action:none; position:relative}
+  .pane-bar::after {content:''; position:absolute; top:35%; bottom:35%; left:50%; width:3px; margin-left:-1.5px; border-radius:var(--radius-sm); background:var(--border)}
+  .pane-bar:is(:hover,:focus-visible,:active)::after {top:8%; bottom:8%; background:var(--accent)}
+  .pane-bar:focus-visible {outline:none}
   .jobs-split.three > .jobs-listcol {grid-row:auto}
   .jobs-split.three .job-fit-parts {grid-template-columns:minmax(0,1fr)}
   .jobs-split.three > .jobs-detail {overflow-y:auto}

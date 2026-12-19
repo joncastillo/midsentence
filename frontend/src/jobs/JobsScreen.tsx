@@ -501,6 +501,16 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   type Order = 'fit' | 'posted' | 'new' | 'company'
   const [sort, setSortState] = useState<Order>(() => { const s = localStorage.getItem('ms.jobs.sort'); return s === 'posted' || s === 'new' || s === 'company' ? s : 'fit' })
   const setSort = (s: Order) => { setSortState(s); localStorage.setItem('ms.jobs.sort', s) }
+  // The widths of the list and the role, dragged at the bars between the panels and kept on the device (user, 2026-12-19)
+  const [panes, setPanes] = useState<[number, number]>(() => {
+    try { const p = JSON.parse(localStorage.getItem('ms.jobs.panes') ?? ''); if (Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && n > 0)) return [p[0], p[1]] } catch { /* never set */ }
+    return [0, 0]
+  })
+  const setPane = (i: 0 | 1, w: number) => setPanes(p => {
+    const next: [number, number] = i === 0 ? [w, p[1]] : [p[0], w]
+    localStorage.setItem('ms.jobs.panes', JSON.stringify(next))
+    return next
+  })
 
   const [f, setF] = useState<MatchFilters>(() => {
     try {
@@ -565,7 +575,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const ageText = (n: number) => (n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`)
   const MODE: Record<string, string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
   return (
-    <div className="jobs-split three" data-open={sel ? '1' : '0'}>
+    <div className="jobs-split three" data-open={sel ? '1' : '0'} style={{ ...(panes[0] ? { '--pane-list': `${panes[0]}px` } : {}), ...(panes[1] ? { '--pane-role': `${panes[1]}px` } : {}) } as CSSProperties}>
       <div className="jobs-listcol panel">
         <div className="jobs-tools">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
@@ -631,6 +641,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
           ))}
         </ul>
       </div>
+      <PaneBar label="Width of the list" onSize={w => setPane(0, w)} />
       <section className="jobs-detail panel" aria-label="Role details">
         {!sel ? <p className="empty muted">Choose a match to see the role and add it to Shortlisted.</p> : (
           <>
@@ -684,12 +695,33 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
           </>
         )}
       </section>
+      <PaneBar label="Width of the role" onSize={w => setPane(1, w)} />
       {/* The posting itself, as a page, in a panel of its own (user, 2026-12-19: list, details, PDF side by side) */}
       <section className="jobs-pdf panel" aria-label="Job description">
         {!sel ? null : sel.description ? <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />
           : <p className="empty muted">This listing came without a description.{sel.url ? ' Its title opens the posting.' : ''}</p>}
       </section>
     </div>
+  )
+}
+
+/** A bar between two panels: dragged (or the arrow keys) it sets the width of the panel before it; a double click gives the usual width back. */
+function PaneBar({ label, onSize }: { label: string; onSize: (width: number) => void }) {
+  const from = useRef<{ x: number; w: number } | null>(null)
+  const width = (el: HTMLElement) => el.previousElementSibling?.getBoundingClientRect().width ?? 0
+  const fit = (w: number) => Math.round(Math.min(900, Math.max(220, w)))
+  return (
+    <div className="pane-bar" role="separator" aria-orientation="vertical" aria-label={label} title="Drag to resize" tabIndex={0}
+      onPointerDown={(e) => { from.current = { x: e.clientX, w: width(e.currentTarget) }; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault() }}
+      onPointerMove={(e) => { if (from.current) onSize(fit(from.current.w + e.clientX - from.current.x)) }}
+      onPointerUp={() => { from.current = null }}
+      onPointerCancel={() => { from.current = null }}
+      onDoubleClick={() => onSize(0)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        onSize(fit(width(e.currentTarget) + (e.key === 'ArrowLeft' ? -24 : 24)))
+      }} />
   )
 }
 
