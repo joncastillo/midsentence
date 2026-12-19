@@ -39,10 +39,17 @@ def company_slug(name: str) -> str:
 def scored_by(model: object) -> str:
     """The scan's writer as the page names writers: "Claude Code (sonnet)", "Codex (gpt-5)"."""
     kind, _, name = str(model or "").partition(":")
+    if kind == "ollama":
+        return f"Ollama ({name})" if name else "Ollama"
     if kind == "codex":
         return f"Codex ({name})" if name else "Codex"
     name = name if kind == "code" else kind
     return f"Claude Code ({name})" if name else "Claude Code"
+
+
+def judge(payload: dict) -> object:
+    """The model that scores and learns recipes in this scan: Search settings' open model when one is chosen, else the writer."""
+    return "ollama:" + str(payload["open_model"]) if payload.get("open_model") else payload.get("model")
 
 
 def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Callable[[str], None]) -> dict:
@@ -131,7 +138,7 @@ def _run(payload, ask, progress, log, session):
     seek_area = ("" if area.lower().startswith("all ") else "All ") + area.replace(",", " ") if area else str(payload.get("seek_where") or "All Sydney NSW")
     linkedin_area = area or str(payload.get("linkedin_where") or "Sydney, New South Wales, Australia")
 
-    writer = "Codex" if str(payload.get("model")).split(":")[0] == "codex" else "Claude Code"
+    writer = scored_by(judge(payload)) if payload.get("open_model") else "Codex" if str(payload.get("model")).split(":")[0] == "codex" else "Claude Code"
     source = "the selected Chrome profile" if session else "MidSentence Chrome"
     log(f"Reading job boards in {source}." + (f" Scoring with {writer}." if ask else ""))
     # The work is cut into units (a search on a board, a government listing, a careers site) so a scan can pause after a
@@ -338,10 +345,11 @@ def _run(payload, ask, progress, log, session):
                     break
         roles.sort(key=lambda r: -r["pre_score"])
     short = [r for r in roles if r["pre_score"] >= min_pre][:max_ai]
-    calls = scoring.score(short, resume, context, ask, log=log) if ask and short else 0
+    # an open model's window is small: three roles a request, not eight
+    calls = scoring.score(short, resume, context, ask, log=log, **({"batch": 3} if payload.get("open_model") else {})) if ask and short else 0
     for r in short:  # which model judged the match, shown as a pill on the role (user, 2026-12-19)
         if r.get("fit") is not None:
-            r["scored_by"] = scored_by(payload.get("model"))
+            r["scored_by"] = scored_by(judge(payload))
     if calls:
         keep_roles = [r for r in short if (r.get("fit") or 0) >= min_fit]
     else:
@@ -433,7 +441,7 @@ class Scans:
         jid = secrets.token_hex(8)
         # "by": the model this job runs with, for the page's pill (user, 2026-12-19)
         job: dict[str, Any] = {"status": "running", "step": "Starting", "log": [], "started": time.time(), "result": None, "error": "",
-                               "by": scored_by(payload.get("model")) if ask or payload.get("model") else ""}
+                               "by": scored_by(judge(payload)) if ask or payload.get("model") else ""}
         self.jobs[jid] = job
         stop = self.stops[jid] = threading.Event()
 

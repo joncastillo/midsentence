@@ -4,7 +4,7 @@
  */
 export function WriterPill({ by, verb = 'by' }: { by: string; verb?: string }) {
   const low = by.toLowerCase()
-  const tone = low === 'llama' ? 'llama' : /codex/.test(low) ? 'codex' : /openai/.test(low) ? 'openai' : (['opus', 'sonnet', 'haiku', 'fable'].find((m) => low.includes(m)) ?? 'claude')
+  const tone = low === 'llama' || low.startsWith('ollama') ? 'llama' : /codex/.test(low) ? 'codex' : /openai/.test(low) ? 'openai' : (['opus', 'sonnet', 'haiku', 'fable'].find((m) => low.includes(m)) ?? 'claude')
   const name = low === 'llama' ? 'Llama' : by.replace(/\(([a-z])/, (_, c: string) => `(${c.toUpperCase()}`)
   return <span className={`writer-pill by-${tone}`}>{verb} {name}</span>
 }

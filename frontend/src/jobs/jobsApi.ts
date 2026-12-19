@@ -19,7 +19,7 @@ export type ApplicationFull = Application & { originals?: Partial<Record<'resume
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; glassdoor: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  employer_days?: number; area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; reread_days?: number; companies_per_scan?: number; feed_days?: number; cover_instructions?: string
+  employer_days?: number; area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; reread_days?: number; companies_per_scan?: number; scan_model?: string; feed_days?: number; cover_instructions?: string
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
@@ -144,7 +144,7 @@ export const jobsApi = {
   },
   fileUrl: (id: number, kind: 'context' | 'job_description', inline = false) => `/api/applications/${id}/file?kind=${kind}${inline ? '&inline=1' : ''}`,
   practise: (id: number) => call<{ active: number; applications: Application[] }>(`/api/applications/${id}/practise`, 'POST', {}),
-  profiles: () => call<{ scan_queue?: boolean; profiles: string[]; missing: string | null; chrome_profiles?: { dir: string; name: string; email: string }[] }>('/api/companion/jobsearch/profiles'),
+  profiles: () => call<{ scan_queue?: boolean; profiles: string[]; missing: string | null; chrome_profiles?: { dir: string; name: string; email: string }[]; open_models?: string[] }>('/api/companion/jobsearch/profiles'),
   addProfile: (name: string) => call<{ profiles: string[]; missing: string | null }>('/api/companion/jobsearch/profiles', 'POST', { name }),
   signIn: (name: string) => call<{ ok: boolean; detail: string }>('/api/companion/jobsearch/signin', 'POST', { name }),
   scan: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/scan', 'POST', payload),

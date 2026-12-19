@@ -465,3 +465,22 @@ def test_a_scored_role_names_its_model():
     assert scored_by("codex:gpt-5") == "Codex (gpt-5)"
     assert scored_by("codex") == "Codex"
     assert scored_by(None) == "Claude Code"
+
+
+def test_an_open_model_is_named_and_asked(monkeypatch):
+    from midsentence.jobsearch import openmodel
+    from midsentence.jobsearch.runner import judge, scored_by
+    assert openmodel.name_of("ollama:qwen3:14b") == "qwen3:14b"
+    assert openmodel.name_of("sonnet") == "" and openmodel.name_of("ollama:bad name; rm") == ""
+    assert scored_by(judge({"model": "sonnet", "open_model": "qwen3:14b"})) == "Ollama (qwen3:14b)"
+    assert scored_by(judge({"model": "sonnet"})) == "Claude Code (sonnet)"
+    sent = []
+
+    class Reply:
+        status_code, text = 200, ""
+        def raise_for_status(self): pass
+        def json(self): return {"message": {"content": "<think>hm</think>{\"results\": []}"}}
+
+    monkeypatch.setattr(openmodel.httpx, "post", lambda url, json, timeout: sent.append((url, json)) or Reply())
+    assert openmodel.answer("qwen3:14b", "rules", "roles") == '{"results": []}'
+    assert sent[0][0].endswith("/api/chat") and sent[0][1]["model"] == "qwen3:14b" and sent[0][1]["messages"][0]["content"] == "rules"

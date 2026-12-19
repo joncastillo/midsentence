@@ -302,6 +302,7 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
 /** A companion model as the page names writers: "Claude Code (sonnet)", "Codex (gpt-5)" (scored_by in jobsearch/runner.py). */
 export function modelLabel(model: string): string {
   const [kind, ...rest] = model.split(':'), name = rest.join(':')
+  if (kind === 'ollama') return name ? `Ollama (${name})` : 'Ollama'
   if (kind === 'codex') return name ? `Codex (${name})` : 'Codex'
   const n = kind === 'code' ? name : kind
   return n ? `Claude Code (${n})` : 'Claude Code'
@@ -375,8 +376,9 @@ async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who)
     // The model the site chose for this job, for the page's pill (user, 2026-12-19); a companion started since says it itself
     if (r.ok && (sub === 'jobsearch/scan' || sub === 'jobsearch/find')) {
       const started = await r.json<Record<string, unknown>>().catch(() => null)
-      const model = String((JSON.parse(String(body)) as { model?: unknown }).model ?? '')
-      if (started && typeof started === 'object') return json({ by: modelLabel(model), ...started })
+      const sent = JSON.parse(String(body)) as { model?: unknown; scan_model?: unknown }
+      const open = sub === 'jobsearch/scan' && typeof sent.scan_model === 'string' && sent.scan_model.startsWith('ollama:') ? sent.scan_model : ''
+      if (started && typeof started === 'object') return json({ by: modelLabel(open || String(sent.model ?? '')), ...started })
       return json({ detail: 'Your companion did not answer.' }, 502)
     }
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })

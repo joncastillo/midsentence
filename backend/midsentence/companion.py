@@ -48,6 +48,7 @@ from .avatar.neural import NeuralAvatar
 from .config import REPO_ROOT, load_config
 from .jobsearch import browser as job_browser
 from .jobsearch import finder as job_finder
+from .jobsearch import openmodel as job_open
 from .jobsearch import profile_scan, runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
@@ -867,7 +868,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/jobsearch/profiles")
     def job_profiles() -> dict[str, Any]:
-        return {"scan_queue": True, "profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles()}
+        return {"scan_queue": True, "profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles(),
+                "open_models": job_open.models()}
 
     @app.post("/jobsearch/profiles")
     async def job_profile_add(request: Request) -> dict[str, Any]:
@@ -908,6 +910,15 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if not isinstance(body, dict):
             raise HTTPException(422, detail="Send the scan settings as an object.")
         try:
+            # Search settings' model override: an open-weight model in this computer's Ollama scores and learns recipes
+            if (open_name := job_open.name_of(body.get("scan_model"))):
+                if open_name not in job_open.models():
+                    raise HTTPException(409, detail=f"Ollama is not running here, or it does not have {open_name}. Start Ollama, or choose another model in Search settings.")
+                # "model" stays the companion's own writer: reading a signed-in Chrome still goes through Claude Code
+                body["model"], _ = pick(str(body.get("model") or "") or None)
+                body["open_model"] = open_name
+                return scans.start(body, lambda ins, prompt: job_open.answer(open_name, ins, prompt))
+            body.pop("open_model", None)
             chosen, _ = pick(str(body.get("model") or "") or None)
             if bridge.is_codex(chosen) and not codex_ok:
                 raise HTTPException(409, detail="Codex is unavailable. Sign in to Codex and restart the companion.")

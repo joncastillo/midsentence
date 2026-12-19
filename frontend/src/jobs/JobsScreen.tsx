@@ -463,6 +463,23 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
           {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
+          {(() => {
+            // The model for the scan's own judging (user, 2026-12-19: an override so open-weight models can be used)
+            const open = info?.open_models, chosen = settings.scan_model ?? ''
+            const names = [...new Set([...(open ?? []), ...(chosen.startsWith('ollama:') ? [chosen.slice(7)] : [])])]
+            return (
+              <label className="jobs-field" title="Scores the roles and works out how each careers site lists its jobs. An open-weight model runs in Ollama on the companion's computer and reads only what the scan hands it. Careers page lookups and interview research need web search, so they stay with the writer chosen in Companion settings.">
+                <span>Model for scanning</span>
+                <select value={chosen} onChange={(e) => save({ ...settings, scan_model: e.target.value })}>
+                  <option value="">The writer chosen in Companion settings</option>
+                  <optgroup label="Open-weight models (Ollama on the PC)">
+                    {names.map((n) => <option key={n} value={'ollama:' + n}>{n}{open && !open.includes(n) ? ' (not found now)' : ''}</option>)}
+                    {!names.length && <option disabled>{open ? 'None found: start Ollama on the PC' : 'Restart the companion to list them'}</option>}
+                  </optgroup>
+                </select>
+              </label>
+            )
+          })()}
           <label className="jobs-field wide" title="Added to the request every time a cover letter is written, and followed before the usual style rules.">
             <span>Instructions for your cover letters</span>
             <textarea rows={3} maxLength={1500} defaultValue={settings.cover_instructions ?? ''} placeholder="For example: do not describe my personal projects at length, a quick mention is fine. Keep it under 250 words." onBlur={(e) => e.target.value !== (settings.cover_instructions ?? '') && save({ ...settings, cover_instructions: e.target.value })} />
