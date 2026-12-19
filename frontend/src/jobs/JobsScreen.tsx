@@ -153,6 +153,10 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
   const left = useRef(Infinity)
   const lackLeft = useRef(Infinity)
   const finding = useRef(false)   // the job shown is a careers page lookup, not a scan
+  // One press of the scan button also looks up careers pages (user, 2026-12-19: "it should"): a batch, then one lookup
+  // round ('scan'); with nothing to scan, a lookup round and then a scan of what it found ('lookup').
+  const stage = useRef<'scan' | 'lookup' | null>(null)
+  const lastNote = useRef('')
   const setContinuous = (on: boolean) => {
     continuous.current = on; setNonstop(on)
     if (on) { localStorage.setItem('ms.scan.continuous', '1'); localStorage.removeItem('ms.scan.tally') }
@@ -213,7 +217,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     if (skipped.length) setWhy(skipped.slice(-4).join(' '))
     const paused = pr?.remaining ? ' Check the Scan queue for the next batch.' : ''
     if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length)} so far. Sort Matches by Newest found to see them.`)
-    else onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
+    else onDone(lastNote.current = `Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
@@ -226,6 +230,10 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         }
         if (st.status === 'done' && continuous.current) return void start(true)
         setContinuous(false)
+        if (st.status === 'done' && stage.current === 'scan') {
+          stage.current = null
+          if (await lookUp((await jobsApi.companies()).companies)) return
+        }
         setBusy(false)
       } catch (e) {
         // One missed answer (a busy tunnel) does not end the watching: the scan goes on in the companion
@@ -270,9 +278,10 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
           const s = st.result.stats as { feeds?: number; pages?: number; discovered?: number }
           for (let i = 0; i < cs.length; i += 200) await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)
           localStorage.setItem('ms.find.stored', st.id)
-          onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0))} so far.`)
+          if (continuous.current) onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0))} so far.`)
+          else onDone(lastNote.current = `${lastNote.current} Looked up ${cs.length} employers with no careers page: ${s.feeds ?? 0} job feeds and ${s.pages ?? 0} careers pages found.`.trim())
         }
-        if (st.status === 'done' && continuous.current) { left.current = Infinity; return void start(true) }
+        if (st.status === 'done' && (continuous.current || stage.current === 'lookup')) { stage.current = null; left.current = Infinity; return void start(true) }
         setContinuous(false)
         setBusy(false)
       } catch (e) {
@@ -285,15 +294,20 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     }, 3000)
   }
   const start = async (again = false) => {
-    setBusy(true); if (!again) setWhy(null)
+    setBusy(true)
+    if (!again) { setWhy(null); stage.current = null; lastNote.current = ''; if (!continuous.current) lackLeft.current = Infinity }
     try {
       const course = await practiceApi.course()
       const [prog, fresh] = await Promise.all([jobsApi.progress(), jobsApi.companies()])
       const next = scanQueue(fresh.companies, settings, Math.max(lastBoard, Date.parse(prog.read.boards) || 0), prog.read, Date.now())
       if (!next.pending.length && !next.boardPending) {
-        if (continuous.current && await lookUp(fresh.companies)) return
+        if (!again && !continuous.current) stage.current = 'lookup'
+        if ((continuous.current || !again) && await lookUp(fresh.companies)) return
+        stage.current = null
+        const nonstopRun = continuous.current
         setBusy(false); setContinuous(false)
-        if (again) onDone(`Continuous scanning finished, the scan queue is done: ${tally()}. Sort Matches by Newest found to see them.`)
+        if (again && nonstopRun) onDone(`Continuous scanning finished, the scan queue is done: ${tally()}. Sort Matches by Newest found to see them.`)
+        else if (again) onDone(`${lastNote.current} Nothing new to scan.`.trim())
         else setWhy('No pending searches. Check the Scan queue for the next due time.')
         return
       }
@@ -305,6 +319,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         return
       }
       left.current = remaining
+      if (!again && !continuous.current) stage.current = 'scan'
       const st = await jobsApi.scan({
         ...settings, employer_days: settings.employer_days ?? 3, legacy_queue: !info?.scan_queue, pending_employers: next.pending, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
         companies: fresh.companies, resume: course.profile.resume, known: jobs.map((j) => j.key),
@@ -365,7 +380,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
       <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
     </label>
   )
-  const scanLabel = !next && boardsNext ? 'Scan job boards' : 'Scan next (' + next + ') ' + (next === 1 ? 'company' : 'companies') + (boardsNext ? ' and job boards' : '')
+  const scanLabel = !next && !boardsNext && lookups ? 'Look up next (' + Math.min(20, lookups) + ') careers pages' : !next && boardsNext ? 'Scan job boards' : 'Scan next (' + next + ') ' + (next === 1 ? 'company' : 'companies') + (boardsNext ? ' and job boards' : '')
   return (
     <section className="panel jobs-scan" aria-label="Scan job sites">
       <div className="jobs-scan-row">
@@ -392,7 +407,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         </label>
         {open && <>        <button onClick={() => void addProfile()} disabled={!profiles || !ready}>New profile</button>
         {!personalChrome && <button onClick={() => void signIn()} disabled={!profiles || !ready} title="Opens this profile in Chrome on your computer, with LinkedIn, SEEK and Google, to sign in once">Sign in</button>}</>}
-        <button className="primary" onClick={() => void start()} disabled={busy || !ready || !writer || missingProfile} title={waiting > next ? waiting + ' companies are waiting in the scan queue; one batch reads ' + next + '.' : undefined}>{busy ? (nonstop ? 'Scanning continuously...' : 'Scanning...') : scanLabel}</button>
+        <button className="primary" onClick={() => void start()} disabled={busy || !ready || !writer || missingProfile} title={(waiting > next ? waiting + ' companies are waiting in the scan queue; one batch reads ' + next + '. ' : '') + (lookups ? 'After the batch, the writer looks up where 20 of the ' + lookups.toLocaleString() + ' employers with no careers page post their jobs.' : '') || undefined}>{busy ? (nonstop ? 'Scanning continuously...' : 'Scanning...') : scanLabel}</button>
         {!nonstop && <button onClick={() => { setContinuous(true); if (!busy) void start() }} disabled={!ready || !writer || missingProfile || (!busy && !next && !boardsNext && !lookups)} title={'Scans batch after batch until the whole scan queue is done' + (lookups ? ', then looks up where the ' + lookups.toLocaleString() + ' employers with no careers page post their jobs, 20 at a time, and scans those too (this can take hours)' : '') + '. Keep this page open. Stop scanning ends it.'}>Continuous scanning</button>}
         {busy && <button onClick={() => void stopScan()} disabled={scan?.step === 'Stopping'}>{scan?.step === 'Stopping' ? 'Stopping...' : 'Stop scanning'}</button>}
         <button onClick={() => setOpen(!open)} aria-expanded={open}>Search settings</button>
