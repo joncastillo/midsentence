@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from typing import Any, Callable
 from urllib.parse import urljoin
 
@@ -64,6 +65,41 @@ If the jobs are on a job system (Greenhouse, Lever, Ashby, SmartRecruiters, Work
 PageUp, Taleo), use that system's list page as jobs_url. If you cannot tell, answer {"jobs_url": "", "link_selector": "", "note": "why"}."""
 
 
+RELEARN_DAYS = 14   # a recipe that lists nothing is learned again at most this often: a company may simply have no openings
+
+
+def _learn(page: Any, company: dict, ask: Callable[[str, str], str], failed: dict | None = None) -> dict | None:
+    """Asks the model once for the recipe, from the links of the page that is open. `failed`: the recipe that stopped working."""
+    links = page.evaluate(LINKS_JS)
+    hint = (f"\nAn earlier answer no longer finds any job links (the site may have changed): jobs_url {failed['jobs_url']}, "
+            f"link_selector {failed['link_selector']}. Answer afresh from the links below.") if failed else ""
+    reply = ask(LEARN, f"Company: {company.get('name')}\nPage: {page.url}{hint}\nLinks:\n" + "\n".join(f"{a['text']} -> {a['href']}" for a in links[:250]))
+    m = re.search(r"\{.*\}", reply, re.S)
+    r = json.loads(m.group(0)) if m else {}
+    if not (r.get("jobs_url") and r.get("link_selector")):
+        return None
+    return {"jobs_url": urljoin(page.url, r["jobs_url"]), "link_selector": str(r["link_selector"])[:200], "note": str(r.get("note", ""))[:200]}
+
+
+def _listed(page: Any, recipe: dict, seen: list[str], verify: Callable[[str, str], int]) -> tuple[tuple[str, str] | None, list[dict]]:
+    """Follows a recipe: (a job feed found on the list page, or None; the roles its selector matches)."""
+    if recipe["jobs_url"].rstrip("/") != page.url.rstrip("/"):
+        seen.clear()
+        page.goto(recipe["jobs_url"], wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_timeout(2500)
+        for ats, slug in detect(page.content() + "\n" + "\n".join(seen)):
+            if verify(ats, slug) > 0:
+                return (ats, slug), []
+    return None, [r for r in page.evaluate(APPLY_JS, recipe["link_selector"]) if r["title"] and r["href"]]
+
+
+def _due(recipe: dict, today: date) -> bool:
+    try:
+        return (today - date.fromisoformat(str(recipe.get("relearned") or ""))).days >= RELEARN_DAYS
+    except ValueError:
+        return True
+
+
 def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Callable[[str, str], str] | None,
           log: Callable[[str], None]) -> dict:
     """One careers site. Returns {feed: (ats, slug) | None, recipe: dict | None, roles: [{title, url, card}], note}."""
@@ -80,30 +116,48 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
         if verify(ats, slug) > 0:
             return dict(feed=(ats, slug), recipe=None, roles=[], note=f"job feed found: {ats} {slug.split('|')[-1]}")
     recipe = recipe_of(company.get("site_how") or "")
+    kept = recipe is not None   # learned at an earlier scan, so it may have gone stale
     if recipe is None and ask is not None:
-        links = page.evaluate(LINKS_JS)
         try:
-            reply = ask(LEARN, f"Company: {company.get('name')}\nPage: {page.url}\nLinks:\n" + "\n".join(f"{a['text']} -> {a['href']}" for a in links[:250]))
-            m = re.search(r"\{.*\}", reply, re.S)
-            r = json.loads(m.group(0)) if m else {}
-            if r.get("jobs_url") and r.get("link_selector"):
-                recipe = {"jobs_url": urljoin(page.url, r["jobs_url"]), "link_selector": str(r["link_selector"])[:200], "note": str(r.get("note", ""))[:200]}
+            recipe = _learn(page, company, ask)
+            if recipe:
                 log(f"{company.get('name')}: learned how to list its jobs")
         except Exception as e:  # noqa: BLE001 - a failed lesson leaves the site for the next scan
+            if type(e).__name__ == "Stopped":
+                raise
             return dict(feed=None, recipe=None, roles=[], note=f"could not learn the site ({type(e).__name__})")
     if recipe is None:
         return dict(feed=None, recipe=None, roles=[], note="no job list found")
+    feed, roles, failed = None, [], ""
     try:
-        if recipe["jobs_url"].rstrip("/") != page.url.rstrip("/"):
-            seen.clear()
-            page.goto(recipe["jobs_url"], wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(2500)
-            for ats, slug in detect(page.content() + "\n" + "\n".join(seen)):
-                if verify(ats, slug) > 0:
-                    return dict(feed=(ats, slug), recipe=recipe, roles=[], note=f"job feed found: {ats} {slug.split('|')[-1]}")
-        roles = [r for r in page.evaluate(APPLY_JS, recipe["link_selector"]) if r["title"] and r["href"]]
+        feed, roles = _listed(page, recipe, seen, verify)
     except Exception as e:  # noqa: BLE001
-        return dict(feed=None, recipe=recipe, roles=[], note=f"recipe failed ({type(e).__name__})")
+        failed = type(e).__name__
+    if feed:
+        return dict(feed=feed, recipe=recipe, roles=[], note=f"job feed found: {feed[0]} {feed[1].split('|')[-1]}")
+    # A kept recipe that lists nothing may be out of date (user, 2026-12-19): the site is learned again, at most every
+    # RELEARN_DAYS, and the new recipe replaces the old one only when it lists roles.
+    today = date.today()
+    if kept and not roles and ask is not None and _due(recipe, today):
+        old = recipe
+        recipe = {**old, "relearned": today.isoformat()}
+        try:
+            seen.clear()
+            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(2500)
+            fresh = _learn(page, company, ask, old)
+            if fresh and (fresh["jobs_url"], fresh["link_selector"]) != (old["jobs_url"], old["link_selector"]):
+                feed, again = _listed(page, fresh, seen, verify)
+                if feed:
+                    return dict(feed=feed, recipe=recipe, roles=[], note=f"job feed found: {feed[0]} {feed[1].split('|')[-1]}")
+                if again:
+                    recipe, roles, failed = {**fresh, "relearned": today.isoformat()}, again, ""
+                    log(f"{company.get('name')}: its site changed, learned again how to list its jobs")
+        except Exception as e:  # noqa: BLE001 - the old recipe stays; tried again after RELEARN_DAYS
+            if type(e).__name__ == "Stopped":
+                raise
+    if failed and not roles:
+        return dict(feed=None, recipe=recipe, roles=[], note=f"recipe failed ({failed})")
     return dict(feed=None, recipe=recipe, roles=roles, note=f"{len(roles)} roles listed")
 
 

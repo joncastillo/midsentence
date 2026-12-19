@@ -401,3 +401,48 @@ def test_job_fit_uses_direct_address_with_neutral_fallback():
     assert fit_reason("Your background meets the role.") == "Your background meets the role."
     assert fit_reason("She has C++ experience. Her AI work is relevant.") == "The candidate has C++ experience. The candidate's AI work is relevant."
     assert fit_reason("It suits him and his interests.") == "It suits the candidate and the candidate's interests."
+
+
+class _SitePage:
+    """A careers site whose job links moved from /jobs/ to /openings/."""
+
+    def __init__(self):
+        self.url = ""
+
+    def on(self, *_a):
+        pass
+
+    def goto(self, url, **_k):
+        self.url = url
+
+    def wait_for_timeout(self, _ms):
+        pass
+
+    def content(self):
+        return "<html></html>"
+
+    def evaluate(self, js, sel=None):
+        if sel is None:
+            return [{"text": "Open roles", "href": "https://x.example/openings"}]
+        return [{"title": "Engineer", "href": "https://x.example/openings/1", "card": "Sydney"}] if "openings" in sel and self.url.endswith("/openings") else []
+
+
+def test_a_stale_recipe_is_learned_again():
+    import json as _json
+    from midsentence.jobsearch import sites
+    old = {"jobs_url": "https://x.example/jobs", "link_selector": 'a[href*="/jobs/"]'}
+    company = {"name": "X", "careers_url": "https://x.example/careers", "site_how": _json.dumps(old)}
+    asked = []
+
+    def ask(_ins, prompt):
+        asked.append(prompt)
+        return '{"jobs_url": "https://x.example/openings", "link_selector": "a[href*=\\"/openings/\\"]"}'
+
+    v = sites.visit(_SitePage(), company, lambda *_a: 0, ask, lambda _m: None)
+    assert len(v["roles"]) == 1 and v["recipe"]["jobs_url"].endswith("/openings") and "no longer finds" in asked[0]
+    # the new recipe works, so nothing is asked; one that lists nothing is not asked about again for RELEARN_DAYS
+    company["site_how"] = _json.dumps(v["recipe"])
+    assert len(sites.visit(_SitePage(), company, lambda *_a: 0, ask, lambda _m: None)["roles"]) == 1 and len(asked) == 1
+    company["site_how"] = _json.dumps({**old, "relearned": sites.date.today().isoformat()})
+    v = sites.visit(_SitePage(), company, lambda *_a: 0, ask, lambda _m: None)
+    assert v["roles"] == [] and len(asked) == 1 and v["note"] == "0 roles listed"
