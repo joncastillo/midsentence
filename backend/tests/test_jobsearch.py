@@ -82,6 +82,10 @@ def test_model_replies_are_read_leniently():
     assert scoring.parse("no json") == {}
     roles = [dict(title="C++ Engineer", company="A", description="C++"), dict(title="Java Dev", company="B")]
     calls = scoring.score(roles, "resume", "", lambda _i, _p: '{"results": [{"n": 1, "fit": 90, "reason": "r"}, {"n": 2, "fit": 40, "reason": "s"}]}')
+    # several requests at once score every batch, each role once
+    many = [dict(title=f"Role {i}", company="Acme") for i in range(7)]
+    assert scoring.score(many, "resume", "", lambda _i, _p: '{"results": [{"n": 1, "fit": 70, "reason": "r"}, {"n": 2, "fit": 50, "reason": "s"}]}', batch=2, workers=3) == 4
+    assert [r.get("fit") for r in many] == [70, 50, 70, 50, 70, 50, 70]
     assert calls == 1 and roles[0]["fit"] == 90 and roles[1]["fit"] == 40
 
 

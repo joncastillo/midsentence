@@ -388,8 +388,8 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
       <input defaultValue={settings[k].join(', ')} onBlur={(e) => save({ ...settings, [k]: words(e.target.value) })} placeholder={hint} />
     </label>
   )
-  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, employer_days: 3, keep_days: 14, reread_days: 3, companies_per_scan: 150, feed_days: 30 }
-  const num = (k: 'employer_days' | 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes' | 'reread_days' | 'companies_per_scan' | 'feed_days', label: string, min: number, max: number, hint = '') => (
+  const dflt: Partial<Record<string, number>> = { pause_items: 12, pause_minutes: 20, employer_days: 3, keep_days: 14, reread_days: 3, companies_per_scan: 150, feed_days: 30, scan_threads: 4 }
+  const num = (k: 'employer_days' | 'days' | 'sites_per_scan' | 'min_fit' | 'max_ai' | 'keep_days' | 'pause_items' | 'pause_minutes' | 'reread_days' | 'companies_per_scan' | 'feed_days' | 'scan_threads', label: string, min: number, max: number, hint = '') => (
     <label className="jobs-field small" title={hint || undefined}>
       <span>{label}</span>
       <input type="number" min={min} max={max} defaultValue={settings[k] ?? dflt[k] ?? 14} onBlur={(e) => save({ ...settings, [k]: Math.max(min, Math.min(max, e.target.value === '' ? (dflt[k] ?? 14) : Number(e.target.value))) })} />
@@ -465,6 +465,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
           {num('reread_days', 'Days between job board scans', 0, 30, 'All job boards share one waiting period across profiles and writers. Employers follow their own schedule. Set to 0 to check every time.')}
           {num('pause_items', 'Pause after (searches or sites)', 0, 200, 'A scan reads this many searches and sites, then pauses. The next scan carries on with the following ones until a whole round is done. 0: no limit.')}
           {num('pause_minutes', 'Pause after (minutes)', 0, 240, 'A scan also pauses once it has run this long. 0: no limit.')}
+          {num('scan_threads', 'Careers sites read at once', 1, 8, 'How many careers sites a scan reads at the same time, each in a hidden Chrome of its own on the PC, each on a different employer. More is quicker and uses more memory; 1 reads them one after another.')}
           {num('min_fit', 'Keep fit of at least', 0, 100)}
           {num('max_ai', 'Roles the model scores per scan', 0, 100)}
           {(() => {

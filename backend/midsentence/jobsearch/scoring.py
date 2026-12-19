@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 INSTRUCTIONS = """You screen job listings for one candidate. For each numbered role, score the fit 0-100 against the resume
@@ -46,21 +47,27 @@ def parse(reply: str) -> dict[int, tuple[int, str]]:
 
 
 def score(roles: list[dict], resume: str, context: str, ask: Callable[[str, str], str], batch: int = 8,
-          log: Callable[[str], None] = lambda _m: None) -> int:
-    """Fills role['fit'] and role['fit_reason'] in place. Returns how many model calls it made."""
-    calls = 0
-    for i in range(0, len(roles), batch):
+          log: Callable[[str], None] = lambda _m: None, workers: int = 1) -> int:
+    """Fills role['fit'] and role['fit_reason'] in place. Returns how many model calls it made. `workers`: how many
+    requests go to the model at once (user, 2026-12-19: more threads; an open model on one card takes one at a time)."""
+
+    def one(i: int) -> int:
         part = roles[i:i + batch]
         listing = "\n\n".join(f"Role {n + 1}: {r['title']} at {r['company']} ({r.get('location') or 'location not given'})\n"
                               f"{(r.get('description') or '(no description)')[:8000]}" for n, r in enumerate(part))
         prompt = f"Candidate's resume:\n{resume[:6000]}\n\n{'Candidate notes: ' + context[:1500] + chr(10) * 2 if context else ''}Roles:\n\n{listing}"
         try:
             got = parse(ask(INSTRUCTIONS, prompt))
-            calls += 1
         except Exception as e:  # noqa: BLE001 - unscored roles keep their pre-score; the page shows them as not scored
             log(f"The model could not score roles {i + 1}-{i + len(part)}: {e}"[:200])
-            continue
+            return 0
         for n, r in enumerate(part):
             if n + 1 in got:
                 r["fit"], r["fit_reason"] = got[n + 1]
-    return calls
+        return 1
+
+    starts = list(range(0, len(roles), batch))
+    if workers > 1 and len(starts) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return sum(pool.map(one, starts))
+    return sum(one(i) for i in starts)

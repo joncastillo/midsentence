@@ -259,8 +259,18 @@ def detail(page: Any, href: str) -> str:
         best = ""
         for _ in range(5):   # a posting drawn by script arrives late: look again for up to about 8 s
             page.wait_for_timeout(1500)
-            texts = [page.evaluate(DETAIL_JS)] + [f.evaluate(DETAIL_JS) for f in _frames(page) if f is not getattr(page, "main_frame", page)]
-            best = max((t for t in texts if isinstance(t, str)), key=len, default="")
+            best = page.evaluate(DETAIL_JS)
+            if not isinstance(best, str) or len(best) < DETAIL_LEAST:
+                # only when the page itself holds no posting: an embedded frame's (a consent or chat frame can be longer
+                # than the posting, so the frames never win over the page)
+                texts = []
+                for f in _frames(page):
+                    if f is not getattr(page, "main_frame", page):
+                        try:
+                            texts.append(f.evaluate(DETAIL_JS))
+                        except Exception:  # noqa: BLE001 - a frame that went away
+                            pass
+                best = max((t for t in texts if isinstance(t, str)), key=len, default="")
             if len(best) >= DETAIL_LEAST:
                 return best
         return ""

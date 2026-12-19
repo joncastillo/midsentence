@@ -1,6 +1,7 @@
 """One scan, as a background job: feeds, boards and careers sites in code, then the model for the shortlist only."""
 from __future__ import annotations
 
+import collections
 import re
 import secrets
 import threading
@@ -47,7 +48,11 @@ def scored_by(model: object) -> str:
     return f"Claude Code ({name})" if name else "Claude Code"
 
 
-SITE_READS = 10   # postings opened and read on one careers site in a scan
+SITE_READS = 20
+# How many careers sites a scan reads at once (user, 2026-12-19: "increase job search threads"; Search settings), and how
+# many scoring requests go to the writer together. Each site reader is a hidden Chrome of its own in its own thread
+# (Playwright's pages belong to the thread that opened them), each on a different employer, so no site sees a burst.
+SITE_THREADS, MOST_SITE_THREADS, SCORE_THREADS = 4, 8, 3   # postings opened and read on one careers site in a scan
 
 
 def count(n: int, thing: str) -> str:
@@ -238,10 +243,115 @@ def _run(payload, ask, progress, log, session):
             log(f"The Chrome profile {name} is already open (a sign-in window or another scan), so job boards and careers sites were skipped this time.")
         else:
             b = browser.Browser(name, headless=bool(payload.get("my_chrome")) or bool(payload.get("headless", True)))
-            visited = feeds_found = learned = 0
+            tally = {"visited": 0, "feeds": 0, "learned": 0, "taken": 0}
+            site_units = collections.deque(u for u in todo if u[0] == "site" and u[1] in cmap)
+            boards_n = len(todo) - len(site_units)
+            taking = threading.Lock()
+            halted: list[BaseException] = []
+            paused: list[int] = []
+
+            def read_site(p: Any, c: dict) -> None:
+                """One employer's careers site on page p: its list, then each fitting role's posting (the page stays open for those:
+                it was closed before the postings were read, so none could be, and roles were kept with a title only)."""
+                v = sites.visit(p, c, feeds.verify, ask if payload.get("learn", True) else None, log)
+                fields: dict[str, Any] = {"site_checked": today.isoformat(), "last_checked": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                                          "notes": (str(c.get("notes") or "").split("\nLast scan ")[0][:700] + f"\nLast scan {today.isoformat()}: {v['note']}").strip()}
+                if v["feed"]:
+                    fields["ats"], fields["ats_slug"] = v["feed"]
+                    tally["feeds"] += 1
+                    roles, _ = feeds.scan([{**c, "ats": v["feed"][0], "ats_slug": v["feed"][1]}], keep_tl, s.days)
+                    found.extend(roles)
+                if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
+                    fields["site_how"] = json.dumps(v["recipe"])
+                    tally["learned"] += 1
+                # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
+                # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
+                # title rule is opened and read, a few a site; one whose page names another place is left out.
+                reads = unread = later = 0
+                somewhere = [*(s.places or []), *(s.country or []), "remote", "australia"]
+                for r in v["roles"]:
+                    card = r.get("card") or ""
+                    if not rules.title_ok(r["title"], s) or rules.job_key(r["href"], c["name"], r["title"]) in known:
+                        continue
+                    text, tried = "", reads < SITE_READS and not out_of_time()
+                    if tried:
+                        reads += 1
+                        text = sites.detail(p, r["href"])
+                    # the place is said near the top of a posting; a footer naming every office does not count
+                    if text and not rules._has(somewhere, (card + " " + text[:3000]).lower()):
+                        continue
+                    # never kept with no posting (user, 2026-12-19: Arm's roles had an empty job description):
+                    # one not read this time is not marked known, so a later scan reads it
+                    if not text:
+                        unread, later = unread + tried, later + (not tried)
+                        continue
+                    found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
+                                      description=text or card, source=f"{c['name']} careers site", direct=True))
+                if unread:
+                    log(f"{c['name']}: {count(unread, 'role')} could not be opened and read this time, so they were skipped; a later scan tries again.")
+                if later:
+                    log(f"{c['name']}: {count(later, 'more role')} left for a later scan (a scan reads at most {SITE_READS} postings a site).")
+                update(c, **fields)
+                with taking:
+                    tally["visited"] += 1
+
+            def read_sites(new_page: Callable[[], Any]) -> None:
+                """Takes employers off the shared queue until it is empty, the time is up, or the scan is stopped."""
+                while not halted:
+                    with taking:
+                        if not site_units:
+                            return
+                        if out_of_time():
+                            if not paused:
+                                paused.append(1)
+                                log(f"Paused after {int(budget // 60)} minutes, the limit in Search settings. The next scan carries on with the rest.")
+                            return
+                        arg = site_units.popleft()[1]
+                        n = boards_n + tally["taken"]
+                        tally["taken"] += 1
+                    c = cmap[arg]
+                    try:
+                        progress(f"Reading careers page: {c['name']} ({n + 1} of {len(todo)})", n, len(todo))
+                        p = new_page()
+                        try:
+                            read_site(p, c)
+                        finally:
+                            try:
+                                p.close()
+                            except Exception:  # noqa: BLE001 - a page that already went with its browser
+                                pass
+                        ran.append(unit_key(("site", arg)))
+                    except Stopped as e:
+                        halted.append(e)
+                        return
+                    except Exception as e:  # noqa: BLE001 - one site failing must not stop the scan
+                        skipped.add(unit_key(("site", arg)))
+                        update(c, last_checked=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
+                        log(f"site {arg} skipped: {type(e).__name__}")
+
+            def site_reader() -> None:
+                """A thread's own hidden Chrome, reading sites until there are none left."""
+                try:
+                    from playwright.sync_api import sync_playwright
+
+                    with sync_playwright() as pw:
+                        try:
+                            wb = pw.chromium.launch(channel="chrome", headless=True, args=["--disable-blink-features=AutomationControlled"])
+                        except Exception:  # noqa: BLE001 - no Chrome installed: Playwright's own Chromium, if it was downloaded
+                            wb = pw.chromium.launch(headless=True)
+                        try:
+                            ctx = wb.new_context(viewport={"width": 1280, "height": 900})
+                            read_sites(ctx.new_page)
+                        finally:
+                            wb.close()
+                except Exception as e:  # noqa: BLE001 - a reader that cannot start leaves its sites to the others
+                    log(f"One of the careers-site readers stopped early ({type(e).__name__}); the others carried on.")
+
             try:
                 page = b.page()
                 for n_done, (kind, arg) in enumerate(todo):
+                    if kind == "site" and arg in cmap:   # read after the boards, several at once
+                        continue
                     if out_of_time():
                         log(f"Paused after {int(budget // 60)} minutes, the limit in Search settings. The next scan carries on with the rest.")
                         break
@@ -261,51 +371,6 @@ def _run(payload, ask, progress, log, session):
                         elif kind == "apsjobs":
                             progress(f"Reading APSJobs ({n_done + 1} of {len(todo)})", n_done, len(todo))
                             found += boards.apsjobs(page, ["software", "developer", "engineer"], s.days, keep, log)
-                        elif kind == "site" and arg in cmap:
-                            c = cmap[arg]
-                            progress(f"Reading careers page: {c['name']} ({n_done + 1} of {len(todo)})", n_done, len(todo))
-                            p = b.page()
-                            try:
-                                v = sites.visit(p, c, feeds.verify, ask if payload.get("learn", True) else None, log)
-                            finally:
-                                p.close()
-                            visited += 1
-                            fields: dict[str, Any] = {"site_checked": today.isoformat(), "last_checked": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-                                                      "notes": (str(c.get("notes") or "").split("\nLast scan ")[0][:700] + f"\nLast scan {today.isoformat()}: {v['note']}").strip()}
-                            if v["feed"]:
-                                fields["ats"], fields["ats_slug"] = v["feed"]
-                                feeds_found += 1
-                                roles, _ = feeds.scan([{**c, "ats": v["feed"][0], "ats_slug": v["feed"][1]}], keep_tl, s.days)
-                                found += roles
-                            if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
-                                fields["site_how"] = json.dumps(v["recipe"])
-                                learned += 1
-                            # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
-                            # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
-                            # title rule is opened and read, a few a site; one whose page names another place is left out.
-                            reads = unread = 0
-                            somewhere = [*(s.places or []), *(s.country or []), "remote", "australia"]
-                            for r in v["roles"]:
-                                card = r.get("card") or ""
-                                if not rules.title_ok(r["title"], s) or rules.job_key(r["href"], c["name"], r["title"]) in known:
-                                    continue
-                                text = ""
-                                if reads < SITE_READS and not out_of_time():
-                                    reads += 1
-                                    text = sites.detail(p, r["href"])
-                                # the place is said near the top of a posting; a footer naming every office does not count
-                                if text and not rules._has(somewhere, (card + " " + text[:3000]).lower()):
-                                    continue
-                                # never kept with no posting (user, 2026-12-19: Arm's roles had an empty job description):
-                                # one not read this time is not marked known, so a later scan reads it
-                                if not text:
-                                    unread += 1
-                                    continue
-                                found.append(dict(company=c["name"], company_slug=c["slug"], title=r["title"], location="", url=r["href"], posted="",
-                                                  description=text or card, source=f"{c['name']} careers site", direct=True))
-                            if unread:
-                                log(f"{c['name']}: {count(unread, 'role')} could not be opened and read this time, so they were skipped; a later scan tries again.")
-                            update(c, **fields)
                     except Stopped:
                         raise
                     except Exception as e:  # noqa: BLE001 - one board failing must not stop the scan
@@ -317,6 +382,20 @@ def _run(payload, ask, progress, log, session):
                         log(f"{kind} {arg} skipped: {e if isinstance(e, boards.BoardUnavailable) else type(e).__name__}")
                         continue
                     ran.append(unit_key((kind, arg)))
+                if site_units:
+                    threads_n = max(1, min(MOST_SITE_THREADS, int(payload.get("scan_threads") or SITE_THREADS), len(site_units)))
+                    if threads_n == 1:
+                        read_sites(b.page)
+                    else:
+                        log(f"Reading {count(len(site_units), 'careers site')}, {threads_n} at a time.")
+                        readers = [threading.Thread(target=site_reader, daemon=True) for _ in range(threads_n)]
+                        for t in readers:
+                            t.start()
+                        for t in readers:
+                            t.join()
+                    if halted:
+                        raise halted[0]
+                visited, feeds_found, learned = tally["visited"], tally["feeds"], tally["learned"]
                 if visited:
                     stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}
                     log(f"Careers sites: opened {visited}." + (f" {count(feeds_found, 'employer')} turned out to have a public job list, which is quicker to read from now on." if feeds_found else "")
@@ -390,7 +469,7 @@ def _run(payload, ask, progress, log, session):
         roles.sort(key=lambda r: -r["pre_score"])
     short = [r for r in roles if r["pre_score"] >= min_pre][:max_ai]
     # an open model's window is small: three roles a request, not eight
-    calls = scoring.score(short, resume, context, ask, log=log, **({"batch": 3} if payload.get("open_model") else {})) if ask and short else 0
+    calls = scoring.score(short, resume, context, ask, log=log, **({"batch": 3} if payload.get("open_model") else {"workers": SCORE_THREADS})) if ask and short else 0
     for r in short:  # which model judged the match, shown as a pill on the role (user, 2026-12-19)
         if r.get("fit") is not None:
             r["scored_by"] = scored_by(judge(payload))

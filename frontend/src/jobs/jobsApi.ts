@@ -19,7 +19,7 @@ export type ApplicationFull = Application & { originals?: Partial<Record<'resume
 export type Settings = {
   keywords: string[]; places: string[]; country: string[]; remote_ok: boolean; exclude: string[]; exclude_employers: string[]; days: number
   sources: { feeds: boolean; seek: boolean; linkedin: boolean; glassdoor: boolean; iworkfornsw: boolean; apsjobs: boolean; sites: boolean }
-  employer_days?: number; area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; reread_days?: number; companies_per_scan?: number; scan_model?: string; feed_days?: number; cover_instructions?: string
+  employer_days?: number; area?: string; seek_where: string; linkedin_where: string; sites_per_scan: number; min_fit: number; max_ai: number; profile: string; headless: boolean; my_chrome?: boolean; my_chrome_profile?: string; keep_days?: number; keep_interested?: boolean; pause_items?: number; pause_minutes?: number; reread_days?: number; companies_per_scan?: number; scan_model?: string; scan_threads?: number; feed_days?: number; cover_instructions?: string
 }
 export const DEFAULT_SETTINGS: Settings = {
   keywords: ['software engineer', 'senior software engineer', 'c++ developer', 'java developer', 'python developer', 'embedded software engineer'],
