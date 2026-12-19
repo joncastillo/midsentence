@@ -570,11 +570,17 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
     (f.days <= 0 || (j.posted ? (today - Date.parse(j.posted)) / 864e5 <= f.days : true))
   const q = query.trim().toLowerCase()
   const counts = (k: Job['status'] | 'all') => jobs.filter((j) => k === 'all' || j.status === k).length
+  // The day of the latest finds, while it is today or yesterday: older finds are no longer news
+  const latest = jobs.reduce((d, j) => (j.found > d ? j.found : d), '')
+  const newest = latest >= new Date(Date.now() - 864e5).toISOString().slice(0, 10) ? latest : ''
   const shown = jobs
     .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
     .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) || (b.fit ?? -1) - (a.fit ?? -1) :
       // a role with no posting date goes after the dated ones
-      sort === 'posted' ? (b.posted || '0').localeCompare(a.posted || '0') || (b.fit ?? -1) - (a.fit ?? -1) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
+      sort === 'posted' ? (b.posted || '0').localeCompare(a.posted || '0') || (b.fit ?? -1) - (a.fit ?? -1) :
+      // Best match first, with the newest finds on top (user, 2026-12-19: "most recently found should get bumped to the top"):
+      // what the latest scan day kept leads, best match first, then everything else
+      Number(b.found === newest) - Number(a.found === newest) || (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
   const [wide,setWide]=useState(()=>matchMedia('(min-width:901px)').matches)
   useEffect(()=>{
     const mq=matchMedia('(min-width:901px)')
@@ -613,7 +619,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
         <div className="jobs-tools">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
           <select value={sort} onChange={(e) => setSort(e.target.value as Order)} aria-label="Sort matches">
-            <option value="fit">Best match first</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
+            <option value="fit">Newest finds, then best match</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
           </select>
         </div>
         <details className="job-filters" open={filtering}>
