@@ -242,17 +242,28 @@ def listed_now(page: Any, recipe: dict) -> list[dict]:
     seen_href: set[str] = set()
     return [r for r in out if not (r["href"] in seen_href or seen_href.add(r["href"]))]
 
-DETAIL_JS = """() => { const el = document.querySelector('main, article, [role=main], #content, .content') || document.body;
-  return (el.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 12000) }"""
+# The longest of the page's main parts, the whole page when none holds a posting (Arm, 2026-12-19: an empty <main> came
+# first and four roles were kept with no description).
+DETAIL_JS = """() => { const tidy = (el) => (el.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim();
+  let best = '';
+  for (const el of document.querySelectorAll('main, article, [role=main], #content, .content')) { const t = tidy(el); if (t.length > best.length) best = t }
+  if (best.length < 400 && document.body) best = tidy(document.body);
+  return best.slice(0, 12000) }"""
+DETAIL_LEAST = 200   # fewer characters than this is not a posting
 
 
 def detail(page: Any, href: str) -> str:
     """The words of one posting, for the pre-score and the model (a list gives only a title). "" when it cannot be read."""
     try:
         page.goto(href, wait_until="domcontentloaded", timeout=25000)
-        page.wait_for_timeout(1500)
-        texts = [page.evaluate(DETAIL_JS)] + [f.evaluate(DETAIL_JS) for f in _frames(page) if f is not getattr(page, "main_frame", page)]
-        return max((t for t in texts if isinstance(t, str)), key=len, default="")
+        best = ""
+        for _ in range(5):   # a posting drawn by script arrives late: look again for up to about 8 s
+            page.wait_for_timeout(1500)
+            texts = [page.evaluate(DETAIL_JS)] + [f.evaluate(DETAIL_JS) for f in _frames(page) if f is not getattr(page, "main_frame", page)]
+            best = max((t for t in texts if isinstance(t, str)), key=len, default="")
+            if len(best) >= DETAIL_LEAST:
+                return best
+        return ""
     except Exception:  # noqa: BLE001
         return ""
 
