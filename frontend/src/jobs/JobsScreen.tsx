@@ -18,7 +18,7 @@ import { ResearchPdf } from './ResearchPdf'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
 import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
-import { DEFAULT_SETTINGS, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
+import { DEFAULT_SETTINGS, fitParts, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
  * Jobs (user, 2026-12-15): scan job sites and employers' own careers sites on your companion, keep the matches, write a
@@ -661,7 +661,10 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
               </div>
               <FitRing job={sel} />
             </header>
-            {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
+            {sel.fit_reason && (({ match, gap }) => <div className="job-fit-parts">
+              {match && <section className="job-fit-part match"><h4>Why it matches</h4><p>{match}</p></section>}
+              {gap && <section className="job-fit-part gap"><h4>Gap</h4><p>{gap.replace(/^The main gaps? (?:is|are) that /i, '').replace(/^./, c => c.toUpperCase())}</p></section>}
+            </div>)(fitParts(sel.fit_reason))}
             {sel.status === 'not_interested' && <button className="danger job-delete" disabled={saving} onClick={async () => {
                 if (!window.confirm(`Delete ${sel.title} at ${sel.company} and any saved documents for this role?`)) return
                 setSaving(true)

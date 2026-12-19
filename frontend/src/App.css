@@ -4396,7 +4396,20 @@ a.employer-link:hover { text-decoration:underline }
 .job-card:has(.job-more > div:not([hidden]) :is(.description-card,.application-chat)) .job-side {grid-row:1;flex-direction:row;flex-wrap:wrap}
 .description-card,.application-chat {min-width:0; background:var(--surface); padding:clamp(.65rem,1.5vw,1.2rem); border:1px solid var(--border); border-radius:var(--radius-lg); display:grid; grid-template-columns:minmax(0,1fr); gap:.85rem}
 .description-card .controls strong {margin-right:auto}
+/* A match's fit note as two cards across the detail (user, 2026-12-19: match and gap apart, no empty space beside them) */
+.job-fit-parts {display:grid; grid-template-columns:repeat(auto-fit,minmax(16rem,1fr)); gap:var(--space-2)}
+.job-fit-part {min-width:0; padding:.6rem .8rem; background:var(--sunken); border:1px solid var(--border); border-left:3px solid var(--good); border-radius:var(--radius-sm)}
+.job-fit-part.gap {border-left-color:var(--warn)}
+.job-fit-part h4 {margin:0 0 .2rem; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--good)}
+.job-fit-part.gap h4 {color:var(--warn)}
+.job-fit-part p {margin:0; font-size:var(--fs-sm); line-height:1.5}
 .match-description {min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem}
+@media (min-width:901px) {
+  /* the PDF takes the room the panel has left, so the panel itself does not scroll */
+  .jobs-detail.panel {display:flex; flex-direction:column}
+  .jobs-detail .match-description {flex:1 1 auto; min-height:22rem; display:flex; flex-direction:column}
+  .jobs-detail .match-description iframe {flex:1 1 auto; height:auto; min-height:18rem}
+}
 .match-description .controls {display:flex; flex-wrap:wrap; align-items:center; gap:.7rem}
 .match-description .controls strong {margin-right:auto}
 .match-description iframe {display:block; border:1px solid var(--border); border-radius:var(--radius-sm); width:100%; height:clamp(25rem,70dvh,60rem); background:var(--paper)}
