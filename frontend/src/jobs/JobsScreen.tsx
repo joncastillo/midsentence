@@ -216,7 +216,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     const skipped = st.log.filter(l => /skipped|could not score|scan failed|blocked|access check|rate limit/i.test(l))
     if (skipped.length) setWhy(skipped.slice(-4).join(' '))
     const paused = pr?.remaining ? ' Check the Scan queue for the next batch.' : ''
-    if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length)} so far. Sort Matches by Newest found to see them.`)
+    if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length)} so far. Sort Matches by Recently found to see them.`)
     else onDone(lastNote.current = `Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
@@ -306,7 +306,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         stage.current = null
         const nonstopRun = continuous.current
         setBusy(false); setContinuous(false)
-        if (again && nonstopRun) onDone(`Continuous scanning finished, the scan queue is done: ${tally()}. Sort Matches by Newest found to see them.`)
+        if (again && nonstopRun) onDone(`Continuous scanning finished, the scan queue is done: ${tally()}. Sort Matches by Recently found to see them.`)
         else if (again) onDone(`${lastNote.current} Nothing new to scan.`.trim())
         else setWhy('No pending searches. Check the Scan queue for the next due time.')
         return
@@ -497,7 +497,10 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const [status, setStatus] = useState<Job['status'] | 'all'>('new')
   const [openId, setOpenId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<'fit' | 'new' | 'company'>('fit')
+  // The order chosen stays on the device (user, 2026-12-19: an order by posting date)
+  type Order = 'fit' | 'posted' | 'new' | 'company'
+  const [sort, setSortState] = useState<Order>(() => { const s = localStorage.getItem('ms.jobs.sort'); return s === 'posted' || s === 'new' || s === 'company' ? s : 'fit' })
+  const setSort = (s: Order) => { setSortState(s); localStorage.setItem('ms.jobs.sort', s) }
 
   const [f, setF] = useState<MatchFilters>(() => {
     try {
@@ -526,7 +529,9 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const counts = (k: Job['status'] | 'all') => jobs.filter((j) => k === 'all' || j.status === k).length
   const shown = jobs
     .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
-    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
+    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? b.found.localeCompare(a.found) || (b.fit ?? -1) - (a.fit ?? -1) :
+      // a role with no posting date goes after the dated ones
+      sort === 'posted' ? (b.posted || '0').localeCompare(a.posted || '0') || (b.fit ?? -1) - (a.fit ?? -1) : (b.fit ?? -1) - (a.fit ?? -1) || b.found.localeCompare(a.found)))
   const [wide,setWide]=useState(()=>matchMedia('(min-width:901px)').matches)
   useEffect(()=>{
     const mq=matchMedia('(min-width:901px)')
@@ -564,8 +569,8 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
       <div className="jobs-listcol panel">
         <div className="jobs-tools">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
-          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort matches">
-            <option value="fit">Best fit first</option><option value="new">Newest found</option><option value="company">Company A to Z</option>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Order)} aria-label="Sort matches">
+            <option value="fit">Best match first</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
           </select>
         </div>
         <details className="job-filters" open={filtering}>
