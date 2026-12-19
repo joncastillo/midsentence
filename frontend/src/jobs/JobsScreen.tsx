@@ -535,6 +535,8 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const [sort, setSortState] = useState<Order>(() => { const s = localStorage.getItem('ms.jobs.sort'); return s === 'posted' || s === 'new' || s === 'company' ? s : 'fit' })
   const setSort = (s: Order) => { setSortState(s); localStorage.setItem('ms.jobs.sort', s) }
   // The widths of the list and the role, dragged at the bars between the panels and kept on the device (user, 2026-12-19)
+  // The filters fold shut even while a filter is set (user, 2026-12-19: it was held open then); the choice stays on the device
+  const [filtersOpen, setFiltersOpen] = useState(() => localStorage.getItem('ms.jobs.filters') === '1')
   const [panes, setPanes] = useState<[number, number]>(() => {
     try { const p = JSON.parse(localStorage.getItem('ms.jobs.panes') ?? ''); if (Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && n > 0)) return [p[0], p[1]] } catch { /* never set */ }
     return [0, 0]
@@ -622,7 +624,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
             <option value="fit">Newest finds, then best match</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
           </select>
         </div>
-        <details className="job-filters" open={filtering}>
+        <details className="job-filters" open={filtersOpen} onToggle={(e) => { const on = e.currentTarget.open; if (on !== filtersOpen) { setFiltersOpen(on); localStorage.setItem('ms.jobs.filters', on ? '1' : '0') } }}>
           <summary>Filters{filtering ? ` · ${shown.length} of ${jobs.length}` : ''}</summary>
           <div className="job-filter-grid">
             <label className="jobs-field small"><span>Work mode</span>
