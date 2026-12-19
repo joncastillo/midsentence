@@ -533,8 +533,8 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const [openId, setOpenId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   // The order chosen stays on the device (user, 2026-12-19: an order by posting date)
-  type Order = 'fit' | 'posted' | 'new' | 'company'
-  const [sort, setSortState] = useState<Order>(() => { const s = localStorage.getItem('ms.jobs.sort'); return s === 'posted' || s === 'new' || s === 'company' ? s : 'fit' })
+  type Order = 'fit' | 'best' | 'posted' | 'new' | 'company'
+  const [sort, setSortState] = useState<Order>(() => { const s = localStorage.getItem('ms.jobs.sort'); return s === 'best' || s === 'posted' || s === 'new' || s === 'company' ? s : 'fit' })
   const setSort = (s: Order) => { setSortState(s); localStorage.setItem('ms.jobs.sort', s) }
   // The widths of the list and the role, dragged at the bars between the panels and kept on the device (user, 2026-12-19)
   // The filters fold shut even while a filter is set (user, 2026-12-19: it was held open then); the choice stays on the device
@@ -582,7 +582,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const fresh = (j: Job) => at(j) >= since
   const shown = jobs
     .filter((j) => (status === 'all' || j.status === status) && (!q || `${j.title} ${j.company} ${j.location} ${j.source} ${j.salary} ${j.fit_reason} ${j.description}`.toLowerCase().includes(q)) && passes(j))
-    .sort((a, b) => (sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? at(b).localeCompare(at(a)) || (b.fit ?? -1) - (a.fit ?? -1) :
+    .sort((a, b) => (sort === 'best' ? (b.fit ?? -1) - (a.fit ?? -1) || at(b).localeCompare(at(a)) : sort === 'company' ? a.company.localeCompare(b.company) || (b.fit ?? -1) - (a.fit ?? -1) : sort === 'new' ? at(b).localeCompare(at(a)) || (b.fit ?? -1) - (a.fit ?? -1) :
       // a role with no posting date goes after the dated ones
       sort === 'posted' ? (b.posted || '0').localeCompare(a.posted || '0') || (b.fit ?? -1) - (a.fit ?? -1) :
       // Best match first, with the newest finds on top (user, 2026-12-19: "most recently found should get bumped to the top"):
@@ -638,7 +638,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
         <div className="jobs-tools">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
           <select value={sort} onChange={(e) => setSort(e.target.value as Order)} aria-label="Sort matches">
-            <option value="fit">Newest finds, then best match</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
+            <option value="best">Best match</option><option value="fit">Newest finds, then best match</option><option value="posted">Recently posted</option><option value="new">Recently found</option><option value="company">Company A to Z</option>
           </select>
         </div>
         <details className="job-filters" open={filtersOpen} onToggle={(e) => { const on = e.currentTarget.open; if (on !== filtersOpen) { setFiltersOpen(on); localStorage.setItem('ms.jobs.filters', on ? '1' : '0') } }}>
