@@ -1,6 +1,8 @@
 import type { Company, Settings } from './jobsApi.ts'
 
 const DAY = 86400000
+/** An employer no scan can read yet: neither a job feed nor a careers page, and not searched for in the last 30 days. */
+export const needsLookup = (c: Company, now = Date.now()) => !c.ats && !c.careers_url && (!c.site_checked || now - (Date.parse(c.site_checked) || 0) > 30 * DAY)
 export function scanQueue(companies: Company[], settings: Settings, lastBoard: number, read: Record<string, string>, now: number) {
   const s = settings.sources
   const boards = [

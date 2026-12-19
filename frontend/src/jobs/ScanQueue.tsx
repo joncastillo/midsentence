@@ -36,7 +36,7 @@ export function ScanQueue({ plan, jobs, lastBoard }: { plan: ReturnType<typeof s
       <span className="muted">{rows.length} employers</span>
     </div>
     {matches('Job boards ' + plan.boards.join(' '), state) && <Row name="Job boards" method={plan.boards.join(' · ') || 'Disabled'} state={state} last={lastBoard} due={plan.boardDue} jobs={jobs.filter(j => !j.direct)} />}
-    {rows.slice(0, count).map(r => <Row key={r.c.slug} name={r.c.name} method={r.method || 'Find careers page in Companies'} state={r.state} last={r.last} due={r.due} jobs={jobs.filter(j => j.company_slug === r.c.slug)} />)}
+    {rows.slice(0, count).map(r => <Row key={r.c.slug} name={r.c.name} method={r.method || 'Careers page not known yet: Continuous scanning looks it up'} state={r.state} last={r.last} due={r.due} jobs={jobs.filter(j => j.company_slug === r.c.slug)} />)}
     {rows.length > count && <button onClick={() => setCount(count + 50)}>Show 50 more</button>}
   </section>
 }
