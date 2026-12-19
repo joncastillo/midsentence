@@ -299,6 +299,14 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
  * machine. The page sends what to look for with its resume and companies, then asks how the scan is going and stores what
  * it found through /api/jobs (jobs.ts), so every row lands under the member who asked.
  */
+/** A companion model as the page names writers: "Claude Code (sonnet)", "Codex (gpt-5)" (scored_by in jobsearch/runner.py). */
+export function modelLabel(model: string): string {
+  const [kind, ...rest] = model.split(':'), name = rest.join(':')
+  if (kind === 'codex') return name ? `Codex (${name})` : 'Codex'
+  const n = kind === 'code' ? name : kind
+  return n ? `Claude Code (${n})` : 'Claude Code'
+}
+
 const JOBSEARCH = /^jobsearch\/(profiles|signin|research|research\/[0-9a-f]{16}|scan|scan\/latest|scan\/[0-9a-f]{16}|scan\/[0-9a-f]{16}\/stop|find|find\/latest|find\/[0-9a-f]{16}|find\/[0-9a-f]{16}\/stop)$/
 async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who): Promise<Response> {
   if (!JOBSEARCH.test(sub)) return json({ detail: 'Not found' }, 404)
@@ -364,6 +372,13 @@ async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who)
   }
   try {
     const r = await reg.fetch(`/${sub}`, { method: request.method, headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(30000) })
+    // The model the site chose for this job, for the page's pill (user, 2026-12-19); a companion started since says it itself
+    if (r.ok && (sub === 'jobsearch/scan' || sub === 'jobsearch/find')) {
+      const started = await r.json<Record<string, unknown>>().catch(() => null)
+      const model = String((JSON.parse(String(body)) as { model?: unknown }).model ?? '')
+      if (started && typeof started === 'object') return json({ by: modelLabel(model), ...started })
+      return json({ detail: 'Your companion did not answer.' }, 502)
+    }
     return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
   } catch {
     return json({ detail: 'Your companion did not answer.' }, 502)

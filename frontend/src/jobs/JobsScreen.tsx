@@ -143,7 +143,18 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
   const missingProfile = personalChrome && (settings.sources.seek || settings.sources.linkedin || settings.sources.glassdoor) && !mine.some(p => p.dir === settings.my_chrome_profile)
   const [missing, setMissing] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
-  const [scan, setScan] = useState<ScanState | null>(null)
+  const [scan, setScanState] = useState<ScanState | null>(null)
+  // The model a job runs with, kept by its id: the answer that starts a job names it, and an older companion's later
+  // answers do not (user, 2026-12-19: a pill showing what model is running)
+  const setScan = (st: ScanState | null) => {
+    if (st?.by) localStorage.setItem('ms.scan.by', JSON.stringify({ id: st.id, by: st.by }))
+    setScanState(st)
+  }
+  const runningBy = (() => {
+    if (!scan) return ''
+    if (scan.by) return scan.by
+    try { const k = JSON.parse(localStorage.getItem('ms.scan.by') ?? '{}') as { id?: string; by?: string }; return k.id === scan.id ? k.by ?? '' : '' } catch { return '' }
+  })()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
@@ -425,6 +436,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
       {scan && (scan.status === 'running' || scan.status === 'failed' || scan.status === 'stopped') && (
         <div className="jobs-progress" role="status" aria-live="polite">
           {scan.status === 'running' && <span className="spinner" aria-hidden="true" />}
+          {scan.status === 'running' && runningBy && <span title="The model this scan or lookup is running with. A change in Companion settings is used from the next batch."><WriterPill by={runningBy} verb="Running on" /></span>}
           <strong>{scan.status === 'failed' ? `Scan failed: ${scan.error}` : scan.status === 'stopped' ? 'Scan stopped. Nothing from it was kept.' : scan.step || 'Working'}</strong>
           {scan.status === 'running' && scan.total ? (
             <span className="jobs-bar" title={`${scan.done ?? 0} of ${scan.total}`}>

@@ -431,7 +431,9 @@ class Scans:
         for old in [k for k, j in self.jobs.items() if j["status"] != "running" and time.time() - j["started"] > 3600]:
             self.jobs.pop(old, None)
         jid = secrets.token_hex(8)
-        job: dict[str, Any] = {"status": "running", "step": "Starting", "log": [], "started": time.time(), "result": None, "error": ""}
+        # "by": the model this job runs with, for the page's pill (user, 2026-12-19)
+        job: dict[str, Any] = {"status": "running", "step": "Starting", "log": [], "started": time.time(), "result": None, "error": "",
+                               "by": scored_by(payload.get("model")) if ask or payload.get("model") else ""}
         self.jobs[jid] = job
         stop = self.stops[jid] = threading.Event()
 
