@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { jobDescriptionPdf, resumeDocx } from './documents'
+import { downloadJobDescription, jobDescriptionPdf, resumeDocx } from './documents'
 import { jobsApi, type ApplicationFull } from './jobsApi'
 
 export function ResumeDocument({text,file,url}:{text:string;file?:string;url?:string}) {
@@ -112,16 +112,15 @@ export function MatchDescription({text,title,company,url,onReread,rereading}:{te
   useEffect(()=>{
     setMade(''); setError('')
     let active=true, object=''
-    jobDescriptionPdf(text,title,company,url).then(blob=>{
+    jobDescriptionPdf(text,title,company,url,false).then(blob=>{
       if(active)setMade(object=URL.createObjectURL(blob))
     }).catch(()=>{if(active)setError('The PDF could not be made. Reload the page to try again.')})
     return ()=>{active=false; if(object)URL.revokeObjectURL(object)}
   },[text,title,company,url])
-  const name=['Job description',company,title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,' ').slice(0,160)+'.pdf'
   return <section className="match-description">
     <div className="controls"><strong>Job description</strong>
       {onReread && <button onClick={onReread} disabled={rereading} title="Opens the posting again and replaces these words with what it says now. No AI model changes them.">{rereading?'Reading the posting...':'Read the posting again'}</button>}
-      {made && <a className="button" href={made} download={name}>Download PDF</a>}
+      {made && <button onClick={()=>void downloadJobDescription(text,title,company,url)}>Download PDF</button>}
     </div>
     {made ? <iframe title="Job description PDF" src={made+'#view=FitH&navpanes=0'}/> : <p role={error?'alert':'status'}>{error||'Preparing PDF...'}</p>}
   </section>
@@ -154,7 +153,7 @@ export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>P
     setSaving(true)
     setExtractError('')
     try {
-      const pdf=await jobDescriptionPdf(value,job.title,job.company,job.url)
+      const pdf=await jobDescriptionPdf(value,job.title,job.company,job.url,false)
       const name=(job.company+' - '+job.title).replace(/[\\/:*?"<>|]/g,' ').slice(0,150)+' - Job description.pdf'
       await jobsApi.upload(job.id,'job_description',new File([pdf],name,{type:'application/pdf'}),value)
       await refresh()
@@ -183,7 +182,7 @@ export function DescriptionCard({job,refresh}:{job:ApplicationFull;refresh:()=>P
   useEffect(()=>{
     if(original || !description.trim())return
     let active=true, objectUrl=''
-    jobDescriptionPdf(description,title,company,url).then(blob=>{
+    jobDescriptionPdf(description,title,company,url,false).then(blob=>{
       if(active){objectUrl=URL.createObjectURL(blob);setGenerated(objectUrl)}
     }).catch(()=>{if(active)setError('Unable to preview the PDF. Read the saved description below.')})
     return ()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl)}

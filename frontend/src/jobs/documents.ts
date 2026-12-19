@@ -260,7 +260,9 @@ export async function researchPdf(text: string, title: string): Promise<Blob> {
 }
 
 /** The posting as supplied, without any rewriting or summary. */
-export async function jobDescriptionPdf(text: string, title: string, company: string, url = '') {
+/** `link` false for a copy shown inside the page: a link in an embedded PDF opens in the app's own window (user,
+ * 2026-12-19: "must launch in a separate one"), so the shown copy has none and the page's own links open a new tab. */
+export async function jobDescriptionPdf(text: string, title: string, company: string, url = '', link = true) {
   const { jsPDF } = await import('jspdf')
   const pdf = new jsPDF({unit:'mm',format:'a4',compress:true})
   const name = ['Job description',company,title].filter(Boolean).join(' - ')
@@ -319,7 +321,7 @@ export async function jobDescriptionPdf(text: string, title: string, company: st
   }
   if(title) paragraph(title,19,true,'#122F42')
   if(company) paragraph(company,12,true,'#006D68')
-  if(/^https?:\/\//i.test(url)) {
+  if(link && /^https?:\/\//i.test(url)) {
     if(y>270) page()
     pdf.setFont('helvetica','normal').setFontSize(10).setTextColor('#006D68').textWithLink('Open original posting',18,y,{url})
     y+=7
