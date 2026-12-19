@@ -481,10 +481,32 @@ class Scans:
             if total is not None:   # "3 of 12": what has been read and what there is to read, for the page's bar
                 job["done"], job["total"] = done or 0, total
 
+        # Tokens and cost so far (user, 2026-12-19: "token count and estimated cost"): exact where the writer reports them
+        # (Claude Code's own figures, at list prices; Ollama's counts, free), else about four characters a token and no cost.
+        usage = job["usage"] = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "estimated": False}
+        counting = threading.Lock()
+
+        def meter(u: dict | None, said: str = "", heard: str = "") -> None:
+            with counting:
+                usage["calls"] += 1
+                if u:
+                    usage["tokens_in"] += int(u.get("tokens_in") or 0)
+                    usage["tokens_out"] += int(u.get("tokens_out") or 0)
+                    usage["usd"] = round(usage["usd"] + float(u.get("usd") or 0), 4)
+                else:
+                    usage["tokens_in"] += len(said) // 4
+                    usage["tokens_out"] += len(heard) // 4
+                    usage["estimated"] = True
+
+        payload["_meter"] = meter
+
         def asking(instructions: str, prompt: str) -> str:
             if stop.is_set():   # no new model call once stopped; one already running is left to end
                 raise Stopped()
-            return ask(instructions, prompt)  # type: ignore[misc]
+            reply = ask(instructions, prompt)  # type: ignore[misc]
+            take = getattr(ask, "take_usage", None)
+            meter(take() if take else None, instructions + prompt, reply)
+            return reply
 
         def work() -> None:
             try:

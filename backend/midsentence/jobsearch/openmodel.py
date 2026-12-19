@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 
 import httpx
 
@@ -35,6 +36,16 @@ def name_of(model: object) -> str:
     return name if NAME.match(name) else ""
 
 
+_last = threading.local()
+
+
+def take_usage() -> dict | None:
+    """The tokens Ollama counted for the answer this thread just got (it costs nothing), once."""
+    u = getattr(_last, "usage", None)
+    _last.usage = None
+    return u
+
+
 def answer(name: str, instructions: str, prompt: str, timeout_s: int = 600) -> str:
     body = {"model": name, "stream": False, "think": False, "options": {"temperature": 0.2, "num_ctx": 16384},
             "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": prompt}]}
@@ -45,5 +56,7 @@ def answer(name: str, instructions: str, prompt: str, timeout_s: int = 600) -> s
     if r.status_code == 404:
         raise RuntimeError(f"Ollama does not have the model {name}.")
     r.raise_for_status()
-    text = str((r.json().get("message") or {}).get("content") or "")
+    got = r.json()
+    _last.usage = {"tokens_in": int(got.get("prompt_eval_count") or 0), "tokens_out": int(got.get("eval_count") or 0), "usd": 0.0}
+    text = str((got.get("message") or {}).get("content") or "")
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()

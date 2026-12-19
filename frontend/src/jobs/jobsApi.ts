@@ -28,9 +28,19 @@ export const DEFAULT_SETTINGS: Settings = {
   area: 'Sydney, NSW', seek_where: 'All Sydney NSW', linkedin_where: 'Sydney, New South Wales, Australia', sites_per_scan: 40, min_fit: 60, max_ai: 25,
   profile: 'Default', headless: true,
 }
+/** What a scan's model calls used so far (the companion's meter): exact from Claude Code and Ollama, else about four characters a token. */
+export type ScanUsage = { calls: number; tokens_in: number; tokens_out: number; usd: number; estimated: boolean }
+const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n))
+/** "12 model calls, 84k tokens in, 3k out, about $0.42": '' while nothing was asked. */
+export const usageText = (u?: Partial<ScanUsage> | null): string => {
+  if (!u || !u.calls) return ''
+  const cost = u.usd ? ', about $' + (u.usd < 0.01 ? u.usd.toFixed(4) : u.usd.toFixed(2)) : ''
+  return u.calls + (u.calls === 1 ? ' model call, ' : ' model calls, ') + (u.estimated ? 'about ' : '') + short(u.tokens_in ?? 0) + ' tokens in, ' + short(u.tokens_out ?? 0) + ' out' + cost
+}
 export type ScanState = {
   id: string; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; done?: number; total?: number; log: string[]; seconds: number; error: string
   by?: string // the model the job runs with ("Claude Code (sonnet)")
+  usage?: ScanUsage
   result: { jobs: Record<string, unknown>[]; companies: Record<string, unknown>[]; stats: Record<string, unknown>; progress?: { done: string[]; total: number; ran: number; remaining: number; skipped: number; read: Record<string, string> } } | null
 }
 

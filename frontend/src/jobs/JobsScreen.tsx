@@ -19,7 +19,7 @@ import { WriterPill } from '../WriterPill'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
 import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
-import { DEFAULT_SETTINGS, fitParts, jobsApi, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
+import { DEFAULT_SETTINGS, fitParts, jobsApi, usageText, type ScanUsage, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
  * Jobs (user, 2026-12-15): scan job sites and employers' own careers sites on your companion, keep the matches, write a
@@ -176,11 +176,13 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
   }
   // What the batches of one continuous run kept, so its last message can say (user, 2026-12-19: the closing message
   // replaced each batch's count and read as if nothing was found)
-  const tally = (add?: number, pages = 0) => {
-    let t = { batches: 0, kept: 0, pages: 0 }
+  const tally = (add?: number, pages = 0, used?: ScanUsage) => {
+    let t = { batches: 0, kept: 0, pages: 0, calls: 0, tokens_in: 0, tokens_out: 0, usd: 0, estimated: false }
     try { t = { ...t, ...JSON.parse(localStorage.getItem('ms.scan.tally') ?? '{}') } } catch { /* start again */ }
-    if (add != null || pages) localStorage.setItem('ms.scan.tally', JSON.stringify(t = { batches: t.batches + (add != null ? 1 : 0), kept: t.kept + (add ?? 0), pages: t.pages + pages }))
-    return `${t.batches} ${t.batches === 1 ? 'batch' : 'batches'}, ${t.kept} new ${t.kept === 1 ? 'match' : 'matches'} kept` + (t.pages ? `, ${t.pages} careers pages or job feeds found` : '')
+    if (add != null || pages || used) localStorage.setItem('ms.scan.tally', JSON.stringify(t = { batches: t.batches + (add != null ? 1 : 0), kept: t.kept + (add ?? 0), pages: t.pages + pages,
+      calls: t.calls + (used?.calls ?? 0), tokens_in: t.tokens_in + (used?.tokens_in ?? 0), tokens_out: t.tokens_out + (used?.tokens_out ?? 0), usd: t.usd + (used?.usd ?? 0), estimated: t.estimated || !!used?.estimated }))
+    const cost = usageText(t)
+    return `${t.batches} ${t.batches === 1 ? 'batch' : 'batches'}, ${t.kept} new ${t.kept === 1 ? 'match' : 'matches'} kept` + (t.pages ? `, ${t.pages} careers pages or job feeds found` : '') + (cost ? ` (${cost})` : '')
   }
   const { info, off, problem, retry } = connection
   const ready = !!info && !off
@@ -228,8 +230,8 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     const skipped = st.log.filter(l => /skipped|could not score|scan failed|blocked|access check|rate limit/i.test(l))
     if (skipped.length) setWhy(skipped.slice(-4).join(' '))
     const paused = pr?.remaining ? ' Check the Scan queue for the next batch.' : ''
-    if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length)} so far. Sort Matches by Recently found to see them.`)
-    else onDone(lastNote.current = `Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
+    if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length, 0, st.usage)} so far. Sort Matches by Recently found to see them.`)
+    else onDone(lastNote.current = `Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${usageText(st.usage) ? ' Used ' + usageText(st.usage) + '.' : ''}${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
@@ -290,8 +292,8 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
           const s = st.result.stats as { feeds?: number; pages?: number; discovered?: number }
           for (let i = 0; i < cs.length; i += 200) await jobsApi.saveCompanies(cs.slice(i, i + 200), s.discovered != null)
           localStorage.setItem('ms.find.stored', st.id)
-          if (continuous.current) onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0))} so far.`)
-          else onDone(lastNote.current = `${lastNote.current} Looked up ${cs.length} employers with no careers page: ${s.feeds ?? 0} job feeds and ${s.pages ?? 0} careers pages found.`.trim())
+          if (continuous.current) onDone(`Continuous scanning: ${tally(undefined, (s.feeds ?? 0) + (s.pages ?? 0), st.usage)} so far.`)
+          else onDone(lastNote.current = `${lastNote.current} Looked up ${cs.length} employers with no careers page: ${s.feeds ?? 0} job feeds and ${s.pages ?? 0} careers pages found.${usageText(st.usage) ? ' Used ' + usageText(st.usage) + '.' : ''}`.trim())
         }
         if (st.status === 'done' && (continuous.current || stage.current === 'lookup')) { stage.current = null; left.current = Infinity; return void start(true) }
         setContinuous(false)
@@ -445,6 +447,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
             </span>
           ) : null}
           <span className="muted">{Math.floor(scan.seconds / 60)}:{String(scan.seconds % 60).padStart(2, '0')}</span>
+          {usageText(scan.usage) && <span className="job-tag" title={'What the model calls of this scan or lookup have used so far. The cost is Claude Code\'s own figure at API list prices: an estimate of what the same work costs on the API, not a charge on a subscription.' + (scan.usage?.estimated ? ' Some calls gave no figures, so their tokens are counted at about four characters each, with no cost.' : '')}>{usageText(scan.usage)}</span>}
           {scan.log.length > 0 && <ul>{scan.log.slice(-6).map((l, i) => <li key={i}>{l}</li>)}</ul>}
         </div>
       )}

@@ -163,6 +163,28 @@ def make_ready(claude: str, model: str, instructions: str) -> None:
         warm["key"], warm["proc"] = key, spawn(claude, model, instructions)
 
 
+_last = threading.local()
+
+
+def usage_of(event: dict) -> dict:
+    """What Claude Code says one answer used (its closing "result"): tokens read (cached ones included), tokens written
+    and its own cost figure at list prices (user, 2026-12-19: token count and estimated cost for a scan)."""
+    u = event.get("usage") if isinstance(event.get("usage"), dict) else {}
+    n = lambda k: int(u.get(k) or 0)  # noqa: E731
+    try:
+        usd = float(event.get("total_cost_usd") or 0)
+    except (TypeError, ValueError):
+        usd = 0.0
+    return {"tokens_in": n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), "tokens_out": n("output_tokens"), "usd": usd}
+
+
+def take_usage() -> dict | None:
+    """The usage of the answer this thread just got from ask(), once."""
+    u = getattr(_last, "usage", None)
+    _last.usage = None
+    return u
+
+
 def ask(proc: subprocess.Popen, prompt: str, image: tuple[str, str] | None = None) -> str:
     """One question to one process (each is used once, so nothing of an earlier conversation is carried along).
     `image` is (media type, base64 data): a screenshot the model looks at with the question (stream-json takes image blocks)."""
@@ -179,6 +201,7 @@ def ask(proc: subprocess.Popen, prompt: str, image: tuple[str, str] | None = Non
             except ValueError:
                 continue
             if event.get("type") == "result":
+                _last.usage = usage_of(event)
                 text = str(event.get("result") or "").strip()
                 if event.get("is_error") or not text:
                     raise RuntimeError(text[:300] or "Claude Code gave no answer.")

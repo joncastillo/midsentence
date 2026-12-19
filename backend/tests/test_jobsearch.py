@@ -305,7 +305,7 @@ def test_finder_saves_only_what_it_can_check(monkeypatch):
     asked: list[str] = []
     answer = '{"companies":[{"name":"Mistral AI","careers_url":"https://mistral.ai/careers","ats":"ashby","board":"https://jobs.ashbyhq.com/mistral.ai"},' \
              '{"name":"Ghost Co","careers_url":"https://ghost.test/jobs","ats":"lever","board":"https://jobs.lever.co/ghost"},{"name":"Nobody Ltd","careers_url":"","ats":"","board":""}]}'
-    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s=420: (asked.append(prompt), "I looked.\n" + answer)[1])
+    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s=420, **_k: (asked.append(prompt), "I looked.\n" + answer)[1])
     monkeypatch.setattr(finder, "available", lambda: None)
     monkeypatch.setattr(Feeds, "fetch", lambda self, ats, slug, now, search_text="": [{"title": "x"}] * 5 if slug == "mistral.ai" else [])
     cos = [dict(slug="mistral-ai", name="Mistral AI", sector="AI", sydney=0, site_checked="2026-12-01"), dict(slug="ghost-co", name="Ghost Co", site_checked=""),
@@ -543,3 +543,31 @@ def test_the_job_list_is_found_from_the_shape_of_the_links():
     assert sites.job_group(links[:3] + links[6:]) is None
     by_id = [{"text": "Software Engineer", "href": "https://jobs.example/apply?jobid=1"}, {"text": "Test Engineer", "href": "https://jobs.example/apply?jobid=2"}]
     assert sites.job_group(by_id)[0] == 'a[href*="jobid="]'
+
+
+def test_a_job_counts_its_tokens_and_cost():
+    import time as _time
+    from midsentence.jobsearch.runner import Scans
+
+    def work(payload, ask, step, log):
+        ask("rules", "x" * 400)                                             # exact: the writer says what it used
+        payload["_meter"]({"tokens_in": 1000, "tokens_out": 50, "usd": 0.02})   # a web search reports its own
+        return {"jobs": [], "companies": [], "stats": {}}
+
+    exact = lambda ins, prompt: "ok"  # noqa: E731
+    exact.take_usage = lambda: {"tokens_in": 120, "tokens_out": 8, "usd": 0.001}
+    scans = Scans(work=work, persist=False)
+    jid = scans.start({"model": "sonnet"}, exact)["id"]
+    for _ in range(100):
+        if scans.state(jid)["status"] != "running":
+            break
+        _time.sleep(0.02)
+    assert scans.state(jid)["usage"] == {"calls": 2, "tokens_in": 1120, "tokens_out": 58, "usd": 0.021, "estimated": False}
+    _time.sleep(0.1)
+    jid = scans.start({"model": "codex"}, lambda ins, prompt: "y" * 40)["id"]   # no figures from the writer: four characters a token
+    for _ in range(100):
+        if scans.state(jid)["status"] != "running":
+            break
+        _time.sleep(0.02)
+    u = scans.state(jid)["usage"]
+    assert u["estimated"] and u["tokens_in"] == 1000 + (5 + 400) // 4 and u["tokens_out"] == 50 + 10 and u["usd"] == 0.02

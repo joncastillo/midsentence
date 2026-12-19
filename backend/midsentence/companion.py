@@ -864,7 +864,11 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         chosen, run = pick(wanted or None)
         if bridge.is_codex(chosen) and codex:
             return lambda ins, prompt: bridge.codex_answer(codex, ins, prompt, chosen)
-        return (lambda ins, prompt: bridge.answer_once(claude, run, ins, prompt)) if claude else None
+        if not claude:
+            return None
+        by_claude = lambda ins, prompt: bridge.answer_once(claude, run, ins, prompt)  # noqa: E731
+        by_claude.take_usage = bridge.take_usage  # type: ignore[attr-defined]  # exact tokens and cost for the scan's meter
+        return by_claude
 
     @app.get("/jobsearch/profiles")
     def job_profiles() -> dict[str, Any]:
@@ -917,7 +921,9 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 # "model" stays the companion's own writer: reading a signed-in Chrome still goes through Claude Code
                 body["model"], _ = pick(str(body.get("model") or "") or None)
                 body["open_model"] = open_name
-                return scans.start(body, lambda ins, prompt: job_open.answer(open_name, ins, prompt))
+                by_open = lambda ins, prompt: job_open.answer(open_name, ins, prompt)  # noqa: E731
+                by_open.take_usage = job_open.take_usage  # type: ignore[attr-defined]
+                return scans.start(body, by_open)
             body.pop("open_model", None)
             chosen, _ = pick(str(body.get("model") or "") or None)
             if bridge.is_codex(chosen) and not codex_ok:

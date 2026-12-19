@@ -152,7 +152,7 @@ def test_interview_report_uses_only_role_and_company(monkeypatch):
 
     result = finder.interview(payload, search, lambda _: None, None)
     assert result["text"].startswith("No public matches.") and "- Glassdoor : blocked" in result["text"] and result["by"] == "codex"
-    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s, rules: search(rules, prompt))
+    monkeypatch.setattr(finder, "ask_web", lambda prompt, model, stop, timeout_s, rules, **_k: search(rules, prompt))
     assert finder.interview(dict(payload, model="opus"), None, lambda _: None, None)["by"] == "opus"
 
 

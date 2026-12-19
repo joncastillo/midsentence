@@ -66,9 +66,14 @@ def parse(text: str) -> list[dict]:
     return []
 
 
-def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: int = 420, rules: str = RULES) -> str:
+def _metered(payload: dict) -> dict:
+    """The job's meter for ask_web, when the job has one."""
+    return {"meter": payload["_meter"]} if payload.get("_meter") else {}
+
+
+def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: int = 420, rules: str = RULES, meter: Any = None) -> str:
     cmd = [shutil.which("claude") or "claude", "-p", "--model", model or "sonnet", "--no-session-persistence", "--allowedTools", TOOLS,
-           "--append-system-prompt", rules, "--output-format", "text"]
+           "--append-system-prompt", rules, "--output-format", "json"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                             cwd=tempfile.gettempdir())  # away from this repository: its notes are not the search's business
     out: dict[str, str] = {}
@@ -87,7 +92,23 @@ def ask_web(prompt: str, model: str, stop: threading.Event | None, timeout_s: in
     time.sleep(0.3)
     if proc.returncode != 0:
         raise RuntimeError((out.get("e") or out.get("o") or "no reason given").strip()[-200:])
-    return out.get("o", "")
+    # The answer comes with what it used (tokens, searches, Claude Code's cost figure): counted for the page's meter
+    raw = out.get("o", "")
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        event = None
+    if not isinstance(event, dict) or "result" not in event:
+        if meter:
+            meter(None, rules + prompt, raw)
+        return raw
+    if meter:
+        u = event.get("usage") if isinstance(event.get("usage"), dict) else {}
+        meter({"tokens_in": sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+               "tokens_out": int(u.get("output_tokens") or 0), "usd": float(event.get("total_cost_usd") or 0)})
+    if event.get("is_error"):
+        raise RuntimeError(str(event.get("result") or "no reason given")[-200:])
+    return str(event.get("result") or "")
 
 
 # Two searches for questions run beside the briefing (user, 2026-12-18: "extract as much leaked interview questions as it
@@ -189,7 +210,7 @@ def interview(payload: dict, ask, step, log) -> dict:
     def one(i: int) -> None:
         rules, prompt = asks[i]
         try:
-            answers[i] = (ask(rules, prompt) if ask else ask_web(prompt, model, payload.get("_stop"), RESEARCH_S, rules)).strip()
+            answers[i] = (ask(rules, prompt) if ask else ask_web(prompt, model, payload.get("_stop"), RESEARCH_S, rules, **_metered(payload))).strip()
         except Exception as e:  # noqa: BLE001 - the other searches still count
             errors[i] = e
 
@@ -261,7 +282,7 @@ def run(payload: dict, _ask: Any, progress: Callable[..., None], log: Callable[[
         def search(instructions, query):
             if use_codex:
                 return parse(_ask(instructions, query))
-            return parse(ask_web(query, str(payload.get("model") or "sonnet"), payload.get("_stop"), rules=instructions))
+            return parse(ask_web(query, str(payload.get("model") or "sonnet"), payload.get("_stop"), rules=instructions, **_metered(payload)))
 
         cos = discovery.shortlist(payload.get("companies") or [], search, progress, log)
         log(f"Checking careers pages for {len(cos)} new suppliers.")
@@ -294,7 +315,7 @@ location from a government contract. Use the official HTTPS careers page, never 
             if use_codex:
                 answers = parse(_ask(instructions.replace("WebSearch and WebFetch", "web search"), prompt))
             else:
-                answers = parse(ask_web(prompt, str(payload.get("model") or "sonnet"), stop, **({"rules": instructions} if discover else {})))
+                answers = parse(ask_web(prompt, str(payload.get("model") or "sonnet"), stop, **_metered(payload), **({"rules": instructions} if discover else {})))
         except TimeoutError as e:
             log(f"Skipped {len(chunk)} companies: {e}")
             continue
