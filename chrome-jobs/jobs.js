@@ -114,6 +114,12 @@ function postingText(expected) {
     const copy = node.cloneNode(true)
     copy.querySelectorAll('button,script,style,nav,svg,[hidden]').forEach(n=>n.remove())
     copy.querySelectorAll('li').forEach(n=>n.prepend('• '))
+    // Headings keep their place in the PDF: the site's own, and a paragraph that is only bold words
+    copy.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(n=>n.prepend('## '))
+    copy.querySelectorAll('p,div').forEach(n=>{
+      const only=n.children.length===1 && /^(STRONG|B)$/.test(n.children[0].tagName) && n.textContent.trim()===n.children[0].textContent.trim()
+      if(only && n.textContent.trim().length<=80) n.prepend('## ')
+    })
     copy.querySelectorAll('br,p,div,li,h1,h2,h3,h4,h5,h6,section').forEach(n=>n.after('\n'))
     return copy.textContent.replace(/[ \t]+/g,' ').replace(/ *\n\s*/g,'\n').trim()
   }

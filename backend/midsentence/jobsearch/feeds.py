@@ -39,10 +39,37 @@ def workday_posted(text: str | None, now: datetime) -> datetime | None:
     return now - timedelta(days=int(m.group(1))) if m else None
 
 
+TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+
+
 def clean(t: str | None) -> str:
-    """A posting's text with the markup out, whole (never cut: user, 2026-12-16)."""
-    t = re.sub(r"<[^>]+>", " ", html.unescape(t or ""))
-    return re.sub(r"\s+", " ", t).strip()
+    """A posting's words, whole (never cut: user, 2026-12-16), laid out as the job site has them (user, 2026-12-19: the
+    PDF made from one unbroken line was unreadable): a line a paragraph, "## " before a heading, "- " before a list item.
+    Code only, so no word is added, dropped or changed."""
+    t = t or ""
+    if not TAG.search(t) and TAG.search(html.unescape(t)):
+        t = html.unescape(t)   # markup that arrived escaped
+    if TAG.search(t):
+        t = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", t)
+        t = re.sub(r"\s+", " ", t)
+        # a paragraph that is nothing but bold words is the site's heading
+        t = re.sub(r"(?i)<(p|div)\b[^>]*>\s*<(strong|b)\b[^>]*>\s*([^<]{2,80}?)\s*</\2>\s*</\1>", r"\n## \3\n", t)
+        t = re.sub(r"(?i)<h[1-6]\b[^>]*>", "\n## ", t)
+        t = re.sub(r"(?i)<li\b[^>]*>", "\n- ", t)
+        t = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|ul|ol|tr|section|table|blockquote)>|<(p|div|ul|ol|tr|section|blockquote)\b[^>]*>", "\n", t)
+        t = re.sub(r"(?i)</t[dh]>", " ", t)
+        t = TAG.sub("", t)
+    lines = [re.sub(r"[ \t\xa0\u200b]+", " ", line).strip() for line in html.unescape(t).splitlines()]
+    out: list[str] = []
+    mark = ""
+    for line in lines:
+        if line in ("-", "##"):   # the marker and its words came on separate lines
+            mark = line + " "
+            continue
+        if line:
+            out.append(mark + line if not line.startswith(("- ", "## ")) else line)
+            mark = ""
+    return "\n".join(out)
 
 
 class Feeds:
@@ -79,7 +106,11 @@ class Feeds:
                 loc = " / ".join(filter(None, [c.get("location"), ", ".join(c.get("allLocations") or []), j.get("workplaceType")]))
                 sr = j.get("salaryRange") or {}
                 out.append(dict(title=j.get("text"), location=loc, url=j.get("hostedUrl"), posted=_iso(j.get("createdAt")),
-                                commitment=c.get("commitment"), desc=j.get("descriptionPlain") or "", mode=mode_from(j.get("workplaceType")),
+                                commitment=c.get("commitment"), mode=mode_from(j.get("workplaceType")),
+                                # the opening, then each of its lists under its own heading, then the closing: the whole posting
+                                desc="".join(filter(None, [j.get("description") or j.get("descriptionPlain") or "",
+                                                           *(f"<h3>{x.get('text') or ''}</h3><ul>{x.get('content') or ''}</ul>" for x in (j.get("lists") or [])),
+                                                           j.get("additional") or j.get("additionalPlain") or ""])),
                                 salary=pay_text(sr.get("min"), sr.get("max"), sr.get("currency") or "", {"per-year-salary": "a year", "per-hour-wage": "an hour"}.get(sr.get("interval") or "", ""))))
         elif ats == "ashby":
             for j in self.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true").get("jobs", []):
@@ -87,7 +118,7 @@ class Feeds:
                 if j.get("isRemote"):
                     locs.append("Remote")
                 out.append(dict(title=j.get("title"), location=" / ".join(filter(None, locs)), url=j.get("jobUrl"),
-                                posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionPlain") or "",
+                                posted=_iso(j.get("publishedAt")), commitment=j.get("employmentType"), desc=j.get("descriptionHtml") or j.get("descriptionPlain") or "",
                                 mode=mode_from(j.get("workplaceType")) or ("remote" if j.get("isRemote") else ""),
                                 salary=str((j.get("compensation") or {}).get("scrapeableCompensationSalarySummary") or (j.get("compensation") or {}).get("compensationTierSummary") or "")[:120]))
         elif ats == "smartrecruiters":

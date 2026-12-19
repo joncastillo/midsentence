@@ -303,13 +303,17 @@ export async function jobDescriptionPdf(text: string, title: string, company: st
       }
       draw(line)
     } else {
-      const lines=pdf.splitTextToSize(latin(value),173) as string[]
+      const bullet=/^\u2022 /.test(value)
+      const lines=pdf.splitTextToSize(latin(bullet?value.slice(2):value),bullet?166:173) as string[]
       if (bold && y+step+6>278) page()
-      for(const line of lines) {
+      lines.forEach((line,i)=>{
         if(y+step>278) page()
-        font().text(line,18,y)
+        if(bullet && !i) pdf.setFillColor(color).circle(21.2,y-size*.12,.55,'F')
+        font().text(line,bullet?25:18,y)
         y+=step
-      }
+      })
+      y+=bullet?.6:1.6
+      return
     }
     y+=1
   }
@@ -321,11 +325,15 @@ export async function jobDescriptionPdf(text: string, title: string, company: st
     y+=7
   }
   y+=3
+  let listed=false
   for (const line of text.trim().split(/\r\n?|\n/)) {
     const value=line.trim()
+    const item=/^[-*\u{2022}] /u.test(value)
+    if (listed && !item && value) y+=1.6   // room after a list
+    listed=item
     const heading=value.length<85 && (/^(#{1,4} |[A-Z][A-Z &/]{4,}$|[^\u2022-].+:$)/.test(value) ||
       /^(about (us|the role|the job|you|the company)|key responsibilities|responsibilities|requirements|qualifications|benefits|what we offer|how to apply|skills and experience)$/i.test(value))
-    if (heading) y+=2
+    if (heading) y+=3
     paragraph(value.replace(/^#{1,4} /,'').replace(/^[-*] /,'\u2022 '),heading?12:11,heading,heading?'#006D68':'#203547')
   }
   return pdf.output('blob')

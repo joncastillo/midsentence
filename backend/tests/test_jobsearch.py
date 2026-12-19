@@ -446,3 +446,13 @@ def test_a_stale_recipe_is_learned_again():
     company["site_how"] = _json.dumps({**old, "relearned": sites.date.today().isoformat()})
     v = sites.visit(_SitePage(), company, lambda *_a: 0, ask, lambda _m: None)
     assert v["roles"] == [] and len(asked) == 1 and v["note"] == "0 roles listed"
+
+
+def test_a_posting_keeps_its_layout_and_every_word():
+    from midsentence.jobsearch.feeds import clean
+    page = ('<div><p>Intro &amp; more <strong>bold</strong>, text.</p><p><strong>Key Responsibilities</strong></p>'
+            '<ul><li>Design things</li><li><p>Support 24x7</p></li></ul><h3>About you</h3><p>Line one<br>Line two</p></div>')
+    assert clean(page).split("\n") == ["Intro & more bold, text.", "## Key Responsibilities", "- Design things", "- Support 24x7",
+                                       "## About you", "Line one", "Line two"]
+    assert clean("&lt;p&gt;Escaped&lt;/p&gt;&lt;ul&gt;&lt;li&gt;x&lt;/li&gt;&lt;/ul&gt;") == "Escaped\n- x"
+    assert clean("Plain line\n\n  second   line") == "Plain line\nsecond line"
