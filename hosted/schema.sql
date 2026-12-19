@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS midsentence_jobs (
     posted TEXT NOT NULL DEFAULT '', -- YYYY-MM-DD, or '' when the site gives no posting date (the page says "Posting date unknown")
     direct INTEGER NOT NULL DEFAULT 0, -- 1 when found on the employer's own careers site or job feed, not a job board
     found TEXT NOT NULL, pre_score REAL, fit INTEGER, fit_reason TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+    scored_by TEXT NOT NULL DEFAULT '', -- the model that judged the match, as the page names writers
     status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','interested','applied','not_interested')),
     notes TEXT NOT NULL DEFAULT '', cover_letter TEXT NOT NULL DEFAULT '', cover_letter_at TEXT NOT NULL DEFAULT '',
     UNIQUE (user_id, key)

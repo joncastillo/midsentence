@@ -36,6 +36,15 @@ def company_slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:80]
 
 
+def scored_by(model: object) -> str:
+    """The scan's writer as the page names writers: "Claude Code (sonnet)", "Codex (gpt-5)"."""
+    kind, _, name = str(model or "").partition(":")
+    if kind == "codex":
+        return f"Codex ({name})" if name else "Codex"
+    name = name if kind == "code" else kind
+    return f"Claude Code ({name})" if name else "Claude Code"
+
+
 def run(payload: dict, ask: Ask | None, progress: Callable[..., None], log: Callable[[str], None]) -> dict:
     session = None
     if payload.get("my_chrome") and any((payload.get("sources") or {}).get(k, True) for k in profile_scan.HOSTS):
@@ -330,6 +339,9 @@ def _run(payload, ask, progress, log, session):
         roles.sort(key=lambda r: -r["pre_score"])
     short = [r for r in roles if r["pre_score"] >= min_pre][:max_ai]
     calls = scoring.score(short, resume, context, ask, log=log) if ask and short else 0
+    for r in short:  # which model judged the match, shown as a pill on the role (user, 2026-12-19)
+        if r.get("fit") is not None:
+            r["scored_by"] = scored_by(payload.get("model"))
     if calls:
         keep_roles = [r for r in short if (r.get("fit") or 0) >= min_fit]
     else:

@@ -15,6 +15,7 @@ import { JobModels, useJobModel } from './JobModels'
 import { LetterHistory } from './LetterHistory'
 import { researchPdf } from './documents'
 import { ResearchPdf } from './ResearchPdf'
+import { WriterPill } from '../WriterPill'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
 import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
@@ -659,6 +660,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                   {sel.direct ? <span className="job-tag" title="Found on the employer's own careers site or job feed, not a job board">Direct from employer</span> : null}
                   {sel.posted ? <span>Posted {fmt(sel.posted)}</span> : <span className="job-tag warn" title="The site does not say when it was posted">Posting date unknown</span>}
                   <span className="muted">via {sel.source}</span>
+                  {sel.scored_by && <span title="The model that judged this match in the scan"><WriterPill by={sel.scored_by} verb="Matched by" /></span>}
                 </div>
               </div>
               <FitRing job={sel} />

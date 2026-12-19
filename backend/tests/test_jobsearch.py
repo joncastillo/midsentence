@@ -456,3 +456,12 @@ def test_a_posting_keeps_its_layout_and_every_word():
                                        "## About you", "Line one", "Line two"]
     assert clean("&lt;p&gt;Escaped&lt;/p&gt;&lt;ul&gt;&lt;li&gt;x&lt;/li&gt;&lt;/ul&gt;") == "Escaped\n- x"
     assert clean("Plain line\n\n  second   line") == "Plain line\nsecond line"
+
+
+def test_a_scored_role_names_its_model():
+    from midsentence.jobsearch.runner import scored_by
+    assert scored_by("sonnet") == "Claude Code (sonnet)"
+    assert scored_by("code:opus") == "Claude Code (opus)"
+    assert scored_by("codex:gpt-5") == "Codex (gpt-5)"
+    assert scored_by("codex") == "Codex"
+    assert scored_by(None) == "Claude Code"

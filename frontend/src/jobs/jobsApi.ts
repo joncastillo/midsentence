@@ -3,7 +3,7 @@
 export type Job = {
   id: number; key: string; company: string; company_slug: string; title: string; location: string; work_mode: string
   employment_type: string; salary: string; url: string; source: string; posted: string; direct: number; found: string
-  pre_score: number | null; fit: number | null; fit_reason: string; description: string
+  pre_score: number | null; fit: number | null; fit_reason: string; description: string; scored_by?: string
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
 }
 export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string }
@@ -164,7 +164,7 @@ export const jobsApi = {
 export const toJobRow = (r: Record<string, unknown>) => ({
   company: r.company, company_slug: r.company_slug, title: r.title, location: r.location, work_mode: r.work_mode, url: r.url, source: r.source, posted: r.posted,
   direct: r.direct, salary: r.salary, employment_type: r.employment_type ?? (/contract|temporary|fixed/i.test(String(r.commitment ?? '')) ? 'contract' : 'perm'),
-  pre_score: r.pre_score, fit: r.fit, fit_reason: r.fit_reason, description: r.description,
+  pre_score: r.pre_score, fit: r.fit, fit_reason: r.fit_reason, description: r.description, scored_by: r.scored_by,
 })
 
 export const words = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
