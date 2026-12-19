@@ -253,7 +253,7 @@ DETAIL_LEAST = 200   # fewer characters than this is not a posting
 # A site's refusal is not a posting (user, 2026-12-19: SEEK's "Sorry, you have been blocked" page became a job description)
 REFUSED = re.compile(r"you have been blocked|cloudflare ray id|verify(ing)? (that )?you are (a )?human|are you a robot|access denied|"
                      r"unusual (activity|traffic)|enable javascript and cookies|checking your browser|captcha|pardon our interruption|"
-                     r"sign in to (view|see|continue)|join linkedin|page (was )?not found|no longer (available|accepting)", re.I)
+                     r"sign in to (view|see|continue|create)|join linkedin|page (was )?not found|no longer (available|accepting)", re.I)
 
 
 def refused(text: str) -> bool:
@@ -287,9 +287,16 @@ def detail(page: Any, href: str) -> str:
         return ""
 
 
+# LinkedIn shows a posting's words without a sign-in at this address (the job's own page asks to sign in)
+LINKEDIN_JOB = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(?:[^/?#]*-)?(\d{6,})", re.I)
+LINKEDIN_WORDS = """() => { const el = document.querySelector('.show-more-less-html__markup, .description__text');
+  return el ? (el.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 12000) : '' }"""
+
+
 def read_posting(url: str) -> str:
-    """One posting's words, read in a hidden browser of its own (the page's "Read the posting again"). "" when unreadable."""
-    if not re.match(r"https?://", url or "", re.I):
+    """One posting's words, read in a hidden browser of its own (the page's "Read the posting again"). "" when unreadable,
+    and for a search link, which is a list of other jobs and not a posting."""
+    if not re.match(r"https?://", url or "", re.I) or re.search(r"linkedin\.com/jobs/search|seek\.com(\.au)?/[^/]*-jobs", url, re.I):
         return ""
     from playwright.sync_api import sync_playwright
 
@@ -299,7 +306,13 @@ def read_posting(url: str) -> str:
         except Exception:  # noqa: BLE001 - no Chrome installed: Playwright's own Chromium, if it was downloaded
             b = pw.chromium.launch(headless=True)
         try:
-            return detail(b.new_page(viewport={"width": 1280, "height": 900}), url)
+            page = b.new_page(viewport={"width": 1280, "height": 900})
+            if (m := LINKEDIN_JOB.search(url)):
+                page.goto(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}", wait_until="domcontentloaded", timeout=25000)
+                page.wait_for_timeout(800)
+                text = page.evaluate(LINKEDIN_WORDS)
+                return text if isinstance(text, str) and len(text) >= DETAIL_LEAST else ""
+            return detail(page, url)
         finally:
             b.close()
 
