@@ -12,7 +12,7 @@ from typing import Any, Callable
 import json
 
 from ..config import REPO_ROOT
-from . import boards, browser, profile_scan, recipes, rules, scoring, sites
+from . import boards, browser, elsewhere as elsewhere_seen, profile_scan, recipes, rules, scoring, sites
 from .feeds import Feeds
 
 Ask = Callable[[str, str], str]
@@ -244,6 +244,7 @@ def _run(payload, ask, progress, log, session):
         else:
             b = browser.Browser(name, headless=bool(payload.get("my_chrome")) or bool(payload.get("headless", True)))
             tally = {"visited": 0, "feeds": 0, "learned": 0, "knew": 0, "taken": 0}
+            abroad = elsewhere_seen.Seen(s.places or [], s.country or [], bool(s.remote_ok))
             site_units = collections.deque(u for u in todo if u[0] == "site" and u[1] in cmap)
             boards_n = len(todo) - len(site_units)
             taking = threading.Lock()
@@ -269,14 +270,20 @@ def _run(payload, ask, progress, log, session):
                 # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
                 # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
                 # title rule is opened and read, a few a site; one whose page names another place is left out.
-                reads = unread = later = elsewhere = 0
-                for r in v["roles"]:
+                reads = unread = later = elsewhere = before = 0
+                fitting = [r for r in v["roles"] if rules.title_ok(r["title"], s)]
+                for r in fitting:
                     card = r.get("card") or ""
-                    if not rules.title_ok(r["title"], s) or rules.job_key(r["href"], c["name"], r["title"]) in known:
+                    key = rules.job_key(r["href"], c["name"], r["title"])
+                    if key in known:
+                        continue
+                    if key in abroad:   # read on an earlier scan and found outside the search area: not opened again
+                        before += 1
                         continue
                     text, tried = "", reads < SITE_READS and not out_of_time()
                     if tried:
                         reads += 1
+                        progress(f"Reading careers page: {c['name']}, posting {reads} of {min(SITE_READS, len(fitting))}")
                         text = sites.detail(p, r["href"])
                     # the place the posting states decides (user, 2026-12-19: roles abroad were listed); with none stated
                     # the top of the posting must name the member's place or country: a footer of offices does not count
@@ -285,6 +292,7 @@ def _run(payload, ask, progress, log, session):
                         fits, where = rules.posting_place_ok(card, text, s)
                         if not fits:
                             elsewhere += 1
+                            abroad.add(key)
                             continue
                     # never kept with no posting (user, 2026-12-19: Arm's roles had an empty job description):
                     # one not read this time is not marked known, so a later scan reads it
@@ -295,8 +303,9 @@ def _run(payload, ask, progress, log, session):
                                       description=text or card, source=f"{c['name']} careers site", direct=True))
                 if unread:
                     log(f"{c['name']}: {count(unread, 'role')} could not be opened and read this time, so they were skipped; a later scan tries again.")
-                if elsewhere:
-                    log(f"{c['name']}: {count(elsewhere, 'role')} left out, in a place outside the search area.")
+                if elsewhere or before:
+                    log(f"{c['name']}: {count(elsewhere + before, 'role')} left out, in a place outside the search area"
+                        + (f" ({before} already known from an earlier scan, not opened again)." if before else "."))
                 if later:
                     log(f"{c['name']}: {count(later, 'more role')} left for a later scan (a scan reads at most {SITE_READS} postings a site).")
                 update(c, **fields)
@@ -403,6 +412,7 @@ def _run(payload, ask, progress, log, session):
                             t.join()
                     if halted:
                         raise halted[0]
+                abroad.save()
                 visited, feeds_found, learned = tally["visited"], tally["feeds"], tally["learned"]
                 if visited:
                     stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}

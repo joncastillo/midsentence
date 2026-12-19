@@ -96,6 +96,16 @@ def test_linkedin_cards_are_read_from_the_public_list():
     assert boards.linkedin_cards(html) == [dict(id="4500366911", title="C++ Engineer", company="Macquarie Group", location="Sydney, NSW", posted="2026-12-15")]
 
 
+def test_postings_outside_the_search_area_are_remembered_for_that_area_only():
+    from midsentence.jobsearch import elsewhere
+    seen = elsewhere.Seen(["sydney"], ["australia"], True)
+    assert "arm.com/job/1" not in seen
+    seen.add("arm.com/job/1")
+    seen.save()
+    assert "arm.com/job/1" in elsewhere.Seen(["sydney"], ["australia"], True)
+    assert "arm.com/job/1" not in elsewhere.Seen(["sydney", "lund"], ["australia"], True), "a changed area forgets them"
+
+
 def test_a_careers_site_posting_is_kept_only_in_the_search_area():
     from midsentence.jobsearch import rules
     s = rules.Search.of({"places": ["sydney", "nsw"], "country": ["australia", "apac", "anz"], "remote_ok": True})
