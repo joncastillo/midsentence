@@ -120,8 +120,7 @@ export function MatchDescription({text,title,company,url}:{text:string;title:str
   const name=['Job description',company,title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,' ').slice(0,160)+'.pdf'
   return <section className="match-description">
     <div className="controls"><strong>Job description</strong>
-      {made && <><a href={made} target="_blank" rel="noopener noreferrer">Open PDF</a>
-        <a className="button" href={made} download={name}>Download PDF</a></>}
+      {made && <a className="button" href={made} download={name}>Download PDF</a>}
     </div>
     {made ? <iframe title="Job description PDF" src={made+'#view=FitH&navpanes=0'}/> : <p role={error?'alert':'status'}>{error||'Preparing PDF...'}</p>}
     <details open={!!error}><summary>As text</summary><p className="job-desc">{text}</p></details>

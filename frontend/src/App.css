@@ -4101,10 +4101,27 @@ main > .page-title, main .practice-home .home-title { text-align: center; justif
 .job-ring span { position: relative; font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; }
 .job-ring.hi { --c: var(--good); } .job-ring.mid { --c: var(--warn); } .job-ring.lo { --c: var(--bad, var(--danger)); } .job-ring.none { --c: var(--border); }
 .jobs-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; position: sticky; top: 0; }
-.job-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+.jobs-detail { container-type: inline-size; }
+.job-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; }
 .job-head h3 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
 .job-head .job-ring { width: 3.8rem; height: 3.8rem; } .job-head .job-ring span { font-size: 1rem; }
-.job-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.job-head .job-meta { overflow-wrap: anywhere; }
+.job-actions { display: flex; gap: 0.35rem; align-self: center; }
+.job-actions button { padding: 0.45rem 0.65rem; white-space: nowrap; }
+.job-actions svg { display: none; width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.job-delete { align-self: start; }
+@container (max-width: 51rem) {
+  .job-actions button { display: grid; place-items: center; padding: 0; width: 2.5rem; height: 2.5rem; }
+  .job-actions button span { display: none; }
+  .job-actions svg { display: block; }
+}
+@container (max-width: 32rem) {
+  .job-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+  .job-head .job-mono { display: none; }
+  .job-actions { grid-row: 2; justify-self: end; }
+  .job-head .job-ring { grid-column: 2; grid-row: 2; align-self: center; }
+  .job-head > div:first-of-type { grid-column: 1 / -1; }
+}
 .job-desc { white-space: pre-wrap; max-width: 75ch; font-size: var(--fs-sm); max-height: 22rem; overflow-y: auto; }
 .jobs-back { display: none; align-self: flex-start; }
 @media (max-width: 900px) {

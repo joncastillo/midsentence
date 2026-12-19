@@ -645,14 +645,24 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                   <span className="muted">via {sel.source}</span>
                 </div>
               </div>
+              <div className="job-actions">
+                <button title="Add to shortlist" aria-label="Add to shortlist" className="primary" disabled={saving} onClick={() => void shortlistJob(sel)}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z M9 9h6 M12 6v6" /></svg>
+                  <span>Add to shortlist</span>
+                </button>
+                {sel.status === 'new' && <button title="Interested" aria-label="Interested" onClick={() => void change(sel, { status: 'interested' })}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z" /></svg>
+                  <span>Interested</span>
+                </button>}
+                {sel.status !== 'not_interested' && sel.status !== 'applied' && <button title="Not interested" aria-label="Not interested" onClick={() => void change(sel, { status: 'not_interested' })}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></svg>
+                  <span>Not interested</span>
+                </button>}
+              </div>
               <FitRing job={sel} />
             </header>
             {sel.fit_reason && <p className="job-why">{sel.fit_reason}</p>}
-            <div className="job-actions">
-              <button className="primary" disabled={saving} onClick={() => void shortlistJob(sel)}>Add to shortlist</button>
-              {sel.status === 'new' && <button onClick={() => void change(sel, { status: 'interested' })}>Interested</button>}
-              {sel.status !== 'not_interested' && sel.status !== 'applied' && <button onClick={() => void change(sel, { status: 'not_interested' })}>Not interested</button>}
-              {sel.status === 'not_interested' && <button className="danger" disabled={saving} onClick={async () => {
+            {sel.status === 'not_interested' && <button className="danger job-delete" disabled={saving} onClick={async () => {
                 if (!window.confirm(`Delete ${sel.title} at ${sel.company} and any saved documents for this role?`)) return
                 setSaving(true)
                 try {
@@ -662,8 +672,6 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                 } catch (e) { onError((e as Error).message) }
                 finally { setSaving(false) }
               }}>Delete</button>}
-              {sel.url && <a className="button" href={sel.url} target="_blank" rel="noopener noreferrer">Open the posting</a>}
-            </div>
             {sel.description && <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />}
             <details><summary>Notes</summary>
             <label className="jobs-field"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={3} onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
