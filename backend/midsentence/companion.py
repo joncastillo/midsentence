@@ -37,6 +37,7 @@ from typing import Any
 
 import httpx
 import uvicorn
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -887,10 +888,34 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.post("/jobsearch/posting")
     async def job_posting(request: Request) -> dict[str, Any]:
         """A posting's words read again in a hidden browser, by code only; the site sends the address kept with the role."""
-        url = str((await request.json()).get("url", "")).strip()
+        body = await request.json()
+        url, profile = str(body.get("url", "")).strip(), str(body.get("profile", "")).strip()
         if not re.match(r"https?://", url, re.I):
             raise HTTPException(422, detail="A posting's address is needed.")
-        return {"description": await asyncio.to_thread(job_sites.read_posting, url)}
+        host = (urlsplit(url).hostname or "").lower()
+        board = any(host == h or host.endswith("." + h) for h in ("seek.com.au", "seek.com", "linkedin.com", "glassdoor.com.au", "glassdoor.com"))
+
+        def in_chrome() -> str:
+            """A board's posting through the member's own signed-in Chrome and the MidSentence Jobs extension, as a scan
+            reads it (user, 2026-12-19: SEEK blocks a hidden browser, "it shouldnt be blocked because we use my chrome")."""
+            if profile not in {str(p.get("dir")) for p in job_browser.chrome_profiles()}:
+                return ""
+            session = profile_scan.Session(profile, None)
+            try:
+                return str((session.read(url, detail=True) or {}).get("description") or "")
+            except Exception as e:  # noqa: BLE001
+                log.warning("reading a posting in Chrome failed: %s", type(e).__name__)
+                return ""
+            finally:
+                session.close()
+
+        text = ""
+        if not (board and "seek." in host):   # SEEK refuses a hidden browser outright: straight to the member's Chrome
+            text = await asyncio.to_thread(job_sites.read_posting, url)
+        how = "browser"
+        if board and profile and len(text) < 200:
+            text, how = await asyncio.to_thread(in_chrome), "chrome"
+        return {"description": text, "how": how}
 
     @app.post("/jobsearch/signin")
     async def job_sign_in(request: Request) -> dict[str, Any]:

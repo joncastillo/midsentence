@@ -1,4 +1,4 @@
-import { applyBoardCooldown, lastBoardScan, legacyQueue } from './jobs.ts'
+import { applyBoardCooldown, isSearchLink, lastBoardScan, legacyQueue } from './jobs.ts'
 // The companion (backend/midsentence/companion.py), reached through this Worker. Three kinds, all at once (user, 2026-12-12):
 //   - the owner's PC, through the private tunnel: her face and voice, and replies written by the owner's Claude Code.
 //     Administrator only. It tells us a random token made for that run (PUT /api/companion every minute, RUNTIME_KEY).
@@ -325,17 +325,26 @@ async function rereadPosting(request: Request, env: Env, who: Who, reg: { fetch:
   if (!row) return json({ detail: 'Not found' }, 404)
   if (!/^https?:\/\//i.test(row.url)) return json({ detail: 'This role has no link to read.' }, 422)
   // a search link lists other jobs: read "again", it was saved as the description (user, 2026-12-19: Audinate on LinkedIn)
-  if (/linkedin\.com\/jobs\/search|seek\.com(\.au)?\/[^/]*-jobs/i.test(row.url)) return json({ detail: 'This role was kept with a search link, not its posting, so there is no posting to read. Its title opens the search.' }, 422)
-  const linkedin = /linkedin\.com\//i.test(row.url)
+  if (isSearchLink(row.url)) return json({ detail: 'This role was kept with a search link, not its posting, so there is no posting to read. Its title opens the search.' }, 422)
+  const linkedin = /linkedin\.com\//i.test(row.url), board = linkedin || /seek\.com|glassdoor\.com/i.test(row.url)
+  // a job board's posting is read in the member's own signed-in Chrome, the profile chosen in Search settings (user,
+  // 2026-12-19: SEEK blocks every other reader)
+  let profile = ''
+  if (board) {
+    const kept = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`jobsearch:${who.userId}`).first<{ value: string }>()
+    try { profile = String((JSON.parse(kept?.value ?? '{}') as { my_chrome_profile?: unknown })?.my_chrome_profile ?? '').slice(0, 120) } catch { /* no settings kept */ }
+  }
   let text = ''
   if (reg) {
-    const r = await reg.fetch('/jobsearch/posting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: row.url }), signal: AbortSignal.timeout(75000) }).catch(() => null)
+    const r = await reg.fetch('/jobsearch/posting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: row.url, profile }), signal: AbortSignal.timeout(110000) }).catch(() => null)
     if (r?.ok) text = String((await r.json<{ description?: string }>().catch(() => null))?.description ?? '')
   }
   // LinkedIn's own page is a sign-in wall to a plain request: only the companion reads it (its public posting address)
-  if (!posting(text) && !linkedin) text = await extractPosting(row.url).catch(() => '')
+  if (!posting(text) && !board) text = await extractPosting(row.url).catch(() => '')
   if (!posting(text)) return json({ detail: linkedin ? (reg ? 'LinkedIn did not give the posting. If the companion was started before this evening, restart it and try again.' : 'A LinkedIn posting is read by the companion. Start it on the PC and try again.')
-    : /seek\.com/i.test(row.url) ? 'SEEK does not let the posting be read again from here (it blocks automatic readers). The description kept from the scan is unchanged; the title opens the posting.' : reg ? 'The posting could not be read: the page gave no description (it may be closed, or ask for a sign-in). If the companion was started before today, restart it.' : 'The posting could not be read from here. Start the companion on the PC and try again: it opens the page in a browser.' }, 422)
+    : board ? (!reg ? 'A job board posting is read in Chrome on the PC. Start the companion there and try again.'
+      : !profile ? 'A job board posting is read in the signed-in Chrome on the PC. Choose a Chrome profile in Job Search first, then try again.'
+      : 'Chrome on the PC did not give the posting. Check that the companion was restarted this evening, that the MidSentence Jobs extension is loaded in the chosen Chrome profile and that the profile is signed in to the job board. The description is unchanged.') : reg ? 'The posting could not be read: the page gave no description (it may be closed, or ask for a sign-in). If the companion was started before today, restart it.' : 'The posting could not be read from here. Start the companion on the PC and try again: it opens the page in a browser.' }, 422)
   await env.DB.prepare('UPDATE midsentence_jobs SET description = ? WHERE id = ? AND user_id = ?').bind(text.slice(0, 200000), input.id, who.userId).run()
   return json({ job: await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first() })
 }
