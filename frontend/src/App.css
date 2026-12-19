@@ -4404,11 +4404,37 @@ a.employer-link:hover { text-decoration:underline }
 .job-fit-part.gap h4 {color:var(--warn)}
 .job-fit-part p {margin:0; font-size:var(--fs-sm); line-height:1.5}
 .match-description {min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem}
+/* Matches as three panels (user, 2026-12-19): the list, the role (score, buttons, why it matches, gap, notes), the PDF */
+.jobs-pdf {min-width:0}
+.jobs-split.three .job-head {grid-template-columns:minmax(0,1fr) auto; gap:var(--space-2); align-items:start}
+.jobs-split.three .job-head .job-mono {display:none}
+.jobs-split.three .job-head > div:first-of-type {grid-column:1}
+.jobs-split.three .job-head .job-ring {grid-column:2; grid-row:1; align-self:start}
+.jobs-split.three .job-actions {flex-wrap:wrap; align-self:stretch}
+.jobs-split.three .job-actions button {display:inline-flex; align-items:center; gap:.4rem; width:auto; height:auto; padding:.4rem .6rem; font-size:var(--fs-sm)}
+.jobs-split.three .job-actions button span {display:inline}
+.jobs-split.three .job-actions svg {display:none}
+.job-notes textarea {width:100%; min-height:6rem; resize:vertical}
+@media (max-width:900px) {
+  .jobs-split[data-open='0'] .jobs-pdf {display:none}
+}
 @media (min-width:901px) {
-  /* the PDF takes the room the panel has left, so the panel itself does not scroll */
-  .jobs-detail.panel {display:flex; flex-direction:column}
-  .jobs-detail .match-description {flex:1 1 auto; min-height:22rem; display:flex; flex-direction:column}
-  .jobs-detail .match-description iframe {flex:1 1 auto; height:auto; min-height:18rem}
+  /* between a phone and a wide screen: the list down the left, the role over its PDF */
+  .jobs-split.three > .jobs-listcol {grid-row:1 / span 2}
+  .jobs-split.three > .jobs-detail {position:static; max-height:none; overflow:visible}
+  .jobs-split.three > .jobs-pdf {grid-column:2; height:max(26rem,75dvh); max-height:none}
+  .jobs-pdf.panel {display:flex; flex-direction:column; overflow:hidden}
+  .jobs-pdf .match-description {flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
+  .jobs-pdf .match-description iframe {flex:1 1 auto; height:auto; min-height:24rem}
+}
+@media (min-width:1300px) {
+  .jobs-split.three {grid-template-columns:minmax(18rem,23rem) minmax(20rem,27rem) minmax(0,1fr)}
+  .jobs-split.three > .jobs-listcol {grid-row:auto}
+  .jobs-split.three .job-fit-parts {grid-template-columns:minmax(0,1fr)}
+  .jobs-split.three > .jobs-detail {overflow-y:auto}
+  .jobs-split.three > .jobs-pdf {grid-column:auto}
+  .jobs-split.three > .panel {height:max(24rem,calc(100dvh - 22rem)); max-height:none}
+  .jobs-pdf .match-description iframe {min-height:0}
 }
 .match-description .controls {display:flex; flex-wrap:wrap; align-items:center; gap:.7rem}
 .match-description .controls strong {margin-right:auto}

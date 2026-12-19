@@ -114,7 +114,7 @@ export function MatchDescription({text,title,company,url}:{text:string;title:str
     let active=true, object=''
     jobDescriptionPdf(text,title,company,url).then(blob=>{
       if(active)setMade(object=URL.createObjectURL(blob))
-    }).catch(()=>{if(active)setError('The PDF could not be made. The description is below as text.')})
+    }).catch(()=>{if(active)setError('The PDF could not be made. Reload the page to try again.')})
     return ()=>{active=false; if(object)URL.revokeObjectURL(object)}
   },[text,title,company,url])
   const name=['Job description',company,title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,' ').slice(0,160)+'.pdf'
@@ -123,7 +123,6 @@ export function MatchDescription({text,title,company,url}:{text:string;title:str
       {made && <a className="button" href={made} download={name}>Download PDF</a>}
     </div>
     {made ? <iframe title="Job description PDF" src={made+'#view=FitH&navpanes=0'}/> : <p role={error?'alert':'status'}>{error||'Preparing PDF...'}</p>}
-    <details open={!!error}><summary>As text</summary><p className="job-desc">{text}</p></details>
   </section>
 }
 

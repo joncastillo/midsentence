@@ -565,7 +565,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
   const ageText = (n: number) => (n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30)} months ago`)
   const MODE: Record<string, string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
   return (
-    <div className="jobs-split" data-open={sel ? '1' : '0'}>
+    <div className="jobs-split three" data-open={sel ? '1' : '0'}>
       <div className="jobs-listcol panel">
         <div className="jobs-tools">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search roles or companies" aria-label="Search matches" />
@@ -650,22 +650,22 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                   <span className="muted">via {sel.source}</span>
                 </div>
               </div>
-              <div className="job-actions">
-                <button title="Add to shortlist" aria-label="Add to shortlist" className="primary" disabled={saving} onClick={() => void shortlistJob(sel)}>
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z M9 9h6 M12 6v6" /></svg>
-                  <span>Add to shortlist</span>
-                </button>
-                {sel.status === 'new' && <button title="Interested" aria-label="Interested" onClick={() => void change(sel, { status: 'interested' })}>
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z" /></svg>
-                  <span>Interested</span>
-                </button>}
-                {sel.status !== 'not_interested' && sel.status !== 'applied' && <button title="Not interested" aria-label="Not interested" onClick={() => void change(sel, { status: 'not_interested' })}>
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></svg>
-                  <span>Not interested</span>
-                </button>}
-              </div>
               <FitRing job={sel} />
             </header>
+            <div className="job-actions">
+              <button title="Add to shortlist" aria-label="Add to shortlist" className="primary" disabled={saving} onClick={() => void shortlistJob(sel)}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z M9 9h6 M12 6v6" /></svg>
+                <span>Add to shortlist</span>
+              </button>
+              {sel.status === 'new' && <button title="Interested" aria-label="Interested" onClick={() => void change(sel, { status: 'interested' })}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z" /></svg>
+                <span>Interested</span>
+              </button>}
+              {sel.status !== 'not_interested' && sel.status !== 'applied' && <button title="Not interested" aria-label="Not interested" onClick={() => void change(sel, { status: 'not_interested' })}>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></svg>
+                <span>Not interested</span>
+              </button>}
+            </div>
             {sel.fit_reason && (({ match, gap }) => <div className="job-fit-parts">
               {match && <section className="job-fit-part match"><h4>Why it matches</h4><p>{match}</p></section>}
               {gap && <section className="job-fit-part gap"><h4>Gap</h4><p>{gap.replace(/^The main gaps? (?:is|are) that /i, '').replace(/^./, c => c.toUpperCase())}</p></section>}
@@ -680,12 +680,14 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                 } catch (e) { onError((e as Error).message) }
                 finally { setSaving(false) }
               }}>Delete</button>}
-            {sel.description && <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />}
-            <details><summary>Notes</summary>
-            <label className="jobs-field"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={3} onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
-            </details>
+            <label className="jobs-field job-notes"><span>Notes</span><textarea key={sel.id} defaultValue={sel.notes} rows={4} placeholder="Anything to remember about this role" onBlur={(e) => e.target.value !== sel.notes && void change(sel, { notes: e.target.value })} /></label>
           </>
         )}
+      </section>
+      {/* The posting itself, as a page, in a panel of its own (user, 2026-12-19: list, details, PDF side by side) */}
+      <section className="jobs-pdf panel" aria-label="Job description">
+        {!sel ? null : sel.description ? <MatchDescription key={sel.id} text={sel.description} title={sel.title} company={sel.company} url={sel.url} />
+          : <p className="empty muted">This listing came without a description.{sel.url ? ' Its title opens the posting.' : ''}</p>}
       </section>
     </div>
   )
