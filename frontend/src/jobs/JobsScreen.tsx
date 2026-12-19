@@ -153,8 +153,16 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, settings,
   const left = useRef(Infinity)
   const setContinuous = (on: boolean) => {
     continuous.current = on; setNonstop(on)
-    if (on) localStorage.setItem('ms.scan.continuous', '1')
+    if (on) { localStorage.setItem('ms.scan.continuous', '1'); localStorage.removeItem('ms.scan.tally') }
     else { localStorage.removeItem('ms.scan.continuous'); left.current = Infinity }
+  }
+  // What the batches of one continuous run kept, so its last message can say (user, 2026-12-19: the closing message
+  // replaced each batch's count and read as if nothing was found)
+  const tally = (add?: number) => {
+    let t = { batches: 0, kept: 0 }
+    try { t = { ...t, ...JSON.parse(localStorage.getItem('ms.scan.tally') ?? '{}') } } catch { /* start again */ }
+    if (add != null) localStorage.setItem('ms.scan.tally', JSON.stringify(t = { batches: t.batches + 1, kept: t.kept + add }))
+    return `${t.batches} ${t.batches === 1 ? 'batch' : 'batches'}, ${t.kept} new ${t.kept === 1 ? 'match' : 'matches'} kept`
   }
   const { info, off, problem, retry } = connection
   const ready = !!info && !off
@@ -202,7 +210,8 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, settings,
     const skipped = st.log.filter(l => /skipped|could not score|scan failed|blocked|access check|rate limit/i.test(l))
     if (skipped.length) setWhy(skipped.slice(-4).join(' '))
     const paused = pr?.remaining ? ' Check the Scan queue for the next batch.' : ''
-    onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
+    if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length)} so far. Sort Matches by Newest found to see them.`)
+    else onDone(`Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${lately}${paused}`)
   }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
@@ -233,7 +242,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, settings,
       const next = scanQueue(fresh.companies, settings, Math.max(lastBoard, Date.parse(prog.read.boards) || 0), prog.read, Date.now())
       if (!next.pending.length && !next.boardPending) {
         setBusy(false); setContinuous(false)
-        if (again) onDone('Continuous scanning finished: the scan queue is done.')
+        if (again) onDone(`Continuous scanning finished, the scan queue is done: ${tally()}. Sort Matches by Newest found to see them.`)
         else setWhy('No pending searches. Check the Scan queue for the next due time.')
         return
       }
@@ -538,6 +547,7 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                     {j.employment_type === 'contract' && <span className="job-tag warn">Contract</span>}
                     {MODE[j.work_mode] && <span className="job-tag" title="How the listing says the role is worked">{MODE[j.work_mode]}</span>}
                     {j.salary && <span className="job-tag" title="As the listing states it">{j.salary}</span>}
+                    {j.found === new Date().toISOString().slice(0, 10) && <span className="job-tag" title="Kept by a scan today">Found today</span>}
                     {j.status === 'interested' && <span className="job-tag">Interested</span>}
                     {j.status === 'applied' && <span className="job-tag">Applied</span>}
                     {ageDays(j.posted) >= 21 ? <span className="job-tag warn" title="Still on the employer's list, but posted a while ago">Posted {ageText(ageDays(j.posted))}</span> : <span className="muted">{j.posted ? fmt(j.posted) : 'date unknown'}</span>}
