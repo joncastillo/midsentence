@@ -4,7 +4,7 @@ import { ApplicationChat } from './ApplicationChat'
 import { DescriptionCard, MatchDescription } from './DocumentPreview'
 import { defaultLimits } from './letterLimits'
 import { ApplicationFill } from './ApplicationFill'
-import { needsLookup, scanQueue } from './queue'
+import { flagged, needsLookup, scanQueue } from './queue'
 import { ScanQueue } from './ScanQueue'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { modelOf, useWriters } from '../writers'
@@ -1148,7 +1148,9 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
   const letter = (c: Company) => c.name.trim().charAt(0).toUpperCase().match(/[A-Z]/)?.[0] ?? '#'
   const [suppliersOnly, setSuppliersOnly] = useState(false)
   const supplier = (c: Company) => /^(AusTender|Buy NSW)/.test(c.notes)
-  const matches = companies.filter(c => (!suppliersOnly || supplier(c)) && c.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const [flaggedOnly, setFlaggedOnly] = useState(false)
+  const flaggedN = companies.filter(c => flagged(c)).length
+  const matches = companies.filter(c => (!suppliersOnly || supplier(c)) && (!flaggedOnly || flagged(c)) && c.name.toLowerCase().includes(q.trim().toLowerCase()))
   const initials = new Set(matches.map(letter))
   const shown = initial ? matches.filter(c => letter(c) === initial) : matches
   shown.sort((a, b) => open(b) - open(a) || a.name.localeCompare(b.name))
@@ -1191,6 +1193,7 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
       )}
       {found && <p className="notice" role="status">{found}</p>}
       <label><input type="checkbox" checked={suppliersOnly} onChange={e => { setSuppliersOnly(e.target.checked); setInitial('') }} /> Government suppliers only ({companies.filter(supplier).length})</label>
+      <label title="Scanned for 8 weeks, at least 4 times, without listing one role that passed the title and place rules. Such a company is read every 90 days. Removing one takes it off this list only: what the project's files know about it stays."><input type="checkbox" checked={flaggedOnly} onChange={e => { setFlaggedOnly(e.target.checked); setInitial('') }} /> No fitting roles in 8 weeks, for possible removal ({flaggedN})</label>
       <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setInitial('') }} placeholder="Search your companies" aria-label="Search your companies" />
       {!companies.length && <p className="empty muted">No companies yet. Add the employers you want watched; job boards are scanned either way.</p>}
       <nav className="company-index" aria-label="Companies by first letter">
@@ -1206,6 +1209,8 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
             </details>}
             {c.notes.startsWith('Found in a scan') && <span className="job-tag" title={c.notes}>Found by a scan</span>}
             {open(c) > 0 && <span className="job-tag">{open(c)} open {open(c) === 1 ? 'role' : 'roles'}</span>}
+            {flagged(c) && <span className="job-tag warn" title={`Scanned ${c.scans} times since ${c.first_scanned} and it listed no role that fits the search${c.last_role ? ' since ' + c.last_role : ''}. It is now read every 90 days. Remove takes it off this list only.`}>No fitting roles in 8 weeks</span>}
+            {flagged(c) && <button onClick={() => void jobsApi.keepCompany(c.id).then(onChange, (e: Error) => onError(e.message))} title="Clears the flag and counts another 8 weeks">Keep watching</button>}
             <span className="muted">{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : 'no careers page yet'}</span>
             <span className="muted">{c.last_checked || c.site_checked ? `checked ${fmt(c.last_checked > c.site_checked ? c.last_checked : c.site_checked)}` : 'not checked yet'}</span>
             {c.careers_url && <a href={c.careers_url} target="_blank" rel="noopener noreferrer">Careers</a>}

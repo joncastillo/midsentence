@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS midsentence_companies (
     careers_url TEXT NOT NULL DEFAULT '', ats TEXT NOT NULL DEFAULT '', ats_slug TEXT NOT NULL DEFAULT '',
     site_how TEXT NOT NULL DEFAULT '', -- how to list the jobs on its careers site (a recipe the scanner reuses)
     last_checked TEXT NOT NULL DEFAULT '', site_checked TEXT NOT NULL DEFAULT '', added_on TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+    -- for "No fitting roles in 8 weeks": the day scans of it began, how many, the last day it listed a fitting role
+    first_scanned TEXT NOT NULL DEFAULT '', scans INTEGER NOT NULL DEFAULT 0, last_role TEXT NOT NULL DEFAULT '',
     UNIQUE (user_id, slug)
 );
 CREATE TABLE IF NOT EXISTS midsentence_jobs (

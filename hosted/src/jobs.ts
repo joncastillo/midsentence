@@ -80,7 +80,7 @@ export function isStale(job: { posted: string; found: string }, today: string, d
 
 export type CompanyIn = {
   slug: string; name: string; sector: string; size: string; sydney: number; remote: number; careers_url: string; ats: string
-  ats_slug: string; site_how: string; last_checked: string; site_checked: string; added_on: string; notes: string
+  ats_slug: string; site_how: string; last_checked: string; site_checked: string; added_on: string; notes: string; last_role: string
 }
 
 /** A company as sent, checked and trimmed; null without a name. Accepts the Job Hunt page's field names too (atsSlug...). */
@@ -96,7 +96,7 @@ export function cleanCompany(raw: unknown, today: string): CompanyIn | null {
     ats: ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workable', 'workday'].includes(ats) ? ats : '',
     ats_slug: str(r.ats_slug ?? r.atsSlug, 200), site_how: str(r.site_how ?? r.siteHow, 1000),
     last_checked: scanStamp(r.last_checked ?? r.lastChecked), site_checked: day(r.site_checked ?? r.siteChecked),
-    added_on: day(r.added_on ?? r.addedOn) || today, notes: str(r.notes, 1000),
+    added_on: day(r.added_on ?? r.addedOn) || today, notes: str(r.notes, 1000), last_role: day(r.last_role),
   }
 }
 
@@ -222,7 +222,14 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       const b = await body(request)
       const text = JSON.stringify(b?.settings ?? null)
       if (!b?.settings || typeof b.settings !== 'object' || text.length > 20000) return json({ detail: 'Send {settings: {...}} (at most 20 KB).' }, 422)
+      // A changed search (keywords, places, title words) is a new question: what employers never listed for the old one says
+      // nothing about it, so every employer's eight weeks start again.
+      const was = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(key).first<{ value: string }>()
+      const asked = (v: unknown) => JSON.stringify(['keywords', 'places', 'country', 'remote_ok', 'include', 'exclude'].map(k => (v as Record<string, unknown> | null)?.[k] ?? null))
+      let old: unknown = null
+      try { old = was ? JSON.parse(was.value) : null } catch { /* unreadable: treated as new */ }
       await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(key, text).run()
+      if (was && asked(old) !== asked(b.settings)) await env.DB.prepare("UPDATE midsentence_companies SET first_scanned = '', scans = 0 WHERE user_id = ?").bind(userId).run()
       return json({ settings: b.settings })
     }
   }
@@ -306,6 +313,9 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       fresh.push(j)
     }
     if (fresh.length) {
+      // a kept match is a fitting role from that employer (for "No fitting roles in 8 weeks")
+      const slugs = [...new Set(fresh.map(j => j.company_slug).filter(Boolean))].slice(0, 90)
+      if (slugs.length) await env.DB.prepare(`UPDATE midsentence_companies SET last_role = ? WHERE user_id = ? AND slug IN (${slugs.map(() => '?').join(',')})`).bind(today, userId, ...slugs).run()
       const foundAt = new Date().toISOString()   // kept on the first save only: a later scan that sees the role again leaves it
       await env.DB.batch(fresh.map((j) => env.DB.prepare(
         'INSERT INTO midsentence_jobs (user_id, key, company, company_slug, title, location, work_mode, employment_type, salary, url, source, posted, direct, found, pre_score, fit, fit_reason, description, scored_by, found_at) ' +
@@ -401,8 +411,12 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     }
     if (cs.length) {
       await env.DB.batch(cs.map((c) => env.DB.prepare(
-        'INSERT INTO midsentence_companies (user_id, slug, name, sector, size, sydney, remote, careers_url, ats, ats_slug, site_how, last_checked, site_checked, added_on, notes) ' +
-        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, ' +
+        'INSERT INTO midsentence_companies (user_id, slug, name, sector, size, sydney, remote, careers_url, ats, ats_slug, site_how, last_checked, site_checked, added_on, notes, last_role, first_scanned, scans) ' +
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, ' +
+        // a later last_checked is one more scan of it; the first one starts the eight weeks (every value here is the row's old one)
+        'scans = midsentence_companies.scans + (excluded.last_checked > midsentence_companies.last_checked), ' +
+        "first_scanned = CASE WHEN midsentence_companies.first_scanned = '' AND excluded.last_checked > midsentence_companies.last_checked THEN excluded.first_scanned ELSE midsentence_companies.first_scanned END, " +
+        'last_role = MAX(midsentence_companies.last_role, excluded.last_role), ' +
         "sector = CASE WHEN excluded.sector != '' THEN excluded.sector ELSE midsentence_companies.sector END, " +
         "size = CASE WHEN excluded.size != '' THEN excluded.size ELSE midsentence_companies.size END, sydney = excluded.sydney, remote = excluded.remote, " +
         "careers_url = CASE WHEN excluded.careers_url != '' THEN excluded.careers_url ELSE midsentence_companies.careers_url END, " +
@@ -410,9 +424,15 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
         "site_how = CASE WHEN excluded.site_how != '' THEN excluded.site_how ELSE midsentence_companies.site_how END, " +
         'last_checked = MAX(midsentence_companies.last_checked, excluded.last_checked), site_checked = MAX(midsentence_companies.site_checked, excluded.site_checked), ' +
         "notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE midsentence_companies.notes END",
-      ).bind(userId, c.slug, c.name, c.sector, c.size, c.sydney, c.remote, c.careers_url, c.ats, c.ats_slug, c.site_how, c.last_checked, c.site_checked, c.added_on, c.notes)))
+      ).bind(userId, c.slug, c.name, c.sector, c.size, c.sydney, c.remote, c.careers_url, c.ats, c.ats_slug, c.site_how, c.last_checked, c.site_checked, c.added_on, c.notes, c.last_role, c.last_checked ? today : '', c.last_checked ? 1 : 0)))
     }
     return json({ saved: cs.length, skipped: list.length - cs.length })
+  }
+  // "Keep watching" on a flagged employer: its eight weeks start again
+  const keep = /^\/companies\/(\d+)\/keep$/.exec(sub)?.[1]
+  if (keep && m === 'POST') {
+    await env.DB.prepare('UPDATE midsentence_companies SET first_scanned = ?, scans = 0 WHERE id = ? AND user_id = ?').bind(todayOf(), Number(keep), userId).run()
+    return json({ ok: true })
   }
   const cid = /^\/companies\/(\d+)$/.exec(sub)?.[1]
   if (cid && m === 'DELETE') {

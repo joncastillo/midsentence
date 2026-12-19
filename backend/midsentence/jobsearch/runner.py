@@ -420,6 +420,11 @@ def _run(payload, ask, progress, log, session):
         known_co = ckey.get(rules.company_key(str(r.get("company") or "")))
         if known_co and known_co.get("slug") and not r.get("company_slug"):
             r["company_slug"] = known_co["slug"]
+    # An employer that listed a role past the title and place rules today, new or already known: it offers roles for this
+    # search (user, 2026-12-19: one that never does in eight weeks is flagged for removal; last_role in the site's list)
+    for slug in {str(r.get("company_slug") or "") for r in found if r.get("title")}:
+        if slug in updates:   # only employers this scan read: one merely seen on a job board is left as it is
+            updates[slug]["last_role"] = today.isoformat()
     for r in found:
         if not r.get("title") or not r.get("company") or not rules.employer_ok(r["company"], s) or not rules.fresh(r.get("posted") or "", today, feed_days if r.get("direct") else s.days):
             continue

@@ -21,6 +21,7 @@ function fakeD1() {
   db.exec(readFileSync(new URL('../migrations/return_to_search.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_scored_by_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_found_at_2026-12-19.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/company_watch_2026-12-19.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/job_context_2026-12-15.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/tailored_2026-12-16.sql', import.meta.url), 'utf8'))
   db.exec(`CREATE TABLE midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -89,6 +90,29 @@ test('a batch adds roles once, keeps the member status on refresh, and drops sta
   ;({ jobs } = await call(jobsRoute, '', req('GET'), e, 1))
   assert.equal(jobs[0].status, 'interested'); assert.equal(jobs[0].notes, 'ask Sam'); assert.equal(jobs[0].fit, 85)
   assert.equal(jobs[0].posted, daysAgo(1), 'an undated refresh keeps the known posting date')
+})
+
+test('an employer keeps when its scans began, how many there were and when it last listed a fitting role', async () => {
+  const e = env()
+  const co = async () => (await call(jobsRoute, '/companies', req('GET'), e, 1)).companies[0]
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Acme', slug: 'acme' }] }), e, 1)
+  assert.deepEqual([(await co()).scans, (await co()).first_scanned, (await co()).last_role], [0, '', ''])
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Acme', slug: 'acme', last_checked: '2026-12-01T01:00:00.000Z' }] }), e, 1)
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Acme', slug: 'acme', last_checked: '2026-12-01T01:00:00.000Z' }] }), e, 1)
+  await call(jobsRoute, '/companies/batch', req('POST', { companies: [{ name: 'Acme', slug: 'acme', last_checked: '2026-12-05T01:00:00.000Z', last_role: '2026-12-05' }] }), e, 1)
+  let c = await co()
+  assert.equal(c.scans, 2, 'the same scan sent twice counts once'); assert.ok(c.first_scanned); assert.equal(c.last_role, '2026-12-05')
+  await call(jobsRoute, '/batch', req('POST', { jobs: [{ company: 'Acme', company_slug: 'acme', title: 'Engineer', url: 'https://acme.com/j/9' }] }), e, 1)
+  assert.equal((await co()).last_role, new Date().toISOString().slice(0, 10), 'a kept match is a fitting role')
+  // a changed search starts every employer's eight weeks again; other settings do not
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keywords: ['java'], places: ['sydney'] } }), e, 1)
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keywords: ['java'], places: ['sydney'], min_fit: 70 } }), e, 1)
+  assert.equal((await co()).scans, 2)
+  await call(jobsRoute, '/settings', req('PUT', { settings: { keywords: ['c++'], places: ['sydney'] } }), e, 1)
+  c = await co()
+  assert.deepEqual([c.scans, c.first_scanned], [0, ''])
+  await call(jobsRoute, `/companies/${c.id}/keep`, req('POST', {}), e, 1)
+  assert.ok((await co()).first_scanned)
 })
 
 test('no member sees or changes another member\'s roles, companies or applications', async () => {

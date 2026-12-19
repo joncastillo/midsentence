@@ -6,7 +6,7 @@ export type Job = {
   pre_score: number | null; fit: number | null; fit_reason: string; description: string; scored_by?: string
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
 }
-export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string }
+export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string; first_scanned?: string; scans?: number; last_role?: string }
 type Report = { id: string; status: string; result?: { text: string; by: string }; error?: string }
 /** A cover letter or custom resume being written on the site, or finished within the hour (hosted/src/writing.ts). */
 export type WritingRun = { kind: 'letter' | 'resume'; id: number; at: string; status: 'running' | 'done' | 'failed'; step: string; ended: string; error: string; note: string }
@@ -122,6 +122,7 @@ export const jobsApi = {
   companies: () => call<{ companies: Company[] }>('/api/jobs/companies'),
   discovery: (change?: { weekly?: boolean; last?: number }) => call<{ weekly: boolean; last: number }>('/api/jobs/discovery', change ? 'PUT' : 'GET', change),
   saveCompanies: (companies: Record<string, unknown>[], discovery = false) => call<{ saved: number }>('/api/jobs/companies/batch', 'POST', { companies, discovery }),
+  keepCompany: (id: number) => call<{ ok: boolean }>(`/api/jobs/companies/${id}/keep`, 'POST', {}),
   removeCompany: (id: number) => call<{ ok: boolean }>(`/api/jobs/companies/${id}`, 'DELETE'),
   saveLetterLimits: (limits: import('./letterLimits').LetterLimits) => call<import('./letterLimits').LetterLimits>('/api/jobs/letter-limits','PUT',limits),
   settings: () => call<{ limits?: import('./letterLimits').LetterLimits; settings: Partial<Settings> | null; lastBoardScan: number }>('/api/jobs/settings'),
