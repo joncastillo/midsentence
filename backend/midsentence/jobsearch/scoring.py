@@ -6,11 +6,12 @@ import re
 from typing import Callable
 
 INSTRUCTIONS = """You screen job listings for one candidate. For each numbered role, score the fit 0-100 against the resume
-(languages and domains, seniority, location and work rights) and give one or two plain sentences: why it fits and the main gap.
+(languages and domains, seniority, location and work rights) and give two short plain texts, kept apart: "match", one sentence on why it fits, and "gap", one sentence on the main gap
+(what the role asks for that the resume does not show; "" when there is none).
 Address the reader directly as "you" and "your". Never infer gender or use gendered third-person pronouns.
 Describe missing evidence as a gap in what the resume shows, not a claim that the person lacks experience.
 Australian English, no em dashes or en dashes. Answer with one JSON object and nothing else:
-{"results": [{"n": 1, "fit": 0, "reason": "..."}]}"""
+{"results": [{"n": 1, "fit": 0, "match": "...", "gap": "..."}]}"""
 
 
 def fit_reason(raw: str) -> str:
@@ -35,7 +36,10 @@ def parse(reply: str) -> dict[int, tuple[int, str]]:
     out: dict[int, tuple[int, str]] = {}
     for r in data.get("results", []) if isinstance(data, dict) else []:
         try:
-            out[int(r["n"])] = (max(0, min(100, int(round(float(r["fit"]))))), fit_reason(str(r.get("reason", "")).replace("—", ",").replace("–", "-")))
+            tidy = lambda k: fit_reason(" ".join(str(r.get(k) or "").replace("—", ",").replace("–", "-").split()))  # noqa: E731
+            # kept as one text, the gap after a line "Gap: " (the page shows the two apart); "reason" is the older single text
+            why, gap = tidy("match") or tidy("reason"), tidy("gap")
+            out[int(r["n"])] = (max(0, min(100, int(round(float(r["fit"]))))), (why + ("\nGap: " + gap if gap else ""))[:1000])
         except (KeyError, TypeError, ValueError):
             continue
     return out

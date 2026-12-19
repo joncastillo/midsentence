@@ -180,5 +180,15 @@ export function salaryCeiling(text: string): number {
   return top
 }
 
+/** A role's fit note as its two halves (user, 2026-12-19): why it matches, and the gap. Scans since then keep the gap
+ *  after a line "Gap: "; an older note is one text, cut at its first sentence about a gap. */
+export function fitParts(text: string): { match: string; gap: string } {
+  const at = text.indexOf('\nGap: ')
+  if (at >= 0) return { match: text.slice(0, at).trim(), gap: text.slice(at + 6).trim() }
+  const sentences = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text]
+  const i = sentences.findIndex((s, n) => n > 0 && /\bgaps?\b|does not show|shows no|not shown|would be stronger|no description|limited evidence/i.test(s))
+  return i < 0 ? { match: text.trim(), gap: '' } : { match: sentences.slice(0, i).join('').trim(), gap: sentences.slice(i).join('').trim() }
+}
+
 export type MatchFilters = { mode: string; minFit: number; salary: boolean; minSalary: number; type: string; direct: boolean; days: number }
 export const NO_FILTERS: MatchFilters = { mode: '', minFit: 0, salary: false, minSalary: 0, type: '', direct: false, days: 0 }
