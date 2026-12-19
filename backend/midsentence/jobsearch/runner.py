@@ -50,6 +50,11 @@ def scored_by(model: object) -> str:
 SITE_READS = 10   # postings opened and read on one careers site in a scan
 
 
+def count(n: int, thing: str) -> str:
+    """"1 role", "3 roles": a number with its word, for the lines a person reads."""
+    return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
 def judge(payload: dict) -> object:
     """The model that scores and learns recipes in this scan: Search settings' open model when one is chosen, else the writer."""
     return "ollama:" + str(payload["open_model"]) if payload.get("open_model") else payload.get("model")
@@ -104,9 +109,11 @@ def _run(payload, ask, progress, log, session):
             c.update(fields)
             update(c, **fields)
         if to_list or to_file:
-            log(f"Careers-site recipes aligned: {len(to_list)} taken from the repository, {to_file} written to it")
+            saved = [f"used saved instructions for {count(len(to_list), 'careers site')}" if to_list else "",
+                     f"saved the instructions for {count(to_file, 'careers site')} to the project files" if to_file else ""]
+            log("Before starting: " + " and ".join(x for x in saved if x) + ". These instructions say where each employer lists its open jobs, so nothing has to be worked out twice.")
     except Exception as e:  # noqa: BLE001 - the scan goes on with what the list has
-        log(f"Careers-site recipes could not be aligned ({type(e).__name__})")
+        log(f"The saved careers-site instructions could not be checked ({type(e).__name__}). The scan carries on without them.")
 
     # Individual companies: at most companies_per_scan a scan (feeds and careers pages together), those not looked at for longest
     # first, so pressing Scan again carries on with the next ones and every company gets its turn.
@@ -146,7 +153,9 @@ def _run(payload, ask, progress, log, session):
                 when = datetime.fromtimestamp((finished - len(status) + i) / 1000, timezone.utc)
                 update(c, last_checked=when.isoformat(timespec="milliseconds"))
         stats["feeds"] = {"companies": len(status), "answered": len(ok), "roles": len(roles)}
-        log(f"Job feeds: {len(ok)} of {len(status)} companies answered, {len(roles)} roles passed the rules")
+        quiet = len(status) - len(ok)
+        log(f"Employers with a public job list: read {len(ok)} of {len(status)}" + (f" ({quiet} did not answer)" if quiet else "")
+            + f". {count(len(roles), 'role')} fit the search words, places and dates.")
 
     area = str(payload.get("area") or "").strip()
     seek_area = ("" if area.lower().startswith("all ") else "All ") + area.replace(",", " ") if area else str(payload.get("seek_where") or "All Sydney NSW")
@@ -154,7 +163,7 @@ def _run(payload, ask, progress, log, session):
 
     writer = scored_by(judge(payload)) if payload.get("open_model") else "Codex" if str(payload.get("model")).split(":")[0] == "codex" else "Claude Code"
     source = "the selected Chrome profile" if session else "MidSentence Chrome"
-    log(f"Reading job boards in {source}." + (f" Scoring with {writer}." if ask else ""))
+    log(f"Now reading job boards and careers sites in {source}." + (f" {writer} will score how well each role fits the resume." if ask else " No AI model is connected, so roles are not scored."))
     # The work is cut into units (a search on a board, a government listing, a careers site) so a scan can pause after a
     # few and the next click carries on with the rest (user, 2026-12-16): pause_items units or pause_minutes, whichever comes first.
     cmap = {c["slug"]: c for c in companies if c.get("slug")}
@@ -181,7 +190,7 @@ def _run(payload, ask, progress, log, session):
 
     lately = [u for u in units if read_lately(u)]
     if lately:
-        log(f"Left {len(lately)} of {len(units)} searches alone: still within the waiting period.")
+        log(f"Skipped {len(lately)} of {len(units)} searches for now: they were read recently and are still within the waiting period from Search settings.")
         units = [u for u in units if not read_lately(u)]
     done_before = set() if pending is not None else {d for d in payload.get("done") or [] if isinstance(d, str)}
     todo, done_before = next_units(units, done_before, int(payload.get("pause_items") or 0))
@@ -204,7 +213,7 @@ def _run(payload, ask, progress, log, session):
             try:
                 rows = session.search(kind, keyword, seek_area, linkedin_area, s.days, keep)
                 found.extend(rows)
-                log(f"{kind}: {len(rows)} matching listings")
+                log(f"{kind}: {count(len(rows), 'listing')} fit the search")
                 ran.append(unit_key(unit))
             except boards.BoardUnavailable as exc:
                 log(f"{kind} skipped: {exc}")
@@ -226,7 +235,7 @@ def _run(payload, ask, progress, log, session):
         name = str(payload.get("profile") or "Default")
         browser.create(name)
         if not browser.lock(name).acquire(timeout=5):
-            log(f"The Chrome profile {name} is in use (a sign-in window or another scan): boards and careers sites were skipped.")
+            log(f"The Chrome profile {name} is already open (a sign-in window or another scan), so job boards and careers sites were skipped this time.")
         else:
             b = browser.Browser(name, headless=bool(payload.get("my_chrome")) or bool(payload.get("headless", True)))
             visited = feeds_found = learned = 0
@@ -234,7 +243,7 @@ def _run(payload, ask, progress, log, session):
                 page = b.page()
                 for n_done, (kind, arg) in enumerate(todo):
                     if out_of_time():
-                        log(f"Paused after {int(budget // 60)} minutes: the rest carries on at the next scan.")
+                        log(f"Paused after {int(budget // 60)} minutes, the limit in Search settings. The next scan carries on with the rest.")
                         break
                     if kind in unavailable:
                         skipped.add(unit_key((kind, arg)))
@@ -305,7 +314,8 @@ def _run(payload, ask, progress, log, session):
                     ran.append(unit_key((kind, arg)))
                 if visited:
                     stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}
-                    log(f"Careers sites: {visited} visited, {feeds_found} job feeds found, {learned} recipes learned")
+                    log(f"Careers sites: opened {visited}." + (f" {count(feeds_found, 'employer')} turned out to have a public job list, which is quicker to read from now on." if feeds_found else "")
+                        + (f" Worked out where the open jobs are on {count(learned, 'site')}." if learned else ""))
             finally:
                 b.close()
                 browser.lock(name).release()
@@ -368,7 +378,7 @@ def _run(payload, ask, progress, log, session):
                     role["salary"] = role.get("salary") or rules.salary_in_text(role["description"])
                     role["work_mode"] = role.get("work_mode") or rules.work_mode_of(role["location"], role["description"])
                 except boards.BoardUnavailable:
-                    log("Full description unavailable. Using the listing summary.")
+                    log("One job's full description could not be opened, so its short summary is used.")
                 except RuntimeError as exc:
                     log(f"Stopped reading job details: {exc}")
                     break
@@ -388,7 +398,13 @@ def _run(payload, ask, progress, log, session):
         if any(w in str(r.get("commitment") or "").lower() for w in ("contract", "temporary", "fixed")):
             r["employment_type"] = "contract"
     stats.update(found=len(found), new=len(unique), shortlisted=len(short), model_calls=calls, kept=len(keep_roles))
-    log(f"{len(unique)} new roles passed the rules; {len(short)} shortlisted by the pre-score; {calls} model calls; {len(keep_roles)} kept")
+    if not unique:
+        log("Result: no new roles this time. Everything found was already on the list, or did not fit the search words and places.")
+    elif calls:
+        log(f"Result: {count(len(unique), 'new role')} fit the search. The {len(short)} closest to the resume went to the AI model ({count(calls, 'request')}), "
+            f"and {len(keep_roles)} scored {min_fit} or more and {'was' if len(keep_roles) == 1 else 'were'} kept as {'a match' if len(keep_roles) == 1 else 'matches'}.")
+    else:
+        log(f"Result: {count(len(unique), 'new role')} fit the search. {len(keep_roles)} looked close enough to the resume and {'was' if len(keep_roles) == 1 else 'were'} kept, not scored by an AI model.")
     # Move past blocked boards in this round, without stamping them as read for the next round.
     done_all = done_before | set(ran) | skipped
     left = [u for u in units if unit_key(u) not in done_all]

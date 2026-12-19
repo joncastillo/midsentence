@@ -344,7 +344,7 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
         if got and got.get("recipe"):
             recipe, roles, failed, how = got["recipe"], got["roles"], "", " (list found by code)"
             recipes.remember(company, recipe)
-            log(f"{company.get('name')}: found its job list by code")
+            log(f"{company.get('name')}: found the page that lists its open jobs")
     if recipe is None and ask is not None:
         try:
             seen.clear()
@@ -365,7 +365,7 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
                         if more:
                             recipe, roles = again, more
                 recipes.remember(company, recipe)
-                log(f"{company.get('name')}: learned how to list its jobs")
+                log(f"{company.get('name')}: the AI model worked out where its open jobs are listed")
         except Exception as e:  # noqa: BLE001 - a failed lesson leaves the site for the next scan
             if type(e).__name__ == "Stopped":
                 raise
@@ -391,7 +391,7 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
                 if again:
                     recipe, roles, failed = {**fresh, "relearned": today.isoformat()}, again, ""
                     recipes.remember(company, fresh)
-                    log(f"{company.get('name')}: its site changed, learned again how to list its jobs")
+                    log(f"{company.get('name')}: its careers site changed, so the AI model found its open jobs again")
         except Exception as e:  # noqa: BLE001 - the old recipe stays; tried again after RELEARN_DAYS
             if type(e).__name__ == "Stopped":
                 raise

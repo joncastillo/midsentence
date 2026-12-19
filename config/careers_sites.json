@@ -1,4 +1,12 @@
 {
+ "ac3": {
+  "name": "AC3",
+  "careers_url": "https://www.ac3.com.au/careers",
+  "jobs_url": "https://www.ac3.com.au/about-us/work-with-us",
+  "link_selector": "a[href*=\"/careers/\"], a[href*=\"/job/\"], a[href*=\"/jobs/\"]",
+  "note": "The /careers page has no job listings itself. The 'Join the team' link (/about-us/work-with-us) is the likely jobs entry point, but its job-link pattern is unknown from these links. The selector is a ",
+  "learned": "2026-12-19"
+ },
  "adecco-australia-pty-ltd": {
   "name": "Adecco Australia Pty Ltd",
   "careers_url": "https://www.adecco.com/en-au/join-our-team",
@@ -19,9 +27,9 @@
   "name": "Aiven",
   "careers_url": "https://aiven.io/careers",
   "jobs_url": "https://aiven.io/careers/job",
-  "link_selector": "a[href*=\"/careers/job/\"]",
-  "note": "The \"See our open positions\" link points to /careers/job. The selector assumes individual job pages sit under that path; I only had the careers page links, so this is unverified.",
-  "learned": ""
+  "link_selector": "a[href*=\"/openings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "alex-bank": {
   "name": "Alex Bank",
@@ -66,10 +74,10 @@
  "amazon-web-services-aws": {
   "name": "Amazon Web Services (AWS)",
   "careers_url": "https://aws.amazon.com/careers/",
-  "jobs_url": "https://www.amazon.jobs/en/business_categories/amazon-web-services",
-  "link_selector": "a[href*=\"/en/jobs/\"]",
-  "note": "The careers page's \"Search. Apply. Find your future\" link leads to the AWS listing on amazon.jobs. I didn't open that page, so the selector is based on the usual amazon.jobs job address format (/en/jo",
-  "learned": ""
+  "jobs_url": "https://atoz.amazon/en-us/jobs/teams/amazon-web-services?adobe_mc=MCMID%3D30732862473445724028475737259521955974%7CMCORGID%3DCCBC879D5572070E7F000101%2540AdobeOrg%7CTS%3D1797663560#origurl=https%3A%2F%2Fwww.amazon.jobs%2Fcontent%2Fen%2Fteams%2Famazon-web-services%2F",
+  "link_selector": "a[href*=\"/en-us/jobs/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "amber-electric": {
   "name": "Amber Electric",
@@ -327,6 +335,86 @@
   "note": "Jobs are hosted on Workday (cba.wd3.myworkdayjobs.com/Bankwest_Careers), linked from the 'Find your role' button. The job-link selector is inferred from Workday's standard /job/ URL pattern and has no",
   "learned": ""
  },
+ "banxa": {
+  "name": "Banxa",
+  "careers_url": "https://apply.workable.com/banxa",
+  "jobs_url": "https://apply.workable.com/banxa/",
+  "link_selector": "a[href*=\"apply.workable.com/banxa/j/\"]",
+  "note": "Banxa uses Workable; the 'here' link points to the Workable job list at apply.workable.com/banxa/. Individual job links are assumed to follow Workable's /banxa/j/ path pattern, which is not visible in",
+  "learned": ""
+ },
+ "barry-nilsson": {
+  "name": "Barry Nilsson",
+  "careers_url": "https://www.bnlaw.com.au/careers",
+  "jobs_url": "https://bnlaw.csod.com/ux/ats/careersite/5/home?c=bnlaw",
+  "link_selector": "a[href*=\"/requisition/\"]",
+  "note": "Open roles are on the Cornerstone (csod) careers site linked as 'View Current Opportunities'. The selector assumes individual postings use a /requisition/ path, which is typical for Cornerstone but wa",
+  "learned": ""
+ },
+ "basiq": {
+  "name": "Basiq",
+  "careers_url": "https://www.cuscal.com/about-us/careers",
+  "jobs_url": "https://www.cuscal.com/about-us/job-opportunities/",
+  "link_selector": "a[href*=\"/about-us/job-opportunities/\"]",
+  "note": "Careers page links to 'Job Opportunities' and 'current job opportunities', both pointing to /about-us/job-opportunities/, which is the list page. Individual job URLs were not in the provided links, so",
+  "learned": ""
+ },
+ "bazel-buildbuddy": {
+  "name": "Bazel BuildBuddy",
+  "careers_url": "https://buildbuddy.io/careers",
+  "jobs_url": "https://www.buildbuddy.io/careers/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page lists five open roles, each linking to a /jobs/ detail page (software-engineer, senior-software-engineer, senior-site-reliability-engineer, solutions-engineer, account-executive). No ",
+  "learned": ""
+ },
+ "beforepay": {
+  "name": "Beforepay",
+  "careers_url": "https://www.beforepaygroup.com/careers",
+  "jobs_url": "https://www.beforepaygroup.com/careers",
+  "link_selector": "a[href*=\"/careers/\"], a[href*=\"indeed.com/job/\"]",
+  "note": "Job listings are in a tabbed section on the careers page (All Roles, Beforepay, Carrington Labs), so the careers page itself is the list. The individual job links visible here point to an Indeed posti",
+  "learned": ""
+ },
+ "bendigo-and-adelaide-bank": {
+  "name": "Bendigo and Adelaide Bank",
+  "careers_url": "https://careers.bendigobank.com.au/",
+  "jobs_url": "https://career10.successfactors.com/portalcareer?company=bendigoand",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers site's 'Search Jobs' link (/viewalljobs/) leads to the SuccessFactors Applicant Portal, which hosts the open roles, so I used the portal as the list page. The selector assumes SuccessFacto",
+  "learned": ""
+ },
+ "betashares": {
+  "name": "Betashares",
+  "careers_url": "https://www.betashares.com.au/careers/",
+  "jobs_url": "https://www.betashares.com.au/careers/",
+  "link_selector": "a[href*=\"jobs.employmenthero.com/jobs/\"]",
+  "note": "The careers page lists roles inline, each linking to an individual Employment Hero posting at jobs.employmenthero.com/jobs/<id>. The selector matches those posting links. Each role appears in the list",
+  "learned": ""
+ },
+ "big-ant-studios": {
+  "name": "Big Ant Studios",
+  "careers_url": "https://www.bigant.com/careers",
+  "jobs_url": "https://bigant.com/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page lists openings inline, and individual job links use the /job/ path. Only one listing is visible; more load via the 'Load more listings' button, which may need JavaScript or a click to",
+  "learned": ""
+ },
+ "biotronik": {
+  "name": "Biotronik",
+  "careers_url": "https://www.biotronik.com/en-int/careers",
+  "jobs_url": "https://careerswithimpact.jobs.hr.cloud.sap/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Biotronik's 'Career Opportunities' and 'FIND YOUR JOB' links point to an external SAP SuccessFactors-style career site (careerswithimpact.jobs.hr.cloud.sap). The job-link selector is a guess based on ",
+  "learned": ""
+ },
+ "black-sky-aerospace": {
+  "name": "Black Sky Aerospace",
+  "careers_url": "https://www.blackskyindustries.com.au/careers",
+  "jobs_url": "https://www.blackskyindustries.com.au/careers",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page lists open roles inline. Individual job links use the /jobs/<slug> path; the filter tag links (/jobs?tag=...) are excluded by the selector. Job-title link text matches the listing, bu",
+  "learned": ""
+ },
  "blackbaud": {
   "name": "Blackbaud",
   "careers_url": "https://www.blackbaud.com/careers",
@@ -335,12 +423,84 @@
   "note": "Phenom career site; the SEARCH JOBS link goes to the search-results list, where individual jobs use /us/en/job/<id>/<title> links. Applications are handled by Workday (blackbaud.wd1.myworkdayjobs.com/",
   "learned": ""
  },
+ "blackrock-australia": {
+  "name": "BlackRock Australia",
+  "careers_url": "https://careers.blackrock.com/location/australia-jobs/45831/2077456/2",
+  "jobs_url": "https://careers.blackrock.com/location/australia-jobs/45831/2077456/2",
+  "link_selector": "a[href*=\"/job/sydney/\"]",
+  "note": "The given page is a location listing for Australia jobs, and it lists individual job links under /job/<city>/<slug>/45831/<id>. The selector targets Sydney job links; for all Australian locations, use",
+  "learned": ""
+ },
+ "blender-studio": {
+  "name": "Blender Studio",
+  "careers_url": "https://www.blender.org/jobs/",
+  "jobs_url": "https://www.blender.org/jobs/",
+  "link_selector": "main a[href*=\"/jobs/\"]:not([href=\"https://www.blender.org/jobs/\"])",
+  "note": "The provided links include only site navigation and no individual job postings, so the selector is an unverified guess based on the /jobs/ path. It excludes the top-level jobs link and is scoped to ma",
+  "learned": ""
+ },
+ "blizzard": {
+  "name": "Blizzard",
+  "careers_url": "https://careers.blizzard.com/global/en",
+  "jobs_url": "https://careers.blizzard.com/global/en/search-results",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The home page only links to category and location pages, not individual jobs. The search-results page is the list of open roles. The job-link pattern is inferred from the Phenom careers site structure",
+  "learned": ""
+ },
+ "block-earner": {
+  "name": "Block Earner",
+  "careers_url": "https://blockearner.com.au/careers/",
+  "jobs_url": "https://blockearner.com.au/careers/",
+  "link_selector": "a[href*=\"/careers/\"]:not([href$=\"/careers/\"]):not([href*=\"#\"])",
+  "note": "The careers page lists open roles directly (Legal & Compliance Officer, Senior Backend Engineer, Software Developer, Marketing Automation Intern). Individual job links sit under /careers/<id>/ or /car",
+  "learned": ""
+ },
  "bloomberg": {
   "name": "Bloomberg",
   "careers_url": "https://www.bloomberg.com/company/careers/",
   "jobs_url": "https://bloomberg.avature.net/careers/SearchJobs",
   "link_selector": "a[href*=\"/careers/JobDetail/\"]",
   "note": "The supplied links contain no job links and look like a bot-check/block page rather than the real careers page. The URL and selector come from prior knowledge that Bloomberg uses the Avature job syste",
+  "learned": ""
+ },
+ "boq-group": {
+  "name": "BOQ Group",
+  "careers_url": "https://www.boq.com.au/careers",
+  "jobs_url": "https://boq.wd3.myworkdayjobs.com/en-GB/Careers-at-BOQGroup",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page links to a Workday job board (\"Find career opportunities\"), so the list page is the Workday board. The selector is based on Workday's usual /job/ path and was not checked against the ",
+  "learned": ""
+ },
+ "broadridge": {
+  "name": "Broadridge",
+  "careers_url": "https://www.broadridge.com/careers",
+  "jobs_url": "https://broadridge.wd5.myworkdayjobs.com/Careers",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Broadridge uses Workday (myworkdayjobs.com). The given Careers page is the job list page. Individual job links on Workday typically contain '/job/' in their address. No links were provided, so the sel",
+  "learned": ""
+ },
+ "budget-direct": {
+  "name": "Budget Direct",
+  "careers_url": "https://www.budgetdirect.com.au/about-us/careers.html",
+  "jobs_url": "https://www.autogeneral.com.au/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "Open roles are linked from the 'Current Vacancies' link on the Budget Direct careers page, which points to autogeneral.com.au/careers. The selector is a guess based on the URL pattern; I have not seen",
+  "learned": ""
+ },
+ "buildbuddy": {
+  "name": "BuildBuddy",
+  "careers_url": "https://buildbuddy.io/careers",
+  "jobs_url": "https://www.buildbuddy.io/careers/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page lists the open roles inline (Software Engineer, Senior Software Engineer, Senior Site Reliability Engineer, Solutions Engineer, Account Executive), each linking to /jobs/<slug>. The s",
+  "learned": ""
+ },
+ "bupa": {
+  "name": "Bupa",
+  "careers_url": "https://careers.bupa.com.au/",
+  "jobs_url": "https://careers.bupa.com.au/search-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The page links to a 'Search Jobs' page (/search-jobs) that lists open positions. Individual job links follow the pattern /job/{location}/{slug}/{id}/{id}, so a[href*=\"/job/\"] matches them. The list pa",
   "learned": ""
  },
  "bureau-of-meteorology": {
@@ -357,6 +517,14 @@
   "jobs_url": "https://www.ycombinator.com/companies/care-gp/jobs",
   "link_selector": "a[href*=\"/companies/care-gp/jobs/\"]",
   "note": "YC company page; the Jobs tab lists Care GP's open roles, with individual postings under /companies/care-gp/jobs/<id>.",
+  "learned": ""
+ },
+ "catholic-schools-broken-bay": {
+  "name": "Catholic Schools Broken Bay",
+  "careers_url": "https://csbb.catholic.edu.au/careers",
+  "jobs_url": "https://csbb.catholic.edu.au/careers/current-positions",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "Current Positions page is the listing page. Individual job links may not share a stable pattern; the selector is a best guess based on the careers path and should be verified against the rendered page",
   "learned": ""
  },
  "dbt-labs": {
