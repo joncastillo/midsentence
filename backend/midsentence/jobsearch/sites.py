@@ -10,6 +10,8 @@ from datetime import date
 from typing import Any, Callable
 from urllib.parse import urljoin
 
+from . import recipes
+
 PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("greenhouse", re.compile(r"(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/(?:embed/job_board\?for=)?([A-Za-z0-9_-]+)", re.I)),
     ("greenhouse", re.compile(r"boards-api\.greenhouse\.io/v1/boards/([A-Za-z0-9_-]+)", re.I)),
@@ -115,12 +117,14 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
     for ats, slug in detect(text):
         if verify(ats, slug) > 0:
             return dict(feed=(ats, slug), recipe=None, roles=[], note=f"job feed found: {ats} {slug.split('|')[-1]}")
-    recipe = recipe_of(company.get("site_how") or "")
+    # the member's own recipe, else the one the repository has for this employer (recipes.py)
+    recipe = recipe_of(company.get("site_how") or "") or recipes.known(company)
     kept = recipe is not None   # learned at an earlier scan, so it may have gone stale
     if recipe is None and ask is not None:
         try:
             recipe = _learn(page, company, ask)
             if recipe:
+                recipes.remember(company, recipe)
                 log(f"{company.get('name')}: learned how to list its jobs")
         except Exception as e:  # noqa: BLE001 - a failed lesson leaves the site for the next scan
             if type(e).__name__ == "Stopped":
@@ -152,6 +156,7 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
                     return dict(feed=feed, recipe=recipe, roles=[], note=f"job feed found: {feed[0]} {feed[1].split('|')[-1]}")
                 if again:
                     recipe, roles, failed = {**fresh, "relearned": today.isoformat()}, again, ""
+                    recipes.remember(company, fresh)
                     log(f"{company.get('name')}: its site changed, learned again how to list its jobs")
         except Exception as e:  # noqa: BLE001 - the old recipe stays; tried again after RELEARN_DAYS
             if type(e).__name__ == "Stopped":

@@ -484,3 +484,14 @@ def test_an_open_model_is_named_and_asked(monkeypatch):
     monkeypatch.setattr(openmodel.httpx, "post", lambda url, json, timeout: sent.append((url, json)) or Reply())
     assert openmodel.answer("qwen3:14b", "rules", "roles") == '{"results": []}'
     assert sent[0][0].endswith("/api/chat") and sent[0][1]["model"] == "qwen3:14b" and sent[0][1]["messages"][0]["content"] == "rules"
+
+
+def test_a_learned_recipe_is_kept_in_the_repository_file():
+    from midsentence.jobsearch import recipes
+    co = {"slug": "acme", "name": "Acme", "careers_url": "https://acme.test/careers"}
+    assert recipes.known(co) is None
+    recipes.remember(co, {"jobs_url": "https://acme.test/jobs", "link_selector": "a.job", "note": "n"})
+    recipes.remember({"slug": "", "name": "No slug"}, {"jobs_url": "x", "link_selector": "y"})
+    assert recipes.known(co) == {"jobs_url": "https://acme.test/jobs", "link_selector": "a.job", "note": "n"}
+    assert list(recipes.load()) == ["acme"] and recipes.load()["acme"]["careers_url"] == "https://acme.test/careers"
+    assert recipes.known({"slug": "other"}) is None
