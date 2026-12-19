@@ -46,7 +46,8 @@ export type ScanState = {
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch(path, method === 'GET' ? undefined : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'That did not work.')
+  // the status goes with the error: a scan the companion no longer knows (404, after a restart) is not a busy tunnel
+  if (!r.ok) throw Object.assign(new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'That did not work.'), { status: r.status })
   return r.json() as Promise<T>
 }
 

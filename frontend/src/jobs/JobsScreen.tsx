@@ -197,6 +197,11 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     if (!ready) return
     // The scan runs on the companion whether or not this page is open: pick it up again (or store what it found while away)
     jobsApi.latestScan().then(async ({ scan: st }) => {
+      // a careers page lookup still running is picked up too (it was only ever watched by the page that started it)
+      if (st?.status !== 'running') {
+        const look = (await jobsApi.latestFind().catch(() => ({ find: null }))).find
+        if (look?.status === 'running') { finding.current = true; setBusy(true); setScan(look); return pollFind(look.id) }
+      }
       if (!st) return
       if (st.status === 'running') {
         setBusy(true); setScan(st); poll(st.id)
@@ -234,6 +239,11 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     if (continuous.current) onDone(`Continuous scanning: ${tally(r.jobs.length, 0, st.usage)} so far. Sort Matches by Recently found to see them.`)
     else onDone(lastNote.current = `Scan finished in ${Math.round(st.seconds / 60)} min: ${r.jobs.length} new matches kept.${usageText(st.usage) ? ' Used ' + usageText(st.usage) + '.' : ''}${lately}${paused}`)
   }
+  const gone = () => {
+    finding.current = false; stage.current = null
+    setContinuous(false); setBusy(false); setScan(null)
+    setWhy('The companion was restarted while this was running, so it ended there and nothing from that run was kept. Start it again.')
+  }
   const poll = (id: string, misses = 0) => {
     timer.current = window.setTimeout(async () => {
       try {
@@ -251,6 +261,9 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         }
         setBusy(false)
       } catch (e) {
+        // The companion no longer knows this scan: it was restarted, and the scan died with it (user, 2026-12-19: a lookup
+        // stood on its first step for an hour)
+        if ((e as { status?: number }).status === 404) return gone()
         // One missed answer (a busy tunnel) does not end the watching: the scan goes on in the companion
         if (misses < 20) return poll(id, misses + 1)
         setContinuous(false)
@@ -300,6 +313,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
         setContinuous(false)
         setBusy(false)
       } catch (e) {
+        if ((e as { status?: number }).status === 404) return gone()
         if (misses < 20) return pollFind(id, misses + 1)
         finding.current = false
         setContinuous(false)
