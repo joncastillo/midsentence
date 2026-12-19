@@ -243,7 +243,7 @@ def _run(payload, ask, progress, log, session):
             log(f"The Chrome profile {name} is already open (a sign-in window or another scan), so job boards and careers sites were skipped this time.")
         else:
             b = browser.Browser(name, headless=bool(payload.get("my_chrome")) or bool(payload.get("headless", True)))
-            tally = {"visited": 0, "feeds": 0, "learned": 0, "taken": 0}
+            tally = {"visited": 0, "feeds": 0, "learned": 0, "knew": 0, "taken": 0}
             site_units = collections.deque(u for u in todo if u[0] == "site" and u[1] in cmap)
             boards_n = len(todo) - len(site_units)
             taking = threading.Lock()
@@ -264,6 +264,8 @@ def _run(payload, ask, progress, log, session):
                 if v["recipe"] and v["recipe"] != sites.recipe_of(c.get("site_how") or ""):
                     fields["site_how"] = json.dumps(v["recipe"])
                     tally["learned"] += 1
+                elif v["recipe"]:
+                    tally["knew"] += 1
                 # A list gives a title and little else (user, 2026-12-19: careers sites yielded no matches: with
                 # no description every role scored 30 on the pre-score, under the cut-off). Each role past the
                 # title rule is opened and read, a few a site; one whose page names another place is left out.
@@ -405,7 +407,8 @@ def _run(payload, ask, progress, log, session):
                 if visited:
                     stats["sites"] = {"visited": visited, "feeds_found": feeds_found, "learned": learned}
                     log(f"Careers sites: opened {visited}." + (f" {count(feeds_found, 'employer')} turned out to have a public job list, which is quicker to read from now on." if feeds_found else "")
-                        + (f" Worked out where the open jobs are on {count(learned, 'site')}." if learned else ""))
+                        + (f" Worked out where the open jobs are on {count(learned, 'site')}." if learned else "")
+                        + (f" Already knew where to look on {count(tally['knew'], 'site')}, so nothing had to be worked out there." if tally["knew"] else ""))
             finally:
                 b.close()
                 browser.lock(name).release()

@@ -432,6 +432,8 @@ def visit(page: Any, company: dict, verify: Callable[[str, str], int], ask: Call
             if recipe is None:
                 return dict(feed=None, recipe=None, roles=[], note=f"could not learn the site ({type(e).__name__})")
     if recipe is None:
+        # said, or a site that could not be worked out left no line at all (user, 2026-12-19: "i no longer see the logs")
+        log(f"{company.get('name')}: could not find where its open jobs are listed" + (", even with the AI model" if ask is not None else "") + ". A later scan tries again.")
         return dict(feed=None, recipe=None, roles=[], note="no job list found")
     # A kept recipe that lists nothing may be out of date (user, 2026-12-19): the site is learned again, at most every
     # RELEARN_DAYS, and the new recipe replaces the old one only when it lists roles.

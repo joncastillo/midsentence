@@ -4367,6 +4367,7 @@ a.employer-link:hover { text-decoration:underline }
 .jobs-listcol .match-status .chip {flex:1 1 0; min-width:0; display:inline-flex; align-items:center; justify-content:center; gap:.3rem; padding:.32rem .3rem; font-size:.78rem}
 .jobs-listcol .match-status .chip .icon {width:1rem; height:1rem; flex:none}
 .jobs-listcol .match-status .chip-n {margin-left:0}
+.scan-log > ul {max-height:16rem; overflow:auto}
 .jobs-listcol .match-status .chip {min-height:1.9rem}
 .jobs-listcol .match-status .chip[aria-pressed=true] {background:var(--brand-soft); color:var(--brand); border-color:var(--brand)}
 .jobs-detail .job-desc {max-width:none; max-height:none; overflow:visible; line-height:1.6}

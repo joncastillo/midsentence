@@ -450,6 +450,8 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
           <span className="muted">{Math.floor(scan.seconds / 60)}:{String(scan.seconds % 60).padStart(2, '0')}</span>
           {usageText(scan.usage) && <span className="job-tag" title={'What the model calls of this scan or lookup have used so far. The cost is Claude Code\'s own figure at API list prices: an estimate of what the same work costs on the API, not a charge on a subscription.' + (scan.usage?.estimated ? ' Some calls gave no figures, so their tokens are counted at about four characters each, with no cost.' : '')}>{usageText(scan.usage)}</span>}
           {scan.log.length > 0 && <ul>{scan.log.slice(-6).map((l, i) => <li key={i}>{l}</li>)}</ul>}
+          {/* the lines above are only the latest: with several sites read at once the earlier ones scroll away (user, 2026-12-19) */}
+          {scan.log.length > 6 && <details className="scan-log"><summary>Whole log ({scan.log.length} lines)</summary><ul>{scan.log.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
         </div>
       )}
       {open && (
