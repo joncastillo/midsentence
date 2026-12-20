@@ -11,7 +11,7 @@ export type Mode='live'|'turns'
 /** Turn by turn, what brings the interviewer's reply: a pause after speaking, or the Reply button. */
 export type Replies='pause'|'ask'
 const PAUSE_MS={live:1500,turns:4000}
-type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies}
+type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string}
 type Work={code:string;tests:string;notes:string;image:()=>string}
 type Patch=(state:State)=>void
 
@@ -91,7 +91,7 @@ export class RoundSession {
         }
       }
       this.live=mode==='live'
-        ?await openDuplex('You are a technical interviewer. Read only the exact words provided. The candidate may interrupt. Do not add commentary.',events,{listenOnly:true,signal:this.connection.signal})
+        ?await openDuplex('You are a technical interviewer. Read only the exact words provided. The candidate may interrupt. Do not add commentary.',events,{listenOnly:true,signal:this.connection.signal,url:this.options.liveUrl})
         :await openTurns(events,this.connection.signal)
       if(this.stopped){this.live.close();return}
       this.started=Date.now()

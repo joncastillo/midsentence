@@ -8,15 +8,16 @@ import { duplexText, useCompanion, type Link } from './interview/companion'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice, sayInBrowser } from './practice/kokoroVoice'
 import { companionSpeaks, sayOnCompanion } from './practice/companionVoice'
 import { canSpeak, chosenDeviceVoice, deviceVoices, sayOnDevice, setDeviceVoice, stopSpeaking, systemVoiceName } from './practice/speak'
+import { FISH_COST, FISH_LIVE, liveVia, saveFishKey, useFishKey } from './liveVoice'
 import { VOICE_BLURB, VOICE_LABEL, saveVoiceOrder, useVoiceOrder, voiceOn, type VoiceKind, type VoiceOrder } from './voices'
 
 const SAMPLE = 'Hello, and thanks for joining me today. Tell me a little about yourself.'
 
 /** Whether each voice could speak a line now, and what it is, in words. */
-function voiceState(k: VoiceKind, link: Link): { ready: boolean; what: string; why: string } {
+function voiceState(k: VoiceKind, link: Link, fish: boolean): { ready: boolean; what: string; why: string } {
   if (k === 'duplex') {
-    const running = !!link.duplex?.running
-    return { ready: running, what: running ? duplexText(link.duplex) : '', why: running ? '' : duplexText(link.duplex) || 'no companion runs a live voice model' }
+    const via = liveVia(link.duplex, fish)
+    return { ready: !!via, what: via?.name ?? '', why: via ? '' : `${duplexText(link.duplex) || 'no companion runs a live voice model'}; no Fish Audio key stored` }
   }
   if (k === 'companion') {
     if (link.face) return { ready: true, what: link.voice?.name ? `the face's voice: ${link.voice.name}` : "the face's voice", why: '' }
@@ -49,7 +50,8 @@ export function VoicesPanel() {
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  const states = Object.fromEntries(o.order.map((k) => [k, voiceState(k, link)])) as Record<VoiceKind, ReturnType<typeof voiceState>>
+  const fish = useFishKey()
+  const states = Object.fromEntries(o.order.map((k) => [k, voiceState(k, link, fish)])) as Record<VoiceKind, ReturnType<typeof voiceState>>
   const speaking = o.order.find((k) => voiceOn(k, o) && states[k].ready) ?? null
   const moved = (e: DragEndEvent) => {
     const from = o.order.indexOf(e.active.id as VoiceKind)
@@ -137,6 +139,7 @@ function VoiceRow({ o, k, rank, state, first, open, onOpen }: { o: VoiceOrder; k
               </select>
             </label>
           )}
+          {k === 'duplex' && <FishKey />}
           {k !== 'duplex' && (
             <span className="writer-key-buttons">
               <button type="button" disabled={hearing || (k === 'companion' && !companionSpeaks())} onClick={() => void hear()} title={k === 'companion' && !companionSpeaks() ? 'Only a companion without the face says a sample here' : undefined}>
@@ -156,5 +159,50 @@ function VoiceRow({ o, k, rank, state, first, open, onOpen }: { o: VoiceOrder; k
         </div>
       )}
     </li>
+  )
+}
+
+/**
+ * The live voice without a companion's duplex model (user, 2026-12-20): Fish Audio's Duplex service on the member's own
+ * key. The site checks the key with Fish, keeps it sealed and never shows it again; a companion's own model, when one is
+ * running, is still used first.
+ */
+function FishKey() {
+  const stored = useFishKey()
+  const [key, setKey] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const store = (value: string) => {
+    setBusy(true)
+    setNote(null)
+    void saveFishKey(value).then((err) => {
+      setBusy(false)
+      setNote(err ?? (value ? 'Saved and checked.' : 'Forgotten.'))
+      if (!err) setKey('')
+    })
+  }
+  return (
+    <div className="writer-field writer-key">
+      <span>
+        Fish Audio key{' '}
+        <InfoTip label="About the Fish Audio key" wide>
+          <p>With a key stored, the live voice also works with no companion running a duplex model: {FISH_LIVE} listens, takes turns and speaks.</p>
+          <p>{FISH_COST}. A new Fish Audio account may come with no credit: the live voice then refuses to start.</p>
+          <p>The key is kept sealed on the site, used only for this account's live conversations, and never shown again. The moving face does not lip-sync to this voice.</p>
+        </InfoTip>
+      </span>
+      <input type="password" autoComplete="off" spellCheck={false} placeholder={stored ? 'stored (type a new one to replace it)' : 'from fish.audio, API keys'} value={key} onChange={(e) => setKey(e.target.value)} />
+      <span className="writer-key-buttons">
+        <button type="button" disabled={busy || !key.trim()} onClick={() => store(key.trim())}>
+          {busy ? 'Checking...' : 'Save'}
+        </button>
+        {stored && (
+          <button type="button" className="link" disabled={busy} onClick={() => store('')}>
+            Forget
+          </button>
+        )}
+      </span>
+      {note && <span className="muted">{note}</span>}
+    </div>
   )
 }

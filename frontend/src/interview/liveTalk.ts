@@ -115,6 +115,8 @@ export async function startLive(ev: LiveEvents, via: { url: string; start: objec
       line = (line ?? '') + m.text
       if (line.trim()) ev.onCaption('interviewer', line.trimStart(), false, !fresh)
       else line = fresh ? null : line
+    } else if (m.type === 'caption' && m.role === 'candidate' && m.text) {
+      ev.onCaption('candidate', m.text, false) // what the service heard (Fish Audio reports it; the companion's model does not)
     } else if (m.type === 'interrupted') {
       hush()
       if (line) ev.onCaption('interviewer', line.trimStart(), true, true)

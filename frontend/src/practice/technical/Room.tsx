@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useCompanion,duplexText} from '../../interview/companion'
+import {liveVia,useFishKey} from '../../liveVoice'
 import {NeuralInterviewer} from '../../interview/NeuralInterviewer'
 import {TaskModel} from '../../jobs/JobModels'
 import {extra,exercise,phases,preferredLanguage,starters,type Challenge,type TechnicalJob,type Offer,type Language,type Review,type Turn} from './exercises'
@@ -51,7 +52,7 @@ function Report({review:r,history,task}:{review:Review;history:Turn[];task:strin
 
 const MODE='ms.technical.mode'
 const modes:{id:Mode;name:string;what:string}[]=[
-  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. Needs a companion running Live voice, usually a rented GPU.'},
+  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. Needs a companion running Live voice, usually a rented GPU, or a Fish Audio key stored in Companion settings.'},
   {id:'turns',name:'Turn by turn, with coaching',what:'The interviewer replies after each answer, with a short written coaching note. Runs on the normal companion.'},
 ]
 
@@ -69,7 +70,8 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   const [pane,setPane]=useState<'work'|'talk'>('work')
   const [notes,setNotes]=useState('')
   const [started,setStarted]=useState(false)
-  const ready=!!link.duplex?.running
+  const liveWay=liveVia(link.duplex,useFishKey())
+  const ready=!!liveWay
   const [chosen,setChosen]=useState(()=>localStorage.getItem(MODE) as Mode|null)
   const mode:Mode=chosen??(ready?'live':'turns')
   const turns=mode==='turns'
@@ -97,7 +99,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   async function start(){
     room.current?.dispose()
     if(!started)work.current.code=starters[language]
-    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies},work.current,set)
+    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies,liveUrl:liveWay?.url},work.current,set)
     room.current=session
     await session.start()
   }
@@ -131,7 +133,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
       </div>
       <p>{turns?'The microphone stays open except while the interviewer speaks, so thinking aloud is heard. The clock stops while a reply is prepared.':'Use headphones. The microphone stays live and interrupting works.'} Speech is transcribed and the writer receives the conversation, job requirements and current work. {design?'Sharing or finishing sends the board to a vision writer. Use Claude Code or a compatible API model.':'Python and JavaScript run local examples. Other languages receive a code review.'}</p>
       <p className="tech-connection">{turns?(link.found?'Companion connected'+(link.face?', face ready':link.hasFace?', the face loads at the start':''):'No companion connected: this device speaks, and the next available writer replies'):
-        ready?'Live voice ready':duplexText(link.duplex)+'. Connect a companion running Live voice, or choose Turn by turn.'}</p>
+        liveWay?'Live voice ready: '+liveWay.name:duplexText(link.duplex)+'. Connect a companion running Live voice, store a Fish Audio key in Companion settings, or choose Turn by turn.'}</p>
       {state.error && <p role="alert">{state.error}</p>}
       <button className="primary" disabled={(!turns&&!ready)||state.busy} onClick={()=>void start()}>{state.busy?state.status:'Start interview'}</button>
     </section>:<>

@@ -459,7 +459,7 @@ in everything a person sees (user, same day); code, package and folder names sta
     model reads "Claude Sonnet (Claude Code on your PC)". Rented machines use tunnels of their own, so registering is never refused. `--no-tunnel` keeps it local. Checked through the live site with the operator
     key: health, a reply in 1.5 s, the face socket opens, no key -> 401/403. **Her face frames through the tunnel were not run**
     (the user's own companion held the face worker at the time: a second companion's worker crashes, exit 3221225477), nor a
-    real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11; removed 2026-12-13, the user did not want it; off until a key is stored; never run against Fish).**
+    real phone. Closing the window instead of Ctrl+C can leave cloudflared running: the next start stops it by the pid file.- **Live mode through Fish Audio's Duplex API (built 2026-12-11; removed 2026-12-13, the user did not want it; back 2026-12-20 on each member's own key, see CLAUDE.md "Live voice on a Fish Audio key": `/ws/live/fish`, the page's duplex protocol, no site key and no daily ceiling; what follows describes the first version; never run against Fish).**
   The Duplex API has **no language model**: it listens, decides turns and speaks; her words come from `talk.ts`. `hosted/src/fish.ts`
   (`/ws/live`, members only) holds the protocol notes: MessagePack frames to `wss://api.fish.audio/v1/duplex/converse`, bearer key
   on the upgrade, `session.start` -> `session.started` (billing starts: $1.00 per session hour, 30 min a session), mic

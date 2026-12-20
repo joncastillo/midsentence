@@ -43,7 +43,7 @@ export type DuplexSession = {
 }
 
 /** Opens the conversation; rejects when the microphone is blocked or the model is not there. Call from a tap. */
-export async function openDuplex(instructions: string, ev: DuplexEvents, opts: { listenOnly?: boolean; signal?:AbortSignal } = {}): Promise<DuplexSession> {
+export async function openDuplex(instructions: string, ev: DuplexEvents, opts: { listenOnly?: boolean; signal?:AbortSignal; url?: string } = {}): Promise<DuplexSession> {
   recording()
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
   if(opts.signal?.aborted){stream.getTracks().forEach(t=>t.stop());playback();throw new Error('Cancelled')}
@@ -61,7 +61,7 @@ export async function openDuplex(instructions: string, ev: DuplexEvents, opts: {
   }finally{URL.revokeObjectURL(url)}
   const node = new AudioWorkletNode(mic, 'duplex-mic')
   mic.createMediaStreamSource(stream).connect(node)
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/companion/duplex`)
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${opts.url ?? '/ws/companion/duplex'}`)
   ws.binaryType = 'arraybuffer'
 
   let over = false

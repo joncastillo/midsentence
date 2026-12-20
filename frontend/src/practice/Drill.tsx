@@ -25,6 +25,7 @@ import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard, withLiveFillers
 import { WriterPill } from '../WriterPill'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
+import { liveVia, useFishKey } from '../liveVoice'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, NO_SMILE_WINDOWS, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
@@ -459,7 +460,9 @@ export function Drill({
   movingNow.current = moving
   // Live voice (user, 2026-12-12): the full-duplex model on the companion, offered only where the card holds it beside her
   // face (a rented 32 GB card or larger). The microphone then stays open and she hears you while she talks.
-  const duplexReady = !!link.duplex?.running
+  // Since 2026-12-20 also Fish Audio's live voice on the member's own key, when no companion runs a duplex model.
+  const liveWay = liveVia(link.duplex, useFishKey())
+  const duplexReady = !!liveWay
   // On, and no voice ranked above it in Companion settings able to speak (voices.ts; user, 2026-12-13).
   const voices = useVoiceOrder()
   const liveVoice = duplexFirst({ duplex: true, companion: !!link.face || companionSpeaks(), browser: browserVoiceReady(), system: canSpeak() }, voices)
@@ -481,7 +484,7 @@ export function Drill({
           duplex.current = null
           if (problem) setError(`${problem} The usual voice speaks until the next question, which opens the live voice again.`)
         },
-      }, { listenOnly: true }) // she says only what this page sends; your silence ends the answer
+      }, { listenOnly: true, url: liveWay?.url }) // she says only what this page sends; your silence ends the answer
     } catch (e) {
       duplex.current = null
       setError(`${(e as Error).message} The usual voice takes over.`)
@@ -1341,7 +1344,7 @@ export function Drill({
               <input type="checkbox" checked={coaching} disabled={writing} onChange={(e) => toggleCoaching(e.target.checked)} />
               <span>Live coach{duplexReady && liveVoice ? ': stops me mid-answer' : ': notes when my turn ends'}</span>
             </label>
-            <label className={`handsfree ${writing || !duplexReady ? 'is-off' : ''}`} title={`${duplexText(link.duplex)}. The interviewer hears you while talking, so you can cut in.`}>
+            <label className={`handsfree ${writing || !duplexReady ? 'is-off' : ''}`} title={`${liveWay?.name ?? duplexText(link.duplex)}. The interviewer hears you while talking, so you can cut in.`}>
               <input
                 type="checkbox"
                 checked={duplexReady && liveVoice}
@@ -1349,7 +1352,7 @@ export function Drill({
                 onChange={(e) => setLiveVoice(e.target.checked)}
               />
               {/* While a rented machine's duplex model is still loading, say so (user, 2026-12-12: it read "needs a rented GPU"). */}
-              <span>Live voice{duplexReady || (link.duplex?.chosen && link.duplex.chosen !== 'none') ? `: ${duplexText(link.duplex)}` : ': off (needs a rented GPU)'}</span>
+              <span>Live voice{duplexReady || (link.duplex?.chosen && link.duplex.chosen !== 'none') ? `: ${liveWay?.name ?? duplexText(link.duplex)}` : ': off (needs a rented GPU or a Fish Audio key)'}</span>
             </label>
             <label className={`handsfree ${writing ? 'is-off' : ''}`} title={writing ? 'Not used while you write your answer' : 'Watches your eye contact, posture and hands. The video stays on this device.'}>
               <input type="checkbox" checked={face.status === 'on' || face.status === 'starting'} disabled={writing} onChange={(e) => (e.target.checked ? void face.enable() : face.disable())} />

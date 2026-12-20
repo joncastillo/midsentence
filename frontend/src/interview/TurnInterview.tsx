@@ -6,6 +6,7 @@ import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
 import { AWAY, bridge, companionLink, duplexText, findCompanion, readyForInterview, useCompanion, wakeFace } from './companion'
 import { startLive } from './liveTalk'
+import { liveVia, useFishKey } from '../liveVoice'
 import { NeuralInterviewer } from './NeuralInterviewer'
 
 // The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
@@ -120,7 +121,9 @@ export function TurnInterview() {
   const [mode, setMode] = useState<'turns' | 'live'>(() => (localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'turns'))
   const endLive = useRef<(() => void) | null>(null)
   // Live: the full-duplex model on the companion (a rented machine with a large enough card).
-  const duplexReady = !!link.duplex?.running
+  // ...or Fish Audio's live voice on the member's own key (user, 2026-12-20), its lines written by the chosen model on the site.
+  const liveWay = liveVia(link.duplex, useFishKey())
+  const duplexReady = !!liveWay
   const isLive = mode === 'live' && duplexReady
 
   useEffect(() => {
@@ -333,7 +336,9 @@ export function TurnInterview() {
     setTurns([])
     const said: Turn[] = []
     try {
-      const via = { url: '/ws/companion/duplex', start: { type: 'start', begin: true, instructions: (await call<{ instructions: string }>('/api/interview/duplex-prompt')).instructions } }
+      const via = liveWay?.fish
+        ? { url: liveWay.url, start: { type: 'start', begin: true, model } } // the site writes the lines from its own instructions
+        : { url: '/ws/companion/duplex', start: { type: 'start', begin: true, instructions: (await call<{ instructions: string }>('/api/interview/duplex-prompt')).instructions } }
       endLive.current = await startLive({
         onState: setPhase,
         onLevel: setLevel,
@@ -552,7 +557,7 @@ export function TurnInterview() {
               >
                 <option value="turns">Turn by turn (the interviewer waits for your pause)</option>
                 <option value="live" disabled={!duplexReady}>
-                  Live, talk over each other: {duplexReady ? duplexText(link.duplex) : `not available (${duplexText(link.duplex)})`}
+                  Live, talk over each other: {liveWay ? liveWay.name : `not available (${duplexText(link.duplex)}; or store a Fish Audio key in Companion settings, under Voices)`}
                 </option>
               </select>
             </label>

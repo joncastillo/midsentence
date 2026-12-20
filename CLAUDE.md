@@ -93,6 +93,20 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   voice's note, Hear it (a sample), Use this voice and, for the device, its voice list (the old Kokoro checkbox and device
   voice list are gone; `ms.livevoice` and the Kokoro switch are kept in step). With the face connected the face still
   speaks in its own voice. Seen in iPhone-size WebKit with no voice available; never heard.
+- **Live voice on a Fish Audio key** (user, 2026-12-20: "allow inputting a fish audio key for duplex"; `hosted/src/fish.ts`,
+  `frontend/src/liveVoice.ts`, `FishKey` in `VoicesPanel.tsx`, `GET /api/livevoice`, `POST /api/livevoice/key`, `/ws/live/fish`):
+  Companion settings, Voices, the Live voice row has a Fish Audio key box. The key is checked with Fish (`GET /apikey/self`,
+  free), sealed as `apikey:fish:<user id>`, never returned. With one stored the live voice works with no companion running a
+  duplex model: Fish's Duplex service (`live-3`; it listens, takes turns and speaks, and has no language model) through the
+  Worker, which speaks the page's own duplex protocol (`duplex_live.py`), so Practice, the Live interview and the coding
+  rounds use it unchanged (`liveVia`: a companion's running model first, else Fish). Set lines are sent as they are; in the
+  Live interview the lines are written on the site by the chosen model (the free Llama for a `code:` or `local:` choice) from
+  the site's own instructions. Fish bills the member's key $1.00 a session hour, 30 minutes a session at most: this is the
+  one paid Fish use, and only on a key a member typed in; the site has no Fish key of its own. The voice is the owner's
+  chosen Fish voice (`voice_sample`'s id) when Fish accepts it, else Fish's default (a refused start is tried once more
+  without it). The face does not move to this voice. This is the live mode removed on 2026-12-13, back on members' keys.
+  Rehearsed on a local copy against a stand-in for Fish (key saved and forgotten, set lines, a cut-in, cancel, a replaced
+  line, two written replies, the voice fallback); never run against Fish, never seen or heard in a page.
 - (i) popups (`InfoTip.tsx`, a portal so a scrolling panel does not cut it): the companion address (with Default), lip sync,
   "Use Kokoro as fallback", the Writers, "Keep the GPU on", and the illustrated guide beside "Companions / model servers"
   (`CompanionGuide.tsx`; the start-up instructions moved there from Companion settings). Pill details are a card: kind badge,

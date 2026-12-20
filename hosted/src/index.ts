@@ -31,6 +31,7 @@ import { finishRoute, finishTrainings, pcXfer, sweepTransfers, transferRoute } f
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
+import { checkFishKey, fishKey, fishLive, storeFishKey } from './fish'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
@@ -70,6 +71,7 @@ export interface Env {
   RENT_CODE?: string // secret; the access code that lets a member rent with the site's Vast key
   TUNNEL_TOKEN?: string // secret; given to a machine this site rents so it can join the private tunnel
   LOCAL_DEV?: string // set only in .dev.vars: wrangler dev serves plain http under the production host name
+  FISH_URL?: string // set only in .dev.vars, to rehearse the Fish Audio live voice against a stand-in (fish.ts)
 }
 
 const COOKIE = 'midsentence_session'
@@ -1774,6 +1776,18 @@ export default {
       if (!member) return fail(401, 'Sign in first')
       return companionDuplex(request, env, asking(member))
     }
+    // The live voice through Fish Audio on the member's own key (fish.ts): the same conversation as a companion's duplex model.
+    if (path === '/ws/live/fish') {
+      const member = await sessionUser(request, env)
+      if (!member) return fail(401, 'Sign in first')
+      const voice = await env.DB.prepare("SELECT json_extract(value, '$.id') AS id FROM midsentence_settings WHERE key = 'voice_sample'").first<{ id: string | null }>()
+      return fishLive(request, env, member.id, voice?.id ?? null, async (model, turns) => {
+        const r = await answer(env, model, await interviewerPrompt(env, member.id), turns)
+        const d = (await r.json()) as { reply?: string; detail?: string }
+        if (!r.ok || !d.reply) throw new Error(d.detail ?? 'The next line could not be written.')
+        return d.reply
+      })
+    }
     if (path === '/ws/companion/face') {
       // Which companion, if any, this device may use is decided in companion.ts (pairing codes, pair.ts).
       const member = isOperator(request, env) ? null : await sessionUser(request, env)
@@ -1957,6 +1971,18 @@ export default {
       }
       if (path === '/api/pair' || path.startsWith('/api/pair/')) return await pairRoute(path.slice(9), request, env, user)
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
+      // The live voice on the member's own Fish Audio key (user, 2026-12-20; fish.ts): whether one is stored, and storing
+      // or forgetting it. Checked with Fish first; kept sealed; never sent back.
+      if (path === '/api/livevoice' && request.method === 'GET') return json({ fish: !!(await fishKey(env, user.id)) })
+      if (path === '/api/livevoice/key' && request.method === 'POST') {
+        const b = (await request.json().catch(() => null)) as { key?: unknown } | null
+        const key = typeof b?.key === 'string' ? b.key.trim() : ''
+        if (key && !/^[\w-]{16,300}$/.test(key)) return fail(422, 'That does not look like a Fish Audio key.')
+        const why = key && !(env.LOCAL_DEV && env.FISH_URL) ? await checkFishKey(key) : null
+        if (why) return fail(422, why)
+        await storeFishKey(env, user.id, key)
+        return json({ ok: true, fish: !!key })
+      }
       if (path === '/api/saved/chat' && request.method === 'POST') return await savedChat(request, env, user)
       if (path === '/api/assist' || path.startsWith('/api/assist/')) {
         if (!canAssist(user)) return fail(403, 'Assist is unavailable for this account.')
