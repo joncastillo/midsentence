@@ -31,7 +31,7 @@ import { finishRoute, finishTrainings, pcXfer, sweepTransfers, transferRoute } f
 import { canUse, describe, destroyRental, enforceRentals, inUse, keepRental, listRentals, releaseRentals, rentalById, rentalHeldBy, siteKeyRentals, takeRental, touchRental, visibleTo } from './rentals'
 import { checkStarting, enforceRental, lastRentalFailure, loadSettings, machineRoute, vastRoute } from './rent'
 import { DAILY_PAID_REPLIES, TalkError, modelList, parseTurns, reply, type Turn } from './talk'
-import { checkFishKey, fishKey, fishLive, storeFishKey } from './fish'
+import { VOICE_ID, checkFishKey, checkFishVoice, fishKey, fishLive, fishVoice, storeFishKey, storeFishVoice } from './fish'
 import { helpPrompt, projectsContext, projectsRoute } from './help'
 import { keepStoryAdvice, storiesRoute, storyOf } from './stories'
 import { otherAttempts, savedRoute } from './saved'
@@ -1780,8 +1780,7 @@ export default {
     if (path === '/ws/live/fish') {
       const member = await sessionUser(request, env)
       if (!member) return fail(401, 'Sign in first')
-      const voice = await env.DB.prepare("SELECT json_extract(value, '$.id') AS id FROM midsentence_settings WHERE key = 'voice_sample'").first<{ id: string | null }>()
-      return fishLive(request, env, member.id, voice?.id ?? null, async (model, turns) => {
+      return fishLive(request, env, member.id, (await fishVoice(env, member.id)) || null, async (model, turns) => {
         const r = await answer(env, model, await interviewerPrompt(env, member.id), turns)
         const d = (await r.json()) as { reply?: string; detail?: string }
         if (!r.ok || !d.reply) throw new Error(d.detail ?? 'The next line could not be written.')
@@ -1973,7 +1972,18 @@ export default {
       if (path === '/api/writers' || path === '/api/writers/key') return await writersRoute(path.slice(12), request, env, user)
       // The live voice on the member's own Fish Audio key (user, 2026-12-20; fish.ts): whether one is stored, and storing
       // or forgetting it. Checked with Fish first; kept sealed; never sent back.
-      if (path === '/api/livevoice' && request.method === 'GET') return json({ fish: !!(await fishKey(env, user.id)) })
+      if (path === '/api/livevoice' && request.method === 'GET') return json({ fish: !!(await fishKey(env, user.id)), voice: await fishVoice(env, user.id) })
+      // The Fish voice the live voice speaks with; blank is Fish's own default. Checked with Fish when a key is stored.
+      if (path === '/api/livevoice/voice' && request.method === 'POST') {
+        const b = (await request.json().catch(() => null)) as { voice?: unknown } | null
+        const voice = typeof b?.voice === 'string' ? b.voice.trim() : ''
+        if (voice && !VOICE_ID.test(voice)) return fail(422, 'That does not look like a Fish Audio voice id.')
+        const key = voice && !(env.LOCAL_DEV && env.FISH_URL) ? await fishKey(env, user.id) : null
+        const why = key ? await checkFishVoice(key, voice) : null
+        if (why) return fail(422, why)
+        await storeFishVoice(env, user.id, voice)
+        return json({ ok: true, voice })
+      }
       if (path === '/api/livevoice/key' && request.method === 'POST') {
         const b = (await request.json().catch(() => null)) as { key?: unknown } | null
         const key = typeof b?.key === 'string' ? b.key.trim() : ''

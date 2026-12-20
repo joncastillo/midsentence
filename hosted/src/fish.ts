@@ -39,6 +39,36 @@ export async function storeFishKey(env: Env, userId: number, key: string): Promi
   await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(keyName(userId), await sealRentalKey(env, key)).run()
 }
 
+const voiceName = (userId: number) => `fishvoice:${userId}`
+export const VOICE_ID = /^[\w-]{1,128}$/
+
+/** The Fish voice the member chose for the live voice (user, 2026-12-20), or '' for Fish's own default. Not a secret. */
+export async function fishVoice(env: Env, userId: number): Promise<string> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(voiceName(userId)).first<{ value: string }>()
+  return row?.value && VOICE_ID.test(row.value) ? row.value : ''
+}
+
+export async function storeFishVoice(env: Env, userId: number, voice: string): Promise<void> {
+  if (!voice) {
+    await env.DB.prepare('DELETE FROM midsentence_settings WHERE key = ?').bind(voiceName(userId)).run()
+    return
+  }
+  await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(voiceName(userId), voice).run()
+}
+
+/** Asks Fish, with the member's key, whether it has that voice; null when it does, else why not. Costs nothing. */
+export async function checkFishVoice(key: string, voice: string, ask: typeof fetch = fetch): Promise<string | null> {
+  let r: Response
+  try {
+    r = await ask(`https://api.fish.audio/model/${encodeURIComponent(voice)}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) })
+  } catch {
+    return 'Could not check the voice with Fish Audio; try again.'
+  }
+  if (r.status === 404 || r.status === 400 || r.status === 422) return 'Fish Audio has no voice with that id.'
+  if (r.status === 401 || r.status === 403) return 'Fish Audio does not let the stored key use that voice.'
+  return r.ok ? null : 'Could not check the voice with Fish Audio; try again.'
+}
+
 /** Asks Fish whether the key is good for the live voice; null when it is, else why not, in words. Costs nothing. */
 export async function checkFishKey(key: string, ask: typeof fetch = fetch): Promise<string | null> {
   let r: Response
@@ -88,7 +118,8 @@ const CLOSED: Record<number, string> = {
 
 /**
  * One live conversation. `write` gives the interviewer's next line for the Live interview (the model the page named, the
- * conversation so far); it throws an Error whose message is for the person. `voiceId`: the Fish voice to speak with.
+ * conversation so far); it throws an Error whose message is for the person. `voiceId`: the Fish voice to speak with, the
+ * member's own choice; none means Fish's default.
  */
 export async function fishLive(request: Request, env: Env & { FISH_URL?: string }, userId: number, voiceId: string | null, write: (model: string, turns: Turn[]) => Promise<string>): Promise<Response> {
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return Response.json({ detail: 'Expected a WebSocket' }, { status: 426 })
@@ -164,7 +195,7 @@ export async function fishLive(request: Request, env: Env & { FISH_URL?: string 
         return
       case 'session.started':
         started = true
-        tell({ type: 'started', voice_rate: VOICE_RATE, face: false, by: 'Fish Audio' })
+        tell({ type: 'started', voice_rate: VOICE_RATE, face: false, by: 'Fish Audio', voice: withVoice ? voiceId : 'default', ...(voiceId && !withVoice ? { voice_refused: true } : {}) })
         if (opening.first) speak(opening.first)
         else if (opening.begin && !listenOnly) void answer()
         return
@@ -236,7 +267,8 @@ export async function fishLive(request: Request, env: Env & { FISH_URL?: string 
     })
     ws.addEventListener('close', (e) => {
       if (closed || fish !== ws) return
-      // A voice Fish will not speak with here (one the account cannot use) refuses the start: once more with Fish's own.
+      // A voice Fish will not speak with here (one the account cannot use) refuses the start: once more with Fish's own
+      // default, and the page is told so.
       if (!started && withVoice && (e.code === 4400 || e.code === 1002)) {
         withVoice = false
         return void connect().catch(() => finish('Fish Audio could not be reached.'))

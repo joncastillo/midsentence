@@ -8,7 +8,7 @@ import { duplexText, useCompanion, type Link } from './interview/companion'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice, sayInBrowser } from './practice/kokoroVoice'
 import { companionSpeaks, sayOnCompanion } from './practice/companionVoice'
 import { canSpeak, chosenDeviceVoice, deviceVoices, sayOnDevice, setDeviceVoice, stopSpeaking, systemVoiceName } from './practice/speak'
-import { FISH_COST, FISH_LIVE, liveVia, saveFishKey, useFishKey } from './liveVoice'
+import { FISH_COST, FISH_LIVE, liveVia, saveFishKey, saveFishVoice, useFishKey, useFishVoice } from './liveVoice'
 import { VOICE_BLURB, VOICE_LABEL, saveVoiceOrder, useVoiceOrder, voiceOn, type VoiceKind, type VoiceOrder } from './voices'
 
 const SAMPLE = 'Hello, and thanks for joining me today. Tell me a little about yourself.'
@@ -182,6 +182,7 @@ function FishKey() {
     })
   }
   return (
+    <>
     <div className="writer-field writer-key">
       <span>
         Fish Audio key{' '}
@@ -201,6 +202,44 @@ function FishKey() {
             Forget
           </button>
         )}
+      </span>
+      {note && <span className="muted">{note}</span>}
+    </div>
+    <FishVoice />
+    </>
+  )
+}
+
+/** Under the key (user, 2026-12-20): the id of the Fish voice the live voice speaks with; left blank, Fish's own default. */
+function FishVoice() {
+  const saved = useFishVoice()
+  const [id, setId] = useState<string | null>(null) // null: showing the saved one
+  const [note, setNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const shown = id ?? saved
+  const store = () => {
+    setBusy(true)
+    setNote(null)
+    void saveFishVoice(shown.trim()).then((err) => {
+      setBusy(false)
+      setNote(err ?? (shown.trim() ? 'Saved.' : 'Using the default voice.'))
+      if (!err) setId(null)
+    })
+  }
+  return (
+    <div className="writer-field writer-key">
+      <span>
+        Voice id{' '}
+        <InfoTip label="About the voice id" wide>
+          <p>The id of a Fish Audio voice for the live voice: the string of letters and digits at the end of a voice's address on fish.audio.</p>
+          <p>Left blank, Fish Audio's own default voice speaks. A voice Fish Audio refuses at the start of a conversation gives way to the default.</p>
+        </InfoTip>
+      </span>
+      <input type="text" autoComplete="off" spellCheck={false} placeholder="blank: Fish Audio's default voice" value={shown} onChange={(e) => setId(e.target.value)} />
+      <span className="writer-key-buttons">
+        <button type="button" disabled={busy || shown.trim() === saved} onClick={store}>
+          {busy ? 'Checking...' : 'Save'}
+        </button>
       </span>
       {note && <span className="muted">{note}</span>}
     </div>

@@ -102,8 +102,9 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   rounds use it unchanged (`liveVia`: a companion's running model first, else Fish). Set lines are sent as they are; in the
   Live interview the lines are written on the site by the chosen model (the free Llama for a `code:` or `local:` choice) from
   the site's own instructions. Fish bills the member's key $1.00 a session hour, 30 minutes a session at most: this is the
-  one paid Fish use, and only on a key a member typed in; the site has no Fish key of its own. The voice is the owner's
-  chosen Fish voice (`voice_sample`'s id) when Fish accepts it, else Fish's default (a refused start is tried once more
+  one paid Fish use, and only on a key a member typed in; the site has no Fish key of its own. Under the key box a Voice id box (user, 2026-12-20: "use the default if blank"; `fishvoice:<user id>` in settings,
+  `POST /api/livevoice/voice`, checked with `GET /model/<id>` on the member's key when one is stored): the Fish voice the
+  live voice speaks with, blank meaning Fish's own default (a start Fish refuses with the voice is tried once more
   without it). The face does not move to this voice. This is the live mode removed on 2026-12-13, back on members' keys.
   Rehearsed on a local copy against a stand-in for Fish (key saved and forgotten, set lines, a cut-in, cancel, a replaced
   line, two written replies, the voice fallback); never run against Fish, never seen or heard in a page.
