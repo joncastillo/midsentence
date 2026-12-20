@@ -11,7 +11,9 @@ export type Mode='live'|'turns'
 /** Turn by turn, what brings the interviewer's reply: a pause after speaking, or the Reply button. */
 export type Replies='pause'|'ask'
 const PAUSE_MS={live:1500,turns:4000}
-type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string}
+type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string;
+  /** Live voice: seconds of quiet after which the interviewer cuts in unasked with a suggestion, a hint or pressure; 0 = never. */
+  pressure?:number}
 type Work={code:string;tests:string;notes:string;image:()=>string}
 type Patch=(state:State)=>void
 
@@ -29,6 +31,8 @@ export class RoundSession {
   private sharing=false
   private deadline=0
   private lastActivity=0
+  private seen='' // the work as last looked at, and when it last changed: a nudge is told how long it has stood still
+  private changed=0
   private state={...initial}
   private options:Options
   private work:Work
@@ -52,6 +56,7 @@ export class RoundSession {
   }
   async start(){
     const {offer,challenge,mode,replies}=this.options
+    const pressure=mode==='live'?(this.options.pressure??0):0
     this.set({status:mode==='live'?'Connecting live audio...':'Preparing the interviewer...',busy:true,error:''})
     try{
       const events:DuplexEvents={
@@ -102,7 +107,14 @@ export class RoundSession {
         const clock=Math.max(0,Math.ceil((this.deadline-Date.now())/1000))
         this.set({clock})
         if(!clock){void this.finish();return}
+        const work=offer.kind==='coding'?this.work.code:this.work.notes
+        if(work!==this.seen){this.seen=work;this.changed=Date.now()}
         if(this.speaking||this.state.busy||this.state.muted||this.state.error||(mode==='turns'&&replies==='ask'))return
+        // Live voice (user, 2026-12-21): after a stretch of quiet the interviewer cuts in by itself, from the work as it stands.
+        if(pressure&&Date.now()-this.lastActivity>pressure*1000){
+          void this.submit('',false,false,false,false,true)
+          return
+        }
         if(Date.now()-this.lastActivity>180000){
           this.lastActivity=Date.now()
           void this.say('How is it going? Walk me through the decision you are working on.')
@@ -147,7 +159,7 @@ export class RoundSession {
     this.heard.splice(0,frames)
     if(text.trim())this.add('candidate',text.trim())
   }
-  async submit(typed='',share=false,review=false,withoutImage=false,auto=false){
+  async submit(typed='',share=false,review=false,withoutImage=false,auto=false,nudge=false){
     if(this.stopped || (!review && (!this.live||this.state.busy||this.state.ended)))return
     const {offer,job,challenge,model,vision,language,mode}=this.options
     clearTimeout(this.silence)
@@ -158,7 +170,9 @@ export class RoundSession {
     this.pending=request
     const {signal}=request
     this.sharing=share
-    this.set({busy:true,error:'',status:'Reviewing...'})
+    const quiet=Math.round((Date.now()-this.lastActivity)/1000)
+    if(nudge)this.lastActivity=Date.now() // also when it fails: the next one waits its turn
+    this.set(nudge?{busy:true}:{busy:true,error:'',status:'Reviewing...'})
     if(typed.trim())this.add('candidate',typed.trim())
     try{
       await this.transcribe(signal)
@@ -172,10 +186,11 @@ export class RoundSession {
       if(share)this.add('candidate',image?'[Shared my whiteboard for review]':'[Shared my current implementation and test results]')
       const stages=phases[offer.kind]
       const index=this.state.phase
-      this.set({status:review?'Preparing assessment...':image?'Reading the diagram...':'Interviewer thinking...'})
+      if(!nudge)this.set({status:review?'Preparing assessment...':image?'Reading the diagram...':'Interviewer thinking...'})
       const history=this.state.history.filter(t=>t.role!=='coach')
       const response=await fetch('/api/practice/technical',{method:'POST',signal,headers:{'Content-Type':'application/json'},
         body:JSON.stringify({signature:job.signature,kind:offer.kind,review,coaching:mode==='turns',model:image?vision:model,image,
+          pressure:mode==='live'&&!!this.options.pressure,nudge,quiet,unchanged:Math.round((Date.now()-(this.changed||this.started))/1000),
           brief:{...challenge,tests:undefined},language,phase:{current:stages[index],next:stages[index+1]||'Wrap up, invite one candidate question',stages},
           remaining:this.state.clock,work:offer.kind==='coding'?this.work.code:this.work.notes,tests:this.work.tests,
           history:history.length>32?[...history.slice(0,2),...history.slice(-30)]:history})})
@@ -193,7 +208,9 @@ export class RoundSession {
       this.sharing=false
       await this.say(r.speech)
     }catch(e){
-      if(!signal.aborted)this.set({busy:false,error:(e as Error).message,status:review?'Review paused':'Waiting'})
+      if(signal.aborted)return
+      if(nudge)this.set({busy:false}) // an interjection that could not be written is simply not made
+      else this.set({busy:false,error:(e as Error).message,status:review?'Review paused':'Waiting'})
     }finally{if(this.pending===request)this.sharing=false}
   }
   async finish(withoutImage=false){

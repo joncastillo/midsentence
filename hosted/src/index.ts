@@ -425,13 +425,17 @@ async function technicalInterview(request:Request,env:Env,user:User){
   const kind=offer.kind
   const review=body.review===true
   const coaching=body.coaching===true&&!review // turn by turn: a written note with each reply
+  // The live voice with interjections on: pressure in every reply, and `nudge` when the interviewer cuts in unasked.
+  const live=review||body.pressure!==true?'':body.nudge===true?'nudge':'reply'
+  const seconds=(v:unknown)=>Math.max(0,Math.min(7200,Math.round(Number(v)||0)))
   const image=typeof body.image==='string'?body.image:''
   if(image && (kind!=='design'||image.length>2400000||!image.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(image)))return fail(422,'Use the design whiteboard for the image.')
   const selection=typeof body.model==='string'?body.model:''
   if(selection && !selection.startsWith('pick:'))return fail(422,'Select an available interviewer model.')
   const prompt=JSON.stringify({role:job.title,company:job.company,requirements:job.description.slice(0,8500),
     format:offer.evidence,minutes:offer.minutes,brief:body.brief,phase:body.phase,remainingSeconds:body.remaining,
-    language:body.language,work:body.work,tests:body.tests,conversation:body.history})
+    language:body.language,work:body.work,tests:body.tests,conversation:body.history,
+    ...(live==='nudge'?{quietSeconds:seconds(body.quiet),unchangedSeconds:seconds(body.unchanged)}:{})})
   if(prompt.length>78000)return fail(413,'The working file is too large. Shorten it and try again.')
   const own=await companionCoach(env,asking(user),selection,review?120000:60000,!!selection).catch(()=>null)
   if(!own && selection)return fail(409,'The selected writer is unavailable. Check Companion settings.')
@@ -439,7 +443,7 @@ async function technicalInterview(request:Request,env:Env,user:User){
   if(!own && image)return fail(409,visionError)
   try {
     const runner=image && own ? {run:(name:string,input:Record<string,unknown>)=>own.run(name,{...input,image:{data:image,type:'image/jpeg'}})} : own ?? await freeModel(env)
-    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image,coaching),prompt,review?.2:.4,review?1700:coaching?420:260,interviewSchema(review,coaching))
+    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image,coaching,live),prompt,review?.2:.4,review?1700:coaching?420:260,interviewSchema(review,coaching))
     await spend(env,neurons)
     const writer=own?.by || 'Llama'
     if(!review && typeof data.speech==='string' && data.speech.trim())

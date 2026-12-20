@@ -51,8 +51,9 @@ function Report({review:r,history,task}:{review:Review;history:Turn[];task:strin
 }
 
 const MODE='ms.technical.mode'
+const PRESSURE='ms.technical.pressure' // live voice: seconds of quiet before the interviewer cuts in (0 = never)
 const modes:{id:Mode;name:string;what:string}[]=[
-  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. Needs a companion running Live voice, usually a rented GPU, or a Fish Audio key stored in Companion settings.'},
+  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. The interviewer watches the work and cuts in with suggestions, hints and time pressure. Needs a companion running Live voice, usually a rented GPU, or a Fish Audio key stored in Companion settings.'},
   {id:'turns',name:'Turn by turn, with coaching',what:'The interviewer replies after each answer, with a short written coaching note. Runs on the normal companion.'},
 ]
 
@@ -76,6 +77,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   const mode:Mode=chosen??(ready?'live':'turns')
   const turns=mode==='turns'
   const [replies,setReplies]=useState<Replies>('pause')
+  const [pressure,setPressure]=useState(()=>{const n=Number(localStorage.getItem(PRESSURE)??40);return [0,40,90].includes(n)?n:40})
   const ref=useRef<HTMLDialogElement>(null)
   const log=useRef<HTMLDivElement>(null)
   const room=useRef<RoundSession|null>(null)
@@ -99,7 +101,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   async function start(){
     room.current?.dispose()
     if(!started)work.current.code=starters[language]
-    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies,liveUrl:liveWay?.url},work.current,set)
+    const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies,liveUrl:liveWay?.url,pressure},work.current,set)
     room.current=session
     await session.start()
   }
@@ -128,6 +130,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
         {!design && <label className="job-model">Language<select value={language} onChange={e=>setLanguage(e.target.value as Language)}>{Object.keys(starters).map(l=><option key={l}>{l}</option>)}</select></label>}
         <label className="job-model">Practice set<select value={variant} onChange={e=>setVariant(Number(e.target.value))}><option value={0}>Role match</option>{[1,2,3].map(n=><option key={n} value={n}>Alternative {n}</option>)}{!design&&extra.map((e,i)=><option key={e.name} value={4+i}>{e.name}</option>)}</select></label>
         {turns && <label className="job-model">Interviewer replies<select value={replies} onChange={e=>setReplies(e.target.value as Replies)}><option value="pause">After a 4 second pause</option><option value="ask">When Reply is pressed</option></select></label>}
+        {!turns && <label className="job-model" title="While nobody speaks, the interviewer reads the work as it stands and cuts in: a suggestion, a hint, an edge case, or the time left. Each one is a request to the writer.">Interviewer cuts in<select value={pressure} onChange={e=>{const n=Number(e.target.value);localStorage.setItem(PRESSURE,String(n));setPressure(n)}}><option value={40}>Often: after 40 seconds of quiet</option><option value={90}>Sometimes: after 90 seconds of quiet</option><option value={0}>Only when spoken to</option></select></label>}
         <TaskModel task="Interviewer" value={model} onChange={setModel} disabled={state.busy}/>
         {design && <TaskModel task="Vision" value={vision} onChange={setVision} disabled={state.busy}/>}
       </div>

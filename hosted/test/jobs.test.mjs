@@ -841,6 +841,15 @@ test('turn by turn adds a written coaching note, live and the final review do no
   assert.deepEqual(interviewSchema(false,true).required,['speech','advance','coach'])
   assert.deepEqual(interviewSchema(false).required,['speech','advance'])
 })
+test('the live voice presses and cuts in unasked; without it the interviewer leaves quiet time',()=>{
+  assert.match(interviewInstructions('coding',false,false),/hints only when asked/)
+  assert.doesNotMatch(interviewInstructions('coding',false,false),/Cut in unasked|pressured/)
+  assert.match(interviewInstructions('coding',false,false,false,'reply'),/pressured live interview/)
+  assert.doesNotMatch(interviewInstructions('coding',false,false,false,'reply'),/hints only when asked|Cut in unasked/)
+  assert.match(interviewInstructions('design',false,false,false,'nudge'),/Cut in unasked/)
+  assert.match(interviewInstructions('coding',false,false,false,'nudge'),/never the solution/)
+  assert.doesNotMatch(interviewInstructions('coding',true,false,false,'nudge'),/Cut in unasked|pressured/)
+})
 test('the ear hears speech, not key presses or a steady fan',()=>{
   const ear=new Ear(), frame=level=>Int16Array.from({length:960},(_,i)=>(i%2?1:-1)*level*32768)
   const run=levels=>levels.map(l=>ear.feed(frame(l))).filter(Boolean)
