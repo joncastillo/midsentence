@@ -1,5 +1,5 @@
 const paths = {
-  'www.linkedin.com': [/^\/jobs\/search\/?$/, /^\/jobs\/view\/[^/]+\/?$/],
+  'www.linkedin.com': [/^\/jobs\/search(?:-results)?\/?$/, /^\/jobs\/view\/[^/]+\/?$/],
   'www.seek.com.au': [/^\/[^/]+-jobs\/in-[^/]+$/, /^\/job\/\d+\/?$/],
   'www.glassdoor.com.au': [/^\/Job\/(?:jobs\.htm|[^/]+-jobs[^/]*\.htm)$/, /^\/(job-listing\/|partner\/jobListing.htm)/]
 }
@@ -12,29 +12,58 @@ const sameUrl = (a, b) => {
   return sameSite(x, y) && x.pathname === y.pathname && x.search === y.search
 }
 
-function extract(host, detail) {
+function extract(host, detail, selectedId, allowPanelFallback) {
   if (location.hostname !== host) return { error: true }
+  const linkedin = host === 'www.linkedin.com'
+  // LinkedIn can render the results and selected vacancy in separate documents.
+  const documents = [document]
+  if (linkedin) {
+    for (const doc of documents) {
+      for (const frame of doc.querySelectorAll('iframe')) {
+        const child = frame.contentDocument
+        if (child && (child.location.origin === location.origin || child.URL === 'about:srcdoc') && !documents.includes(child)) documents.push(child)
+      }
+    }
+  }
   const text = (root, selector) => root.querySelector(selector)?.innerText?.trim() || ''
   if (detail) {
-    const description = text(document, '#job-details, .jobs-description__content, .show-more-less-html__markup, [data-testid="expandable-text-box"], [data-automation="jobAdDetails"], [data-test="jobDescriptionContent"], [class*="JobDetails_jobDescription"]')
-    return description ? { description: description.slice(0, 200000) } : null
+    for (const doc of documents) {
+      const id = new URL(doc.URL).searchParams.get('currentJobId') || new URL(doc.URL).pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/)?.[1]
+      if (linkedin && id && id !== selectedId) continue
+      const description = text(doc, '#job-details, .jobs-description__content, .jobs-box__html-content, [data-view-name="job-details-description"], [data-testid="job-details"], .show-more-less-html__markup, [data-testid="expandable-text-box"], [data-automation="jobAdDetails"], [data-test="jobDescriptionContent"], [class*="JobDetails_jobDescription"]')
+      if (description) return { description: description.slice(0, 200000) }
+    }
+    return null
   }
   const jobs = []
   const seen = new Set()
   const selector = 'a[data-automation="jobTitle"], a[href*="/jobs/view/"], a[data-test="job-title"], a[data-test="job-link"]'
-  for (const a of document.querySelectorAll(selector)) {
-    const card = a.closest('article, li[data-occludable-job-id], li[data-test="jobListing"], .job-card-container, li, [data-test="job-card"]')
-    if (!card || !a.href) continue
-    const link = new URL(a.href)
+  const candidates = selector + (linkedin ? ', a[href*="currentJobId="], [data-job-id], [data-occludable-job-id]' : '')
+  for (const node of documents.flatMap(doc => [...doc.querySelectorAll(candidates)])) {
+    const card = node.closest('article, li, [role="listitem"], .job-card-container, [data-test="job-card"], [data-job-id], [data-occludable-job-id], [data-entity-urn*="jobPosting"]')
+    if (!card) continue
+    const a = node.matches('a') ? node : node.querySelector('.job-card-list__title, [data-view-name="job-card-title"], a[href*="/jobs/view/"]')
+    if (!a) continue
+    const cardId = card.dataset.jobId || card.dataset.occludableJobId
+    const href = a.href || (linkedin && /^\d+$/.test(cardId || '') && location.origin + '/jobs/view/' + cardId + '/')
+    if (!href) continue
+    const link = new URL(href)
     if (link.hostname !== host || link.protocol !== 'https:') continue
     link.hash = ''
     if (host.includes('glassdoor')) {
       const id = link.searchParams.get('jl') || link.searchParams.get('jobListingId')
       if (!id || !/^\d+$/.test(id)) continue
       link.search = '?jl=' + id
-    } else link.search = ''
+    } else {
+      if (linkedin) {
+        const id = link.searchParams.get('currentJobId') || link.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/)?.[1]
+        if (!/^\d+$/.test(id || '')) continue
+        link.pathname = '/jobs/view/' + id + '/'
+      }
+      link.search = ''
+    }
     const title = (text(a, 'strong, [aria-hidden="true"]') || a.innerText || a.getAttribute('aria-label') || '').split('\n')[0].trim()
-    const company = text(card, '[data-automation="jobCompany"], .artdeco-entity-lockup__subtitle, .job-card-container__primary-description, [data-test="employer-name"], [class*="EmployerProfile_compactEmployerName"]')
+    const company = text(card, '[data-automation="jobCompany"], .artdeco-entity-lockup__subtitle, .job-card-container__primary-description, [data-test="employer-name"], [class*="EmployerProfile_compactEmployerName"], [data-view-name="job-card-company-name"]')
     if (!title || !company || seen.has(link.href)) continue
     seen.add(link.href)
     jobs.push({
@@ -46,6 +75,18 @@ function extract(host, detail) {
     if (jobs.length >= 30) break
   }
   if (jobs.length) return { jobs }
+  if (linkedin && selectedId && allowPanelFallback) {
+    for (const doc of documents) {
+      const heading = doc.querySelector('.job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1:has(a[href*="/jobs/view/"])')
+      const titleLink = heading?.querySelector('a[href]')
+      if (!heading || !/^\d+$/.test(selectedId)) continue
+      if (titleLink && new URL(titleLink.href).pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/)?.[1] !== selectedId) continue
+      const company = text(doc, '.job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name')
+      const title = heading.innerText.trim()
+      if (company && title) return { jobs: [{url: location.origin + '/jobs/view/' + selectedId + '/', title, company,
+        location: text(doc, '.job-details-jobs-unified-top-card__tertiary-description-container').split('·')[0].trim()}] }
+    }
+  }
   if (/no (matching )?(jobs|results) (found|match)|we couldn.t find any jobs/i.test(document.body.innerText)) return { jobs: [] }
   return null
 }
@@ -61,16 +102,21 @@ async function read({ url, detail }) {
     for (let attempt = 0; attempt < 35; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 500))
       const current = await chrome.tabs.get(tab.id)
-      if (current.status !== 'complete') continue
-      if (!current.url) break
+      if (!current.url || current.url === 'about:blank') continue
       const landed = new URL(current.url)
-      if (!sameSite(landed, target) || !pattern.test(landed.pathname)) break
+      if (/^\/(login|uas\/login|authwall|checkpoint)(\/|$)/.test(landed.pathname)) return {error:'signin'}
+      const linkedin = target.hostname === 'www.linkedin.com'
+      const selectedId = landed.searchParams.get('currentJobId') || landed.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/)?.[1]
+      const splitDetail = linkedin && detail && paths[target.hostname][0].test(landed.pathname) && selectedId
+      if (!sameSite(landed, target) || !(pattern.test(landed.pathname) || splitDetail)) return {error:'redirect'}
+      if (linkedin && detail && selectedId !== target.pathname.match(/(?:^|[/-])(\d+)\/?$/)?.[1]) return {error:'redirect'}
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: extract, args: [landed.hostname, detail]
-      })
-      if (frame.result) return frame.result
+        target: { tabId: tab.id }, func: extract, args: [landed.hostname, detail, selectedId || null, attempt >= 3]
+      }).catch(() => [])
+      if (frame?.result) return frame.result
     }
-    return { error: true }
+    const access = await chrome.permissions.contains({origins:[target.origin + '/*']})
+    return { error: access ? (detail ? 'description' : 'results') : 'access' }
   } finally {
     const current = await chrome.tabs.get(tab.id).catch(() => null)
     if (current && !current.active && !current.pendingUrl && current.url && sameUrl(current.url, url)) await chrome.tabs.remove(tab.id)

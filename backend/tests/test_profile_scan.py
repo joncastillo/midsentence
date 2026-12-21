@@ -46,7 +46,21 @@ def test_extension(tmp_path, monkeypatch):
             return
         path = {"www.linkedin.com": "/jobs/view/123/", "au.seek.com": "/job/456",
                 "www.glassdoor.com.au": "/job-listing/test.htm?jl=789"}[url.hostname]
-        html = '<div id="job-details">Fixture description</div>' if req.url.endswith(path) else f"""
+        if url.hostname == "www.linkedin.com":
+            if "keywords=cards" in url.query:
+                r.fulfill(content_type="text/html", body="".join(f"""
+                    <div role="listitem"><a href="?currentJobId={job_id}">Engineer {job_id}</a>
+                    <span data-view-name="job-card-company-name">Fixture</span></div>""" for job_id in (123, 456)))
+                return
+            if url.path in ("/jobs/search/", path):
+                r.fulfill(content_type="text/html", body="<script>location.replace('/jobs/search-results/?currentJobId=123')</script>")
+                return
+            html = ('<iframe src="/fixture-pane"></iframe>' if url.path != "/fixture-pane" else """
+                <h1><a href="/jobs/view/123/">Software Engineer</a></h1>
+                <div class="job-details-jobs-unified-top-card__company-name">Fixture</div>
+                <section data-view-name="job-details-description">Fixture description</section>""")
+        else:
+            html = '<div id="job-details">Fixture description</div>' if req.url.endswith(path) else f"""
         <article><a href="{path}" data-automation="jobTitle" data-test="job-title">Software Engineer</a>
         <span data-automation="jobCompany">Fixture</span><span data-automation="jobLocation">Sydney</span></article>"""
         r.fulfill(content_type="text/html", body=html if "fixture=yes" in (req.header_value("cookie") or "") else "Sign in")
@@ -58,6 +72,9 @@ def test_extension(tmp_path, monkeypatch):
                 assert rows[0]["company"] == "Fixture"
                 assert urlsplit(rows[0]["url"]).hostname == profile_scan.HOSTS[kind]
                 assert session.read(rows[0]["url"], True)["description"] == "Fixture description"
+                if kind == "linkedin":
+                    cards = session.search(kind, "cards", "", "Sydney", 7, lambda *_: True)
+                    assert [row["url"] for row in cards] == [f"https://www.linkedin.com/jobs/view/{i}/" for i in (123, 456)]
         finally:
             session.close()
 

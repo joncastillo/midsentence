@@ -66,7 +66,15 @@ class Session:
                 raise Stopped()
             if self.ready.wait(.5):
                 if not isinstance(self.result, dict) or self.result.get("error"):
-                    raise boards.BoardUnavailable("Check sign-in and site access in the selected profile. The extension could not read this page.")
+                    reasons = {
+                        "signin": "The board opened a sign-in page in the selected profile.",
+                        "redirect": "The board redirected away from the requested search or vacancy.",
+                        "access": "MidSentence Jobs needs site access in the selected profile.",
+                        "results": "The extension could not identify job listings on the search page.",
+                        "description": "The extension could not identify the selected job description.",
+                    }
+                    code = self.result.get("error") if isinstance(self.result, dict) else None
+                    raise boards.BoardUnavailable(reasons.get(str(code), "The extension could not read the job board page."))
                 return self.result
         raise RuntimeError("Chrome did not respond. Load MidSentence Jobs in the selected profile and retry.")
 
