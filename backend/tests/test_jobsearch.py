@@ -11,9 +11,10 @@ S = rules.Search.of({"places": ["sydney", "nsw"], "country": ["australia", "apac
 def test_title_rules_keep_engineers_and_drop_leads_and_juniors():
     assert rules.title_ok("Senior C++ Engineer - Trading", S)
     assert rules.title_ok("Core Java Developer", S)
-    assert not rules.title_ok("Engineering Manager, Data", S)
-    assert not rules.title_ok("Junior Software Engineer", S)
-    assert not rules.title_ok("Staff Engineer", S)
+    assert rules.title_ok("Engineering Manager, Data", S)
+    assert rules.title_ok("Junior Software Engineer", S)
+    assert rules.title_ok("Staff AI Engineer (Product)", S)
+    assert not rules.title_ok("Staff AI Engineer (Product)", rules.Search.of({"exclude": ["staff"]}))
     assert not rules.title_ok("Account Executive", S)
     assert rules.title_ok("Quant Researcher", rules.Search.of({"include": ["quant researcher"]}))
     assert not rules.title_ok("Senior DevOps Engineer", rules.Search.of({"exclude": ["devops"]}))

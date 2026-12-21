@@ -9,10 +9,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 TITLE_INCLUDE = re.compile(
     r"(software|developer|engineer|programmer|c\+\+|\bjava\b|python|embedded|firmware|low[- ]latency|backend|back[- ]end|"
     r"systems|platform|quant(itative)? dev|\bai\b|machine learning|\bml\b|llm|tooling|devtools|infrastructure)", re.I)
-TITLE_EXCLUDE = re.compile(
-    r"(\blead\b|\bhead of\b|manager|director|principal|\bstaff\b|architect|\bvp\b|vice president|chief|junior|graduate|\bgrad\b|"
-    r"intern\b|internship|apprentice|entry[- ]level|trainee|sales|account exec|recruit|marketing|designer|support engineer|"
-    r"customer|solutions? engineer|pre-?sales|mechanical|civil|electrical engineer|hardware engineer|technician|nurse|teacher)", re.I)
 AGENCIES = re.compile(
     r"(westbury|\bhays\b|robert half|michael page|randstad|talent international|paxus|\bhudson\b|\bu&u\b|charterhouse|aspen partners|"
     r"bluefin|interpro|halcyon knights|hydrogen group|peoplebank|m&t resources|davidson|oxford knight|big wave digital|"
@@ -51,7 +47,7 @@ class Search:
 
 def title_ok(title: str, s: Search) -> bool:
     t = title.lower()
-    if TITLE_EXCLUDE.search(title) or any(w in t for w in s.exclude):
+    if any(w in t for w in s.exclude):
         return False
     return bool(TITLE_INCLUDE.search(title) or any(w in t for w in s.include))
 
