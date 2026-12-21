@@ -47,6 +47,16 @@ def test_extension(tmp_path, monkeypatch):
         path = {"www.linkedin.com": "/jobs/view/123/", "au.seek.com": "/job/456",
                 "www.glassdoor.com.au": "/job-listing/test.htm?jl=789"}[url.hostname]
         if url.hostname == "www.linkedin.com":
+            if "keywords=buttons" in url.query:
+                r.fulfill(content_type="text/html", body="""
+                    <div role="button" aria-pressed="true" onclick="show(123)">
+                      <p>Engineer</p><p>Example</p><p>Sydney</p><button aria-label="Dismiss Engineer job">×</button></div>
+                    <div role="button" onclick="show(456)">
+                      <p>Engineer</p><p>Another</p><p>Melbourne</p><button aria-label="Dismiss Engineer job">×</button></div>
+                    <section><a href="/company/example/life/">Example</a><a id="posting">Engineer</a></section>
+                    <script>function show(id) {history.replaceState({}, '', '?keywords=buttons&currentJobId='+id);
+                    document.getElementById('posting').href='/jobs/view/'+id+'/'} show(123)</script>""")
+                return
             if "keywords=cards" in url.query:
                 r.fulfill(content_type="text/html", body="".join(f"""
                     <div role="listitem"><a href="?currentJobId={job_id}">Engineer {job_id}</a>
@@ -56,8 +66,8 @@ def test_extension(tmp_path, monkeypatch):
                 r.fulfill(content_type="text/html", body="<script>location.replace('/jobs/search-results/?currentJobId=123')</script>")
                 return
             html = ('<iframe src="/fixture-pane"></iframe>' if url.path != "/fixture-pane" else """
-                <h1><a href="/jobs/view/123/">Software Engineer</a></h1>
-                <div class="job-details-jobs-unified-top-card__company-name">Fixture</div>
+                <section><a href="/company/fixture/life/" aria-label="Company, Fixture."></a>
+                <a href="/jobs/view/123/">Software Engineer</a></section>
                 <section data-view-name="job-details-description">Fixture description</section>""")
         else:
             html = '<div id="job-details">Fixture description</div>' if req.url.endswith(path) else f"""
@@ -75,6 +85,10 @@ def test_extension(tmp_path, monkeypatch):
                 if kind == "linkedin":
                     cards = session.search(kind, "cards", "", "Sydney", 7, lambda *_: True)
                     assert [row["url"] for row in cards] == [f"https://www.linkedin.com/jobs/view/{i}/" for i in (123, 456)]
+                    buttons = session.search(kind, "buttons", "", "Sydney", 7, lambda *_: True)
+                    assert [(row["company"], row["location"], row["url"]) for row in buttons] == [
+                        ("Example", "Sydney", "https://www.linkedin.com/jobs/view/123/"),
+                        ("Another", "Melbourne", "https://www.linkedin.com/jobs/view/456/")]
         finally:
             session.close()
 
@@ -93,7 +107,7 @@ def test_extension(tmp_path, monkeypatch):
         assert name == "Profile 2"
         page = ctx.new_page()
         page.goto(url)
-        for _ in range(150):
+        for _ in range(300):
             page.wait_for_timeout(100)
             if future.done():
                 break

@@ -12,7 +12,7 @@ const sameUrl = (a, b) => {
   return sameSite(x, y) && x.pathname === y.pathname && x.search === y.search
 }
 
-function extract(host, detail, selectedId, allowPanelFallback) {
+async function extract(host, detail, selectedId, allowPanelFallback, deadline) {
   if (location.hostname !== host) return { error: true }
   const linkedin = host === 'www.linkedin.com'
   // LinkedIn can render the results and selected vacancy in separate documents.
@@ -77,6 +77,63 @@ function extract(host, detail, selectedId, allowPanelFallback) {
   if (jobs.length) return { jobs }
   if (linkedin && selectedId && allowPanelFallback) {
     for (const doc of documents) {
+      // LinkedIn's button cards have a nested "Dismiss <title> job" control.
+      // Select the outer result only. Its panel supplies the canonical posting ID.
+      const buttons = 'button, [role="button"]'
+      const cards = new Map()
+      for (const control of doc.querySelectorAll('button, [role="button"], [aria-label^="Dismiss "], [title^="Dismiss "]')) {
+        const label = control.getAttribute('aria-label') || control.title || control.textContent.trim()
+        const title = /^Dismiss (.+) job$/i.exec(label)?.[1]
+        const dismiss = control.closest(buttons)
+        const card = dismiss?.parentElement?.closest(buttons)
+        if (title && card && !card.matches('a, [aria-label^="Dismiss "]')) cards.set(card, title)
+      }
+      // Revisit the first (usually preselected) card after the others so that even
+      // two jobs with identical titles can be distinguished by a changed panel ID.
+      const ordered = [...cards].slice(0, 30)
+      const first = ordered[0]?.[0]
+      if (ordered.length > 1) ordered.push(ordered.shift())
+      for (const [card, title] of ordered) {
+        if (Date.now() >= deadline) break
+        if (!card.isConnected) continue
+        const lines = card.innerText.split(/\n+/).map(line => line.trim()).filter(Boolean)
+        const titleIndex = lines.findIndex(line => line.replace(/\s*\(Verified job\)$/i, '').trim() === title)
+        const metadata = lines.slice(titleIndex + 1).filter(line => !/^\(?verified job\)?$/i.test(line))
+        if (titleIndex < 0 || !metadata[0]) continue
+        const previousId = new URL(location.href).searchParams.get('currentJobId')
+        const selected = card.getAttribute('aria-pressed') === 'true' || card.getAttribute('aria-selected') === 'true' ||
+          /^Selected,/i.test(card.getAttribute('aria-label') || card.textContent.trim())
+        card.click()
+        const until = Math.min(deadline, Date.now() + 1800)
+        do {
+          const id = new URL(location.href).searchParams.get('currentJobId')
+          const panelLink = [...doc.querySelectorAll('a[href*="/jobs/view/"]')].find(a =>
+            a.origin === location.origin && a.pathname.replace(/\/$/, '') === '/jobs/view/' + id && a.innerText.trim() === title)
+          if (/^\d+$/.test(id || '') && (id !== previousId || selected) && panelLink) {
+            if (!seen.has(id)) {
+              seen.add(id)
+              const job = {url: panelLink.origin + panelLink.pathname, title, company: metadata[0].slice(0,250),
+                location: (metadata[1] || '').slice(0,250), listed: card.innerText.match(/\d+ (?:hour|day|week)s? ago/i)?.[0] || ''}
+              if (card === first) jobs.unshift(job)
+              else jobs.push(job)
+            }
+            break
+          }
+          await new Promise(resolve => setTimeout(resolve, 100))
+        } while (Date.now() < until)
+      }
+      if (jobs.length) return { jobs }
+      // The selected title and employer can both be plain links without headings or legacy classes.
+      const panelId = new URL(location.href).searchParams.get('currentJobId')
+      const posting = [...doc.querySelectorAll('a[href*="/jobs/view/"]')].find(a => a.origin === location.origin &&
+        a.pathname.replace(/\/$/, '') === '/jobs/view/' + panelId && a.innerText.trim())
+      for (let section = posting?.parentElement; section && !section.matches('body,html'); section = section.parentElement) {
+        if (section.querySelector('[aria-label^="Dismiss "], [title^="Dismiss "]')) break
+        const employer = section.querySelector('a[href*="/company/"]')
+        const company = employer?.innerText.trim() || employer?.getAttribute('aria-label')?.match(/^Company, (.+?)\.?$/i)?.[1]
+        if (company && /^\d+$/.test(panelId || '')) return {jobs:[{url:posting.origin + posting.pathname,
+          title:posting.innerText.trim(), company, location:''}]}
+      }
       const heading = doc.querySelector('.job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1:has(a[href*="/jobs/view/"])')
       const titleLink = heading?.querySelector('a[href]')
       if (!heading || !/^\d+$/.test(selectedId)) continue
@@ -99,7 +156,8 @@ async function read({ url, detail }) {
   try {
     await new Promise(resolve => setTimeout(resolve, 150))
     await chrome.tabs.update(tab.id, { url })
-    for (let attempt = 0; attempt < 35; attempt++) {
+    const deadline = Date.now() + 20000
+    for (let attempt = 0; Date.now() < deadline; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 500))
       const current = await chrome.tabs.get(tab.id)
       if (!current.url || current.url === 'about:blank') continue
@@ -111,9 +169,13 @@ async function read({ url, detail }) {
       if (!sameSite(landed, target) || !(pattern.test(landed.pathname) || splitDetail)) return {error:'redirect'}
       if (linkedin && detail && selectedId !== target.pathname.match(/(?:^|[/-])(\d+)\/?$/)?.[1]) return {error:'redirect'}
       const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: extract, args: [landed.hostname, detail, selectedId || null, attempt >= 3]
+        target: { tabId: tab.id }, func: extract, args: [landed.hostname, detail, selectedId || null, attempt >= 3, deadline]
       }).catch(() => [])
       if (frame?.result) return frame.result
+      if (linkedin && detail) {
+        const [posting] = await chrome.scripting.executeScript({target:{tabId:tab.id}, func:postingText, args:[url]}).catch(() => [])
+        if (typeof posting?.result === 'string' && posting.result) return {description:posting.result}
+      }
     }
     const access = await chrome.permissions.contains({origins:[target.origin + '/*']})
     return { error: access ? (detail ? 'description' : 'results') : 'access' }
