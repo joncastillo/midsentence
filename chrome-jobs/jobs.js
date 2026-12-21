@@ -37,6 +37,26 @@ async function extract(host, detail, selectedId, allowPanelFallback, deadline) {
   }
   const jobs = []
   const seen = new Set()
+  if (linkedin) {
+    for (const doc of documents) {
+      for (const card of doc.querySelectorAll('[role="button"][componentkey^="job-card-component-ref-"]')) {
+        const id = /^job-card-component-ref-(\d+)$/.exec(card.getAttribute('componentkey'))?.[1]
+        const label = card.querySelector('button[aria-label^="Dismiss "]')?.getAttribute('aria-label')
+        const title = /^Dismiss (.+) job$/i.exec(label || '')?.[1]
+        // The title paragraph includes a second accessible copy, sometimes with "Selected" or "Verified job".
+        const paragraphs = [...card.querySelectorAll('p')]
+        const index = title ? paragraphs.findIndex(p => p.textContent.includes(title)) : -1
+        const company = index >= 0 && paragraphs[index + 1]?.textContent.trim()
+        if (!id || !title || !company || seen.has(id)) continue
+        seen.add(id)
+        jobs.push({url: location.origin + '/jobs/view/' + id + '/', title: title.slice(0, 250), company: company.slice(0, 250),
+          location: paragraphs[index + 2]?.textContent.trim().slice(0, 250) || '',
+          listed: card.innerText.match(/\d+ (?:hour|day|week)s? ago/i)?.[0] || ''})
+        if (jobs.length >= 30) return {jobs}
+      }
+    }
+    if (jobs.length) return {jobs}
+  }
   const selector = 'a[data-automation="jobTitle"], a[href*="/jobs/view/"], a[data-test="job-title"], a[data-test="job-link"]'
   const candidates = selector + (linkedin ? ', a[href*="currentJobId="], [data-job-id], [data-occludable-job-id]' : '')
   for (const node of documents.flatMap(doc => [...doc.querySelectorAll(candidates)])) {

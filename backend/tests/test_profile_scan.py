@@ -47,6 +47,13 @@ def test_extension(tmp_path, monkeypatch):
         path = {"www.linkedin.com": "/jobs/view/123/", "au.seek.com": "/job/456",
                 "www.glassdoor.com.au": "/job-listing/test.htm?jl=789"}[url.hostname]
         if url.hostname == "www.linkedin.com":
+            if "keywords=keyed" in url.query:
+                r.fulfill(content_type="text/html", body="".join(f"""
+                    <div role="button" componentkey="job-card-component-ref-{job_id}">
+                    <p>Selected, Engineer (Verified job)Engineer</p><p>{company}</p><p>Sydney</p>
+                    <button aria-label="Dismiss Engineer job"></button></div>""" for job_id, company in
+                    [(123, "Example"), (456, "Another")]))
+                return
             if "keywords=buttons" in url.query:
                 r.fulfill(content_type="text/html", body="""
                     <div role="button" aria-pressed="true" onclick="show(123)">
@@ -83,6 +90,10 @@ def test_extension(tmp_path, monkeypatch):
                 assert urlsplit(rows[0]["url"]).hostname == profile_scan.HOSTS[kind]
                 assert session.read(rows[0]["url"], True)["description"] == "Fixture description"
                 if kind == "linkedin":
+                    keyed = session.search(kind, "keyed", "", "Sydney", 7, lambda *_: True)
+                    assert [(row["company"], row["url"]) for row in keyed] == [
+                        ("Example", "https://www.linkedin.com/jobs/view/123/"),
+                        ("Another", "https://www.linkedin.com/jobs/view/456/")]
                     cards = session.search(kind, "cards", "", "Sydney", 7, lambda *_: True)
                     assert [row["url"] for row in cards] == [f"https://www.linkedin.com/jobs/view/{i}/" for i in (123, 456)]
                     buttons = session.search(kind, "buttons", "", "Sydney", 7, lambda *_: True)
