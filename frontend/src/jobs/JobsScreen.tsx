@@ -942,6 +942,10 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
               const r = await jobsApi.returnToSearch(a.id)
               setJobs(r.jobs); setApps(r.applications); setActive(r.active); setSelected(null); setArea('Job Description')
             })}>Move back to Job Search</button>}
+            <button className="primary" disabled={busy} title="Job description, resume, cover letter and research" onClick={()=>void run(async()=>{
+              const { downloadApplication } = await import('./applicationZip')
+              await downloadApplication(username,a.id)
+            })}>Download application documents (.zip)</button>
           </div>
             {full?.id === a.id && (
               <div className="job-more ms:min-w-0 ms:[&>*]:min-w-0">
@@ -980,15 +984,6 @@ function Shortlisted({ username, focus, setJobs, apps, active, setApps, setActiv
                   <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Other document, e.g. answers to the selection criteria" aria-label="Which document to write" />
                   <button onClick={() => void run(async () => (await jobsApi.write('applications', a.id, 'document', ask, coachModel()), setAsk(''), await reload(a.id)))} disabled={busy || !ask.trim()}>Write it</button>
                 </div>
-                </div>
-                <div hidden={area !== 'Resume' && area !== 'Cover Letter'}>
-                  <div className="controls">
-                    <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
-                      const { downloadApplication } = await import('./applicationZip')
-                      await downloadApplication(username,a.id)
-                    })}>Download application documents (.zip)</button>
-                    <small className="muted">Job description, resume, cover letter and research</small>
-                  </div>
                 </div>
               </div>
             )}
