@@ -22,7 +22,7 @@ export function ScanQueue({ plan, jobs, lastBoard }: { plan: ReturnType<typeof s
   const [filter, setFilter] = useState('Scannable')
   const [term, setTerm] = useState('')
   const [count, setCount] = useState(50)
-  const matches = (name: string, state: string) => (filter === 'All' || (filter === 'Scannable' && state !== 'Needs lookup' && state !== 'Off') || state === filter) && name.toLowerCase().includes(term.trim().toLowerCase())
+  const matches = (name: string, state: string) => (filter === 'All' || (filter === 'Scannable' && state !== 'Needs lookup' && state !== 'Off' && state !== 'Ignored') || state === filter) && name.toLowerCase().includes(term.trim().toLowerCase())
   const rows = plan.rows.filter(r => matches(r.c.name, r.state))
   const state = !plan.boards.length ? 'Off' : plan.boardPending ? 'Pending' : 'Waiting'
   return <section className="panel scan-queue">
@@ -31,7 +31,7 @@ export function ScanQueue({ plan, jobs, lastBoard }: { plan: ReturnType<typeof s
     <div className="controls">
       <input type="search" placeholder="Search employers" aria-label="Search scan queue" value={term} onChange={e => { setTerm(e.target.value); setCount(50) }} />
       <select aria-label="Scan status" value={filter} onChange={e => { setFilter(e.target.value); setCount(50) }}>
-        {['Scannable', 'All', 'Pending', 'Queued', 'Waiting', 'Needs lookup', 'Off'].map(s => <option key={s}>{s}</option>)}
+        {['Scannable', 'All', 'Pending', 'Queued', 'Waiting', 'Needs lookup', 'Off', 'Ignored'].map(s => <option key={s}>{s}</option>)}
       </select>
       <span className="muted">{rows.length} employers</span>
     </div>

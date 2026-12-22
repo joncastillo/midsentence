@@ -66,6 +66,26 @@ test('a role needs a company and a title; the fit is clamped and fields are tidi
   assert.equal(j.url, ''); assert.equal(j.posted, ''); assert.equal(j.found, today)
 })
 
+test('an ignored employer is hidden, left out of new saves and scans, and comes back when unignored, for that member only', async () => {
+  const e = env()
+  const role = (company, n) => ({ company, title: 'Engineer ' + n, url: 'https://jobs.example.com/' + n, posted: today })
+  for (const u of [1, 2]) await jobsRoute('/batch', req('POST', { jobs: [role('Arm Ltd', 1), role('Charm', 2)] }), e, u)
+  await jobsRoute('/companies/batch', req('POST', { companies: [{ name: 'Arm', ats: 'lever', ats_slug: 'arm' }, { name: 'Charm', ats: 'lever', ats_slug: 'charm' }] }), e, 1)
+  assert.equal((await jobsRoute('/ignored', req('POST', { company: 'Arm Ltd' }), e, 1)).status, 422)
+  const marks = async (u) => Object.fromEntries((await call(jobsRoute, '', req('GET'), e, u)).jobs.map(j => [j.company, j.ignored]))
+  await jobsRoute('/ignored', req('POST', { company: 'Arm Ltd', ignore: true }), e, 1)
+  const twice = await call(jobsRoute, '/ignored', req('POST', { company: 'ARM', ignore: true }), e, 1)
+  assert.equal(twice.ignored.length, 1)
+  assert.deepEqual(await marks(1), { 'Arm Ltd': true, Charm: false })
+  assert.deepEqual(await marks(2), { 'Arm Ltd': false, Charm: false })
+  assert.deepEqual(await call(jobsRoute, '/batch', req('POST', { jobs: [role('Arm Australia', 3)] }), e, 1), { saved: 0, skipped: 1 })
+  const { companies } = await call(jobsRoute, '/companies', req('GET'), e, 1)
+  const settings = { keywords: [], sources: { feeds: true, sites: true } }
+  assert.deepEqual(scanQueue(companies, settings, 0, {}, Date.now()).pending, ['charm'])
+  assert.deepEqual((await call(jobsRoute, '/ignored', req('POST', { company: 'Arm Ltd', ignore: false }), e, 1)).ignored, [])
+  assert.deepEqual(await marks(1), { 'Arm Ltd': false, Charm: false })
+})
+
 test('stale by posting date, or by the day found when undated', () => {
   assert.equal(isStale({ posted: daysAgo(15), found: today }, today), true)
   assert.equal(isStale({ posted: daysAgo(3), found: today }, today), false)

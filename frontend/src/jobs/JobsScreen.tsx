@@ -22,7 +22,7 @@ import { Icon, type IconName } from '../Icons'
 import { Replacement } from './Replacement'
 import { TailorDialog } from './TailorResume'
 import { dropSearch, refreshRuns, resumeSearches, startSearch, useRunning } from './running'
-import { DEFAULT_SETTINGS, fitParts, jobsApi, usageText, type ScanUsage, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Job, type ScanState, type Settings } from './jobsApi'
+import { DEFAULT_SETTINGS, fitParts, jobsApi, usageText, type ScanUsage, NO_FILTERS, salaryCeiling, toJobRow, words, type MatchFilters, type Application, type ApplicationFull, type Company, type Ignored, type Job, type ScanState, type Settings } from './jobsApi'
 
 /**
  * Jobs (user, 2026-12-15): scan job sites and employers' own careers sites on your companion, keep the matches, write a
@@ -34,7 +34,7 @@ const placesOf = (s: Settings) => {
   const w = (s.area ?? '').toLowerCase().split(/[\s,]+/).filter((x) => x && x !== 'all')
   return w.length ? [...new Set([...w, ...(w.includes('nsw') ? ['new south wales'] : [])])] : s.places
 }
-type View = 'shortlist' | 'queue' | 'matches' | 'companies'
+type View = 'shortlist' | 'queue' | 'matches' | 'companies' | 'ignored'
 /** What a save of looked-up employers took off the list (three lookups with no careers page; user, 2026-12-19) */
 const dropped = (n: string[]) => n.length ? ` Removed ${n.length} ${n.length === 1 ? 'employer' : 'employers'} from the list: three lookups found no careers page (${n.slice(0, 6).join(', ')}${n.length > 6 ? ', and more' : ''}).` : ''
 const STATUS: [Job['status'] | 'all', string, IconName][] = [['new', 'New', 'inbox'], ['interested', 'Interested', 'bookmark'], ['not_interested', 'Not interested', 'ban'], ['all', 'All', 'list']]
@@ -84,6 +84,7 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
   const [apps, setApps] = useState<Application[]>([])
   const [active, setActive] = useState(0)
   const [companies, setCompanies] = useState<Company[]>([])
+  const [ignored, setIgnored] = useState<Ignored[]>([])
   const [clock, setClock] = useState(Date.now)
   const [history, setHistory] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -100,7 +101,7 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
       const [j, a, c, s, progress] = await Promise.all([jobsApi.jobs(), jobsApi.applications(), jobsApi.companies(), jobsApi.settings(), jobsApi.progress()])
       setHistory(progress.read); setClock(Date.now())
       setLimits(s.limits ?? defaultLimits)
-      setJobs(j.jobs); setApps(a.applications); setActive(a.active); setCompanies(c.companies)
+      setJobs(j.jobs); setIgnored(j.ignored ?? []); setApps(a.applications); setActive(a.active); setCompanies(c.companies)
       setLastBoardScan(s.lastBoardScan ?? 0)
       if (s.settings) {
         const sources = { ...DEFAULT_SETTINGS.sources, ...s.settings.sources }
@@ -114,11 +115,22 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
   useEffect(() => {
     void load()
   }, [])
+  // Ignored employers (user, 2026-12-23): their matches are hidden and scans leave them out until they are unignored
+  const ignore = async (company: string, on: boolean) => {
+    setError(null)
+    try {
+      await jobsApi.ignoreCompany(company, on)
+      await load()
+      setNote(on ? `Ignoring ${company}: its roles are hidden and scans leave it out. The Ignored tab can bring it back.` : `${company} is no longer ignored. Its saved matches are back, and scans include it again.`)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
   const plan = scanQueue(companies, settings, lastBoardScan, history, clock)
   const boardsDue = plan.boardDue
   if (!jobs) return <p className={error ? 'error' : 'muted'} role={error ? 'alert' : 'status'}>{error ?? 'Loading your job search...'}</p>
   const savedIds = new Set(apps.map(a => a.job_id))
-  const matches = jobs.filter(j => j.status !== 'applied' && !savedIds.has(j.id))
+  const matches = jobs.filter(j => j.status !== 'applied' && !savedIds.has(j.id) && !j.ignored)
   return (
     <JobModels initial={limits}><div className="jobs-page" data-mode={savedPage?'saved':'search'}>
       {view === "queue" && boardsDue > Date.now() && <p className="notice">Job boards are on hold until {new Date(boardsDue).toLocaleString()}. A scan checks enabled employer feeds and careers pages.</p>}
@@ -126,15 +138,36 @@ export function JobsScreen({ username, savedPage, openSaved }: { savedPage:boole
       {!savedPage && note && <p className="notice" role="status">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!savedPage && <div className="pane-tabs" role="tablist" aria-label="Job search">
-        {([['matches', `Matches (${matches.filter((j) => j.status === 'new' || j.status === 'interested').length})`], ['queue', 'Scan queue (' + (plan.pending.length + Number(plan.boardPending)) + ')'], ['companies', `Companies (${companies.length})`]] as [View, string][]).map(([v, label]) => (
+        {([['matches', `Matches (${matches.filter((j) => j.status === 'new' || j.status === 'interested').length})`], ['queue', 'Scan queue (' + (plan.pending.length + Number(plan.boardPending)) + ')'], ['companies', `Companies (${companies.length})`], ['ignored', `Ignored (${ignored.length})`]] as [View, string][]).map(([v, label]) => (
           <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'pane-tab on' : 'pane-tab'} onClick={() => { setFocus(null); setSearchView(v); void load() }}>{label}</button>
         ))}
       </div>}
       {view === 'queue' && <ScanQueue plan={plan} jobs={jobs} lastBoard={lastBoardScan} />}
-      {view === 'matches' && <Matches jobs={matches} onDelete={id => setJobs(current => current?.filter(j => j.id !== id) ?? null)} onSave={({ id, applications }) => { setApps(applications); setFocus(id); openSaved(); void load() }} onChange={job => setJobs(current => current?.map(j => j.id === job.id ? job : j) ?? null)} onError={setError} />}
+      {view === 'matches' && <Matches jobs={matches} onIgnore={company => ignore(company, true)} onDelete={id => setJobs(current => current?.filter(j => j.id !== id) ?? null)} onSave={({ id, applications }) => { setApps(applications); setFocus(id); openSaved(); void load() }} onChange={job => setJobs(current => current?.map(j => j.id === job.id ? job : j) ?? null)} onError={setError} />}
       {savedPage && <Shortlisted username={username} focus={focus} apps={apps} active={active} setApps={setApps} setActive={setActive} setJobs={setJobs} onError={setError} />}
-      {view === 'companies' && <Companies ready={!!connection.info?.scan_queue && !connection.off} companies={companies} jobs={jobs} onChange={() => void load()} onError={setError} />}
+      {view === 'ignored' && <IgnoredCompanies ignored={ignored} onUnignore={company => ignore(company, false)} />}
+      {view === 'companies' && <Companies onIgnore={ignore} ready={!!connection.info?.scan_queue && !connection.off} companies={companies} jobs={jobs} onChange={() => void load()} onError={setError} />}
     </div></JobModels>
+  )
+}
+
+/** The ignore list: every company marked, with the way back. */
+function IgnoredCompanies({ ignored, onUnignore }: { ignored: Ignored[]; onUnignore: (company: string) => Promise<void> }) {
+  const [busy, setBusy] = useState('')
+  return (
+    <div className="jobs-list">
+      <p className="muted">Roles from these companies are hidden from Matches and left out of scans. Shortlisted and applied jobs stay as they are.</p>
+      {!ignored.length && <p className="empty muted">No ignored companies. Open a match and choose Ignore company to add one.</p>}
+      <ul className="jobs-companies">
+        {[...ignored].sort((a, b) => a.name.localeCompare(b.name)).map(i => (
+          <li key={i.key}>
+            <strong>{i.name}</strong>
+            <span className="muted">ignored {fmt(i.at)}</span>
+            <button disabled={!!busy} onClick={() => { setBusy(i.key); void onUnignore(i.name).finally(() => setBusy('')) }}>{busy === i.key ? 'Unignoring...' : 'Unignore'}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -332,7 +365,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
     if (!again) { setWhy(null); stage.current = null; lastNote.current = ''; if (!continuous.current) lackLeft.current = Infinity }
     try {
       const course = await practiceApi.course()
-      const [prog, fresh] = await Promise.all([jobsApi.progress(), jobsApi.companies()])
+      const [prog, fresh, skip] = await Promise.all([jobsApi.progress(), jobsApi.companies(), jobsApi.ignoredCompanies()])
       const next = scanQueue(fresh.companies, settings, Math.max(lastBoard, Date.parse(prog.read.boards) || 0), prog.read, Date.now())
       if (!next.pending.length && !next.boardPending) {
         if (!again && !continuous.current) stage.current = 'lookup'
@@ -355,7 +388,7 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
       left.current = remaining
       if (!again && !continuous.current) stage.current = 'scan'
       const st = await jobsApi.scan({
-        ...settings, employer_days: settings.employer_days ?? 3, legacy_queue: !info?.scan_queue, pending_employers: next.pending, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, days: settings.days },
+        ...settings, employer_days: settings.employer_days ?? 3, legacy_queue: !info?.scan_queue, pending_employers: next.pending, done: prog.done, read: prog.read, reread_days: settings.reread_days ?? 3, companies_per_scan: settings.companies_per_scan ?? 150, feed_days: settings.feed_days ?? 30, pause_items: settings.pause_items ?? 12, pause_minutes: settings.pause_minutes ?? 20, search: { places: placesOf(settings), country: settings.country, remote_ok: settings.remote_ok, exclude: settings.exclude, exclude_employers: settings.exclude_employers, ignored: skip.ignored.map(i => i.name), days: settings.days },
         companies: fresh.companies, resume: course.profile.resume, known: jobs.map((j) => j.key),
         model: writers && writer ? modelOf(writers, writer) || (codex ? 'codex' : 'sonnet') : coachModel(),
         my_chrome: personalChrome, my_chrome_profile: personalChrome ? settings.my_chrome_profile : '',
@@ -543,8 +576,9 @@ function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, 
   )
 }
 
-function Matches({ jobs, onDelete, onSave, onChange, onError }: {
+function Matches({ jobs, onIgnore, onDelete, onSave, onChange, onError }: {
   jobs: Job[]
+  onIgnore: (company: string) => Promise<void>
   onDelete: (id: number) => void
   onSave: (result: Awaited<ReturnType<typeof jobsApi.apply>>) => void
   onChange: (job: Job) => void
@@ -756,6 +790,10 @@ function Matches({ jobs, onDelete, onSave, onChange, onError }: {
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></svg>
                 <span>Not interested</span>
               </button>}
+              <button title={`Hide every role from ${sel.company} and leave it out of scans. The Ignored tab can bring it back.`} aria-label="Ignore company" disabled={saving} onClick={() => { setSaving(true); void onIgnore(sel.company).finally(() => setSaving(false)) }}>
+                <Icon name="ban" />
+                <span>Ignore company</span>
+              </button>
             </div>
             {sel.fit_reason && (({ match, gap }) => <div className="job-fit-parts">
               {match && <section className="job-fit-part match"><h4>Why it matches</h4><p>{match}</p></section>}
@@ -1089,13 +1127,13 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
   )
 }
 
-function Companies({ ready, companies, jobs, onChange, onError }: { ready: boolean; companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
+function Companies({ ready, companies, jobs, onIgnore, onChange, onError }: { ready: boolean; onIgnore: (company: string, on: boolean) => Promise<void>; companies: Company[]; jobs: Job[]; onChange: () => void; onError: (e: string) => void }) {
   const [find, setFind] = useState<ScanState | null>(null)
   const [schedule, setSchedule] = useState<{ weekly: boolean; last: number } | null>(null)
   const [finding, setFinding] = useState(false)
   const [found, setFound] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
-  const lacking = companies.filter((c) => !c.ats && !c.careers_url)
+  const lacking = companies.filter((c) => !c.ignored && !c.ats && !c.careers_url)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
   const collect = async (st: ScanState) => {
     const r = st.result
@@ -1255,6 +1293,8 @@ function Companies({ ready, companies, jobs, onChange, onError }: { ready: boole
             <span className="muted" title={!c.ats && !c.careers_url && c.lookups ? 'After three lookups that find no careers page the employer is taken off this list.' : undefined}>{c.ats ? `job feed: ${c.ats}` : c.site_how ? 'careers site recipe' : c.careers_url ? 'careers site' : c.lookups ? `no careers page yet, looked up ${c.lookups} of 3 times` : 'no careers page yet'}</span>
             <span className="muted">{c.last_checked || c.site_checked ? `checked ${fmt(c.last_checked > c.site_checked ? c.last_checked : c.site_checked)}` : 'not checked yet'}</span>
             {c.careers_url && <a href={c.careers_url} target="_blank" rel="noopener noreferrer">Careers</a>}
+            {c.ignored && <span className="job-tag warn">Ignored</span>}
+            <button onClick={() => void onIgnore(c.name, !c.ignored)}>{c.ignored ? 'Unignore' : 'Ignore'}</button>
             <button className="danger" onClick={() => void jobsApi.removeCompany(c.id).then(onChange, (e: Error) => onError(e.message))}>Remove</button>
           </li>
         ))}

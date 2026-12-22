@@ -5,8 +5,10 @@ export type Job = {
   employment_type: string; salary: string; url: string; source: string; posted: string; direct: number; found: string; found_at?: string
   pre_score: number | null; fit: number | null; fit_reason: string; description: string; scored_by?: string
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
+  ignored?: boolean // its employer is on the ignore list
 }
-export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string; first_scanned?: string; scans?: number; last_role?: string; lookups?: number }
+export type Ignored = { key: string; name: string; at: string }
+export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string; first_scanned?: string; scans?: number; last_role?: string; lookups?: number; ignored?: boolean }
 type Report = { id: string; status: string; result?: { text: string; by: string; updates?: import('./updates').Updates }; error?: string }
 /** A cover letter or custom resume being written on the site, or finished within the hour (hosted/src/writing.ts). */
 export type WritingRun = { kind: 'letter' | 'resume'; id: number; at: string; status: 'running' | 'done' | 'failed'; step: string; ended: string; error: string; note: string }
@@ -97,7 +99,9 @@ export const jobsApi = {
   contact:()=>call<{contact:Record<string,string>|null}>('/api/profile/contact'),
   saveContact:(fields:Record<string,string>)=>call<{contact:Record<string,string>}>('/api/profile/contact','PUT',fields),
   letters: (where:'jobs'|'applications',id:number)=>call<{entries:LetterEntry[]}>('/api/'+where+'/'+id+'/write'),
-  jobs: () => call<{ jobs: Job[]; keep_days: number }>('/api/jobs'),
+  jobs: () => call<{ jobs: Job[]; ignored?: Ignored[]; keep_days: number }>('/api/jobs'),
+  ignoredCompanies: () => call<{ ignored: Ignored[] }>('/api/jobs/ignored'),
+  ignoreCompany: (company: string, ignore: boolean) => call<{ ignored: Ignored[] }>('/api/jobs/ignored', 'POST', { company, ignore }),
   saveJobs: (jobs: Record<string, unknown>[]) => call<{ saved: number; skipped: number }>('/api/jobs/batch', 'POST', { jobs }),
   /** The description read again from the posting itself, by the companion's browser, else the site's plain request. */
   rereadJob: (id: number) => call<{ job: Job }>('/api/companion/jobsearch/posting', 'POST', { id }),

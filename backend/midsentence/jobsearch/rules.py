@@ -28,6 +28,7 @@ class Search:
     include: list[str] = field(default_factory=list)  # extra title words to look for
     exclude: list[str] = field(default_factory=list)  # extra title words to drop
     exclude_employers: list[str] = field(default_factory=list)
+    ignored: set[str] = field(default_factory=set)  # company_key of the employers on the member's ignore list
     days: int = 7
 
     @staticmethod
@@ -41,6 +42,7 @@ class Search:
         s.include = words("include", [])
         s.exclude = words("exclude", [])
         s.exclude_employers = words("exclude_employers", [])
+        s.ignored = {ignore_key(str(x)) for x in r.get("ignored") or [] if str(x).strip()}
         s.days = max(1, min(30, int(r.get("days") or 7)))
         return s
 
@@ -102,6 +104,8 @@ def posting_place_ok(card: str, text: str, s: Search) -> tuple[bool, str]:
 
 def employer_ok(company: str, s: Search) -> bool:
     c = (company or "").lower()
+    if ignore_key(company or "") in s.ignored:
+        return False
     return not AGENCIES.search(company or "") and not any(w in c for w in s.exclude_employers)
 
 
@@ -235,6 +239,11 @@ def company_key(name: str) -> str:
     while len(toks) > 1 and toks[-1] in _TRAIL:
         toks.pop()
     return "".join(toks)
+
+
+def ignore_key(name: str) -> str:
+    """Same rule as ignoreKey in hosted/src/jobs.ts: the whole name, so ignoring "Arm" does not touch "Charm"."""
+    return company_key(name) or name.strip().lower()
 
 
 def is_search_link(url: str) -> bool:

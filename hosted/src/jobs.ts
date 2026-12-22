@@ -14,6 +14,7 @@ export const KEEP_DAYS = 14 // a scanned role leaves the list this many days aft
 const MAX_BATCH_JOBS = 200
 const MAX_BATCH_COMPANIES = 500
 const MAX_APPLICATIONS = 500
+const MAX_IGNORED = 1000
 const JOB_STATUSES = ['new', 'interested', 'applied', 'not_interested'] as const
 const APP_STATUSES = ['applied', 'interviewing', 'offer', 'rejected', 'withdrawn'] as const
 
@@ -113,8 +114,22 @@ export const isSearchLink = (u: string) => /linkedin\.com\/jobs\/search|[?&](?:k
 const todayOf = () => new Date().toISOString().slice(0, 10)
 const body = async (request: Request) => (await request.json().catch(() => null)) as Record<string, unknown> | null
 
+/** Employers the member ignores (user, 2026-12-23): their roles are hidden and not kept, and scans leave them out, until
+ *  unignored. Matched by the whole name (companyKey), so ignoring "Arm" does not touch "Charm". */
+type Ignored = { key: string; name: string; at: string }
+const ignoreKey = (name: string) => companyKey(name) || name.trim().toLowerCase()
+async function ignoredList(env: Env, userId: number): Promise<Ignored[]> {
+  const row = await env.DB.prepare('SELECT value FROM midsentence_settings WHERE key = ?').bind(`ignored:${userId}`).first<{ value: string }>()
+  return row ? JSON.parse(row.value) as Ignored[] : []
+}
+/** The rows with `ignored` set on those of an ignored employer. */
+const markIgnored = (rows: Record<string, unknown>[], list: Ignored[], field: 'company' | 'name') => {
+  const keys = new Set(list.map(i => i.key))
+  return rows.map(r => ({ ...r, ignored: keys.has(ignoreKey(String(r[field]))) }))
+}
+
 const listJobs = async (env: Env, userId: number) =>
-  (await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE user_id = ? ORDER BY COALESCE(fit, -1) DESC, found DESC').bind(userId).all()).results
+  markIgnored((await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE user_id = ? ORDER BY COALESCE(fit, -1) DESC, found DESC').bind(userId).all()).results as Record<string, unknown>[], await ignoredList(env, userId), 'company')
 
 /** The member's own rule for how long a role stays: older than `keep_days` (1 to 365, from Search settings) leaves the list. */
 export async function keepRules(env: Env, userId: number): Promise<{ days: number; feedDays: number; keepInterested: boolean }> {
@@ -285,7 +300,21 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
   }
   if (sub === '' && m === 'GET') {
     await pruneJobs(env, userId)
-    return json({ jobs: await listJobs(env, userId), keep_days: (await keepRules(env, userId)).days })
+    return json({ jobs: await listJobs(env, userId), ignored: await ignoredList(env, userId), keep_days: (await keepRules(env, userId)).days })
+  }
+  if (sub === '/ignored' && m === 'GET') return json({ ignored: await ignoredList(env, userId) })
+  if (sub === '/ignored' && m === 'POST') {
+    const b = await body(request)
+    const name = str(b?.company, 200)
+    if (!name || typeof b?.ignore !== 'boolean') return json({ detail: 'Send {company, ignore: true or false}.' }, 422)
+    const key = ignoreKey(name)
+    const list = (await ignoredList(env, userId)).filter(i => i.key !== key)
+    if (b.ignore) {
+      if (list.length >= MAX_IGNORED) return json({ detail: `At most ${MAX_IGNORED} companies can be ignored.` }, 409)
+      list.push({ key, name, at: todayOf() })
+    }
+    await env.DB.prepare('INSERT OR REPLACE INTO midsentence_settings (key, value) VALUES (?, ?)').bind(`ignored:${userId}`, JSON.stringify(list)).run()
+    return json({ ignored: list })
   }
   if (sub === '/batch' && m === 'POST') {
     const b = await body(request)
@@ -294,7 +323,9 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     if (list.length > MAX_BATCH_JOBS) return json({ detail: `At most ${MAX_BATCH_JOBS} roles a call.` }, 413)
     const today = todayOf()
     const { days, feedDays } = await keepRules(env, userId)
-    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !isStale(j, today, j.direct ? feedDays : days))
+    // a scan that was already running may still bring roles from an employer ignored since
+    const ignored = new Set((await ignoredList(env, userId)).map(i => i.key))
+    const jobs = list.map((j) => cleanJob(j, today)).filter((j): j is JobIn => !!j && !ignored.has(ignoreKey(j.company)) && !isStale(j, today, j.direct ? feedDays : days))
     // The same role under another address (a search link, another board): merged into the copy already kept, not added again
     const seen = new Set<string>()
     const fresh: JobIn[] = []
@@ -374,7 +405,8 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
     return json({ job: await env.DB.prepare('SELECT * FROM midsentence_jobs WHERE id = ? AND user_id = ?').bind(Number(jid), userId).first() })
   }
   if (sub === '/companies' && m === 'GET') {
-    return json({ companies: (await env.DB.prepare('SELECT * FROM midsentence_companies WHERE user_id = ? ORDER BY name').bind(userId).all()).results })
+    const rows = (await env.DB.prepare('SELECT * FROM midsentence_companies WHERE user_id = ? ORDER BY name').bind(userId).all()).results as Record<string, unknown>[]
+    return json({ companies: markIgnored(rows, await ignoredList(env, userId), 'name') })
   }
   if (sub === '/companies/batch' && m === 'POST') {
     const b = await body(request)

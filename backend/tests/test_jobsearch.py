@@ -38,6 +38,12 @@ def test_agencies_and_talent_platforms_are_dropped():
     assert not rules.employer_ok("Acme", rules.Search.of({"exclude_employers": ["acme"]}))
 
 
+def test_ignored_employers_are_matched_by_their_whole_name():
+    s = rules.Search.of({"ignored": ["Arm Ltd"]})
+    assert not rules.employer_ok("ARM", s) and not rules.employer_ok("Arm Australia", s)
+    assert rules.employer_ok("Charm", s) and rules.employer_ok("Pharma Co", s) and rules.employer_ok("", s)
+
+
 def test_key_matches_the_site_rule():
     assert rules.job_key("https://www.Example.com/jobs/123/?utm_source=x&gh_src=y", "A", "B") == "example.com/jobs/123"
     assert rules.job_key("https://au.seek.com/job/456", "A", "B") == rules.job_key("https://www.seek.com.au/job/456", "A", "B") == "seek.com.au/job/456"
