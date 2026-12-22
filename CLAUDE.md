@@ -24,6 +24,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | Tests | `make test`; backend only: `uv run --project backend pytest backend/tests -q` |
 | Hosted checks | `pnpm --dir hosted run check` and `pnpm --dir hosted run test` |
 | Deploy the site | `pnpm --dir frontend run build` then `pnpm --dir hosted run deploy` |
+| Standby database | `make standby` loads a fresh D1 export into the copy on the TX2 (when the Worker's log says it is behind D1) |
 | Curriculum -> site | `pnpm --dir hosted run course`, then deploy |
 
 `make` is Cygwin's: recipes stay single commands. Windows 11, RTX 4090 24 GB. Keep downloads and models on D:.
@@ -52,7 +53,18 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   in D1 `tailwind-dojo`, Anzan's in D1 `anzan`; the old `utility-forge` database is no longer used by any site. Migrations
   here run on `midsentence`. A backup of the tables as moved is in git-ignored `data/db_move/`. Do not create accounts in
   the live database.
-- Cloudflare tunnels `kinetic-tx2` and `oryx-api` belong to other projects: never touch them.
+- **Standby database on the TX2** (user, 2026-12-22, after another project's reads used up the account's shared D1 allowance and
+  the site was down; `hosted/src/failover.ts`, `failover/server.py`): D1 is in charge and every write it takes is repeated on
+  the TX2 after the answer. When D1 refuses for its daily limit, the TX2 takes over, reads and writes; the 5-minute cron moves
+  the changed rows back after midnight UTC (11:00 in Sydney's summer), once D1 answers. R2 `midsentence-boot` `failover/state.json` says who
+  is in charge, and the TX2 refuses when it is not. Every database call goes through `guarded(env)` (fetch, cron, both
+  Workflows): new entry points must too. While the TX2 is in charge and unreachable the site is down, on purpose: D1 then lacks
+  its changes. A schema migration on D1 needs `make standby` after it, and never while the TX2 is in charge. Rows it moves back
+  into `shared-accounts` are only those the site itself changed. On the TX2 (address in git-ignored `data/keys/standby_host.txt`,
+  `/mnt/sda/midsentence-db`, `start.sh`): containers `midsentence-db` and `midsentence-db-tunnel`, no published port, 7 daily
+  backups; private tunnel `midsentence-db`, VPC binding `STANDBY`, secret `FAILOVER_TOKEN` (`data/keys/standby_token.txt`). The
+  other containers there belong to other projects. Taking over was seen live 2026-12-22; moving back ran only in the test.
+- Cloudflare tunnels `kinetic-tx2`, `kowloon-updates` and `oryx-api` belong to other projects: never touch them.
 - Voices: the interviewer is `emma` (Kokoro `bf_emma`; `clone_emmainterviewer` on Sophon v2). Never use Sophon's
   `chelsie`. Never clone a real person who has not agreed. Fish Audio: free model only unless the user approves a paid one.
 - The 4090 is shared with the user's ComfyUI. One avatar worker at a time. Do not kill programs the user started.

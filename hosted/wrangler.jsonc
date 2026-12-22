@@ -28,7 +28,9 @@
     { "binding": "GPU", "service_id": "01a2603e-be1c-7e73-91ea-7bc892ec558a", "remote": true },
     { "binding": "RENT1", "service_id": "01a26aee-959a-7670-9ac6-d64d485f21e0", "remote": true },
     { "binding": "RENT2", "service_id": "01a26aee-9cb1-7693-b1e1-f03bec8347fc", "remote": true },
-    { "binding": "RENT3", "service_id": "01a26aee-a370-7180-b36d-b2a84e4bd0a4", "remote": true }
+    { "binding": "RENT3", "service_id": "01a26aee-a370-7180-b36d-b2a84e4bd0a4", "remote": true },
+    // The standby database on the TX2 (tunnel midsentence-db; src/failover.ts)
+    { "binding": "STANDBY", "service_id": "01a29d70-025c-7cc0-9ba4-d071245482fb", "remote": true }
   ],
   // Set-up files for a rented machine, bundled so the machine can fetch them with its per-rental key.
   "rules": [

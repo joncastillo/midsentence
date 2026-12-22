@@ -1,4 +1,4 @@
-.PHONY: dev test install companion pair text passthrough
+.PHONY: dev test install companion pair text passthrough standby
 
 install:
 	uv sync --project backend
@@ -26,3 +26,7 @@ passthrough:
 # The companion with a pairing code and a throwaway tunnel, for use from another device without the administrator's sign-in.
 pair:
 	uv run --project backend python -m midsentence.companion --pair $(ARGS)
+
+# A fresh copy of the site's D1 databases for the standby on the TX2 (failover/).
+standby:
+	python failover/copy_from_d1.py

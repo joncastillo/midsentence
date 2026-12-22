@@ -1,5 +1,6 @@
 import { researchHistory, snapshot } from './researchHistory.ts'
 import { researchUpdates } from './researchUpdates.ts'
+import { guarded, moveBack } from './failover.ts'
 import { REPORTED_FREE, reportedFor, reportedSection, researchExcerpt } from './reported.ts'
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
@@ -62,6 +63,8 @@ export interface Env {
   // Ready-made environments and model files for rented machines (bucket midsentence-boot): remote/companion.sh unpacks
   // them instead of installing and downloading, and falls back to the old path when one is missing or wrong.
   BOOT?: R2Bucket
+  STANDBY?: Fetcher // the standby database on the TX2, for when D1's daily limit is reached (failover.ts)
+  FAILOVER_TOKEN?: string // secret shared with it
   // kinetic's bucket kinetic-models, READ ONLY (user, 2026-12-13): typed with get and head only, and reached through
   // readOnly() in machinefiles.ts; only the keys in MACHINE_MODELS there are ever served.
   SHARED?: ReadBucket
@@ -1672,7 +1675,7 @@ async function prune(env: Env, user: User, model: string): Promise<{ removed: Re
 export class RegenWorkflow extends WorkflowEntrypoint<Env, { user: User; model: string }> {
   async run(event: Readonly<WorkflowEvent<{ user: User; model: string }>>, step: WorkflowStep) {
     const { user, model } = event.payload
-    const env = this.env
+    const env = guarded(this.env, (p) => this.ctx.waitUntil(p))
     const once = { retries: { limit: 1, delay: '10 seconds' as const }, timeout: '10 minutes' as const }
     try {
       // First the capabilities the job description or notes say are assessed: the behavioural groups follow them.
@@ -1727,7 +1730,7 @@ type WriteParams = { user: User; kind: WritingKind; id: number; body: Record<str
 export class WriteWorkflow extends WorkflowEntrypoint<Env, WriteParams> {
   async run(event: Readonly<WorkflowEvent<WriteParams>>, step: WorkflowStep) {
     const p = event.payload
-    const env = this.env
+    const env = guarded(this.env, (p) => this.ctx.waitUntil(p))
     // Never done twice by itself: a second go would spend the models again and could save a second letter
     await step.do('write', { retries: { limit: 0, delay: '1 second' }, timeout: '30 minutes' }, () => runWriting(env, p.user.id, p, async (report) => {
       const model = typeof p.body.model === 'string' ? p.body.model : ''
@@ -1769,7 +1772,8 @@ async function rentalStatus(env: Env, user: User) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, plain: Env, ctx: ExecutionContext): Promise<Response> {
+    const env = guarded(plain, (p) => ctx.waitUntil(p))
     const url = new URL(request.url)
     const path = url.pathname
     if (url.protocol === 'http:' && !env.LOCAL_DEV) {
@@ -2118,7 +2122,9 @@ export default {
       return fail(500, 'Something went wrong.')
     }
   },
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(_event: ScheduledController, plain: Env, ctx: ExecutionContext): Promise<void> {
+    await moveBack(plain).catch((e) => console.error('moving back to D1 failed', e instanceof Error ? e.message : e))
+    const env = guarded(plain, (p) => ctx.waitUntil(p))
     const idle = (await loadSettings(env)).lifecycle.idle_minutes
     await enforceRental(env)
     // Before the idle rule: a training that just finished is brought to the PC (and its machine destroyed when asked).
