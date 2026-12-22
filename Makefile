@@ -1,4 +1,4 @@
-.PHONY: dev test install companion pair text
+.PHONY: dev test install companion pair text passthrough
 
 install:
 	uv sync --project backend
@@ -18,6 +18,10 @@ companion:
 # Claude Code only, for written answers: no face, no voice, the graphics card is not used.
 text:
 	uv run --project backend python -m midsentence.companion --text $(ARGS)
+
+# Claude Code and Codex only, handed straight through: no model runs here at all, not on the processor either.
+passthrough:
+	uv run --project backend python -m midsentence.companion --passthrough $(ARGS)
 
 # The companion with a pairing code and a throwaway tunnel, for use from another device without the administrator's sign-in.
 pair:

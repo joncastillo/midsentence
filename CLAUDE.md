@@ -20,7 +20,7 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
 | --- | --- |
 | Install | `make install` |
 | PC app | `make dev` (backend 8765, Vite 5173). Restart it after backend edits: reload misses them. |
-| Companion | `make companion` (options in `ARGS`: `make companion ARGS=--no-tunnel`); `make pair` = with a pairing code; `make text` = Claude Code only |
+| Companion | `make companion` (options in `ARGS`: `make companion ARGS=--no-tunnel`); `make pair` = with a pairing code; `make text` = Claude Code only; `make passthrough` = Claude Code and Codex with no local model at all |
 | Tests | `make test`; backend only: `uv run --project backend pytest backend/tests -q` |
 | Hosted checks | `pnpm --dir hosted run check` and `pnpm --dir hosted run test` |
 | Deploy the site | `pnpm --dir frontend run build` then `pnpm --dir hosted run deploy` |
@@ -610,6 +610,7 @@ in `midsentence_settings`) so the site can read the README of their private proj
   Disconnect works for it too (user, 2026-12-11): `midsentence_companion_off` on the device stops the page looking for the
   companion and sends `model=off`, so `companionCoach`/`companionWriter` return null and Llama writes; Connect clears it. Not tried in a page.
   The site reaching a `--text` companion through the tunnel was checked with the operator key (`/api/companion/health`). Tried on a test port without a tunnel (health and the 409s); never with a page.
+- `--passthrough` (`make passthrough`; user, 2026-12-22: "dont launch models, just pass through to codex or claude code"): as `--text`, and nothing runs on the processor either: `/transcribe`, `/speak`, `/splat/` and the face are refused (409), `/health` says `voice` and `splat` null, no voice is cloned, `/prepare` unloads nothing, and scanning with an Ollama model is refused. The site then hears with its own Whisper (its daily allowance) and the page speaks with the browser's or device's voice. Writing, job scans, research and Check updates work. The question screen's (i) may still name the PC for hearing.
 - `--replies claude|none`: who writes her lines there (none = the site does; `/reply` and `/ask` then answer 409).
   `/health` says `where` (pc or vast) and `replies`.
 - `/transcribe` (raw audio in, timed words out; faster-whisper, loaded on the first call): the site uses it before its own

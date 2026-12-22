@@ -441,12 +441,15 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
                rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False,
-               text_only: bool = False, writer: str = "auto") -> FastAPI:
+               text_only: bool = False, writer: str = "auto", passthrough: bool = False) -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
     # `text_only` (user, 2026-12-11): Claude Code, no face. It hears spoken answers with Whisper and speaks with Kokoro (a
     # clone of the chosen Fish voice), both on the processor (user, 2026-12-12), so the graphics card is never touched. /health then says "face": null, which the page already reads as "Claude Code connected".
+    # `passthrough` (user, 2026-12-22): Claude Code and Codex only. No model runs on this computer, not on the processor
+    # either: no hearing, voice, face, splats or Ollama. The site hears with its own Whisper and the page speaks.
+    text_only = text_only or passthrough
     # `writer` (user, 2026-12-13, chosen by the installer when both are signed in): "claude" offers Claude Code only,
     # "codex" Codex only, "auto" whichever is there.
     claude = shutil.which("claude") if replies == "claude" and writer != "codex" else None
@@ -570,7 +573,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             except OSError:
                 print(f"Phone access: off, port {tunnel_port} on this computer is taken.", flush=True)
         app.state.pages, app.state.page_left = 0, time.monotonic()
-        if studio is not None and (rented or studio.script is not None):
+        if studio is not None and not passthrough and (rented or studio.script is not None):
             def free_for_training() -> list[str]:
                 # Asked for on the page ("Free the card for training"): the companion's own models make room. ComfyUI
                 # is asked by Splat Studio to unload (never closed); nothing else on the computer is touched.
@@ -692,6 +695,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         # Hearing stays (user, 2026-12-12: without it a spoken answer needs the site's daily allowance): on the processor.
         # The voice is chosen here too (user, 2026-12-13): Fish's library needs only this computer's Fish key, and the
         # chosen voice reaches rented machines through the site (send_voice_sample).
+        if passthrough and request.url.path.startswith(("/transcribe", "/speak", "/face/start", "/face/create", "/splat/")):
+            return JSONResponse({"detail": "This companion runs no models (started with --passthrough)."}, status_code=409)
         if text_only and request.url.path.startswith(("/face/start", "/face/create")):
             return JSONResponse({"detail": "This companion has no face (started with --text)."}, status_code=409)
         response = Response(status_code=204) if request.method == "OPTIONS" else await call_next(request)
@@ -722,7 +727,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
                 "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex"), tight=rented), **live.status()},
                 # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
-                "voice": spoken_voice()[1],
+                "voice": None if passthrough else spoken_voice()[1],
                 # Splat training (user, 2026-12-13): whether this companion can train, on which card, and what it is doing.
                 "splat": splat_health(),
                 # A rented machine: what its card is for, what is loaded and the card's memory (user, 2026-12-13).
@@ -877,7 +882,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     @app.get("/jobsearch/profiles")
     def job_profiles() -> dict[str, Any]:
         return {"scan_queue": True, "profiles": job_browser.profiles(), "missing": job_browser.available(), "chrome_profiles": job_browser.chrome_profiles(),
-                "open_models": job_open.models()}
+                "open_models": [] if passthrough else job_open.models()}
 
     @app.post("/jobsearch/profiles")
     async def job_profile_add(request: Request) -> dict[str, Any]:
@@ -952,6 +957,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         try:
             # Search settings' model override: an open-weight model in this computer's Ollama scores and learns recipes
             if (open_name := job_open.name_of(body.get("scan_model"))):
+                if passthrough:
+                    raise HTTPException(409, detail="This companion runs no models (started with --passthrough). Choose the companion's writer as the model for scanning in Search settings.")
                 if open_name not in job_open.models():
                     raise HTTPException(409, detail=f"Ollama is not running here, or it does not have {open_name}. Start Ollama, or choose another model in Search settings.")
                 # "model" stays the companion's own writer: reading a signed-in Chrome still goes through Claude Code
@@ -1057,7 +1064,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         started, and a ComfyUI still drawing is left alone and named."""
         freed: list[str] = []
         still: list[str] = []
-        if rented:
+        if rented or passthrough:   # passthrough: nothing here needs the card, so nothing has to leave it
             return {"freed": freed, "still": still}
         try:
             q = json.loads(portrait._get("/queue"))
@@ -1096,7 +1103,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 return None
             return {**studio.state, "freed": studio.freed, "setup": purpose.setup_state(), "here": purpose.state["purpose"] == "studio",
                     "clips": clips.state() if clips is not None else None}
-        return None if studio.script is None else {**studio.state, "freed": studio.freed}
+        return None if passthrough or studio.script is None else {**studio.state, "freed": studio.freed}
 
     def purpose_status() -> dict[str, Any]:
         assert purpose is not None
@@ -1476,7 +1483,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     def clone_soon() -> None:
         """Makes the chosen voice's pack in the background when it has none (once: about 2 s, plus the tuner's 40 MB the first time)."""
-        v = fishvoice.chosen(voice_file)
+        v = None if passthrough else fishvoice.chosen(voice_file)
         if not v or cloning["busy"] or clonevoice.load(voices_dir, v["id"]) is not None or v["id"] in cloning["failed"]:
             return
 
@@ -1832,16 +1839,17 @@ def main() -> None:
     p.add_argument("--writer", choices=["auto", "claude", "codex"], default="auto",
                    help="Offer both writers in Companion settings (auto) or restrict this PC to Claude Code or Codex.")
     p.add_argument("--text", action="store_true", help="Run without a face. Whisper and Kokoro use the processor.")
+    p.add_argument("--passthrough", action="store_true", help="Claude Code and Codex only: no model runs on this computer (no hearing, voice or face).")
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
-    if a.text and (a.replies != "claude" or a.rented):
-        p.error("--text cannot go with --replies none or --rented")
+    if (a.text or a.passthrough) and (a.replies != "claude" or a.rented):
+        p.error("--text and --passthrough cannot go with --replies none or --rented")
     who = {"auto": "available writers in site order", "codex": "Codex", "claude": f"Claude Code {a.model}"}[a.writer]
     if a.replies == "none":
         who = "written by the site"
-    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer)
+    print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, passthrough: no models run here' if a.passthrough else 'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer, a.passthrough)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
