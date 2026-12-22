@@ -1,4 +1,5 @@
 import { researchHistory, snapshot } from './researchHistory.ts'
+import { researchUpdates } from './researchUpdates.ts'
 import { REPORTED_FREE, reportedFor, reportedSection, researchExcerpt } from './reported.ts'
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
@@ -2018,6 +2019,8 @@ export default {
           await spend(env,result.neurons)
           return result.data
         })
+        const news = /^\/api\/applications\/(\d+)\/research-updates$/.exec(path)
+        if (news) return await researchUpdates(env.DB, user.id, Number(news[1]), request)
         const conversation=/^\/api\/applications\/(\d+)\/chat$/.exec(path)
         if(conversation){
           const run=(report:(s:string)=>void)=>applicationChat(env.DB,user.id,Number(conversation[1]),request,async(model,system,prompt)=>{

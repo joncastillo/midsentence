@@ -7,7 +7,7 @@ export type Job = {
   status: 'new' | 'interested' | 'applied' | 'not_interested'; notes: string; cover_letter: string; cover_letter_at: string
 }
 export type Company = { id: number; slug: string; name: string; careers_url: string; ats: string; ats_slug: string; site_how: string; last_checked: string; site_checked: string; sydney: number; sector: string; size: string; remote: number; notes: string; first_scanned?: string; scans?: number; last_role?: string; lookups?: number }
-type Report = { id: string; status: string; result?: { text: string; by: string }; error?: string }
+type Report = { id: string; status: string; result?: { text: string; by: string; updates?: import('./updates').Updates }; error?: string }
 /** A cover letter or custom resume being written on the site, or finished within the hour (hosted/src/writing.ts). */
 export type WritingRun = { kind: 'letter' | 'resume'; id: number; at: string; status: 'running' | 'done' | 'failed'; step: string; ended: string; error: string; note: string }
 export type Application = {
@@ -164,7 +164,11 @@ export const jobsApi = {
   scan: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/scan', 'POST', payload),
   progress: () => call<{ done: string[]; read: Record<string, string> }>('/api/jobs/progress'),
   saveProgress: (done: string[], read: Record<string, string> = {}) => call<{ done: string[]; read: Record<string, string> }>('/api/jobs/progress', 'PUT', { done, read }),
-  research: (id: number, model: string) => call<Report>('/api/companion/jobsearch/research', 'POST', { id, model }),
+  research: (id: number, model: string, updates = false) => call<Report>('/api/companion/jobsearch/research', 'POST', { id, model, ...(updates && { updates }) }),
+  /** Since when a check for updates looks: the last research, or the last check. '' without research. */
+  updatesSince: (id: number) => call<{ since: string; from: 'research' | 'check' }>(`/api/applications/${id}/research-updates`),
+  /** A check has been looked at: its reports are not shown again, and the next one starts from it if it was complete. */
+  updatesSeen: (id: number, u: import('./updates').Updates) => call<{ ok: boolean }>(`/api/applications/${id}/research-updates`, 'POST', { seen: u.seen, ...(u.complete && { at: u.checked }) }),
   report: (id: string) => call<Report>('/api/companion/jobsearch/research/' + id),
   findCompanies: (payload: Record<string, unknown>) => call<ScanState>('/api/companion/jobsearch/find', 'POST', payload),
   findState: (id: string) => call<ScanState>(`/api/companion/jobsearch/find/${id}`),

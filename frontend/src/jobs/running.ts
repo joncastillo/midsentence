@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { jobsApi, type WritingRun } from './jobsApi'
+import { isEmpty, type Updates } from './updates'
 
 // What is being made for the shortlisted jobs (user, 2026-12-17: generating goes on while switching tabs). It lives here,
 // outside any screen. Cover letters and custom resumes are written on the site (hosted/src/writing.ts): this only asks how
 // they are going. An interview research search runs on the companion; which one belongs to which job is kept on the device,
 // so a reload finds it again, and its report waits here until it is saved or discarded.
-export type Search = { status: 'running' | 'done' | 'failed'; text: string; by: string; error: string }
+// A check for updates (user, 2026-12-22) is followed the same way: `checking` tells it from a whole search, `updates` is what it found.
+export type Search = { status: 'running' | 'done' | 'failed'; text: string; by: string; error: string; checking?: boolean; updates?: Updates }
 let state: { runs: WritingRun[]; searches: Record<number, Search> } = { runs: [], searches: {} }
 const seen = new Set<() => void>()
 const set = (change: Partial<typeof state>) => { state = { ...state, ...change }; seen.forEach((f) => f()) }
@@ -54,8 +56,11 @@ const put = (id: number, s: Search | null) => {
 }
 const RUNNING: Search = { status: 'running', text: '', by: '', error: '' }
 
-async function follow(id: number, report: string) {
-  put(id, RUNNING)
+const CHECK = 'updates:' // before the report's id on the device, for a check for updates
+async function follow(id: number, stored: string) {
+  const checking = stored.startsWith(CHECK)
+  const report = checking ? stored.slice(CHECK.length) : stored
+  put(id, { ...RUNNING, checking })
   const end = Date.now() + 45 * 60_000
   let misses = 0
   let error = 'The search did not finish in time.'
@@ -64,7 +69,12 @@ async function follow(id: number, report: string) {
       const r = await jobsApi.report(report)
       misses = 0
       if (r.status !== 'running') {
-        if (r.result?.text) return put(id, { status: 'done', text: r.result.text, by: r.result.by, error: '' })
+        if (r.result?.text) {
+          const updates = r.result.updates
+          // Nothing new, so nothing to decide on: the check counts from now
+          if (updates && isEmpty(updates) && (await jobsApi.updatesSeen(id, updates).then(() => true, () => false))) keep(id, null)
+          return put(id, { status: 'done', text: r.result.text, by: r.result.by, error: '', checking, updates })
+        }
         error = r.error || 'The search found nothing to show.'
         break
       }
@@ -75,15 +85,16 @@ async function follow(id: number, report: string) {
     await new Promise((f) => setTimeout(f, 3000))
   }
   keep(id, null)
-  put(id, { status: 'failed', text: '', by: '', error })
+  put(id, { status: 'failed', text: '', by: '', error, checking })
 }
-export async function startSearch(id: number, model: string): Promise<void> {
+export async function startSearch(id: number, model: string, checking = false): Promise<void> {
   if (state.searches[id]?.status === 'running') return
-  put(id, RUNNING)
+  put(id, { ...RUNNING, checking })
   try {
-    const r = await jobsApi.research(id, model)
-    keep(id, r.id)
-    void follow(id, r.id)
+    const r = await jobsApi.research(id, model, checking)
+    const stored = (checking ? CHECK : '') + r.id
+    keep(id, stored)
+    void follow(id, stored)
   } catch (e) {
     put(id, { status: 'failed', text: '', by: '', error: (e as Error).message })
   }

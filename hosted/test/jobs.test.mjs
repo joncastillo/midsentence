@@ -943,3 +943,44 @@ test('research edits and restores keep original bytes, versions and member isola
   assert.equal((await db.prepare('SELECT context FROM midsentence_applications WHERE id=?').bind(id).first()).context,'First text')
   assert.equal((await db.prepare('SELECT data_b64 FROM midsentence_job_files WHERE application_id=?').bind(id).first()).data_b64,'YWJjZGVm')
 })
+
+import { researchUpdates, updatesBasis } from '../src/researchUpdates.ts'
+import { withUpdates } from '../../frontend/src/jobs/updates.ts'
+test('a check for updates starts from the last research or the last check, for the member only', async () => {
+  const e = env(), db = e.DB
+  await db.prepare('CREATE TABLE IF NOT EXISTS midsentence_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run()
+  const { id } = await call(applicationsRoute, '', req('POST', { shortlist: true, company: 'Example', title: 'Engineer' }), e, 1, profile)
+  const route = (body, user = 1) => researchUpdates(db, user, id, body ? req('POST', body) : req('GET'))
+  assert.equal((await (await route()).json()).since, '', 'no research yet')
+  const save = async (at, reply, context) => {
+    await db.prepare('UPDATE midsentence_applications SET context=?, updated_at=? WHERE id=?').bind(context, at, id).run()
+    await db.batch(snapshot(db, 1, id, '', reply))
+  }
+  const research = '# Format\nSee https://a.example/x).\n@question | coding | Reverse a linked list | OA | https://b.example/y'
+  await save('2026-12-08T00:00:00.000Z', 'Saved research', research)
+  await save('2026-12-12T00:00:00.000Z', 'Added updates: 1 new report', research)
+  const basis = await updatesBasis(db, 1, id)
+  assert.equal(basis.since, '2026-12-08T00:00:00.000Z', 'an edit is not new research')
+  assert.equal(basis.from, 'research')
+  assert.deepEqual(basis.urls, ['https://a.example/x', 'https://b.example/y'])
+  assert.deepEqual(basis.questions, ['Reverse a linked list'])
+  assert.equal((await route(null, 2)).status, 404)
+  assert.equal((await route({ at: '2026-12-15T00:00:00Z', seen: [] }, 2)).status, 404)
+  assert.equal((await route({ at: '2099-01-01T00:00:00Z' })).status, 422)
+  // A check that did not finish: what it showed is remembered, its date is not
+  assert.equal((await route({ seen: ['one'] })).status, 200)
+  assert.equal((await updatesBasis(db, 1, id)).since, '2026-12-08T00:00:00.000Z')
+  await route({ at: '2026-12-15T00:00:00Z', seen: ['one', 'two'] })
+  await route({ at: '2026-12-10T00:00:00Z', seen: [] })
+  const later = await updatesBasis(db, 1, id)
+  assert.deepEqual([later.since, later.from, later.seen], ['2026-12-15T00:00:00Z', 'check', ['one', 'two']])
+  await save('2026-12-18T00:00:00.000Z', 'Saved research', 'New report')
+  assert.deepEqual((({ since, from }) => [since, from])(await updatesBasis(db, 1, id)), ['2026-12-18T00:00:00.000Z', 'research'])
+})
+
+test('updates go before the ones added earlier, else before offers and rejections, else at the end', () => {
+  assert.equal(withUpdates('# A\none\n# Offers, rejections and feedback\ntwo', '# Updates since 1 Dec 2026\nx'), '# A\none\n\n# Updates since 1 Dec 2026\nx\n\n# Offers, rejections and feedback\ntwo')
+  assert.ok(withUpdates('# A\n# Updates since 1 Dec 2026\nx\n# Offers, rejections and feedback', '# Updates since 9 Dec 2026').indexOf('9 Dec') < 60)
+  assert.equal(withUpdates('Notes', '# Updates since 1 Dec 2026'), 'Notes\n\n# Updates since 1 Dec 2026')
+  assert.throws(() => withUpdates('x'.repeat(199990), '# Updates since 1 Dec 2026'), /no room/)
+})

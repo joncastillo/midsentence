@@ -51,6 +51,7 @@ from .jobsearch import browser as job_browser
 from .jobsearch import finder as job_finder
 from .jobsearch import openmodel as job_open
 from .jobsearch import sites as job_sites
+from .jobsearch import updates as job_updates
 from .jobsearch import profile_scan, runner as job_runner
 from .practice import clonevoice, fishvoice, tts
 
@@ -713,7 +714,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         if engines is not None and not claude:
             engines["claude_code"] = None
         return {"ok": True, "model": model if writes else None, "models": names if writes else [],
-                "engines": engines, "codex_job_search": codex_ok, "interview_research": 2 if writes else 0, "company_discovery": writes, "shared_profile_scan": writes and port == 8766 and not rented,
+                "engines": engines, "codex_job_search": codex_ok, "interview_research": 3 if writes else 0, "company_discovery": writes, "shared_profile_scan": writes and port == 8766 and not rented,
                 # None also on a rented machine whose face is off or which trains splats: the site takes the face elsewhere.
                 "face": None if text_only or (purpose is not None and not purpose.wants_face) else face_state(),
                 "drawing_faces": portrait.drawing(),   # the page says the drawing, not another program, holds the card
@@ -968,13 +969,16 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         except RuntimeError as e:
             raise HTTPException(409, detail=str(e)) from e
 
-    reports = job_runner.Scans(work=job_finder.interview, persist=False)
+    # With "since" it is a check for what is new (updates.py), else the whole research; one of either at a time
+    reports = job_runner.Scans(work=lambda payload, *rest: (job_updates.check if payload.get("since") else job_finder.interview)(payload, *rest), persist=False)
 
     @app.post("/jobsearch/research")
     async def interview_research(request: Request) -> dict[str, Any]:
         body = await request.json()
         if not isinstance(body, dict) or not all(isinstance(body.get(k), str) and 0 < len(body[k]) <= 500 for k in ("company", "title", "model")):
             raise HTTPException(422, detail="Choose a company, job title and model.")
+        if body.get("since") and not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d)", str(body["since"])):
+            raise HTTPException(422, detail="Send the date of the last research as YYYY-MM-DD.")
         chosen, _ = pick(body["model"])
         use_codex = bridge.is_codex(chosen)
         if not writes or not (codex_ok if use_codex else claude):

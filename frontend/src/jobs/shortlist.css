@@ -3,3 +3,16 @@
 @import "tailwindcss/utilities.css" source(none) prefix(ms);
 @source "./JobsScreen.tsx";
 @source "./DocumentPreview.tsx";
+
+/* What a check for updates found (ResearchUpdates.tsx) */
+.research-updates { display: grid; gap: var(--space-2); padding: .9rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.research-updates p { margin: 0; }
+.job-research .controls > small { flex: 1 1 16rem; }
+.update-group { padding: .6rem .8rem; background: var(--sunken); border-left: 3px solid var(--brand); border-radius: var(--radius-sm); }
+.update-group[data-kind='hired'], .update-group[data-kind='offer'] { border-left-color: var(--good); }
+.update-group[data-kind='rejected'] { border-left-color: var(--bad); }
+.update-group h4 { margin: 0 0 .4rem; font-size: var(--fs-sm); }
+.update-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.update-group li { max-width: 80ch; overflow-wrap: anywhere; }
+.update-group blockquote { margin: .25rem 0; padding-left: .7rem; border-left: 2px solid var(--edge); font-style: italic; }
+.update-coverage { margin: .3rem 0 0; padding-left: 1.2rem; font-size: var(--fs-sm); }

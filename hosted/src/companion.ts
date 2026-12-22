@@ -11,6 +11,7 @@ import { isOperator } from './live'
 import { heldPairings } from './pair'
 import { jobSteps } from './jobModels'
 import { extractPosting } from './extractPosting.ts'
+import { updatesBasis } from './researchUpdates.ts'
 import { API_DEFAULT, apiKey, claudeAnswer, LABEL, loadPrefs, openaiAnswer, type Picture, type Provider } from './writers'
 import { fits, purposeOf, type Purpose } from './purpose'
 import { companionThere, listRentals, slotPath, touchRental, type Rental } from './rentals'
@@ -363,20 +364,24 @@ async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who)
   if (body && body.length > 4_000_000) return json({ detail: 'Too large' }, 413)
   if (sub === 'jobsearch/research') {
     if (who.userId == null) return json({ detail: 'Sign in to search.' }, 401)
-    const input = await new Response(body).json<{ id: number; model: string }>().catch(() => null)
+    const input = await new Response(body).json<{ id: number; model: string; updates?: boolean }>().catch(() => null)
     if (!input || !Number.isInteger(input.id) || typeof input.model !== 'string') return json({ detail: 'Choose an application.' }, 422)
     const row = await env.DB.prepare('SELECT company, title FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(input.id, who.userId).first()
     if (!row) return json({ detail: 'Application unavailable.' }, 404)
     const health = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ interview_research?: boolean | number; models?: string[] }>()).catch(() => null)
     // 2: searches for reported questions beside the briefing (user, 2026-12-18)
     if (!health || !(Number(health.interview_research) >= 2)) return json({ detail: 'Restart the companion to search interview reports: its research was updated to collect more reported questions.' }, 409)
+    // Check updates (user, 2026-12-22): only what is new since the research, or since the last check
+    const basis = input.updates ? await updatesBasis(env.DB, who.userId, input.id) : null
+    if (input.updates && !basis?.since) return json({ detail: 'There is no research to update yet. Search interview reports first.' }, 409)
+    if (basis && !(Number(health.interview_research) >= 3)) return json({ detail: 'Restart the companion to check updates: the check is new in it.' }, 409)
     const prefs = await loadPrefs(env, who.userId)
     const web = prefs.order.filter(p => !prefs.off.includes(p) && (p === 'codex' || p === 'claude_code'))
       .filter(p => health.models?.some(m => m.startsWith('codex') === (p === 'codex')))
       .map(p => ({ p, model: prefs.model[p] || (p === 'codex' ? 'codex' : 'sonnet') }))
     const selected = jobSteps(web, input.model)[0]
     if (!selected) return json({ detail: 'Choose an enabled Codex or Claude Code model for web research.' }, 409)
-    body = JSON.stringify({ ...row, model: selected.model })
+    body = JSON.stringify({ ...row, model: selected.model, ...(basis && { since: basis.since.slice(0, 10), seen: basis.seen, urls: basis.urls, questions: basis.questions }) })
   }
   if (sub === 'jobsearch/scan' || sub === 'jobsearch/find') {
     const scan = await new Response(body).json<Record<string, unknown>>().catch(() => null)

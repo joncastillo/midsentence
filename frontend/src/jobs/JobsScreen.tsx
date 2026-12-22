@@ -15,6 +15,8 @@ import { JobModels, useJobModel } from './JobModels'
 import { LetterHistory } from './LetterHistory'
 import { researchPdf } from './documents'
 import { ResearchPdf } from './ResearchPdf'
+import { ResearchUpdates } from './ResearchUpdates'
+import { isEmpty, updatesTitle, withUpdates } from './updates'
 import { WriterPill } from '../WriterPill'
 import { Icon, type IconName } from '../Icons'
 import { Replacement } from './Replacement'
@@ -820,6 +822,8 @@ function JobParts({ a }: { a: Application }) {
   const { runs, searches } = useRunning()
   const busy = { Letter: 'letter', Resume: 'resume' } as Record<string, string>
   const making = (short: string) => short === 'Research' ? searches[a.id]?.status === 'running' : runs.some((r) => r.id === a.id && r.kind === busy[short] && r.status === 'running')
+  const search = searches[a.id]
+  const toReview = search?.status !== 'done' ? '' : !search.updates ? 'Research' : isEmpty(search.updates) ? '' : 'Updates'
   const parts: [string, string, boolean][] = [
     ['JD', 'Job description', a.jd_chars > 0],
     ['Resume', 'Custom resume', /^(Tailored for |Uploaded resume$)/.test(a.resume_name)], // the names tailor.ts gives; else a copy of the master
@@ -833,8 +837,8 @@ function JobParts({ a }: { a: Application }) {
         <span key={short} className="job-part making" title={`${name}: being made`}>
           <span className="spinner" aria-hidden="true" />{short}<span className="visually-hidden"> being made</span>
         </span>
-      ) : short === 'Research' && searches[a.id]?.status === 'done' ? (
-        <span key={short} className="job-part making" title="Research: found, to review and save">{short} to review</span>
+      ) : short === 'Research' && toReview ? (
+        <span key={short} className="job-part making" title={`${toReview}: found, to review and save`}>{toReview} to review</span>
       ) : (
         <span key={short} className={`job-part${done ? ' done' : ''}`} title={`${name}: ${done ? 'ready' : 'not yet'}`}>
           {done && <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" /></svg>}
@@ -1005,11 +1009,19 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
   // The search and its report live outside this screen (running.ts): leaving it stops and loses nothing
   const found = useRunning().searches[a.id]
   const searching = found?.status === 'running'
-  const report = found?.status === 'done' ? found.text : null
-  const search = () => {
+  const updates = found?.status === 'done' ? found.updates : undefined
+  const report = found?.status === 'done' && !updates ? found.text : null
+  const search = (checking = false) => {
     setNote(null)
-    void startSearch(a.id, research.model())
+    void startSearch(a.id, research.model(), checking)
   }
+  // Since when "Check updates" looks: asked again when the research changes and when a check ends or is put away
+  const [since, setSince] = useState<{ since: string; from: string } | null>(null)
+  useEffect(() => {
+    let active = true
+    jobsApi.updatesSince(a.id).then((s) => { if (active) setSince(s) }).catch(() => { if (active) setSince(null) })
+    return () => { active = false }
+  }, [a.id, full.updated_at, found?.status])
   const ask = RESEARCH_PROMPT.replace('[COMPANY]', a.company).replace('[JOB TITLE]', a.title).replace(' in [COUNTRY OR CITY]', '')
   const [note, setNote] = useState<string | null>(null)
   const typed = useRef<HTMLTextAreaElement>(null)
@@ -1035,6 +1047,20 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
     <ResearchHistory job={full} busy={busy || searching} run={run} model={research.model} save={asPdf} refresh={refresh} title={pdfTitle} name={pdfName}>
     <div className="job-research">
       {found?.error && <p role="alert">{found.error}</p>}
+      {!!full.context.trim() && report === null && <div className="controls">
+        <button disabled={busy || searching} onClick={() => search(true)}>{searching && found?.checking ? 'Checking updates...' : 'Check updates'}</button>
+        {!!since?.since && <small className="muted">New since the last {since.from} on {new Date(since.since).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}: people hired or rejected and what they said, offers and pay, interviews, questions.</small>}
+      </div>}
+      {updates && <ResearchUpdates found={updates} by={found?.by ?? ''} busy={busy}
+        add={() => void run(async () => {
+          // The PDF is made again from the words with the updates in them; the one before stays in the version history
+          const text = withUpdates(full.context, found?.text ?? '')
+          await jobsApi.updatesSeen(a.id, updates)
+          await asPdf(text, { question: '', reply: `Added updates: ${updatesTitle(updates)}`, stamp: full.updated_at })
+          dropSearch(a.id)
+          await refresh()
+        })}
+        drop={() => void run(async () => { if (!isEmpty(updates)) await jobsApi.updatesSeen(a.id, updates); dropSearch(a.id) })} />}
       {report !== null ? <>
         <div className="controls">
           <strong>New research, not saved yet</strong> <small className="muted">{found?.by}</small>
@@ -1047,7 +1073,7 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
       {note && <p className="muted small-text" role="status">{note}</p>}
       <div className="controls">
         {research.picker(searching)}
-        <button disabled={busy || searching} onClick={search}>{searching ? 'Searching interview reports...' : 'Search interview reports'}</button>
+        <button disabled={busy || searching} onClick={() => search()}>{searching && !found?.checking ? 'Searching interview reports...' : 'Search interview reports'}</button>
         <label className="upload-button">Upload research<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
       </div>
       <p className="muted small-text">Codex or Claude Code searches the web in the background for public interview reports on Glassdoor, Reddit, LinkedIn, Blind and employer pages, using only the company and role, and collects every interview question it can find for Bespoke Questions. It takes about 15 minutes. No browser tabs open. The search continues if the page is left, and its PDF waits here to be saved.</p>
