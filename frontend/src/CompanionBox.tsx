@@ -178,6 +178,36 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
       clearInterval(t)
     }
   }, [rentedOnline, link.where])
+  // A companion started after the page opened (user, 2026-12-22: "did not automatically pickup my make passthrough"): on a
+  // computer this address is looked at every 10 s; elsewhere the half-minute list above says when one came online. Not while
+  // the browser would still have to ask for local network access, and never after Disconnect.
+  const teamOnline = !!team?.companions.some((c) => c.online)
+  useEffect(() => {
+    if (link.found) return
+    let stop = false
+    const found = () =>
+      findCompanion(4000).then((ok) => {
+        if (!stop && ok && companionWanted() && companionLink().hasFace && !companionLink().face) void wakeFace().catch(() => {})
+      })
+    const look = async () => {
+      if (document.visibilityState !== 'visible' || companionOff() || companionLink().found) return
+      if (teamOnline) return void found()
+      if (/iPhone|iPad|Android/i.test(navigator.userAgent)) return
+      const access = await navigator.permissions?.query({ name: 'local-network-access' as PermissionName }).then((p) => p.state, () => 'granted')
+      if (access && access !== 'granted') return
+      const here = await fetch(`${HERE}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
+      if (here && !stop) void found()
+    }
+    if (teamOnline) void look()
+    const t = setInterval(() => void look(), 10000)
+    const back = () => void look()
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      stop = true
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [link.found, teamOnline])
   const [nowS, setNowS] = useState(() => Date.now() / 1000)
   useEffect(() => {
     const t = setInterval(() => setNowS(Date.now() / 1000), 15000) // the rented pill's clock and cost

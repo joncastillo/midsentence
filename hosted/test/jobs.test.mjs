@@ -642,6 +642,28 @@ test('letter history preserves old drafts, questions and revisions across shortl
   await call(jobsRoute,'/'+job.id,req('DELETE'),e,1)
   assert.equal((await e.DB.prepare('SELECT COUNT(*) AS n FROM midsentence_letters').first()).n,0)
 })
+test('a letter written by hand or kept from before is graded in place, never reworded, and only by its owner', async () => {
+  const e=env()
+  const saved=await call(jobsRoute,'/batch',req('POST',{jobs:[{company:'A',title:'B',url:'https://x.test/own'}]}),e,1)
+  const job=(await call(jobsRoute,'',new Request('https://x/api'),e,1)).jobs[0]
+  assert.ok(saved)
+  const state=(u=1)=>letterState(e,u,'job',job.id)
+  await call(jobsRoute,'/'+job.id,req('PUT',{cover_letter:'From before'}),e,1)
+  let s=await state()
+  assert.equal(s.entries[0].id,0)
+  assert.equal(await s.review(s.entries[0],'{"score":70}'),true)
+  s=await state()
+  assert.deepEqual(s.entries.map(x=>[x.draft,x.review_json,x.id>0]),[['From before','{"score":70}',true]])
+  assert.ok(await s.save('My own words  -  as typed','','Written by hand.','Written by hand'))
+  s=await state()
+  assert.equal(s.previous,'My own words  -  as typed')
+  assert.equal(await s.review({...s.entries[1],draft:'other'},'{"score":1}'),false)
+  assert.equal(await s.review(s.entries[1],'{"score":88}'),true)
+  s=await state()
+  assert.deepEqual(s.entries.map(x=>[x.draft,x.review_json]),[['From before','{"score":70}'],['My own words  -  as typed','{"score":88}']])
+  assert.equal(await state(2),null)
+})
+
 test('letter questions can return advice alone, with source, draft and prior chat in context', async () => {
   const r=await writeJobDocument({run:async (_,input)=>{
     const [system,user]=input.messages

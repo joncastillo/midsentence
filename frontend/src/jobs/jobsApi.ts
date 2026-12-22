@@ -105,6 +105,8 @@ export const jobsApi = {
   removeJob: (id: number) => call<{ ok: boolean }>(`/api/jobs/${id}`, 'DELETE'),
   writing: () => call<{ runs: WritingRun[] }>('/api/writing'),
   startWriting: (kind: WritingRun['kind'], id: number, body: Record<string, unknown>) => call<{ runs: WritingRun[] }>('/api/writing', 'POST', { kind, id, body }),
+  /** Keeps a letter written or pasted by hand as the newest version; grading is a run of its own. */
+  ownLetter: (id:number,text:string)=>call<{text:string;id:number}>('/api/applications/'+id+'/write','POST',{kind:'cover_letter',own:true,text}),
   restoreLetter: (where:'jobs'|'applications',id:number,version:number)=>
     call<LetterResult>('/api/'+where+'/'+id+'/write','POST',{kind:'cover_letter',version,restore:true}),
   tailor: {

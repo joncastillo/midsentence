@@ -10,6 +10,15 @@ type Props = {
   busy:boolean
 }
 
+// What the judge found that must go, in words (hosted letterJudge.ts); the letter rules already answer in a sentence.
+const FAULTS:Record<string,string>={
+  unsupportedExperience:'Claims experience the resume, stories and projects do not show.',
+  unsupportedCompanyClaim:'Says something about the employer or its team that the material does not support.',
+  wrongRoleOrEmployer:'Names the wrong role or employer.',
+  evaluationWork:'Mentions AI model evaluation work.',
+  stockLanguage:'Uses stock or formulaic phrases.',
+}
+
 export function LetterHistory({job,changed,busy:blocked}:Props) {
   const where='applications'
   const live=useRunning().runs.find(r=>r.kind==='letter' && r.id===job.id)
@@ -17,6 +26,8 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
   const busy=blocked || running
   const progress=live?.step || live?.note || live?.error || ''
   const sent=useRef(false)
+  const grading=useRef(false) // a graded older version stays on show
+  const [own,setOwn]=useState<string|null>(null) // a letter being written or pasted
   const [entries,setEntries]=useState<LetterEntry[]>([])
   const [version,setVersion]=useState<number>()
   const [askOnly,setAskOnly]=useState(false)
@@ -30,7 +41,7 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
   const drafts=entries.filter(e=>e.draft)
   const latest=drafts.at(-1)
   const selected=drafts.find(e=>e.id===version) || latest
-  const score=(e:LetterEntry)=>e.review_json?JSON.parse(e.review_json) as {target?:number; score:number; scores:Record<string,number>;feedback:string;judge:string;round:number;rejected:string[]}:undefined
+  const score=(e:LetterEntry)=>e.review_json?JSON.parse(e.review_json) as {target?:number; score:number; scores:Record<string,number>;feedback:string;judge:string;round?:number;rejected:string[]}:undefined
   const review=selected && score(selected)
   const older=selected && latest && selected.id!==latest.id
   const text=older ? selected.draft : job.cover_letter
@@ -44,7 +55,8 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
   },[where,job.id,job.cover_letter,refresh,busy])
   useEffect(()=>{
     if (!live?.ended || live.status!=='done') return
-    setVersion(undefined)
+    if (!grading.current) setVersion(undefined)
+    grading.current=false
     if (sent.current) setMessage('')
     sent.current=false
   },[live?.ended])
@@ -54,6 +66,21 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
     setError('')
     try { await startWriting('letter',job.id,{model:letters.model(),judge:judge.model(),...body}) }
     catch(e) {sent.current=false;setError((e as Error).message)}
+    finally {setPending(false)}
+  }
+  const grade=(id:number)=>{grading.current=true;return start({grade:true,version:id})}
+  async function saveOwn() {
+    if (!own?.trim() || locked) return
+    setPending(true)
+    setError('')
+    try {
+      const r=await jobsApi.ownLetter(job.id,own)
+      setOwn(null)
+      setVersion(undefined)
+      changed(r.text)
+      await grade(r.id)
+      setRefresh(n=>n+1)
+    } catch(e) {setError((e as Error).message)}
     finally {setPending(false)}
   }
   async function send(restore=false) {
@@ -85,17 +112,31 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
           <button className="primary" disabled={locked} onClick={()=>void send(true)}>Restore this version</button>
           <button disabled={locked} onClick={()=>setVersion(undefined)}>Back to current</button>
         </>}
-        <button disabled={locked} onClick={()=>{setVersion(undefined);void start({})}}>{running?'Writing…':!job.cover_letter?'Generate cover letter':'New cover letter'}</button>
+        <button disabled={locked} onClick={()=>{setVersion(undefined);void start({})}}>{running?'Working…':!job.cover_letter?'Generate cover letter':'Generate new cover letter'}</button>
+        <button disabled={locked || own!==null} onClick={()=>setOwn('')}>Write cover letter</button>
+        {selected && own===null && <button disabled={locked} onClick={()=>void grade(selected.id)}>{review?'Grade again':'Grade this letter'}</button>}
         {progress && <small role={live?.status==='failed'?'alert':'status'}>{running && <span className="spinner" aria-hidden="true" />} {progress}</small>}
         {running && <small className="muted">This continues if the page is left.</small>}
       {review && <details open={window.matchMedia("(min-width: 900px)").matches}>
-        <summary><strong>{review.score}%</strong> · {review.score>=(review.target??95)?'Target reached':'Below target'} ({review.target??95}%) · Draft {review.round} · {review.judge}</summary>
+        <summary><strong>{review.score}%</strong> · {review.rejected?.length?'Needs fixing':review.score>=(review.target??95)?'Target reached':'Below target'} ({review.target??95}%){review.round?' · Draft '+review.round:''} · {review.judge}</summary>
+        {!!review.rejected?.length && <ul>{review.rejected.map(r=><li key={r}>{FAULTS[r] ?? r}</li>)}</ul>}
         <p>{review.feedback}</p>
         <div className="letter-scores">{Object.entries(review.scores).map(([label,value])=>
           <div key={label}>{label} <strong>{value}%</strong><meter min="0" max="100" value={value}/></div>)}</div>
       </details>}
       </aside>
-      <article className="letter-center">
+      {own!==null ? <article className="letter-center">
+        <div className="controls"><strong>Write cover letter</strong>
+          <small className="muted">{own.trim()?own.trim().split(/\s+/).length:0} words</small>
+        </div>
+        <textarea className="letter-own" autoFocus aria-label="Cover letter" maxLength={8000} value={own} disabled={pending} onChange={e=>setOwn(e.target.value)} placeholder="Write or paste a cover letter here." />
+        <div className="controls">
+          <button className="primary" disabled={!own.trim() || locked} onClick={()=>void saveOwn()}>{pending?'Saving…':'Save and grade'}</button>
+          <button disabled={pending} onClick={()=>{if(!own.trim() || window.confirm('Discard this letter?'))setOwn(null)}}>Cancel</button>
+        </div>
+        <small className="muted">Saved word for word as a new version. Grading never changes the letter.</small>
+        {error && <p role="alert">{error}</p>}
+      </article> : <article className="letter-center">
         <div className="controls"><strong>{older?'Version '+(drafts.indexOf(selected)+1)+' preview':'Current cover letter'}</strong>
           {text && <small className="muted">{text.trim().split(/\s+/).length} words</small>}
         </div>
@@ -105,13 +146,13 @@ export function LetterHistory({job,changed,busy:blocked}:Props) {
           {(!job.originals?.cover_letter || older) && <button onClick={()=>void downloadLetter(text,job.company,job.title)}>Download Word (.docx)</button>}
           <button onClick={()=>void navigator.clipboard.writeText(text).catch(()=>null)}>Copy</button>
         </div>}
-      </article>
+      </article>}
       <aside className="letter-tools" aria-label="Chat and model settings">
         <div className="letter-chat">
           <strong>Cover letter chat</strong>
       <div className="letter-thread" role="log" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>
         {entries.map(e=>e.ask || e.reply || score(e)?.rejected.length ? <div key={e.id}>
-          {!!score(e)?.rejected.length && <p>Draft {score(e)?.round} · {score(e)?.score}% {score(e)?.rejected.length?'· Rejected':''} · {score(e)?.feedback}</p>}
+          {!!score(e)?.rejected.length && <p>{score(e)?.round?'Draft '+score(e)?.round:'Version '+(drafts.indexOf(e)+1)} · {score(e)?.score}% {score(e)?.rejected.length?'· Rejected':''} · {score(e)?.feedback}</p>}
           {e.ask && <p><strong>You</strong> {e.ask}</p>}
           <p><strong>{e.writer}{e.draft?' · Version '+(drafts.indexOf(e)+1):''}</strong> {e.reply || (e.draft?'Draft updated.':'')}</p>
         </div>:null)}

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { jobsApi, type ApplicationFull } from './jobsApi'
+import { useJobModel } from './JobModels'
+import { startWriting } from './running'
 
 export function originalUrl(id:number,kind:'resume'|'cover_letter',digest:string) {
   return '/api/applications/'+id+'/file?kind='+kind+'&digest='+encodeURIComponent(digest)
@@ -22,6 +24,8 @@ export function Replacement({job,kind,disabled,refresh}:{job:ApplicationFull;kin
   const [error,setError]=useState('')
   const name=kind==='resume'?'resume':'cover letter'
   const original=job.originals?.[kind]
+  const letters=useJobModel('Letter')
+  const judge=useJobModel('Judge')
   async function replace(file:File) {
     if (job[kind] && !window.confirm('Replace the '+name+' for '+job.company+' with '+file.name+'? The previous version stays in history.')) return
     setBusy(true)
@@ -30,13 +34,16 @@ export function Replacement({job,kind,disabled,refresh}:{job:ApplicationFull;kin
       if(file.size>4000000) throw new Error('Choose a file up to 4 MB.')
       const text=/\.docx$/i.test(file.name)?await wordText(file):''
       await jobsApi.upload(job.id,kind,file,text)
+      // An uploaded letter is graded at once (user, 2026-12-22)
+      if (kind==='cover_letter') await startWriting('letter',job.id,{grade:true,model:letters.model(),judge:judge.model()})
+        .catch(e=>setError('Uploaded, but not graded: '+(e as Error).message))
       await refresh()
     } catch(e) { setError((e as Error).message) }
     finally {setBusy(false)}
   }
   return <div className="controls replacement">
     <label className="upload-button">
-      {busy?'Uploading…':'Upload '+name}
+      {busy?'Uploading…':'Upload '+name+(kind==='cover_letter'?' and grade':'')}
       <input aria-label={'Upload '+name} type="file" className="visually-hidden" disabled={disabled||busy}
         accept=".pdf,.doc,.docx,.txt,.md" onChange={e=>{
           const file=e.target.files?.[0]

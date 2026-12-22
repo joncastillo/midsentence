@@ -21,7 +21,7 @@ import installSh from '../../scripts/install/companion.sh'
 // ceiling that keeps it inside the free allowance. The interviewer's voice is the visitor's own device speaking; her face
 // is a still. The live conversation and the animated face need a GPU and are not on this address: those routes answer 503.
 import course from './course.json'
-import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, resumeGaps, editWordResume, tailorResume, writeJobDocument, adviceFollowUp, adviseAnswer, assistAnswer, assistExplain, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, transcribe, type Criterion, type Question } from './coach'
+import { COACH_MODEL, CoachError, TRANSCRIBE_MODEL, resumeGaps, editWordResume, tailorResume, writeJobDocument, adviceFollowUp, adviseAnswer, assistAnswer, assistExplain, coachStory, interviewFollowUp, progressChat, evaluate, findCapabilities, generateQuestions, pruneQuestions, reformatDocument, withCode, wordsKept, jobReference, transcribe, type Criterion, type Question } from './coach'
 import { analyse, presenceScore, type FaceSummary, type Word } from './delivery'
 import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
@@ -1107,7 +1107,7 @@ function streamJobResponse(run:(report:(s:string)=>void)=>Promise<Response>) {
 }
 
 async function jobWrite(request: Request, env: Env, user: User, which: 'job' | 'application', id: number, report:(s:string)=>void=()=>{}): Promise<Response> {
-  const b = request.method === 'GET' ? null : await request.json().catch(() => null) as { kind?: unknown; ask?: unknown; model?: unknown; version?: unknown; restore?: unknown; judge?: unknown; askOnly?: unknown } | null
+  const b = request.method === 'GET' ? null : await request.json().catch(() => null) as { kind?: unknown; ask?: unknown; model?: unknown; version?: unknown; restore?: unknown; judge?: unknown; askOnly?: unknown; own?: unknown; text?: unknown; grade?: unknown } | null
   const ask = typeof b?.ask === 'string' ? b.ask.trim().slice(0, 2000) : ''
   const kind = b?.kind === 'document' && !/\b(?:cover(?:ing)?[- ]?letter|letter of application|application letter)\b/i.test(ask) ? 'document' : 'cover_letter'
   if (kind === 'document' && !ask) return fail(422, 'Say which document to write.')
@@ -1123,7 +1123,18 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
     if (!await state.save(selected.draft,'','Restored an earlier draft.','Restored',[],selected.review_json)) return conflict()
     return json({text:selected.draft})
   }
-  if (selected && !ask) return fail(422,'Enter a message.')
+  // A letter written or pasted by the member (user, 2026-12-22): kept exactly as given, then graded in a run of its own.
+  if (b.own === true && state) {
+    const text = typeof b.text === 'string' ? b.text.replace(/\r\n?/g,'\n').trim() : ''
+    if (!text) return fail(422,'Write or paste a letter first.')
+    if (text.length > 8000) return fail(422,'The letter is over 8,000 characters. Shorten it and try again.')
+    if (text !== state.previous && !await state.save(text,'','Written by hand.','Written by hand')) return conflict()
+    const kept = (await letterState(env,user.id,which,id))?.entries.filter(e=>e.draft).at(-1)
+    return json({text,id:kept?.id})
+  }
+  const grading = b.grade === true ? selected ?? state?.entries.filter(e=>e.draft).at(-1) : undefined
+  if (b.grade === true && !grading) return fail(422,'There is no cover letter to grade yet.')
+  if (selected && !ask && !grading) return fail(422,'Enter a message.')
   const revision = selected && state ? {
     mode:b.askOnly===true ? 'ask' as const : 'edit' as const,
     draft:selected.draft,
@@ -1151,6 +1162,14 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
     }
     try {
       const limits=await letterLimits(env,user.id)
+      if (grading) {
+        report('Grading letter')
+        const r=await invoke(judgeModel,'judge',ai=>chat(ai,judgeSystem,jobReference(row,profile,projects,grading.draft.length)+'\nApplicant preferences:\n'+instructions.slice(0,1500)+'\nDraft to assess:\n'+grading.draft,0.1,1200,judgeSchema))
+        const round=grading.review_json ? (JSON.parse(grading.review_json) as {round?:number}).round : undefined
+        const result=grade(r.data,grading.draft)
+        if (!await state.review(grading,JSON.stringify({...result,judge:r.by,round,...limits}))) return conflict()
+        return json({text:state.previous,by:r.by,summary:'Graded '+result.score+'%'+(result.rejected.length?' · needs fixing':'')})
+      }
       const {best,rounds,answer,stopped} = await refineLetter(
         prior => {
           const edit = prior ? {draft:prior.text,conversation:revision?.conversation || ''} : revision
@@ -1179,7 +1198,7 @@ async function jobWrite(request: Request, env: Env, user: User, which: 'job' | '
       if (!winner) return fail(409,message+' '+rounds.at(-1)?.feedback)
       return json({text:winner.draft,by:winner.writer,summary:message})
     } catch(e) {
-      return fail(409,e instanceof CoachError ? e.message : 'The review could not be completed. No draft was replaced.')
+      return fail(409,e instanceof CoachError ? e.message : grading ? 'The letter could not be graded. It is saved; try grading it again.' : 'The review could not be completed. No draft was replaced.')
     }
   }
   const own = await companionCoach(env, asking(user), model, 120000, model.startsWith('pick:')).catch(() => null)
