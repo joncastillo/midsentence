@@ -12,6 +12,15 @@ def test_auto_takes_the_largest_that_fits_beside_her_face():
     assert choose("auto", None)["chosen"] == "none"
 
 
+def test_a_rented_24_gb_card_takes_the_small_model_in_its_tight_setting():
+    picked = choose("auto", 23.99, cap="small", tight=True)
+    assert picked["chosen"] == "small" and picked["tight"] and "tight setting" in picked["why"]
+    assert choose("auto", 23.99, cap="none", tight=True)["chosen"] == "none"      # a rental with no live voice
+    assert not choose("auto", 32, tight=True)["tight"]                             # room for the stock shares
+    assert choose("auto", 16, tight=True)["chosen"] == "none"                      # too small even so
+    assert choose("auto", 24)["tight"] is False and choose("auto", 24)["chosen"] == "none"   # the PC: unchanged
+
+
 def test_a_named_size_that_does_not_fit_is_not_run():
     picked = choose("large", 48)
     assert picked["chosen"] == "none" and "does not fit" in picked["why"]

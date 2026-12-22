@@ -485,11 +485,12 @@ function RentLimits({ onSaved }: { onSaved: () => void }) {
 
 /**
  * The interviewer's full-duplex model, which also decides the card (user, 2026-12-12; the site maps it in `CARDS` in
- * hosted/src/rent.ts): None = RTX 4090, Normal = RTX 5090, Max = RTX 6000 Ada, Ultra = RTX PRO 6000 Blackwell. Card names
+ * hosted/src/rent.ts): None = RTX 4090, Compact = RTX 4090 with the Normal model squeezed in, Normal = RTX 5090, Max = RTX 6000 Ada, Ultra = RTX PRO 6000 Blackwell. Card names
  * are not shown in the simple view.
  */
 const DUPLEX_SIZES: { value: string; label: string }[] = [
   { value: 'none', label: 'None' },
+  { value: 'compact', label: 'Compact' },
   { value: 'small', label: 'Normal' },
   { value: 'mid', label: 'Max' },
   { value: 'large', label: 'Ultra' },
@@ -575,6 +576,8 @@ function QuickRent({ size, onSize, busy, onStatus, onFound }: { size: string; on
       <p className="muted rent-quick-note">
         {size === 'none'
           ? 'The interviewer waits for you to finish and cannot be interrupted.'
+          : size === 'compact'
+          ? 'The Normal live voice on a smaller, cheaper card: one conversation at a time, and transcription runs on the processor, so scores take longer. Not yet tried on a rented machine.'
           : 'You and the interviewer can talk over each other, as in a real conversation.'}
       </p>
       <FilterBar filter={filter} disabled={busy || state !== 'idle'} onChange={(f) => (setFilter(f), setFound(null), setNote(null))} />

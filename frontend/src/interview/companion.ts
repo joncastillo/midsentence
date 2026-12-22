@@ -374,7 +374,7 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', () => lin
 const SOPHON: Record<string, string> = { small: 'Small duplex (Sophon 4B)', mid: 'Medium duplex (Sophon 29B, 4-bit)', large: 'Full duplex (Sophon 29B)' }
 /** The full-duplex voice in a few words: which model and how far it has got. */
 export function duplexText(d: { chosen?: string; running?: boolean; stage?: string } | null): string {
-  if (!d || !d.chosen || d.chosen === 'none') return 'Off: not enough graphics memory here (needs a rented 32 GB card or larger)'
+  if (!d || !d.chosen || d.chosen === 'none') return 'Off: not enough graphics memory here (needs a rented 24 GB card or larger)'
   const name = SOPHON[d.chosen] ?? d.chosen
   if (d.running) return `${name}, ready`
   return `${name}, ${d.stage && d.stage !== 'off' ? d.stage : 'starting'}`

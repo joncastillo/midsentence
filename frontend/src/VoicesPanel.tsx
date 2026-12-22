@@ -8,7 +8,7 @@ import { duplexText, useCompanion, type Link } from './interview/companion'
 import { browserVoiceNote, browserVoiceReady, loadBrowserVoice, sayInBrowser } from './practice/kokoroVoice'
 import { companionSpeaks, sayOnCompanion } from './practice/companionVoice'
 import { canSpeak, chosenDeviceVoice, deviceVoices, sayOnDevice, setDeviceVoice, stopSpeaking, systemVoiceName } from './practice/speak'
-import { FISH_COST, FISH_LIVE, liveVia, saveFishKey, saveFishVoice, useFishKey, useFishVoice } from './liveVoice'
+import { FISH_COST, FISH_LIVE, liveVia, saveFishKey, saveFishVoice, setFishFirst, useFishFirst, useFishKey, useFishVoice } from './liveVoice'
 import { VOICE_BLURB, VOICE_LABEL, saveVoiceOrder, useVoiceOrder, voiceOn, type VoiceKind, type VoiceOrder } from './voices'
 
 const SAMPLE = 'Hello, and thanks for joining me today. Tell me a little about yourself.'
@@ -206,7 +206,18 @@ function FishKey() {
       {note && <span className="muted">{note}</span>}
     </div>
     <FishVoice />
+    {stored && <FishFirst />}
     </>
+  )
+}
+
+/** Under the voice id (user, 2026-12-22): Fish Audio even while a companion runs a live voice model of its own. */
+function FishFirst() {
+  const on = useFishFirst()
+  return (
+    <label className="writer-toggle">
+      <input type="checkbox" checked={on} onChange={(e) => setFishFirst(e.target.checked)} /> Prefer Fish Audio over a companion's live voice model
+    </label>
   )
 }
 

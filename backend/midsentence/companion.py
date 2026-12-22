@@ -615,7 +615,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                     # The duplex model's size: the largest the card holds beside her face, up to the site's ceiling
                     # (sent back on the first registration; after a minute without it, the companion's own choice).
                     if purpose.wants_duplex and not live.started and ("max_duplex" in told or time.monotonic() - began > 60):
-                        size = duplex_choice.choose(duplex, card_gb, told.get("max_duplex"))["chosen"]
+                        size = duplex_choice.choose(duplex, card_gb, told.get("max_duplex"), tight=True)["chosen"]
                         if size != "none" and shutil.which("bash"):
                             live.size = size
                             await asyncio.to_thread(live.start)
@@ -719,7 +719,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                 "drawing_faces": portrait.drawing(),   # the page says the drawing, not another program, holds the card
                 "where": "vast" if rented else "pc", "replies": "claude" if writes else "site",
                 # Which full-duplex voice model this companion runs (duplex.py) and how far it has got (duplex_live.py).
-                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()},
+                "duplex": {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex"), tight=rented), **live.status()},
                 # The voice /speak uses (the page asks it when no face is loaded): its name, and whether it is a clone.
                 "voice": spoken_voice()[1],
                 # Splat training (user, 2026-12-13): whether this companion can train, on which card, and what it is doing.
@@ -764,7 +764,8 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             # --text hears on the processor only (user, 2026-12-12: the card's copy took about 6 GB beside ComfyUI).
             # Otherwise on the graphics card (about 2 GB); when the card is full (ComfyUI, her face), once more on the
             # processor rather than failing.
-            if text_only:
+            # A rented 24 GB card that holds the live voice in its tight setting has no room left for hearing either.
+            if text_only or (rented and duplex_choice.choose(duplex, card_gb, told.get("max_duplex"), tight=True)["tight"]):
                 text, words = await asyncio.to_thread(transcribe, audio, model=cfg.practice.transcribe_model, device="cpu")
                 return {"text": text, "words": [{"text": w.text, "start": w.start, "end": w.end} for w in words]}
             try:
@@ -1669,7 +1670,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
 
     @app.get("/duplex")
     def duplex_state() -> dict[str, Any]:
-        return {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex")), **live.status()}
+        return {**duplex_choice.choose(duplex, card_gb, told.get("max_duplex"), tight=rented), **live.status()}
 
     # A rented machine is used by one person at a time (user, 2026-12-12): the site moves it to whoever connects, asking
     # first when someone else is on it, and a new page's face or voice closes the previous page's, so the person moved

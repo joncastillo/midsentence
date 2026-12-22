@@ -108,6 +108,16 @@ in `docs/REFERENCE.md`. Licences: `docs/LICENSES.md`.
   without it). The face does not move to this voice. This is the live mode removed on 2026-12-13, back on members' keys.
   Rehearsed on a local copy against a stand-in for Fish (key saved and forgotten, set lines, a cut-in, cancel, a replaced
   line, two written replies, the voice fallback); never run against Fish, never seen or heard in a page.
+- **Two live voices to choose from, and a 24 GB rental** (user, 2026-12-22: "make both an option"). Voices, under the Fish
+  voice id: "Prefer Fish Audio over a companion's live voice model" (`ms.livevia`, `fishFirst`/`useFishFirst` in
+  `liveVoice.ts`; `liveVia` then picks Fish even while a companion's model runs; shown only with a key stored). Rent
+  dialog: **Compact** between None and Normal (`compact` in `CARDS`, `rent.ts`): an RTX 4090 running the Normal model
+  (Sophon 4B-Flash, `MS_DUPLEX=small`) beside the face. `choose(..., tight=True)` in `duplex.py` (rented machines only;
+  the PC's answer is unchanged) takes small on a 24 GB card, `remote/duplex.sh` cuts the thinker's share from 0.55 to 0.42
+  there (one 8192-token conversation instead of four: 16.6 GiB reserved in all, from the model's own start-up log on the
+  PC, against 6.4 measured for the face), and such a machine hears on the processor. It uses the duplex packs already in
+  R2. Unit tests and the share arithmetic only: never loaded at these shares, never run on a machine; on the PC itself it
+  cannot fit while desktop programs hold 9 GB of the card.
 - (i) popups (`InfoTip.tsx`, a portal so a scrolling panel does not cut it): the companion address (with Default), lip sync,
   "Use Kokoro as fallback", the Writers, "Keep the GPU on", and the illustrated guide beside "Companions / model servers"
   (`CompanionGuide.tsx`; the start-up instructions moved there from Companion settings). Pill details are a card: kind badge,

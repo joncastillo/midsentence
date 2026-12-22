@@ -51,7 +51,11 @@ small)
   # rest stays free for her face and for hearing.
   # Each stage keeps its share in gigabytes plus 0.5 GB of headroom (2026-12-12, RTX 5090: the talker's exactly scaled
   # share left its KV cache 0.44 GiB, a hair under the 4096-token window, and the server refused to start).
-  awk -v c="$CARD" '/gpu_memory_utilization:/ { match($0, /[0-9.]+$/); v = substr($0, RSTART); if (c > 24) v = (v * 24 + 0.5) / c; sub(/[0-9.]+$/, sprintf("%.3f", v)) } { print }' \
+  # On a 24 GB card (user, 2026-12-22: the live voice beside the face on a 4090) the thinker's share is cut from 0.55 to
+  # 0.42: its own log on the PC shows 8.67 GiB without the cache and 1.13 GiB of cache for one 8192-token conversation,
+  # so 10.1 GiB holds one with room to spare (the stock share keeps four). The talker (0.2, already a hair over its
+  # 4096-token window) and code2wav (0.07) stay: 16.6 GiB in all, the face 6.4. Never run on a machine.
+  awk -v c="$CARD" '/gpu_memory_utilization:/ { n++; match($0, /[0-9.]+$/); v = substr($0, RSTART); if (c > 24) v = (v * 24 + 0.5) / c; else if (n == 1) v = 0.42; sub(/[0-9.]+$/, sprintf("%.3f", v)) } { print }' \
     config/sophon_realtime_flash_4b.yaml > config/sophon_realtime_flash_4b_ms.yaml || fail "config"
   echo "$M" > "$DIR/model_dir"; echo plain > "$DIR/voice_style"
   wait_for_face

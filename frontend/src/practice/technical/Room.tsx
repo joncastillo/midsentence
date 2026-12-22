@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useCompanion,duplexText} from '../../interview/companion'
-import {liveVia,useFishKey} from '../../liveVoice'
+import {liveVia,useFishFirst,useFishKey} from '../../liveVoice'
 import {NeuralInterviewer} from '../../interview/NeuralInterviewer'
 import {TaskModel} from '../../jobs/JobModels'
 import {extra,exercise,phases,preferredLanguage,starters,type Challenge,type TechnicalJob,type Offer,type Language,type Review,type Turn} from './exercises'
@@ -71,7 +71,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   const [pane,setPane]=useState<'work'|'talk'>('work')
   const [notes,setNotes]=useState('')
   const [started,setStarted]=useState(false)
-  const liveWay=liveVia(link.duplex,useFishKey())
+  const liveWay=liveVia(link.duplex,useFishKey(),useFishFirst())
   const ready=!!liveWay
   const [chosen,setChosen]=useState(()=>localStorage.getItem(MODE) as Mode|null)
   const mode:Mode=chosen??(ready?'live':'turns')

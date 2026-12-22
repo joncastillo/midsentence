@@ -25,7 +25,7 @@ import { AnswerTrackers, DeliveryGauges, KeepChange, ScoreBoard, withLiveFillers
 import { WriterPill } from '../WriterPill'
 import { duplexFirst, saveVoiceOrder, useVoiceOrder } from '../voices'
 import { companionSpeaks } from './companionVoice'
-import { liveVia, useFishKey } from '../liveVoice'
+import { liveVia, useFishFirst, useFishKey } from '../liveVoice'
 
 import { addBody, addLook, addSmile, addWords, CAMERA_WINDOW_S, clearKind, NO_SMILE_WINDOWS, MAX_INTERRUPTIONS, newTally, NUDGE, verdict, WINDOW_S, type Kind, type Tally } from './liveCoach'
 
@@ -461,7 +461,7 @@ export function Drill({
   // Live voice (user, 2026-12-12): the full-duplex model on the companion, offered only where the card holds it beside her
   // face (a rented 32 GB card or larger). The microphone then stays open and she hears you while she talks.
   // Since 2026-12-20 also Fish Audio's live voice on the member's own key, when no companion runs a duplex model.
-  const liveWay = liveVia(link.duplex, useFishKey())
+  const liveWay = liveVia(link.duplex, useFishKey(), useFishFirst())
   const duplexReady = !!liveWay
   // On, and no voice ranked above it in Companion settings able to speak (voices.ts; user, 2026-12-13).
   const voices = useVoiceOrder()

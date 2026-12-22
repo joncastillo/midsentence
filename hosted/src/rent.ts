@@ -86,8 +86,11 @@ const DEFAULTS: Settings = {
  * only), small on an RTX 5090 (32 GB), medium on an RTX 6000 Ada (48 GB), large on an RTX PRO 6000 Blackwell (96 GB).
  * Disk and download size follow the model (backend/midsentence/duplex.py sizes them the same way).
  */
-const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_gb: number; weights_gb: number; min_mbps?: number }> = {
+const CARDS: Record<string, { gpu_names: string[]; min_gpu_ram_gb: number; disk_gb: number; weights_gb: number; min_mbps?: number; duplex?: Duplex }> = {
   none: { gpu_names: ['RTX 4090'], min_gpu_ram_gb: 23, disk_gb: 60, weights_gb: 9 },
+  // Compact (user, 2026-12-22: "can all now fit to 4090"): the small model beside the face on a 24 GB card, its memory
+  // shares cut to one conversation (remote/duplex.sh, `tight` in duplex.py). Never run on a machine.
+  compact: { gpu_names: ['RTX 4090'], min_gpu_ram_gb: 23, disk_gb: 90, weights_gb: 22, duplex: 'small' },
   small: { gpu_names: ['RTX 5090'], min_gpu_ram_gb: 31, disk_gb: 90, weights_gb: 22 },
   mid: { gpu_names: ['RTX 6000Ada'], min_gpu_ram_gb: 47, disk_gb: 120, weights_gb: 30 },
   // Ultra downloads about 82 GB (the 29B is 60.3 GB): at least 730 Mb/s, declared and measured, brings it in about 15
@@ -120,8 +123,10 @@ const STUDIO_DISK_GB = 150
 export async function loadSettings(env: Env, size?: string | null, studio = false): Promise<Settings> {
   const saved = JSON.parse((await kv(env, 'settings')) ?? '{}') as Partial<Record<keyof Settings, Record<string, unknown>>>
   const companion = { ...DEFAULTS.companion, ...saved.companion } as Settings['companion']
-  if (size && CARDS[size]) companion.max_duplex = size as Settings['companion']['max_duplex']
-  const { min_mbps, ...card } = CARDS[companion.max_duplex] ?? CARDS.small
+  // A size names its card; the model it runs is the size itself unless the card's row says another (compact runs small).
+  const sized = size && CARDS[size] ? size : null
+  if (sized) companion.max_duplex = CARDS[sized].duplex ?? (sized as Duplex)
+  const { min_mbps, duplex: _model, ...card } = CARDS[sized ?? companion.max_duplex] ?? CARDS.small
   const vast = { ...DEFAULTS.vast, ...saved.vast, ...card, pricing_mode: 'on_demand' } as Settings['vast']
   if (studio) vast.disk_gb = Math.max(vast.disk_gb, STUDIO_DISK_GB)
   // For a rental of a given size (offers, rent; not the limits editor, which must show the administrator's own values):

@@ -75,8 +75,41 @@ export async function saveFishVoice(id: string): Promise<string | null> {
 
 export type LiveVia = { url: string; name: string; fish: boolean }
 
-/** The live voice to open now: a companion's running duplex model first, else Fish Audio with a stored key, else null. */
-export function liveVia(duplex: Duplex | null, fish: boolean): LiveVia | null {
-  if (duplex?.running) return { url: '/ws/companion/duplex', name: duplexText(duplex), fish: false }
+// Which of the two speaks when both could (user, 2026-12-22: "make both an option"): a companion's own model unless the
+// member prefers Fish Audio on this device.
+const FIRST = 'ms.livevia'
+const firstListeners = new Set<(on: boolean) => void>()
+export const fishFirst = (): boolean => {
+  try {
+    return localStorage.getItem(FIRST) === 'fish'
+  } catch {
+    return false
+  }
+}
+export function setFishFirst(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(FIRST, 'fish')
+    else localStorage.removeItem(FIRST)
+  } catch {
+    // private mode: the choice lasts for the visit
+  }
+  firstListeners.forEach((f) => f(on))
+}
+/** Whether Fish Audio is preferred over a companion's model here; redraws when the choice changes. */
+export function useFishFirst(): boolean {
+  const [on, setOn] = useState(fishFirst)
+  useEffect(() => {
+    firstListeners.add(setOn)
+    return () => void firstListeners.delete(setOn)
+  }, [])
+  return on
+}
+
+/**
+ * The live voice to open now: a companion's running duplex model, or Fish Audio with a stored key; with both, the
+ * companion's unless Fish Audio is preferred (`first`); with neither, null.
+ */
+export function liveVia(duplex: Duplex | null, fish: boolean, first: boolean = fishFirst()): LiveVia | null {
+  if (duplex?.running && !(first && fish)) return { url: '/ws/companion/duplex', name: duplexText(duplex), fish: false }
   return fish ? { url: '/ws/live/fish', name: FISH_LIVE, fish: true } : null
 }

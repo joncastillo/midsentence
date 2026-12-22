@@ -6,7 +6,7 @@ import { practiceApi } from '../practice/practiceApi'
 import { speak, stopSpeaking } from '../practice/speak'
 import { AWAY, bridge, companionLink, duplexText, findCompanion, readyForInterview, useCompanion, wakeFace } from './companion'
 import { startLive } from './liveTalk'
-import { liveVia, useFishKey } from '../liveVoice'
+import { liveVia, useFishFirst, useFishKey } from '../liveVoice'
 import { NeuralInterviewer } from './NeuralInterviewer'
 
 // The turn-based interview: she asks, you answer aloud, a pause ends your turn, the chosen language model writes her
@@ -122,7 +122,7 @@ export function TurnInterview() {
   const endLive = useRef<(() => void) | null>(null)
   // Live: the full-duplex model on the companion (a rented machine with a large enough card).
   // ...or Fish Audio's live voice on the member's own key (user, 2026-12-20), its lines written by the chosen model on the site.
-  const liveWay = liveVia(link.duplex, useFishKey())
+  const liveWay = liveVia(link.duplex, useFishKey(), useFishFirst())
   const duplexReady = !!liveWay
   const isLive = mode === 'live' && duplexReady
 
