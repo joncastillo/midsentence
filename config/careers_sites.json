@@ -138,10 +138,10 @@
  "apple": {
   "name": "Apple",
   "careers_url": "https://jobs.apple.com/en-au/search?location=australia-AUS",
-  "jobs_url": "https://jobs.apple.com/en-au/search?location=australia-AUS",
-  "link_selector": "a[href*=\"/details/\"]",
-  "note": "The given page is Apple's own job search list filtered to Australia. No job links appear in the provided links (likely rendered by JavaScript); Apple job detail URLs follow the pattern /en-au/details/",
-  "learned": ""
+  "jobs_url": "https://jobs.apple.com/en-au/search?location=australia-AUSC",
+  "link_selector": "a[href*=\"/en-au/details/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "aptiv": {
   "name": "Aptiv",
@@ -150,6 +150,14 @@
   "link_selector": "a[href*=\"/jobs/search/open-positions/\"]",
   "note": "The Search Jobs and Explore Open Roles links point to this page, and individual job links use /en/jobs/search/open-positions/<ID>.",
   "learned": ""
+ },
+ "areti-professional": {
+  "name": "Areti Professional",
+  "careers_url": "https://www.aretiprofessional.com/job_board_candidates",
+  "jobs_url": "https://www.aretiprofessional.com/job_board_candidates",
+  "link_selector": "a[href*=\"/web/permanent\"], a[href*=\"/web/contract\"], a[href*=\"/web/executive\"], a[href*=\"/web/aiassisted\"]",
+  "note": "The given page is the Opportunity Hub job board. Job category links appear to be under /web/ (permanent, contract, executive, aiassisted); these match category pages rather than individual job posting",
+  "learned": "2026-12-19"
  },
  "arkeus": {
   "name": "Arkeus",
@@ -210,10 +218,10 @@
  "atturra": {
   "name": "Atturra",
   "careers_url": "https://atturra.com/au-en/careers/",
-  "jobs_url": "https://jobs.atturra.com/viewalljobs/",
+  "jobs_url": "https://jobs.atturra.com/go/All-Jobs/7874810/",
   "link_selector": "a[href*=\"/job/\"]",
-  "note": "The 'View All Jobs' link points to /viewalljobs/, which is the list page. The provided links don't include any individual job URLs, so the selector a[href*=\"/job/\"] is a guess based on common career-s",
-  "learned": ""
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "auquan": {
   "name": "Auquan",
@@ -223,21 +231,29 @@
   "note": "The given page is the HiBob careers job list, so it is used as jobs_url. The links array was empty, so the selector is inferred from the usual HiBob job URL pattern and has not been verified against t",
   "learned": ""
  },
+ "aurora-innovation": {
+  "name": "Aurora Innovation",
+  "careers_url": "https://aurora.tech/careers",
+  "jobs_url": "https://aurora.tech/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "The careers page lists eight open roles, each with an Apply link to a UUID-based job page under /careers/. The selector matches those links; the top-nav Careers link (/careers, no trailing path) is no",
+  "learned": "2026-12-19"
+ },
  "ausenco": {
   "name": "Ausenco",
   "careers_url": "https://ausenco.com/careers/",
-  "jobs_url": "https://careers.ausenco.com/",
-  "link_selector": "a[href*=\"/job/\"]",
-  "note": "The careers page sends job searches to careers.ausenco.com (the \"current job opportunities\" and \"APPLY NOW\" links). The /job/ path pattern is a guess because I couldn't inspect that site's markup, so ",
-  "learned": ""
+  "jobs_url": "https://careers.ausenco.com/jobs/search",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "aussie-broadband": {
   "name": "Aussie Broadband",
   "careers_url": "https://www.aussiebroadband.com.au/careers/",
-  "jobs_url": "https://aussiebroadband.wd3.myworkdayjobs.com/External",
-  "link_selector": "a[href*=\"/External/job/\"]",
-  "note": "Aussie Broadband's careers page links to its Workday job board (aussiebroadband.wd3.myworkdayjobs.com/External). The individual job link pattern is inferred from Workday's standard URL structure and w",
-  "learned": ""
+  "jobs_url": "https://aussiebroadband4.wd3.myworkdayjobs-impl.com/External",
+  "link_selector": "a[href*=\"/en-us/external/job/melbourne/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "austrac": {
   "name": "AUSTRAC",
@@ -307,9 +323,9 @@
   "name": "Babcock Australasia",
   "careers_url": "https://www.babcock.com.au/careers",
   "jobs_url": "https://jobs.babcockinternational.com/go/Australasia/4733701/",
-  "link_selector": "a[href*=\"jobs.babcockinternational.com\"][href*=\"/job/\"]",
-  "note": "Current opportunities are hosted on the Babcock SuccessFactors job system (jobs.babcockinternational.com, Australasia listing 4733701). The link_selector targets individual job links by the /job/ path",
-  "learned": ""
+  "link_selector": "a[href*=\"/babcock/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "balyasny-asset-management": {
   "name": "Balyasny Asset Management",
@@ -338,18 +354,18 @@
  "banxa": {
   "name": "Banxa",
   "careers_url": "https://apply.workable.com/banxa",
-  "jobs_url": "https://apply.workable.com/banxa/",
-  "link_selector": "a[href*=\"apply.workable.com/banxa/j/\"]",
-  "note": "Banxa uses Workable; the 'here' link points to the Workable job list at apply.workable.com/banxa/. Individual job links are assumed to follow Workable's /banxa/j/ path pattern, which is not visible in",
-  "learned": ""
+  "jobs_url": "https://jobs.workable.com/?utm_campaign=careers_page&utm_content=careers_page&utm_medium=feature&utm_source=careers_page",
+  "link_selector": "a[href*=\"/search/australia/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "barry-nilsson": {
   "name": "Barry Nilsson",
   "careers_url": "https://www.bnlaw.com.au/careers",
   "jobs_url": "https://bnlaw.csod.com/ux/ats/careersite/5/home?c=bnlaw",
-  "link_selector": "a[href*=\"/requisition/\"]",
-  "note": "Open roles are on the Cornerstone (csod) careers site linked as 'View Current Opportunities'. The selector assumes individual postings use a /requisition/ path, which is typical for Cornerstone but wa",
-  "learned": ""
+  "link_selector": "a[href*=\"/ux/ats/careersite/5/home/requisition/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "basiq": {
   "name": "Basiq",
@@ -527,6 +543,222 @@
   "note": "Current Positions page is the listing page. Individual job links may not share a stable pattern; the selector is a best guess based on the careers path and should be verified against the rendered page",
   "learned": ""
  },
+ "cea-technologies": {
+  "name": "CEA Technologies",
+  "careers_url": "https://www.cea.com.au/working-at-cea",
+  "jobs_url": "https://www.cea.com.au/opportunities-at-cea/",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "The 'Working at CEA' page links to 'View current positions' at /opportunities-at-cea/, which is the list of open roles. Individual job links there are not in the provided link list, so the selector ta",
+  "learned": "2026-12-19"
+ },
+ "chainlink-labs": {
+  "name": "Chainlink Labs",
+  "careers_url": "https://www.chainlinklabs.com/careers",
+  "jobs_url": "https://jobs.ashbyhq.com/chainlink-labs?embed=js",
+  "link_selector": "a[href*=\"/open-roles/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "challenger-limited": {
+  "name": "Challenger Limited",
+  "careers_url": "https://www.challenger.com.au/about-us/careers",
+  "jobs_url": "https://challenger.wd3.myworkdayjobs.com/Challenger_Careers",
+  "link_selector": "a[href*=\"myworkdayjobs.com/Challenger_Careers/job/\"]",
+  "note": "Jobs are hosted on Workday (Challenger_Careers). The careers page links to the Workday job board via 'Join our team'. The selector targets individual Workday job posting links, which typically contain",
+  "learned": "2026-12-19"
+ },
+ "charles-river-development": {
+  "name": "Charles River Development",
+  "careers_url": "https://www.crd.com/careers",
+  "jobs_url": "https://careers.statestreet.com/global/en/c/financial-software-and-product-development-jobs",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "chicago-trading-company": {
+  "name": "Chicago Trading Company",
+  "careers_url": "https://www.chicagotrading.com/careers",
+  "jobs_url": "https://www.chicagotrading.com/open-roles/",
+  "link_selector": "a[href*=\"gh_jid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "chroma": {
+  "name": "Chroma",
+  "careers_url": "https://www.trychroma.com/careers",
+  "jobs_url": "https://www.trychroma.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "chronosphere": {
+  "name": "Chronosphere",
+  "careers_url": "https://chronosphere.io/careers/",
+  "jobs_url": "https://jobs.paloaltonetworks.com/en/search-jobs?acm=8830848,9376368&alrpm=ALL&ascf=[%7B%22key%22:%22ALL%22,%22value%22:%22%22%7D]",
+  "link_selector": "a[href*=\"/en/job/santa-clara/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "chubb-australia": {
+  "name": "Chubb Australia",
+  "careers_url": "https://fa-ewgu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001",
+  "jobs_url": "https://fa-ewgu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/jobs",
+  "link_selector": "a[href*=\"/CandidateExperience/en/sites/CX_2001/job/\"]",
+  "note": "Oracle Recruiting Cloud (Oracle HCM Candidate Experience) site. The ALL JOBS page lists all 759 openings; individual job links use the /job/ path segment. The selector is inferred from the standard Or",
+  "learned": "2026-12-19"
+ },
+ "circle": {
+  "name": "Circle",
+  "careers_url": "https://careers.circle.com/us/en/home",
+  "jobs_url": "https://careers.circle.com/us/en/search-results",
+  "link_selector": "a[href*=\"/us/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "cloudera": {
+  "name": "Cloudera",
+  "careers_url": "https://www.cloudera.com/careers",
+  "jobs_url": "https://cloudera.wd5.myworkdayjobs.com/External_Career",
+  "link_selector": "a[href*=\"myworkdayjobs.com\"][href*=\"/job/\"]",
+  "note": "Jobs are hosted on Workday (External_Career). The 'Search jobs' link points to that list page. The link_selector is a best guess at Workday job-detail links; verify it against the live Workday page, s",
+  "learned": "2026-12-19"
+ },
+ "codan": {
+  "name": "Codan",
+  "careers_url": "https://careers.codan.com.au/",
+  "jobs_url": "https://careers.codan.com.au/search/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "coles-group": {
+  "name": "Coles Group",
+  "careers_url": "https://colescareers.com.au/au/en/home",
+  "jobs_url": "https://colescareers.com.au/au/en/search-results",
+  "link_selector": "a[href*=\"/au/en/job/\"]",
+  "note": "Coles Careers home page links to a 'Search results' / 'Search and apply' page that lists open jobs. Individual job links use the '/au/en/job/<id>/<title>' path, as seen in the 'Submit an Expression of",
+  "learned": "2026-12-19"
+ },
+ "colonial-first-state": {
+  "name": "Colonial First State",
+  "careers_url": "https://www.cfs.com.au/about-us/corporate-profile/careers-at-CFS",
+  "jobs_url": "https://fa-eran-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page links to an Oracle Cloud HCM CandidateExperience job board (site CX_1), used for 'Explore opportunities' and 'View available positions'. The selector is inferred from the usual Oracle",
+  "learned": "2026-12-19"
+ },
+ "colonial-first-state-investments-limited": {
+  "name": "Colonial First State Investments Limited",
+  "careers_url": "https://www.cfs.com.au/about-us/corporate-profile/careers-at-CFS",
+  "jobs_url": "https://fa-eran-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+  "link_selector": "a[href*=\"/hcmUI/CandidateExperience/\"][href*=\"/jobs/\"]",
+  "note": "Jobs are hosted on an Oracle Cloud Recruiting (Oracle HCM Candidate Experience) system, linked from 'Explore opportunities' and 'View available positions'. The selector targets individual job detail l",
+  "learned": "2026-12-19"
+ },
+ "compumedics": {
+  "name": "Compumedics",
+  "careers_url": "https://www.compumedics.com.au/en/about-compumedics/careers",
+  "jobs_url": "https://www.compumedics.com.au/en/about-compumedics/careers/",
+  "link_selector": "a[href*=\"/en/job/\"]",
+  "note": "The careers page itself lists open roles. The only current job link is the IDTF-HST Key Account Manager - Compumedics USA posting under /en/job/, so the selector matches on that path. Several links po",
+  "learned": "2026-12-19"
+ },
+ "confluent": {
+  "name": "Confluent",
+  "careers_url": "https://www.confluent.io/careers/",
+  "jobs_url": "https://www.ibm.com/careers/search?q=confluent",
+  "link_selector": "a[href*=\"jobid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "consilium-technology": {
+  "name": "Consilium Technology",
+  "careers_url": "https://consilium.technology/careers/",
+  "jobs_url": "https://aurizn.co/careers/jobs/",
+  "link_selector": "a[href*=\"/careers/jobs/\"]",
+  "note": "The 'Jobs' link under Careers (https://aurizn.co/careers/jobs/) is the open-positions list page. Individual job links are not visible in the provided link set, so the selector targets job-detail URLs ",
+  "learned": "2026-12-19"
+ },
+ "cover-genius": {
+  "name": "Cover Genius",
+  "careers_url": "https://covergenius.com/company/careers/",
+  "jobs_url": "https://covergenius.com/company/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page has a 'VIEW OUR OPEN ROLES' link that points to the #roles section of the same page, so the listings are probably embedded there. No individual job links appeared in the supplied link",
+  "learned": "2026-12-19"
+ },
+ "cumberland-drw": {
+  "name": "Cumberland DRW",
+  "careers_url": "http://www.drw.com/careers",
+  "jobs_url": "https://www.drw.com/work-at-drw/listings",
+  "link_selector": "a[href*=\"/work-at-drw/listings/\"]",
+  "note": "The 'See all jobs' link points to the listings page. The selector is inferred from the URL pattern and was not checked against the page's HTML, so it may need adjusting.",
+  "learned": "2026-12-19"
+ },
+ "currencycloud": {
+  "name": "Currencycloud",
+  "careers_url": "https://www.currencycloud.com/company/careers/",
+  "jobs_url": "https://corporate.visa.com/en/careers.html",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "The Currencycloud page has no jobs list of its own. Its only careers link goes to Visa's corporate careers page, which is the likely place for listings since Currencycloud is part of Visa. The selecto",
+  "learned": "2026-12-19"
+ },
+ "cuscal": {
+  "name": "Cuscal",
+  "careers_url": "https://www.cuscal.com/careers/",
+  "jobs_url": "https://www.cuscal.com/about-us/careers/",
+  "link_selector": "a[href*=\"/about-us/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "cybercx": {
+  "name": "CyberCX",
+  "careers_url": "https://cybercx.com/careers/",
+  "jobs_url": "https://www.accenture.com/us-en/careers/jobsearch?jk=%22CyberCX%22&sb=0",
+  "link_selector": "a[href*=\"/careers/jobdetails\"]",
+  "note": "The 'View current roles' link goes to an Accenture job search filtered to CyberCX. The selector is inferred from Accenture's usual job-detail URL pattern and was not checked against the live page, so ",
+  "learned": "2026-12-19"
+ },
+ "cyclopharm": {
+  "name": "Cyclopharm",
+  "careers_url": "https://www.cyclomedica.com/company/careers/",
+  "jobs_url": "https://www.cyclomedica.com/company/careers/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page itself is the list page; it links to individual job pages under /jobs/ (e.g. /jobs/financial-accountant/). No job system is detected. The selector matches only the job-detail links; n",
+  "learned": "2026-12-19"
+ },
+ "cyera": {
+  "name": "Cyera",
+  "careers_url": "https://cyera.com/careers",
+  "jobs_url": "https://www.cyera.com/careers",
+  "link_selector": "a[href*=\"comeet.com/jobs/cyera/\"][href*=\"/careers/\"]",
+  "note": "The careers page lists open roles as 'View position' links that point to Comeet (comeet.com/jobs/cyera/17.008/careers/...). The selector matches those Comeet job-detail links. Comeet is not one of the",
+  "learned": "2026-12-19"
+ },
+ "d-e-shaw": {
+  "name": "D. E. Shaw",
+  "careers_url": "https://www.deshaw.com/careers",
+  "jobs_url": "https://www.deshaw.com/careers/choose-your-path",
+  "link_selector": "a[href*=\"/careers/\"][href$=\"-5902\"], a[href*=\"/careers/\"][href$=\"-6243\"]",
+  "note": "The page links to individual job postings under deshaw.com/careers/<slug>-<id>, but no single shared URL pattern is reliable here. Both the job-list page (/careers/choose-your-path) and the job links ",
+  "learned": "2026-12-19"
+ },
+ "data-3": {
+  "name": "Data#3",
+  "careers_url": "https://www.data3.com/careers/",
+  "jobs_url": "https://www.data3.com/advertised-roles/",
+  "link_selector": "a[href*=\"/advertised-roles/\"]:not([href$=\"/advertised-roles/\"])",
+  "note": "The careers page links to 'View available roles' and 'Advertised Roles', both pointing to /advertised-roles/. I could not see that list page's markup, so the selector is a guess: it matches links unde",
+  "learned": "2026-12-19"
+ },
+ "datasite": {
+  "name": "Datasite",
+  "careers_url": "https://datasite.com/careers",
+  "jobs_url": "https://datasite.wd1.myworkdayjobs.com/datasite",
+  "link_selector": "a[href*=\"myworkdayjobs.com/datasite/job/\"]",
+  "note": "Jobs are hosted on Workday (datasite.wd1.myworkdayjobs.com/datasite). The careers page links to the Workday jobs board via 'Go to jobs board' and 'See all jobs'. The selector targets individual Workda",
+  "learned": "2026-12-19"
+ },
  "dbt-labs": {
   "name": "dbt Labs",
   "careers_url": "https://www.getdbt.com/dbt-labs/open-roles",
@@ -534,6 +766,38 @@
   "link_selector": "a[href*=\"/careers/job?gh_jid=\"]",
   "note": "dbt Labs has merged with Fivetran; the listed roles use Greenhouse on Fivetran's careers page.",
   "learned": ""
+ },
+ "delivery-centric-pty-ltd": {
+  "name": "Delivery Centric Pty Ltd",
+  "careers_url": "https://www.deliverycentric.com/about-dc/careers/",
+  "jobs_url": "https://www.deliverycentric.com/about-dc/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "deloitte": {
+  "name": "Deloitte",
+  "careers_url": "https://www.deloitte.com/au/en/careers.html",
+  "jobs_url": "https://www.deloitte.com/au/en/careers/experienced.html",
+  "link_selector": "a[href*=\"jobs.deloitte.com.au\"]",
+  "note": "The careers page links to an external job search at jobs.deloitte.com.au (http://jobs.deloitte.com.au/), which is the actual job list. The 'Professional Careers' page (/careers/experienced.html) is th",
+  "learned": "2026-12-19"
+ },
+ "dematic-pty-ltd": {
+  "name": "Dematic Pty Ltd",
+  "careers_url": "https://www.dematic.com/en-au/about/careers/",
+  "jobs_url": "https://kiongroup.wd3.myworkdayjobs.com/KION_SCS",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Careers page links to a Workday-hosted job list (KION_SCS). The selector assumes Workday job links contain \"/job/\" in the href, which is typical but not verified because the list renders client-side.",
+  "learned": "2026-12-19"
+ },
+ "dentsu": {
+  "name": "dentsu",
+  "careers_url": "https://www.dentsu.com/careers",
+  "jobs_url": "https://www.dentsu.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "department-of-defence": {
   "name": "Department of Defence",
@@ -567,6 +831,46 @@
   "note": "The page is the APS jobs portal, but the provided links do not expose the job listings; the selector is a best-effort match for individual job links.",
   "learned": ""
  },
+ "department-of-industry-science-resources": {
+  "name": "Department of Industry, Science & Resources",
+  "careers_url": "https://www.industry.gov.au/careers",
+  "jobs_url": "https://industrycareers.nga.net.au/cp/index.cfm?event=jobs.listJobs&CurATC=EXT&CurBID=62AFB35D-9273-4A11-8DCC-9DB401354197&JobListID=22FC4F47-E994-46A3-B8C9-9BC901269F43&jobsListKey=601c072b-ba55-411f-9ee5-12782dbe5f9d&persistVariables=CurATC,CurBID,JobListID,jobsListKey&jobspage=1&jobssort=aJobName",
+  "link_selector": "a[href*=\"jobs.checkJobDetailsNewApplication\"][href*=\"jobid=\"]:not([href*=\"audienceTypecode=\"]), a[href*=\"jobs.viewDisplayOnlyJobDetails\"][href*=\"jobid=\"]",
+  "note": "Job Name list page on the NGA (Ci Anywhere-style) careers system. Individual job links are the job-title links pointing to checkJobDetailsNewApplication or viewDisplayOnlyJobDetails with a jobid param",
+  "learned": "2026-12-19"
+ },
+ "deteqt": {
+  "name": "Deteqt",
+  "careers_url": "https://deteqt.tech/open-roles",
+  "jobs_url": "https://deteqt.tech/open-roles",
+  "link_selector": "a[href*=\"/open-roles/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "deutsche-bank-australia": {
+  "name": "Deutsche Bank Australia",
+  "careers_url": "https://careers.db.com/index?language_id=1",
+  "jobs_url": "https://careers.db.com/professionals/index?language_id=1",
+  "link_selector": "a[href*=\"#/professional/\"]",
+  "note": "The given page is a landing page without job listings. The Professionals listing is at /professionals/index, and its job links use hash routes like #/professional/. Those job links were not in the pro",
+  "learned": "2026-12-19"
+ },
+ "dexcom": {
+  "name": "Dexcom",
+  "careers_url": "https://careers.dexcom.com/careers/index",
+  "jobs_url": "https://careers.dexcom.com/careers?start=0&pid=40100410&sort_by=hot&filter_department=II-Internship",
+  "link_selector": "a[href*=\"/careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "dicker-data": {
+  "name": "Dicker Data",
+  "careers_url": "https://www.dickerdata.com.au/careers",
+  "jobs_url": "https://www.seek.com.au/dicker-data-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page has no job list of its own. Its 'View Current Opportunities' buttons link to Dicker Data's SEEK listing page, which is where the jobs are. The selector assumes SEEK's usual /job/ URL ",
+  "learned": "2026-12-19"
+ },
  "digital-transformation-agency": {
   "name": "Digital Transformation Agency",
   "careers_url": "https://www.apsjobs.gov.au/",
@@ -574,6 +878,70 @@
   "link_selector": "a[href*=\"/s/job-details\"]",
   "note": "The supplied links include no job list or individual job links. Both the jobs_url and selector come from general knowledge of the APSJobs site and have not been checked. APSJobs is a shared, JavaScrip",
   "learned": ""
+ },
+ "doist": {
+  "name": "Doist",
+  "careers_url": "https://www.todoist.com/careers",
+  "jobs_url": "https://www.todoist.com/careers#open-roles",
+  "link_selector": "a[href*=\"/careers/\"]:not([href*=\"#\"])",
+  "note": "The careers page has an open-roles section (#open-roles) on the same page, so the listing is on the careers page itself. Individual job links follow the pattern /careers/<uuid>-<slug>, e.g. the Apple ",
+  "learned": "2026-12-19"
+ },
+ "domain": {
+  "name": "Domain",
+  "careers_url": "https://www.domain.com.au/group/life-at-domain/careers/",
+  "jobs_url": "https://careers.costargroup.com/careers?&country=Australia&country=New%20Zealand&country=Philippines&domain=costar.com&sort_by=relevance&triggerGoButton=false",
+  "link_selector": "a[href*=\"/careers/job/\"], a[href*=\"/job/\"]",
+  "note": "The Domain careers page has no job list itself; its 'Browse available jobs' link points to CoStar Group's job system (careers.costargroup.com). The link_selector is a guess at the job-detail URL patte",
+  "learned": "2026-12-19"
+ },
+ "downer-edi-limited": {
+  "name": "Downer EDI Limited",
+  "careers_url": "https://www.downergroup.com/",
+  "jobs_url": "https://fa-exfs-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CareersAtDowner/jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Jobs are hosted on Oracle Cloud HCM (CareersAtDowner candidate site), linked from the 'Search & apply for roles' and 'Careers at Downer' links. The selector is a guess based on Oracle's usual /job/ UR",
+  "learned": "2026-12-19"
+ },
+ "drw": {
+  "name": "DRW",
+  "careers_url": "https://www.drw.com/work-at-drw",
+  "jobs_url": "https://www.drw.com/work-at-drw/listings",
+  "link_selector": "a[href*=\"/work-at-drw/listings/\"], a[href*=\"/work-at-drw/job/\"]",
+  "note": "The 'See all jobs' link points to the /work-at-drw/listings page, which is the list of open positions. The individual job link pattern is not visible in the provided links, so the selector is a best g",
+  "learned": "2026-12-19"
+ },
+ "dubber": {
+  "name": "Dubber",
+  "careers_url": "https://apply.workable.com/dubber",
+  "jobs_url": "https://jobs.workable.com/?utm_campaign=careers_page&utm_content=careers_page&utm_medium=feature&utm_source=careers_page",
+  "link_selector": "a[href*=\"/search/australia/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "dxc-technology-australia-new-zealand": {
+  "name": "DXC Technology Australia & New Zealand",
+  "careers_url": "https://careers.dxc.com/global/en/au",
+  "jobs_url": "https://careers.dxc.com/job-search-results/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "dynatrace": {
+  "name": "Dynatrace",
+  "careers_url": "https://www.dynatrace.com/careers/jobs/",
+  "jobs_url": "https://www.dynatrace.com/careers/jobs/",
+  "link_selector": "a[href*=\"/careers/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "earthly": {
+  "name": "Earthly",
+  "careers_url": "https://jobs.earthly.dev/",
+  "jobs_url": "https://jobs.earthly.dev/",
+  "link_selector": "a[href*=\"/job\"], a[href*=\"/jobs/\"]",
+  "note": "Page is a Polymer-hosted job board; the given page lists the open jobs. No individual job links were provided in the input, so the selector is inferred from common Polymer job URL patterns and may nee",
+  "learned": "2026-12-19"
  },
  "ebay": {
   "name": "eBay",
@@ -583,6 +951,22 @@
   "note": "The 'Search for Jobs' link leads to eBay's job search site. The URL pattern looks like a Phenom People career site, where individual jobs normally use /us/en/job/<id>/<title>. The selector is inferred",
   "learned": ""
  },
+ "eftpos-australia": {
+  "name": "eftpos Australia",
+  "careers_url": "https://www.auspayplus.com.au/careers",
+  "jobs_url": "https://auspayplus.careers.hibob.com/",
+  "link_selector": "a[href*=\"hibob.com\"]",
+  "note": "Jobs are listed on the HiBob careers system (auspayplus.careers.hibob.com), linked from the 'Search jobs' buttons on the careers page. The selector targets links to that job board; individual job link",
+  "learned": "2026-12-19"
+ },
+ "eftsure": {
+  "name": "Eftsure",
+  "careers_url": "https://careers.eftsure.com/",
+  "jobs_url": "https://careers.eftsure.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "elasticsearch-pty-ltd": {
   "name": "ELASTICSEARCH PTY LTD",
   "careers_url": "https://www.elastic.co/careers/",
@@ -590,6 +974,134 @@
   "link_selector": "a[href*=\"/jobs/\"]",
   "note": "Careers links direct applicants to Elastic's jobs portal; individual job links use the /jobs/ path.",
   "learned": ""
+ },
+ "elavon": {
+  "name": "Elavon",
+  "careers_url": "https://careers.usbank.com/elavon",
+  "jobs_url": "https://careers.usbank.com/global/en/search-results",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "The 'Search and apply' link points to the search-results page, which is the job list. The job-link pattern is inferred from the site's URL structure (Phenom-style /global/en/job/ paths) and was not ve",
+  "learned": "2026-12-19"
+ },
+ "electranet": {
+  "name": "ElectraNet",
+  "careers_url": "https://careers.electranet.com.au",
+  "jobs_url": "https://www.electranet.com.au/careers/current-vacancies/",
+  "link_selector": "a[href*=\"/careers/current-vacancies/\"]",
+  "note": "The careers site's 'CAREERS HOME' link points to the current-vacancies page, which is the list of open roles. Individual job links there were not provided, so the selector targets vacancy-detail links",
+  "learned": "2026-12-19"
+ },
+ "emerson-australia": {
+  "name": "Emerson Australia",
+  "careers_url": "https://www.emerson.com/en-us/careers/career-opportunities",
+  "jobs_url": "https://hdjq.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+  "link_selector": "a[href*=\"/CandidateExperience/en/sites/CX_1/job/\"]",
+  "note": "Emerson's careers page sends applicants to an Oracle Recruiting Cloud job board (site CX_1), which lists all open roles. The selector is an assumed Oracle detail-link pattern, not verified; the board ",
+  "learned": "2026-12-19"
+ },
+ "employment-hero": {
+  "name": "Employment Hero",
+  "careers_url": "https://employmenthero.com/careers/",
+  "jobs_url": "https://employmenthero.com/jobs/",
+  "link_selector": "a[href*=\"/jobs/\"]:not([href$=\"/jobs/\"])",
+  "note": "The careers page links to 'Search Employment Hero Jobs' at /jobs/, which is the listing page. The individual job URL pattern wasn't visible in the links provided, so the selector assumes job links con",
+  "learned": "2026-12-19"
+ },
+ "enfusion": {
+  "name": "Enfusion",
+  "careers_url": "https://cwan.com/careers",
+  "jobs_url": "https://cwan.com/company/careers/",
+  "link_selector": "a[href*=\"/clearwater_analytics_careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "espressif": {
+  "name": "Espressif",
+  "careers_url": "https://www.espressif.com/en/join-us/careers",
+  "jobs_url": "https://www.espressif.com/en/join-us/job-search",
+  "link_selector": "a[href*=\"/join-us/job-search\"]",
+  "note": "The careers page links to a job search page that lists open roles (filterable by Internships, Graduates, Experienced, and job function). Individual job links on that list were not in the provided link",
+  "learned": "2026-12-19"
+ },
+ "evergen": {
+  "name": "Evergen",
+  "careers_url": "https://evergen.energy/careers-at-evergen/",
+  "jobs_url": "https://evergen-public.notion.site/Careers-at-Evergen-6797cf99c4014c17b848210c5e863cce",
+  "link_selector": "a[href*=\"evergen-public.notion.site\"]",
+  "note": "The careers page has no job list of its own. Its 'Career' link points to a Notion careers page, which is likely where open roles are listed. The selector is a guess based on the Notion domain and has ",
+  "learned": "2026-12-19"
+ },
+ "everlab": {
+  "name": "Everlab",
+  "careers_url": "https://careers.everlab.com.au/",
+  "jobs_url": "https://careers.everlab.com.au/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Teamtailor career site. The /jobs page lists all open roles. Individual job links all contain \"/jobs/\" followed by a numeric ID and slug. The bare /jobs nav links have no trailing slash, so the select",
+  "learned": "2026-12-19"
+ },
+ "evolution-mining": {
+  "name": "Evolution Mining",
+  "careers_url": "https://careers.evolutionmining.com.au/",
+  "jobs_url": "https://careers.evolutionmining.com.au/go/Current-Opportunities/7876910/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "experis-au": {
+  "name": "Experis AU",
+  "careers_url": "https://www.experis.com.au/",
+  "jobs_url": "https://www.experis.com.au/Jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "eyrus": {
+  "name": "Eyrus",
+  "careers_url": "https://www.eyrus.com/careers",
+  "jobs_url": "https://www.eyrus.com/about#careers",
+  "link_selector": "a[href*=\"/about/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "fabric-group": {
+  "name": "Fabric Group",
+  "careers_url": "https://www.fabricgroup.com.au/careers-v1",
+  "jobs_url": "https://www.fabricgroup.com.au/careers/life-at-fabric",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "Fabric Group's careers page links to 'All Open Roles' (life-at-fabric#Current-opportunities), which points to the Life at Fabric page that lists current openings. The company does not appear to use a ",
+  "learned": "2026-12-19"
+ },
+ "fastmail": {
+  "name": "Fastmail",
+  "careers_url": "https://www.fastmail.com/about/careers/",
+  "jobs_url": "https://jobs.workable.com/?utm_campaign=careers_page&utm_content=careers_page&utm_medium=feature&utm_source=careers_page",
+  "link_selector": "a[href*=\"/search/australia/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "fidessa": {
+  "name": "Fidessa",
+  "careers_url": "https://iongroup.com/careers/search/?stype=job",
+  "jobs_url": "https://iongroup.com/careers/search/?stype=job",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "finxl-it-professional-services": {
+  "name": "FinXL IT Professional Services",
+  "careers_url": "https://www.finxl.com.au/jobs",
+  "jobs_url": "https://www.finxl.com.au/jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "firmable": {
+  "name": "Firmable",
+  "careers_url": "https://firmable.ai/careers-at-firmable",
+  "jobs_url": "https://firmable.ai/firmable-careers/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
  },
  "fisher-investments": {
   "name": "Fisher Investments",
@@ -599,6 +1111,102 @@
   "note": "The given page lists no jobs; its only careers link goes to the separate site fishercareers.com. That site's links were not provided, so the exact job list page and the selector are unverified guesses",
   "learned": ""
  },
+ "fiskil": {
+  "name": "Fiskil",
+  "careers_url": "https://www.fiskil.com/careers",
+  "jobs_url": "https://www.fiskil.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "fleet-space-technologies": {
+  "name": "Fleet Space Technologies",
+  "careers_url": "https://fleetspace.com/careers",
+  "jobs_url": "https://fleetspace.careers.hibob.com/jobs",
+  "link_selector": "a[href*=\"/job/\"], a[href*=\"/jobs/\"]",
+  "note": "Job openings are hosted on HiBob careers at fleetspace.careers.hibob.com (linked as 'Explore Job Opportunities'). The individual job link pattern is inferred, not verified against that page; check it ",
+  "learned": "2026-12-19"
+ },
+ "fly-io": {
+  "name": "Fly.io",
+  "careers_url": "https://fly.io/jobs/",
+  "jobs_url": "https://fly.io/jobs/",
+  "link_selector": "a[href^=\"https://fly.io/jobs/\"]:not([href=\"https://fly.io/jobs/\"]):not([href$=\".xml\"])",
+  "note": "The page itself lists open roles (two 'Read more' links to /jobs/<slug>/ are visible). The selector excludes the /jobs/ index link and the RSS feed. Only two jobs appeared in the link list, so the sel",
+  "learned": "2026-12-19"
+ },
+ "foods-connected": {
+  "name": "Foods Connected",
+  "careers_url": "https://www.foodsconnected.com/careers/",
+  "jobs_url": "https://www.foodsconnected.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ford-australia": {
+  "name": "Ford Australia",
+  "careers_url": "https://www.careers.ford.com/",
+  "jobs_url": "https://www.careers.ford.com/en",
+  "link_selector": "a[href*=\"/en/job/dearborn/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "formant": {
+  "name": "Formant",
+  "careers_url": "https://formant.ai/careers",
+  "jobs_url": "https://ats.rippling.com/formant-careers/jobs",
+  "link_selector": "a[href*=\"/formant-careers/jobs/\"]",
+  "note": "Jobs are hosted on Rippling's ATS under formant-careers. The careers page shows only one listing (Founding Account Executive - Physical AI); the selector targets individual job links on the Rippling l",
+  "learned": "2026-12-19"
+ },
+ "fortescue": {
+  "name": "Fortescue",
+  "careers_url": "https://careers.fortescue.com/",
+  "jobs_url": "https://careers.fortescue.com/en",
+  "link_selector": "a[href*=\"/en/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "future-secure-ai": {
+  "name": "Future Secure AI",
+  "careers_url": "https://www.futuresecure.ai/careers",
+  "jobs_url": "https://job-boards.anz.greenhouse.io/futuresecureai",
+  "link_selector": "a[href*=\"/futuresecureai/jobs/\"]",
+  "note": "The careers page has no individual job listings. Its 'Apply now' link points to the company's Greenhouse job board, so I used that as the list page. The selector follows Greenhouse's /<board>/jobs/<id",
+  "learned": "2026-12-19"
+ },
+ "gallagher-security": {
+  "name": "Gallagher Security",
+  "careers_url": "https://security.gallagher.com/en/careers",
+  "jobs_url": "https://careers.gallagher.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "garrett-motion": {
+  "name": "Garrett Motion",
+  "careers_url": "https://www.garrettmotion.com/careers/",
+  "jobs_url": "https://ehth.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/jobs?mode=location",
+  "link_selector": "a[href*=\"/sites/CX_2001/job/\"]",
+  "note": "Garrett's careers page sends visitors to an Oracle Candidate Experience job board (site CX_2001), which is where the open roles are listed. The selector assumes individual job links use the /sites/CX_",
+  "learned": "2026-12-19"
+ },
+ "gbst": {
+  "name": "GBST",
+  "careers_url": "https://gbst.com/careers/",
+  "jobs_url": "https://gbst.teamtailor.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ge-healthcare": {
+  "name": "GE HealthCare",
+  "careers_url": "https://careers.gehealthcare.com/",
+  "jobs_url": "https://careers.gehealthcare.com/global/en/search-results",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "The 'Search Jobs' and 'Search & Apply' links point to the Phenom search-results page, which lists open roles. Individual job links are assumed to follow the Phenom /global/en/job/ pattern; this was no",
+  "learned": "2026-12-19"
+ },
  "genesys": {
   "name": "Genesys",
   "careers_url": "https://www.genesys.com/careers",
@@ -606,6 +1214,30 @@
   "link_selector": "a[href*=\"/job/\"]",
   "note": "Workday job board, linked from the careers page as 'Explore careers'. The list is rendered with JavaScript and paginated; individual job links normally contain /job/ and carry data-automation-id=\"jobT",
   "learned": ""
+ },
+ "gentrack": {
+  "name": "Gentrack",
+  "careers_url": "https://gentrack.com/careers/",
+  "jobs_url": "https://gentrack.com/careers/",
+  "link_selector": "a[href*=\"/en/postings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ghost-robotics": {
+  "name": "Ghost Robotics",
+  "careers_url": "https://ghostrobotics.io/careers",
+  "jobs_url": "https://recruiting.paylocity.com/recruiting/jobs/All/3cda40d5-c81c-47e7-943a-37b673cc4d1b/Ghost-Robotics-Corporation",
+  "link_selector": "a[href*=\"/recruiting/jobs/details/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "gilmour-space": {
+  "name": "Gilmour Space",
+  "careers_url": "https://gspace.com/career",
+  "jobs_url": "https://www.gspace.com/career",
+  "link_selector": "a[href*=\"job-details\"], a[href*=\"job-details%2F\"]",
+  "note": "The career page lists open roles directly, each with an APPLY link to myrecruitmentplus.com/job-details/query/<id>. One listing (Material Preparation Technician) is wrapped in a Outlook safelinks URL,",
+  "learned": "2026-12-19"
  },
  "goldman-sachs": {
   "name": "Goldman Sachs",
@@ -623,6 +1255,62 @@
   "note": "The given page is Google's own job search results list, filtered to Sydney. No individual job links were in the supplied links, probably because they load by JavaScript, so the selector is based on Go",
   "learned": ""
  },
+ "graphite": {
+  "name": "Graphite",
+  "careers_url": "https://graphite.com/careers",
+  "jobs_url": "https://graphite.com/careers#open-position",
+  "link_selector": "a[href*=\"/careers/\"]:not([href$=\"/careers\"])",
+  "note": "The 'View open positions' link points to an anchor on the careers page itself, and the page shows 0 open positions. No individual job links appear in the provided list, so the selector is a guess that",
+  "learned": "2026-12-19"
+ },
+ "green-hills-software": {
+  "name": "Green Hills Software",
+  "careers_url": "https://ghs.com/corporate/jobs.html",
+  "jobs_url": "https://ghs.com/corporate/jobs.html",
+  "link_selector": "a[href*=\"/corporate/jobs_\"]",
+  "note": "The careers page lists open positions as links to individual job pages named jobs_*.html under /corporate/. The selector matches those job-detail links and excludes the anchor links on the same page (",
+  "learned": "2026-12-19"
+ },
+ "groq": {
+  "name": "Groq",
+  "careers_url": "https://groq.com/careers/",
+  "jobs_url": "https://jobs.gem.com/groq",
+  "link_selector": "a[href*=\"/groq/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "gruntwork": {
+  "name": "Gruntwork",
+  "careers_url": "https://www.gruntwork.io/careers",
+  "jobs_url": "https://jobs.ashbyhq.com/Gruntwork",
+  "link_selector": "a[href*=\"jobs.ashbyhq.com/Gruntwork/\"]",
+  "note": "The careers page links to open roles hosted on Ashby (View open roles -> jobs.ashbyhq.com/Gruntwork). Individual job links on that Ashby board are expected to contain the path segment /Gruntwork/ foll",
+  "learned": "2026-12-19"
+ },
+ "gts-global-trading-systems": {
+  "name": "GTS Global Trading Systems",
+  "careers_url": "https://www.gtsx.com/careers",
+  "jobs_url": "https://careers-gtsx.icims.com/jobs/search?ss=1&mobile=false&width=1905&height=500&bga=true&needsRedirect=false&jan1offset=-300&jun1offset=-240",
+  "link_selector": "a[href*=\"careers-gtsx.icims.com/jobs/\"][href$=\"/job\"]",
+  "note": "Jobs are hosted on iCIMS (careers-gtsx.icims.com). The 'SEARCH OPEN POSITIONS' / 'SEE CURRENT JOB OPENINGS' link points to the iCIMS search list, used as jobs_url. The link_selector is a best guess at",
+  "learned": "2026-12-19"
+ },
+ "guidewire": {
+  "name": "Guidewire",
+  "careers_url": "https://www.guidewire.com/about/careers/locations/australia",
+  "jobs_url": "https://www.guidewire.com/about/careers/locations/australia",
+  "link_selector": "a[href*=\"/about/careers/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "gws-giants": {
+  "name": "GWS GIANTS",
+  "careers_url": "https://www.gwsgiants.com.au/club/careers",
+  "jobs_url": "https://secure.workforceready.com.au/ta/6219705.careers?CareersSearch=&lang=en-AU",
+  "link_selector": "a[href*=\"workforceready.com.au/ta/6219705\"]",
+  "note": "The careers page lists no individual job links. The only job-related link is the 'Membership Manager' link to a Workforce Ready careers search for this company, which is used as jobs_url. The selector",
+  "learned": "2026-12-19"
+ },
  "h2o-ai": {
   "name": "H2O.ai",
   "careers_url": "https://h2o.ai/company/careers/",
@@ -630,6 +1318,134 @@
   "link_selector": "a[href*=\"/apply/\"]",
   "note": "Jobs are on JazzHR (applytojob.com); the careers page links to this as the full careers board. I have not opened the board itself. The given page https://h2o.ai/company/careers also lists jobs directl",
   "learned": ""
+ },
+ "harman-international": {
+  "name": "Harman International",
+  "careers_url": "https://jobs.harman.com/en_US/careers/SearchJobs",
+  "jobs_url": "https://jobsearch.harman.com/en_US/careers/SearchJobs",
+  "link_selector": "a[href*=\"/en_us/careers/jobdetail/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "hashicorp": {
+  "name": "HashiCorp",
+  "careers_url": "https://www.hashicorp.com/careers",
+  "jobs_url": "https://www.ibm.com/careers/search?q=hashicorp",
+  "link_selector": "a[href*=\"jobid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "hay": {
+  "name": "Hay",
+  "careers_url": "https://www.shaype.com/careers",
+  "jobs_url": "https://www.shaype.com/careers",
+  "link_selector": "a[href^=\"https://www.shaype.com/careers/\"]",
+  "note": "The careers page lists one open role, Technical Product Owner (Northern Ireland), linked at /careers/technical-product-owner-northern-ireland-jd. The selector matches links under /careers/ and exclude",
+  "learned": "2026-12-19"
+ },
+ "hello-games": {
+  "name": "Hello Games",
+  "careers_url": "https://hellogames.org/join-us/",
+  "jobs_url": "https://hellogames.org/join-us",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "hellofresh": {
+  "name": "HelloFresh",
+  "careers_url": "https://careers.hellofresh.com/global/en/",
+  "jobs_url": "https://careers.hellofresh.com/global/en/",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "hexagon": {
+  "name": "Hexagon",
+  "careers_url": "https://careers.hexagon.com/",
+  "jobs_url": "https://careers.hexagon.com/search/?q=&",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "hitachi-rail-australia": {
+  "name": "Hitachi Rail Australia",
+  "careers_url": "https://www.hitachirail.com/careers",
+  "jobs_url": "https://www.hitachirail.com/careers/vacancies/",
+  "link_selector": "a[href*=\"/careers/vacancies/\"]",
+  "note": "The careers page links to 'View all vacancies' at /careers/vacancies/, which is the job list. Individual job links are not in the provided link list, so the selector targets vacancy-path links on that",
+  "learned": "2026-12-19"
+ },
+ "hivery": {
+  "name": "Hivery",
+  "careers_url": "https://www.hivery.com/careers/",
+  "jobs_url": "https://www.hivery.com/careers/#jobs",
+  "link_selector": "a[href*=\"/careers/\"][href*=\"job\"], a[href*=\"/job/\"]",
+  "note": "The careers page has a 'Current Opportunities' section (#jobs anchor) on the same page, but the page links contain no individual job-detail URLs, so the link selector is a best guess. Verify on the li",
+  "learned": "2026-12-19"
+ },
+ "holdsworth-community-ltd": {
+  "name": "Holdsworth Community Ltd",
+  "careers_url": "https://holdsworth.org.au/about/join-our-team/",
+  "jobs_url": "https://au.seek.com/Holdsworth-Community-jobs/at-this-company",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page links to 'Open roles', which points to Holdsworth's SEEK company page. Job links there are assumed to contain '/job/'; this selector was not checked against the live page.",
+  "learned": "2026-12-19"
+ },
+ "hollard-insurance": {
+  "name": "Hollard Insurance",
+  "careers_url": "https://www.hollard.com.au/about-hollard/careers-at-hollard",
+  "jobs_url": "https://www.seek.com.au/Hollard-Insurance-jobs/at-this-company",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page has no job list; openings are on Seek. The Seek company page is used as the list page. Seek is not one of the listed job systems, so the selector is inferred from Seek's usual /job/ U",
+  "learned": "2026-12-19"
+ },
+ "hsbc-australia": {
+  "name": "HSBC Australia",
+  "careers_url": "https://www.hsbc.com/careers/where-we-hire/australia",
+  "jobs_url": "https://portal.careers.hsbc.com/careers?location=any&pid=563774612287498&domain=hsbc.com&sort_by=relevance&triggerGoButton=false&triggerGoButton=true",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "jobs_url is the 'Search jobs' link on the page, which points to HSBC's own careers portal (portal.careers.hsbc.com), not a known ATS. link_selector is a guess based on a common job-URL pattern and was",
+  "learned": "2026-12-19"
+ },
+ "hub24": {
+  "name": "HUB24",
+  "careers_url": "https://www.hub24.com.au/careers",
+  "jobs_url": "https://hub24management.wd105.myworkdayjobs.com/HUB24_Careers",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page links to HUB24's Workday job board (\"Search available jobs\"), so that board is the jobs list. The selector assumes Workday's usual /job/ URL pattern; I could not inspect the Workday p",
+  "learned": "2026-12-19"
+ },
+ "hubspot": {
+  "name": "HubSpot",
+  "careers_url": "https://careers.hubspot.com/en/jobs/",
+  "jobs_url": "https://careers.hubspot.com/en/jobs/",
+  "link_selector": "a[href*=\"/en/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "humanforce": {
+  "name": "Humanforce",
+  "careers_url": "https://www.humanforce.com/careers",
+  "jobs_url": "https://www.livehire.com/careers/humanforce/jobs",
+  "link_selector": "a[href*=\"/careers/humanforce/jobs/\"]",
+  "note": "Jobs are hosted on LiveHire (Humanforce's job system). The 'Explore Open Positions' link points to the LiveHire list page. The individual job link selector is inferred from the list URL pattern and wa",
+  "learned": "2026-12-19"
+ },
+ "hydrix": {
+  "name": "Hydrix",
+  "careers_url": "https://www.hydrix.com/about/careers-at-hydrix",
+  "jobs_url": "https://hydrix.elmotalent.com.au/careers/opportunities/jobs",
+  "link_selector": "a[href*=\"/careers/opportunities/jobs/\"]",
+  "note": "Open roles are hosted on the Elmo Talent job system (hydrix.elmotalent.com.au). The link selector is a guess based on the list path pattern and has not been verified against the live page; individual ",
+  "learned": "2026-12-19"
+ },
+ "hypersonix": {
+  "name": "Hypersonix",
+  "careers_url": "https://www.hypersonix.com/careers",
+  "jobs_url": "https://www.hypersonix.com/careers",
+  "link_selector": "a[href*=\"jobs.employmenthero.com/jobs/\"]",
+  "note": "The careers page lists 7 open roles, each with an 'Apply now' link to an Employment Hero job page. The selector matches those job links. Employment Hero is not in the listed job systems, so the career",
+  "learned": "2026-12-19"
  },
  "iag": {
   "name": "IAG",
@@ -639,6 +1455,150 @@
   "note": "IAG's careers site is powered by Phenom; the search-results page is the job list.",
   "learned": ""
  },
+ "independent-reserve": {
+  "name": "Independent Reserve",
+  "careers_url": "https://jobs.independentreserve.com/",
+  "jobs_url": "https://jobs.independentreserve.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "indra-australia": {
+  "name": "Indra Australia",
+  "careers_url": "https://careers.indragroup.com/?locale=en_US",
+  "jobs_url": "https://careers.indragroup.com/search?locale=en_US",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The 'Job Offers' link leads to the search page, which is the list of open jobs. The selector is inferred from common job-URL patterns and was not confirmed against the list page's markup; it may need ",
+  "learned": "2026-12-19"
+ },
+ "industrial-light-magic-sydney": {
+  "name": "Industrial Light & Magic Sydney",
+  "careers_url": "https://www.ilm.com/careers",
+  "jobs_url": "https://join.disneycareers.com/global/en/industrial-light-magic",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "infineon": {
+  "name": "Infineon",
+  "careers_url": "https://jobs.infineon.com/careers",
+  "jobs_url": "https://jobs.infineon.com/careers?start=0&pid=563808972600616&sort_by=timestamp",
+  "link_selector": "a[href*=\"/careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "informatica": {
+  "name": "Informatica",
+  "careers_url": "https://www.informatica.com/about-us/careers.html",
+  "jobs_url": "https://www.salesforce.com/company/careers/jobs/?search=informatica&pagesize=20#results",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The given page is a Salesforce careers search for 'informatica' and appears to list the jobs itself, so it is used as jobs_url. The links list was empty, so the selector is a guess based on the '/jobs",
+  "learned": "2026-12-19"
+ },
+ "infravision": {
+  "name": "Infravision",
+  "careers_url": "https://www.infravisioninc.com/careers",
+  "jobs_url": "https://www.infravisioninc.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ing-australia": {
+  "name": "ING Australia",
+  "careers_url": "https://careers.ing.com/working-in-australia",
+  "jobs_url": "https://careers.ing.com/en/working-in-australia",
+  "link_selector": "a[href*=\"/en/job/sydney/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ingenico": {
+  "name": "Ingenico",
+  "careers_url": "https://jobs.ingenico.com/",
+  "jobs_url": "https://jobs.ingenico.com/search/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "ingenuity-design-group": {
+  "name": "Ingenuity Design Group",
+  "careers_url": "https://ingenuitydesigngroup.com/careers",
+  "jobs_url": "https://ingenuitydesigngroup.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "inovor-technologies": {
+  "name": "Inovor Technologies",
+  "careers_url": "https://www.inovor.com.au/careers/",
+  "jobs_url": "https://www.seek.com.au/jobs?advertiserid=41690274",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page points to SEEK for full-time roles via the 'Full-Time Work Opportunities' link, which lists this advertiser's jobs. Individual SEEK job links contain '/job/'. The internship and stude",
+  "learned": "2026-12-19"
+ },
+ "insight-australia": {
+  "name": "Insight Australia",
+  "careers_url": "https://jobsearch.insight.com",
+  "jobs_url": "https://jobsearch.insight.com/go/View-All-Jobs-at-Insight/517200/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "insignia-financial": {
+  "name": "Insignia Financial",
+  "careers_url": "https://careers.insigniafinancial.com.au/",
+  "jobs_url": "https://careers.insigniafinancial.com.au/search/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "instaclustr": {
+  "name": "Instaclustr",
+  "careers_url": "https://careers.netapp.com/",
+  "jobs_url": "https://careers.netapp.com/search-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Careers site appears to be a TalentBrew-style board; the 'search-jobs' page lists all open roles. Individual job link pattern is assumed to contain '/job/' and was not confirmed from the provided link",
+  "learned": "2026-12-19"
+ },
+ "insulet": {
+  "name": "Insulet",
+  "careers_url": "https://www.insulet.com/working-at-insulet",
+  "jobs_url": "https://insulet.wd5.myworkdayjobs.com/insuletcareers",
+  "link_selector": "a[href*=\"/en-us/insuletcareers/job/acton-massachusetts/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "intel": {
+  "name": "Intel",
+  "careers_url": "https://jobs.intel.com/",
+  "jobs_url": "https://intel.wd1.myworkdayjobs.com/External/page/6042070b79e01001f04fa9b468070000",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Intel uses Workday. The given page is the jobs list. The selector is inferred from Workday's usual /job/ URL pattern because the links list was empty, so it is unverified.",
+  "learned": "2026-12-19"
+ },
+ "interactive-brokers": {
+  "name": "Interactive Brokers",
+  "careers_url": "https://www.interactivebrokers.com/en/general/about/careers.php",
+  "jobs_url": "https://jobs.dayforcehcm.com/en-US/ibgllc/CANDIDATEPORTAL",
+  "link_selector": "a[href*=\"/en-us/ibgllc/candidateportal/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "intralot": {
+  "name": "Intralot",
+  "careers_url": "https://www.intralot.com/the-company/careers/join-our-talent-pool/",
+  "jobs_url": "https://ballysintralot.com/careers/",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "intuit": {
+  "name": "Intuit",
+  "careers_url": "https://intuit.com/careers",
+  "jobs_url": "https://www.intuit.com/careers/",
+  "link_selector": "a[href*=\"/job/mountain-view/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "j-p-morgan": {
   "name": "J.P. Morgan",
   "careers_url": "https://careers.jpmorgan.com/",
@@ -646,6 +1606,30 @@
   "link_selector": "a[href*=\"/sites/CX_1001/job/\"]",
   "note": "Oracle Recruiting Cloud list page, linked as 'Join our team' and 'Apply now'. The list is rendered with JavaScript and loads more jobs on scroll. The selector is based on Oracle's usual job address pa",
   "learned": ""
+ },
+ "jack-henry": {
+  "name": "Jack Henry",
+  "careers_url": "https://careers.jackhenry.com/",
+  "jobs_url": "https://careers.jackhenry.com/search-jobs",
+  "link_selector": "a[href*=\"/job/monett/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "jain-global": {
+  "name": "Jain Global",
+  "careers_url": "https://www.jainglobal.com/careers",
+  "jobs_url": "https://jainglobal.wd5.myworkdayjobs.com/LinkedInCareerSite/",
+  "link_selector": "a[href*=\"/en-us/linkedincareersite/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "joby-aviation": {
+  "name": "Joby Aviation",
+  "careers_url": "https://careers-jobyaviation.icims.com/",
+  "jobs_url": "https://careers-jobyaviation.icims.com/jobs/search",
+  "link_selector": "a[href*=\"/jobs/\"][href*=\"/job\"]",
+  "note": "Jobs are hosted on iCIMS. The links list was empty, so the search path and selector are inferred from the standard iCIMS URL pattern (/jobs/<id>/<title>/job) and were not checked against the live page",
+  "learned": "2026-12-19"
  },
  "jomablue": {
   "name": "Jomablue",
@@ -655,13 +1639,181 @@
   "note": "The careers page lists the open jobs itself (opportunities section). Each job links out to an individual posting: 6 on LinkedIn and 2 on SEEK (the SEEK links are also labelled 'Apply on LinkedIn'). Li",
   "learned": ""
  },
+ "kinde": {
+  "name": "Kinde",
+  "careers_url": "https://kinde.com/careers/",
+  "jobs_url": "https://www.kinde.com/careers/",
+  "link_selector": "a[href*=\"/design/brand/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "kjr": {
+  "name": "KJR",
+  "careers_url": "https://www.kjr.com.au/careers",
+  "jobs_url": "https://www.livehire.com/careers/kjr/jobs",
+  "link_selector": "a[href*=\"/careers/kjr/jobs/\"]",
+  "note": "The careers page's VIEW OPEN ROLES button points to the LiveHire job board for KJR, so that is the list page. The selector is inferred from the URL pattern and was not checked against the live LiveHir",
+  "learned": "2026-12-19"
+ },
+ "lauterbach": {
+  "name": "Lauterbach",
+  "careers_url": "https://career.lauterbach.com/en/",
+  "jobs_url": "https://career.lauterbach.com/en/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page itself lists open positions; individual job links follow the /jobs/<id>/<title>/ pattern. The machine-readable feed at https://career.lauterbach.com/jobs.feed.json is an alternative s",
+  "learned": "2026-12-19"
+ },
+ "ledn": {
+  "name": "Ledn",
+  "careers_url": "https://ledn.io/careers",
+  "jobs_url": "https://jobs.deel.com/ledn",
+  "link_selector": "a[href*=\"jobs.deel.com/ledn/\"]",
+  "note": "The careers page links to a Deel job board at jobs.deel.com/ledn, which is where open roles are listed. The selector is inferred from the board's domain path and is unverified; individual job URLs may",
+  "learned": "2026-12-19"
+ },
+ "lendlease-digital": {
+  "name": "Lendlease Digital",
+  "careers_url": "https://www.lendlease.com/careers",
+  "jobs_url": "https://lendlease.wd3.myworkdayjobs.com/lendleasecareers",
+  "link_selector": "a[href*=\"/en-us/lendleasecareers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "loreto-kirribilli-limited": {
+  "name": "Loreto Kirribilli Limited",
+  "careers_url": "https://www.loreto.nsw.edu.au/connect/join-us/employment/",
+  "jobs_url": "https://www.loreto.nsw.edu.au/connect/join-us/employment/",
+  "link_selector": "a[href*=\"/flourish/student-wellbeing/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "macquarie-group": {
   "name": "Macquarie Group",
   "careers_url": "https://www.macquarie.com/au/en/careers.html",
-  "jobs_url": "https://recruitment.macquarie.com/careers",
-  "link_selector": "a[href*=\"/careers/JobDetail/\"]",
-  "note": "Macquarie's careers search is hosted on its recruitment system; the listed links do not reveal the individual job URL pattern.",
-  "learned": ""
+  "jobs_url": "https://recruitment.macquarie.com/en_US/careers",
+  "link_selector": "a[href*=\"jobid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "magna": {
+  "name": "Magna",
+  "careers_url": "https://www.magna.com/en/careers",
+  "jobs_url": "https://wd3.myworkdaysite.com/recruiting/magna/Magna",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The provided links contain only the skip-to-content link and the privacy policy; no individual job links are visible. This page is a Workday job board, so it is kept as the list page. The selector fol",
+  "learned": "2026-12-19"
+ },
+ "mambu": {
+  "name": "Mambu",
+  "careers_url": "https://mambu.com/en/careers",
+  "jobs_url": "https://careers-mambu.icims.com/",
+  "link_selector": "a[href*=\"icims.com\"]",
+  "note": "Jobs are hosted on iCIMS at careers-mambu.icims.com; the 'View open positions' links on the careers page point there. Individual job links on the iCIMS list should match a job-detail path, which I cou",
+  "learned": "2026-12-19"
+ },
+ "mantel-group": {
+  "name": "Mantel Group",
+  "careers_url": "https://careers.mantelgroup.com.au",
+  "jobs_url": "https://careers.mantelgroup.com.au/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "marand-precision-engineering": {
+  "name": "Marand Precision Engineering",
+  "careers_url": "https://www.marand.com.au/careers/",
+  "jobs_url": "https://asdam.elmotalent.com.au/careers/marand/jobs",
+  "link_selector": "a[href*=\"/careers/marand/job/view/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "marketaxess": {
+  "name": "MarketAxess",
+  "careers_url": "https://www.marketaxess.com/careers",
+  "jobs_url": "https://www.marketaxess.com/careers/current-openings",
+  "link_selector": "a[href*=\"/careers/\"][href$=\"/job\"], a[href*=\"/careers/current-openings/\"]",
+  "note": "The careers page links to a 'Current Openings' list at /careers/current-openings (also labeled 'Search Jobs'). Individual job links are not shown in the provided links, so the selector is a best guess",
+  "learned": "2026-12-19"
+ },
+ "maxon": {
+  "name": "Maxon",
+  "careers_url": "https://www.maxon.net/en/about-maxon/careers/jobs",
+  "jobs_url": "https://www.maxon.net/en/about-maxon/careers/jobs?locations=bad-homburg|berlin|thousand-oaks|maxon-redshift|maxon-portland-or|hollywood|los-angeles|maxon-canada|waterloo|shibuya-ku-tokyo&departments=workplace-administration|data-science|engineering|finance|hr-legal|it|marketing|operations|product-design|product-management|program-management|sales|support|web-development",
+  "link_selector": "a[href*=\"/en/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "maxsoft": {
+  "name": "MaxSoft",
+  "careers_url": "https://maxsoft.com.au/careers",
+  "jobs_url": "https://www.maxsoft.com.au/careers#current-roles",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "The careers page has a 'current roles' section (#current-roles) listing job links such as /careers/desktop-support-engineer. Other MaxSoft roles are hosted on SEEK (au.seek.com/MaxSoft-jobs), which is",
+  "learned": "2026-12-19"
+ },
+ "medibank": {
+  "name": "Medibank",
+  "careers_url": "https://careers.medibank.com.au/careers/medibank/",
+  "jobs_url": "https://jobs.medibank.com.au/go/Medibank/3599710/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "memfault": {
+  "name": "Memfault",
+  "careers_url": "https://careers.nordicsemi.com/jobs",
+  "jobs_url": "https://careers.nordicsemi.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "mentee-robotics": {
+  "name": "Mentee Robotics",
+  "careers_url": "https://careers.mobileye.com/jobs?team=Robotics&source=mentee",
+  "jobs_url": "https://careers.mobileye.com/jobs?team=Robotics&source=mentee",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The given page is already filtered to the Robotics team and lists the open roles. Individual job links were not visible in the supplied link list, so the selector is inferred from the common /jobs/ de",
+  "learned": "2026-12-19"
+ },
+ "mercado-pago": {
+  "name": "Mercado Pago",
+  "careers_url": "https://careers-meli.mercadolibre.com/en/fintech",
+  "jobs_url": "https://careers-meli.mercadolibre.com/en/fintech",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The given page appears to be the fintech jobs list for Mercado Pago. The only provided links are generic site navigation, so the job-link selector is a best guess based on common career-site URL patte",
+  "learned": "2026-12-19"
+ },
+ "mercari": {
+  "name": "Mercari",
+  "careers_url": "https://careers.mercari.com/en/",
+  "jobs_url": "https://careers.mercari.com/en/jobs/",
+  "link_selector": "a[href*=\"/en/jobs/\"]",
+  "note": "Job Categories page lists open roles by category (Engineering, Product & Business, Corporate). Individual job links are under /en/jobs/<category>/; selector matches category and job links on the list ",
+  "learned": "2026-12-19"
+ },
+ "meta": {
+  "name": "Meta",
+  "careers_url": "https://www.metacareers.com/",
+  "jobs_url": "https://www.metacareers.com/jobsearch/",
+  "link_selector": "a[href*=\"/profile/job_details/\"]",
+  "note": "Meta's job search page at /jobsearch/ lists open roles; individual job links use the /profile/job_details/ path. The homepage also links to /jobsearch/ as 'View all jobs at Meta'. Selector is inferred",
+  "learned": "2026-12-19"
+ },
+ "micro-x": {
+  "name": "Micro-X",
+  "careers_url": "https://www.micro-x.com/careers",
+  "jobs_url": "https://www.micro-x.com/careers",
+  "link_selector": "a[href*=\"seek.com.au/jobs\"]",
+  "note": "Micro-X's careers page links to its job listings on SEEK (advertiser ID 37521214) via the 'View Seek' and 'Work for us' links. The jobs are not hosted on a company job system, so jobs_url is the caree",
+  "learned": "2026-12-19"
+ },
+ "micromine": {
+  "name": "Micromine",
+  "careers_url": "https://www.micromine.com/careers",
+  "jobs_url": "https://www.micromine.com/careers/",
+  "link_selector": "a[href*=\"/careers/\"][href*=\"job\"], a[href*=\"/job/\"]",
+  "note": "The careers page itself is the jobs list; the nav 'Job Opportunities' link points to it. The page's link list contains no individual job links, so the selector is a best guess and may need adjusting o",
+  "learned": "2026-12-19"
  },
  "microsoft": {
   "name": "Microsoft",
@@ -671,6 +1823,254 @@
   "note": "The given page is itself the job list (Eightfold job system). It shows 10 main results, and the start parameter appears to control paging. The selector also matches the second group of job links, appa",
   "learned": ""
  },
+ "mighty-kingdom": {
+  "name": "Mighty Kingdom",
+  "careers_url": "https://mightykingdom.com/careers",
+  "jobs_url": "https://www.mightykingdom.com/careers#careers-openings",
+  "link_selector": "a[href*=\"recruiterflow.com/mightykingdom/jobs/\"]",
+  "note": "The careers page has a #careers-openings section, but no individual job links appear in the provided list. The only job-related link is EXPRESSIONS OF INTEREST, which points to Recruiterflow (recruite",
+  "learned": "2026-12-19"
+ },
+ "moneyhub": {
+  "name": "Moneyhub",
+  "careers_url": "https://www.moneyhub.com/careers",
+  "jobs_url": "https://apply.workable.com/moneyhub/",
+  "link_selector": "a[href*=\"apply.workable.com/moneyhub/\"]",
+  "note": "Moneyhub's careers page links the open roles ('VACANCIES', 'SEE ROLES', 'JOIN US') to its Workable job board at apply.workable.com/moneyhub/. The selector targets links to that board; individual job l",
+  "learned": "2026-12-19"
+ },
+ "moneyme": {
+  "name": "MoneyMe",
+  "careers_url": "https://jobs.moneyme.com.au/",
+  "jobs_url": "https://jobs.moneyme.com.au/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "MoneyMe's careers site is hosted on Teamtailor. The 'Current Job Openings' / 'All jobs' link points to /jobs, which lists open roles. Individual job links on Teamtailor use the /jobs/ path, so the sel",
+  "learned": "2026-12-19"
+ },
+ "monoova": {
+  "name": "Monoova",
+  "careers_url": "https://www.monoova.com/careers",
+  "jobs_url": "https://www.monoova.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "moody-s-analytics-australia": {
+  "name": "Moody's Analytics Australia",
+  "careers_url": "https://careers.moodys.com/",
+  "jobs_url": "https://careers.moodys.com/en",
+  "link_selector": "a[href*=\"/en/job/new-york/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "moula": {
+  "name": "Moula",
+  "careers_url": "https://www.moula.com.au/careers",
+  "jobs_url": "https://moula.com.au/careers#open-roles",
+  "link_selector": "a[href*=\"/careers/\"], a[href*=\"/job/\"], a[href*=\"/jobs/\"]",
+  "note": "The careers page has a 'See open roles' link pointing to the #open-roles section on the same page, so the listings appear to be loaded there. The individual job link pattern is not visible in the prov",
+  "learned": "2026-12-19"
+ },
+ "mr-yum": {
+  "name": "Mr Yum",
+  "careers_url": "https://www.meandu.com/careers",
+  "jobs_url": "https://meu.careers.hibob.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Open roles are listed on the HiBob careers site (meu.careers.hibob.com), linked from the careers page's 'See open roles' section. The selector matches HiBob job paths, and the careers page's own role ",
+  "learned": "2026-12-19"
+ },
+ "national-instruments": {
+  "name": "National Instruments",
+  "careers_url": "https://www.ni.com/careers",
+  "jobs_url": "https://hdjq.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Jobs are hosted on Emerson's Oracle Cloud Candidate Experience site (CX_1), linked from 'Explore All Opportunities' and 'Job Search'. The selector is a guess based on Oracle's usual /job/ URL pattern ",
+  "learned": "2026-12-19"
+ },
+ "native-instruments": {
+  "name": "Native Instruments",
+  "careers_url": "https://www.native-instruments.com/en/careers/",
+  "jobs_url": "https://inmusicbrands.pinpointhq.com/",
+  "link_selector": "a[href*=\"/en/postings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "navantia-australia-pty-ltd": {
+  "name": "NAVANTIA AUSTRALIA PTY LTD",
+  "careers_url": "https://navantia.com.au/careers/",
+  "jobs_url": "https://navantia.com.au/careers/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "netapp": {
+  "name": "NetApp",
+  "careers_url": "https://careers.netapp.com/search-jobs",
+  "jobs_url": "https://careers.netapp.com/search-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Job list is the 'View All' / search-jobs page. Individual job links use the /job/<city>/<title>/27600/<id> path. Pagination exists via search-jobs&p=2 (the 'Next' link); the selector covers listings o",
+  "learned": "2026-12-19"
+ },
+ "netcomm": {
+  "name": "NetComm",
+  "careers_url": "https://www.netcomm.com/careers",
+  "jobs_url": "https://netcomm.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "The careers page lists 2 open roles in its #positions section, linking to /careers/senior-software-engineer and /careers/technical-lead. The selector matches only the /careers/ job-detail paths, not t",
+  "learned": "2026-12-19"
+ },
+ "netflix": {
+  "name": "Netflix",
+  "careers_url": "https://jobs.netflix.com",
+  "jobs_url": "https://explore.jobs.netflix.net/careers",
+  "link_selector": "a[href*=\"explore.jobs.netflix.net/careers/job\"], a[href*=\"/careers/job/\"]",
+  "note": "Netflix's 'VIEW ROLES' and 'VIEW OPEN ROLES' links point to explore.jobs.netflix.net/careers, which lists all open positions. Individual job link pattern is inferred (not seen in the provided links), ",
+  "learned": "2026-12-19"
+ },
+ "neura-robotics": {
+  "name": "Neura Robotics",
+  "careers_url": "https://jobs.neura-robotics.com/search",
+  "jobs_url": "https://jobs.neura-robotics.com/search",
+  "link_selector": "a[href*=\"/offer-redirect/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "newmont": {
+  "name": "Newmont",
+  "careers_url": "https://jobs.newmont.com/",
+  "jobs_url": "https://jobs.newmont.com/us/en/search-results",
+  "link_selector": "a[href*=\"/us/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "nib-group": {
+  "name": "nib Group",
+  "careers_url": "https://www.nib.com.au/careers",
+  "jobs_url": "https://nib.wd105.myworkdayjobs.com/careers",
+  "link_selector": "a[href*=\"myworkdayjobs.com\"][href*\"/job/\"]",
+  "note": "nib's careers page links to 'Search jobs' on Workday (nib.wd105.myworkdayjobs.com/careers). Jobs are listed on that Workday system, so I used its list page as jobs_url. The link_selector is a best gue",
+  "learned": "2026-12-19"
+ },
+ "nine-mile-financial": {
+  "name": "Nine Mile Financial",
+  "careers_url": "https://www.nmftrading.com/careers",
+  "jobs_url": "https://www.nmftrading.com/careers",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "nitro-software": {
+  "name": "Nitro Software",
+  "careers_url": "https://www.gonitro.com/about/careers",
+  "jobs_url": "https://www.gonitro.com/about/careers",
+  "link_selector": "a[href*=\"gh_jid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "northrop-grumman": {
+  "name": "Northrop Grumman",
+  "careers_url": "https://www.northropgrumman.com/careers",
+  "jobs_url": "https://jobs.northropgrumman.com/careers?location=Australia",
+  "link_selector": "a[href*=\"/careers/job/\"]",
+  "note": "The careers page links to a filtered Australia job search at jobs.northropgrumman.com. The individual job link pattern is not visible in the provided links, so the selector is a guess and should be ch",
+  "learned": "2026-12-19"
+ },
+ "nova-systems": {
+  "name": "Nova Systems",
+  "careers_url": "https://www.novasystems.com/au/careers/explore-careers",
+  "jobs_url": "https://epdj.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/?mode=job-location",
+  "link_selector": "a[href*=\"/hcmUI/CandidateExperience/\"][href*=\"/job/\"]",
+  "note": "Nova Systems lists current positions on an Oracle Cloud Recruiting (Oracle HCM Candidate Experience) site, linked from the 'Current Positions' / 'Search & Apply Now' buttons. The individual job link s",
+  "learned": "2026-12-19"
+ },
+ "nri-australia-new-zealand": {
+  "name": "NRI Australia & New Zealand",
+  "careers_url": "https://nri-anz.com/careers/",
+  "jobs_url": "https://edtq.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/nricareers",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Careers page links to an Oracle Cloud Candidate Experience job site (nricareers). The link_selector is a guess based on the common Oracle CX job-detail URL pattern (/job/); it has not been verified ag",
+  "learned": "2026-12-19"
+ },
+ "nsw-department-of-customer-service": {
+  "name": "NSW Department of Customer Service",
+  "careers_url": "https://www.nsw.gov.au/customer-service/careers",
+  "jobs_url": "https://nswconnect.csod.com/ux/ats/careersite/16/home?c=nswconnect",
+  "link_selector": "a[href*=\"/requisition/\"]",
+  "note": "The page has no job list. Its 'Apply now' link goes to the Cornerstone OnDemand careers site (nswconnect.csod.com), which is treated as the jobs list. The selector is a guess based on Cornerstone's us",
+  "learned": "2026-12-19"
+ },
+ "nuix-discovery": {
+  "name": "Nuix Discovery",
+  "careers_url": "https://careers.nuix.com",
+  "jobs_url": "https://careers.nuix.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "nuvemshop": {
+  "name": "Nuvemshop",
+  "careers_url": "https://www.nuvemshop.com.br/trabalhe-na-nuvemshop",
+  "jobs_url": "https://www.nuvemshop.com.br/trabalhe-na-nuvemshop",
+  "link_selector": "a[href*=\"inhire.app/vagas/\"]",
+  "note": "The page itself lists the open roles under the #jobs section, each as a 'Ver vaga' link to nuvemshop-tiendanube.inhire.app/vagas/<id>/<slug>. The selector matches those job links by the stable '/vagas",
+  "learned": "2026-12-19"
+ },
+ "ocius-technology": {
+  "name": "Ocius Technology",
+  "careers_url": "https://ocius.com.au/careers",
+  "jobs_url": "https://www.seek.com.au/Ocius-jobs/at-this-company/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page has no job listings. It says all current openings are on SEEK, so jobs_url is the company's SEEK listing page. The selector assumes SEEK job links contain /job/ and was not checked ag",
+  "learned": "2026-12-19"
+ },
+ "optus": {
+  "name": "Optus",
+  "careers_url": "https://careers.optus.com.au/",
+  "jobs_url": "https://careers.optus.com.au/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The 'Search jobs' link points to https://careers.optus.com.au/jobs, which is the list page. No individual job links appear in the supplied links, so the selector a[href*=\"/jobs/\"] is a guess based on ",
+  "learned": "2026-12-19"
+ },
+ "oracle": {
+  "name": "Oracle",
+  "careers_url": "https://www.oracle.com/au/careers/",
+  "jobs_url": "https://careers.oracle.com/jobs/#en/sites/jobsearch/requisitions?lastSelectedFacet=locations&selectedLocationsFacet=300000000106677%3B300000000149145",
+  "link_selector": "a[href*=\"/sites/jobsearch/job/\"]",
+  "note": "Oracle's jobs are on its Oracle Recruiting Cloud (jobsearch) site, which is a JavaScript single-page app. The list is filtered to one location set. The selector is a guess based on the usual job-detai",
+  "learned": "2026-12-19"
+ },
+ "orica": {
+  "name": "Orica",
+  "careers_url": "https://careers.orica.com/",
+  "jobs_url": "https://careers.orica.com/search/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "oticon": {
+  "name": "Oticon",
+  "careers_url": "https://careers-demant.icims.com",
+  "jobs_url": "https://careers-demant.icims.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Page is an iCIMS job board (careers-demant.icims.com), so the page itself is the jobs list. The link list was empty, so the job-link selector is a guess based on iCIMS's usual /jobs/ URL pattern and i",
+  "learned": "2026-12-19"
+ },
+ "oxide-computer": {
+  "name": "Oxide Computer",
+  "careers_url": "https://oxide.computer/careers",
+  "jobs_url": "https://oxide.computer/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "palo-alto-networks": {
+  "name": "Palo Alto Networks",
+  "careers_url": "https://jobs.paloaltonetworks.com/",
+  "jobs_url": "https://jobs.paloaltonetworks.com/en/search-jobs?acm=8830848,9376368&alrpm=ALL&ascf=[%7B%22key%22:%22ALL%22,%22value%22:%22%22%7D]",
+  "link_selector": "a[href*=\"/en/job/santa-clara/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "patrick-terminals": {
   "name": "Patrick Terminals",
   "careers_url": "https://patrick.com.au/careers",
@@ -679,13 +2079,109 @@
   "note": "The careers page lists no individual jobs. Its 'Current Vacancies' link goes to the company's LinkedIn page (https://www.linkedin.com/company/patrickterminals/). The /jobs/ address and the selector ar",
   "learned": ""
  },
+ "payroc": {
+  "name": "Payroc",
+  "careers_url": "https://payroc.com/about/careers/",
+  "jobs_url": "https://recruiterflow.com/payroc/jobs",
+  "link_selector": "a[href*=\"/payroc/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "peak6": {
+  "name": "Peak6",
+  "careers_url": "https://peak6.com/careers",
+  "jobs_url": "https://peak6.com/careers/?size=n_10_n",
+  "link_selector": "a[href*=\"peak6-prod.ongig.com/jobs/\"]",
+  "note": "Job listings are embedded on the careers page and link to individual postings hosted on peak6-prod.ongig.com under /jobs/<category>/<location>/<slug>/<id>. The selector matches both the title and VIEW",
+  "learned": "2026-12-19"
+ },
+ "pendal-group": {
+  "name": "Pendal Group",
+  "careers_url": "https://perpetual.com.au/about/careers-at-perpetual/",
+  "jobs_url": "https://perpetual.wd3.myworkdayjobs.com/external",
+  "link_selector": "a[href*=\"/en-us/external/job/sydney/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "pepper-money": {
+  "name": "Pepper Money",
+  "careers_url": "https://www.peppermoney.com.au/about/careers",
+  "jobs_url": "https://edss.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001",
+  "link_selector": "a[href*=\"/requisitions/preview/\"]",
+  "note": "The careers page links to 'View Vacancies', which opens an Oracle Cloud HCM candidate site. That site is not in the listed systems, and its job-link pattern was not verified; the selector assumes Orac",
+  "learned": "2026-12-19"
+ },
+ "philips-australia": {
+  "name": "Philips Australia",
+  "careers_url": "https://www.careers.philips.com/professional/apac/en",
+  "jobs_url": "https://www.careers.philips.com/professional/apac/en",
+  "link_selector": "a[href*=\"/student/apac/en/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "pickles-auctions-p-l": {
+  "name": "Pickles Auctions P/L",
+  "careers_url": "https://pickles.com.au/about/careers",
+  "jobs_url": "https://pickles.connxcareers.com/?isExpressionOfInterest=False&isIframe=False",
+  "link_selector": "a[href*=\"/job/details/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "planet-innovation": {
+  "name": "Planet Innovation",
+  "careers_url": "https://planetinnovation.com/careers/",
+  "jobs_url": "https://planetinnovation.careers.hibob.com/",
+  "link_selector": "a[href*=\"/job\"]",
+  "note": "The careers page links to 'Browse all jobs' at planetinnovation.careers.hibob.com, which is a hosted job board not in the listed systems, so I used it as jobs_url. The selector is a guess based on a c",
+  "learned": "2026-12-19"
+ },
+ "playside-studios": {
+  "name": "PlaySide Studios",
+  "careers_url": "https://playsidestudios.com/careers",
+  "jobs_url": "https://au.linkedin.com/company/playside",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "plus-one-robotics": {
+  "name": "Plus One Robotics",
+  "careers_url": "https://plusonerobotics.com/careers/",
+  "jobs_url": "https://www.plusonerobotics.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "polestar": {
+  "name": "Polestar",
+  "careers_url": "https://www.polestar.com/global/about/careers/",
+  "jobs_url": "https://polestar.teamtailor.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "postman": {
   "name": "Postman",
   "careers_url": "https://www.postman.com/company/careers/",
   "jobs_url": "https://postman.wd108.myworkdayjobs.com/careers",
-  "link_selector": "a[href*='/job/']",
-  "note": "The careers link points to Postman's Workday jobs site.",
-  "learned": ""
+  "link_selector": "a[href*=\"/en-us/careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "precision-sourcing": {
+  "name": "Precision Sourcing",
+  "careers_url": "https://precisionsourcing.com.au/join-us/",
+  "jobs_url": "https://precisionsourcing.com.au/jobs/",
+  "link_selector": "a[href*=\"/job-listings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "prisma": {
+  "name": "Prisma",
+  "careers_url": "https://www.prisma.io/careers",
+  "jobs_url": "https://www.prisma.io/company/careers#open-positions",
+  "link_selector": "a[href*=\"ats.rippling.com/prisma-careers/jobs/\"]",
+  "note": "The careers page has an 'open positions' section that lists jobs hosted on Rippling (ats.rippling.com/prisma-careers). The jobs_url is the careers page anchor to the open positions section; the select",
+  "learned": "2026-12-19"
  },
  "procore": {
   "name": "Procore",
@@ -695,6 +2191,38 @@
   "note": "The careers site links to its job listings at /jobs/search; individual job links should use the /jobs/ path.",
   "learned": ""
  },
+ "profound-people": {
+  "name": "ProFound People",
+  "careers_url": "https://profoundpeople.com.au/recruitment-careers/",
+  "jobs_url": "https://sourcewhale.app/shared/jobs?team=bWFudGVjaA",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Two job-list links exist: sourcewhale (labelled 'Search Current Roles' and 'JOBS') and jobadder ('Search Jobs'). I chose sourcewhale because it is the main site navigation link. The link_selector is a",
+  "learned": "2026-12-19"
+ },
+ "pymble-ladies-college-sydney": {
+  "name": "Pymble Ladies' College Sydney",
+  "careers_url": "https://www.pymblelc.nsw.edu.au/careers/",
+  "jobs_url": "https://pymblelc.elmotalent.com.au/careers/default/jobs?layout=iframe",
+  "link_selector": "a[href*=\"/careers/default/job/view/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "qic": {
+  "name": "QIC",
+  "careers_url": "https://www.qic.com/About-QIC/Careers-and-Graduate-Program",
+  "jobs_url": "https://ejbe.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/requisitions",
+  "link_selector": "a[href*=\"/hcmUI/CandidateExperience/\"][href*=\"/requisitions/\"], a[href*=\"/job/\"]",
+  "note": "Jobs are hosted on an Oracle Cloud Recruiting (Candidate Experience) site linked as 'Explore current opportunities'. Selector is a best guess: individual Oracle requisition links may use a different p",
+  "learned": "2026-12-19"
+ },
+ "qlik": {
+  "name": "Qlik",
+  "careers_url": "https://www.qlik.com/careers",
+  "jobs_url": "https://careerhub.qlik.com/careers?utm_source=qlik-website&start=0&pid=1133915520193&sort_by=hot",
+  "link_selector": "a[href*=\"/careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
  "qoria": {
   "name": "Qoria",
   "careers_url": "https://qoria.com/careers/",
@@ -703,6 +2231,222 @@
   "note": "The given page lists no individual jobs; /careers/opportunities is the most likely open-positions page. The selector is a guess from the URL pattern, since no individual job links were visible. If tha",
   "learned": ""
  },
+ "qt-group": {
+  "name": "Qt Group",
+  "careers_url": "https://www.qt.io/careers",
+  "jobs_url": "https://www.qt.io/careers/open-positions?hsLang=en",
+  "link_selector": "a[href*=\"/careers/open-positions/\"], a[href*=\"/job/\"]",
+  "note": "The careers page links to 'Open Positions' at /careers/open-positions. That list page is the jobs listing. The link_selector is a best guess: individual job links on that page were not in the provided",
+  "learned": "2026-12-19"
+ },
+ "qualcomm": {
+  "name": "Qualcomm",
+  "careers_url": "https://careers.qualcomm.com",
+  "jobs_url": "https://careers.qualcomm.com/careers?start=0&pid=446721283504&sort_by=timestamp",
+  "link_selector": "a[href*=\"/careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "quantifi": {
+  "name": "Quantifi",
+  "careers_url": "https://www.quantifisolutions.com/opportunities/",
+  "jobs_url": "https://quantifisolutions.freshteam.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The opportunities page sends visitors to a Freshteam job board (quantifisolutions.freshteam.com/jobs) via the VIEW OPPORTUNITIES link. Individual job links on that board are assumed to contain /jobs/ ",
+  "learned": "2026-12-19"
+ },
+ "quantinuum": {
+  "name": "Quantinuum",
+  "careers_url": "https://www.quantinuum.com/careers",
+  "jobs_url": "https://jobs.eu.lever.co/quantinuum",
+  "link_selector": "a[href*=\"/quantinuum/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-19"
+ },
+ "quantum-brilliance": {
+  "name": "Quantum Brilliance",
+  "careers_url": "https://quantumbrilliance.com/careers/",
+  "jobs_url": "https://quantumbrilliance.careers.hibob.com/",
+  "link_selector": "a[href*=\"quantumbrilliance.careers.hibob.com/jobs/\"]",
+  "note": "Careers page lists four open roles, each linking to a HiBob job board at quantumbrilliance.careers.hibob.com/jobs/<id>/overview. The jobs_url is the HiBob board root, inferred from the job link domain",
+  "learned": "2026-12-19"
+ },
+ "questdb": {
+  "name": "QuestDB",
+  "careers_url": "https://questdb.com/careers/",
+  "jobs_url": "https://questdb.com/careers/",
+  "link_selector": "a[href*=\"/careers/\"]:not([href$=\"/careers/\"])",
+  "note": "The careers page lists open roles inline (GTM Sales Pioneer, North America; Core Database Engineer). Individual job links are under /careers/<slug>/, and the selector excludes the bare /careers/ nav l",
+  "learned": "2026-12-20"
+ },
+ "quintessencelabs": {
+  "name": "QuintessenceLabs",
+  "careers_url": "https://www.quintessencelabs.com/careers",
+  "jobs_url": "https://www.quintessencelabs.com/careers",
+  "link_selector": "a[href*=\"info.quintessencelabs.com/customer-success-engineer\"]",
+  "note": "The careers page is the list page. Its only job link in the provided links is 'Customer Success Engineer (Pre & Post-Sales)', which points to info.quintessencelabs.com. The selector matches that addre",
+  "learned": "2026-12-20"
+ },
+ "ramsay-health-care": {
+  "name": "Ramsay Health Care",
+  "careers_url": "https://www.ramsayhealth.com.au/careers",
+  "jobs_url": "https://www.ramsaycareers.com.au/en/find-a-job/",
+  "link_selector": "a[href*=\"jobs.smartrecruiters.com/RamsayHealthCare1/\"]",
+  "note": "The 'Find a job' page is the listing page. None of the supplied links are individual job postings, so the selector is inferred from the SmartRecruiters board URL pattern. It excludes the login and my-",
+  "learned": "2026-12-20"
+ },
+ "rapid7": {
+  "name": "Rapid7",
+  "careers_url": "https://careers.rapid7.com/",
+  "jobs_url": "https://careers.rapid7.com/jobs/search",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "rapyd": {
+  "name": "Rapyd",
+  "careers_url": "https://www.rapyd.net/company/careers/",
+  "jobs_url": "https://www.rapyd.net/company/careers-search/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page links to 'VIEW OPEN POSITIONS' at /company/careers-search/, which is the jobs list. I have not seen that page's markup, so the selector is a guess based on the common /job/ path patte",
+  "learned": "2026-12-20"
+ },
+ "rea-group": {
+  "name": "REA Group",
+  "careers_url": "https://reagroup.wd3.myworkdayjobs.com/reacareers",
+  "jobs_url": "https://reagroup.wd3.myworkdayjobs.com/reacareers",
+  "link_selector": "a[href*=\"/reacareers/job/\"]",
+  "note": "The given page is the Workday job list for REA Group (reacareers site) and already shows the open roles. Job links follow the pattern /en-US/reacareers/job/<location>/<title>_<id>.",
+  "learned": "2026-12-20"
+ },
+ "respawn": {
+  "name": "Respawn",
+  "careers_url": "https://jobs.ea.com/careers",
+  "jobs_url": "https://jobs.ea.com/en_US/careers",
+  "link_selector": "a[href*=\"/en_us/careers/jobdetail/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "retool": {
+  "name": "Retool",
+  "careers_url": "https://retool.com/careers",
+  "jobs_url": "https://retool.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "rheem-australia-pty-ltd": {
+  "name": "Rheem Australia Pty Ltd",
+  "careers_url": "https://www.rheem.com.au/rheem/about/careers",
+  "jobs_url": "https://rheem.bigredsky.com/page.php?pageID=106",
+  "link_selector": "a[href*=\"/page.php/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "ribbon-communications": {
+  "name": "Ribbon Communications",
+  "careers_url": "https://ribboncommunications.com/company/careers",
+  "jobs_url": "https://ribboncommunications.com/company/about-us/careers-we-are-ribbon/careers",
+  "link_selector": "a[href*=\"/careers-we-are-ribbon/careers/\"]",
+  "note": "The 'Find Your Next Job' link is the likely job listing page. Its job-link structure wasn't visible in the provided links, so the selector is an unverified guess based on the page's URL path.",
+  "learned": "2026-12-20"
+ },
+ "righthand-robotics": {
+  "name": "RightHand Robotics",
+  "careers_url": "https://righthandrobotics.com/careers",
+  "jobs_url": "https://righthandrobotics.com/careers",
+  "link_selector": "a[href*=\"careers#\"]",
+  "note": "Open roles are listed on the careers page itself (the 'View Open Roles' link points to #careerjobs). The 'APPLY' links for each role point to the same page with an empty hash (careers#), so they may n",
+  "learned": "2026-12-20"
+ },
+ "rimini-street": {
+  "name": "Rimini Street",
+  "careers_url": "https://www.riministreet.com/careers",
+  "jobs_url": "https://riministreet.wd1.myworkdayjobs.com/RiminiStreet",
+  "link_selector": "a[href*=\"/en-us/riministreet/job/remote-brazil/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "rio-tinto": {
+  "name": "Rio Tinto",
+  "careers_url": "https://www.riotinto.com/en/careers",
+  "jobs_url": "https://wd3.myworkdaysite.com/recruiting/riotinto/RioTinto_Careers",
+  "link_selector": "a[href*=\"/en-us/recruiting/riotinto/riotinto_careers/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "rippling": {
+  "name": "Rippling",
+  "careers_url": "https://www.rippling.com/en-IE/careers",
+  "jobs_url": "https://www.rippling.com/en-IE/careers/open-roles",
+  "link_selector": "a[href*=\"ats.rippling.com/rippling/jobs/\"]",
+  "note": "The open-roles page lists jobs inline, and each job links to the Rippling ATS at ats.rippling.com/rippling/jobs/<id>. The old selector a[href*=\"/careers/open-roles/\"] matches none of these links, so I",
+  "learned": "2026-12-20"
+ },
+ "risingwave-labs": {
+  "name": "RisingWave Labs",
+  "careers_url": "https://risingwave.com/careers/",
+  "jobs_url": "https://apply.workable.com/risingwave-labs/",
+  "link_selector": "a[href*=\"/risingwave-labs/j/\"]",
+  "note": "Open roles are hosted on Workable. The careers page's 'VIEW ALL OPPORTUNITIES' link points to apply.workable.com/risingwave-labs/, so I used that list page. The selector assumes individual Workable jo",
+  "learned": "2026-12-20"
+ },
+ "rockstar-games": {
+  "name": "Rockstar Games",
+  "careers_url": "https://www.rockstargames.com/careers/openings",
+  "jobs_url": "https://www.rockstargames.com/careers/openings",
+  "link_selector": "a[href*=\"/careers/openings/position/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "saab-australia": {
+  "name": "Saab Australia",
+  "careers_url": "https://saab.com/markets/australia/careers",
+  "jobs_url": "https://www.saab.com/career/job-opportunities",
+  "link_selector": "a[href*=\"/career/job-opportunities/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "safewill": {
+  "name": "Safewill",
+  "careers_url": "https://careers.safewill.com/",
+  "jobs_url": "https://careers.safewill.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Safewill's careers site runs on Teamtailor. The 'New Opportunities' and 'Job openings' links both point to /jobs, which is the open roles list. Individual Teamtailor job pages use the /jobs/<id>-<slug",
+  "learned": "2026-12-20"
+ },
+ "sanctuary-ai": {
+  "name": "Sanctuary AI",
+  "careers_url": "https://www.sanctuary.ai/careers/",
+  "jobs_url": "https://careers.kula.ai/sanctuary-ai",
+  "link_selector": "a[href*=\"careers.kula.ai/sanctuary-ai/\"]",
+  "note": "The careers page links to open positions hosted on the Kula job system (careers.kula.ai/sanctuary-ai) via 'EXPLORE OPEN POSITIONS' and 'VIEW OPEN POSITIONS'. The individual job link selector is a best",
+  "learned": "2026-12-20"
+ },
+ "sandvik": {
+  "name": "Sandvik",
+  "careers_url": "https://www.home.sandvik/en/careers",
+  "jobs_url": "https://www.home.sandvik/en/careers/job-search/",
+  "link_selector": "a[href*=\"/careers/job-search/\"][href*=\"/R0\"]",
+  "note": "The careers page links to a 'Job openings' page (/careers/job-search/) that lists the open roles. Individual job links there have the form /careers/job-search/<category>/R0xxxxxx/, so the selector mat",
+  "learned": "2026-12-20"
+ },
+ "sarcos": {
+  "name": "Sarcos",
+  "careers_url": "https://www.palladyneai.com/careers/",
+  "jobs_url": "https://www.palladyneai.com/open-positions/",
+  "link_selector": "a[href*=\"/job/\"], a[href*=\"/open-positions/\"][href!=\"https://www.palladyneai.com/open-positions/\"]",
+  "note": "The careers page links to the 'View All Open Positions' page at /open-positions/, which is the list of openings. No individual job links appear on the careers page itself, and the list page's markup w",
+  "learned": "2026-12-20"
+ },
+ "segger-microcontroller": {
+  "name": "Segger Microcontroller",
+  "careers_url": "https://www.segger.com/jobs/",
+  "jobs_url": "https://www.segger.com/about-us/job-offers/",
+  "link_selector": "a[href*=\"/about-us/job-offers/#\"]",
+  "note": "Jobs are listed on the same page as in-page anchor sections (software development, IT administration, apprenticeships) rather than on a separate job-system page. The selector matches the in-page ancho",
+  "learned": "2026-12-20"
+ },
  "services-australia": {
   "name": "Services Australia",
   "careers_url": "https://www.apsjobs.gov.au/",
@@ -710,6 +2454,174 @@
   "link_selector": "a[href*=\"job-details\"]",
   "note": "The given page is the APSJobs home page, and none of the supplied links go to a job list. The job-search address and job-details link pattern come from my general knowledge of the APSJobs site, not th",
   "learned": ""
+ },
+ "shippit": {
+  "name": "Shippit",
+  "careers_url": "https://www.shippit.com/careers",
+  "jobs_url": "https://shippit.bamboohr.com/careers",
+  "link_selector": "a[href*=\"bamboohr.com/careers/\"]",
+  "note": "The careers page links to open roles on BambooHR (e.g. shippit.bamboohr.com/careers/135 for Senior Product Manager). The list page is inferred to be the BambooHR careers root, which I did not load. Th",
+  "learned": "2026-12-20"
+ },
+ "shopify": {
+  "name": "Shopify",
+  "careers_url": "https://www.shopify.com/jobs",
+  "jobs_url": "https://www.shopify.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "siemens-eda": {
+  "name": "Siemens EDA",
+  "careers_url": "https://jobs.siemens.com/en_US/externaljobs",
+  "jobs_url": "https://jobs.siemens.com/en_US/externaljobs/SearchJobs",
+  "link_selector": "a[href*=\"/en_us/externaljobs/jobdetail/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "silentium-defence": {
+  "name": "Silentium Defence",
+  "careers_url": "https://www.silentiumdefence.com.au/careers/",
+  "jobs_url": "https://www.silentiumdefence.com.au/careers/",
+  "link_selector": "a[href*=\"/career/career-opportunity/?j=\"]",
+  "note": "The careers page itself lists openings. Each job has a MORE link to /career/career-opportunity/?j=<slug>. The external LinkedIn jobs link was not used, since the on-site list is the primary source.",
+  "learned": "2026-12-20"
+ },
+ "simcorp": {
+  "name": "SimCorp",
+  "careers_url": "https://www.simcorp.com/en/career",
+  "jobs_url": "https://simcorp.wd3.myworkdayjobs.com/en-US/SimCorp_Jobs/",
+  "link_selector": "a[href*=\"/en-us/simcorp_jobs/job/warsaw/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "skykraft": {
+  "name": "Skykraft",
+  "careers_url": "https://www.skykraft.com.au/",
+  "jobs_url": "https://www.seek.com.au/skykraft-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Careers link on the homepage is only an anchor (#careers) with no job list. The site links to SEEK's Skykraft job listings page, which is used as the jobs list. The link selector is a guess based on S",
+  "learned": "2026-12-20"
+ },
+ "skyline-robotics": {
+  "name": "Skyline Robotics",
+  "careers_url": "https://skylinerobotics.com/careers",
+  "jobs_url": "https://skylinerobotics.com/careers",
+  "link_selector": "a[href*=\"linkedin.com/jobs/view/\"]",
+  "note": "The careers page lists two open roles, each linked as 'Apply here' to an individual LinkedIn job posting. The page itself is the list, so jobs_url is the careers page. The selector targets the LinkedI",
+  "learned": "2026-12-20"
+ },
+ "skylum": {
+  "name": "Skylum",
+  "careers_url": "https://skylum.com/careers",
+  "jobs_url": "https://skylum.peopleforce.io/careers",
+  "link_selector": "a[href*=\"skylum.peopleforce.io/careers/v/\"]",
+  "note": "Skylum's careers page links to a PeopleForce job board at skylum.peopleforce.io/careers. Individual job links follow the /careers/v/<id>-<slug> pattern. The only listed job is 'Join us Operations \u00b7 Ky",
+  "learned": "2026-12-20"
+ },
+ "sleep-cycle": {
+  "name": "Sleep Cycle",
+  "careers_url": "https://investors.sleepcycle.com/en/career",
+  "jobs_url": "https://sleepcycleab.teamtailor.com/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Sleep Cycle uses the Teamtailor job system; the given page is the Teamtailor careers site and lists open roles. The job-link selector assumes Teamtailor's /jobs/ path pattern; it was not verified agai",
+  "learned": "2026-12-20"
+ },
+ "software-at-scale": {
+  "name": "Software At Scale",
+  "careers_url": "https://softwareatscale.com.au/careers",
+  "jobs_url": "https://softwareatscale.com.au/careers",
+  "link_selector": "a[href*=\"jobs.employmenthero.com/jobs/\"]",
+  "note": "The careers page lists nine open roles, each linked via an 'Apply Now' button to a dedicated Employment Hero job page. The selector matches those individual job links. The generic employmenthero.com o",
+  "learned": "2026-12-20"
+ },
+ "spendesk": {
+  "name": "Spendesk",
+  "careers_url": "https://career.spendesk.com/jobs",
+  "jobs_url": "https://career.spendesk.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "splitit": {
+  "name": "Splitit",
+  "careers_url": "https://splitit.com/careers",
+  "jobs_url": "https://splitit.bamboohr.com/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "splunk": {
+  "name": "Splunk",
+  "careers_url": "https://careers.cisco.com/global/en/splunk",
+  "jobs_url": "https://careers.cisco.com/global/en/splunk/india",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "spriggy": {
+  "name": "Spriggy",
+  "careers_url": "https://www.spriggy.com.au/careers",
+  "jobs_url": "https://spriggy.bamboohr.com/jobs/",
+  "link_selector": "a[href*=\"spriggy.bamboohr.com/jobs/view.php\"], a[href*=\"/jobs/view\"]",
+  "note": "The careers page links to Spriggy's BambooHR job board (Open roles). Individual job links on that board are not in the provided link list, so the selector is inferred from BambooHR's usual /jobs/view.",
+  "learned": "2026-12-20"
+ },
+ "square-australia": {
+  "name": "Square Australia",
+  "careers_url": "https://block.xyz/careers",
+  "jobs_url": "https://block.xyz/careers/jobs?",
+  "link_selector": "a[href*=\"/careers/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "ss-c-technologies": {
+  "name": "SS&C Technologies",
+  "careers_url": "https://www.ssctech.com/careers/join-ssc",
+  "jobs_url": "https://wd1.myworkdaysite.com/recruiting/ssctech/SSCTechnologies",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Jobs are hosted on Workday (wd1.myworkdaysite.com/recruiting/ssctech). The Apply Now link points to the Workday job list. The job-link selector is a guess based on Workday's usual /job/ URL pattern an",
+  "learned": "2026-12-20"
+ },
+ "stake": {
+  "name": "Stake",
+  "careers_url": "https://www.hellostake.com/au/careers",
+  "jobs_url": "https://www.hellostake.com/au/careers",
+  "link_selector": "a[href*=\"/p/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "state-street-australia": {
+  "name": "State Street Australia",
+  "careers_url": "https://careers.statestreet.com/",
+  "jobs_url": "https://careers.statestreet.com/global/en/search-results",
+  "link_selector": "a[href*=\"/global/en/job/\"]",
+  "note": "The careers site (Phenom-style, /global/en/...) has a 'Search results' link that lists open jobs. Individual job links are assumed to use a /global/en/job/ path; this selector was inferred from the UR",
+  "learned": "2026-12-20"
+ },
+ "steadfast-group": {
+  "name": "Steadfast Group",
+  "careers_url": "https://www.steadfast.com.au/about-us/careers/",
+  "jobs_url": "https://steadfast.elmotalent.com.au/careers/default/jobs?layout=iframe",
+  "link_selector": "a[href*=\"/careers/default/job/view/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "steinberg": {
+  "name": "Steinberg",
+  "careers_url": "https://www.steinberg.net/careers/",
+  "jobs_url": "https://www.steinberg.net/careers/vacancies/",
+  "link_selector": "a[href*=\"/careers/vacancies/\"]",
+  "note": "The careers page links to 'Open vacancies' at /careers/vacancies/, which is the list of open positions. Individual job links were not in the provided list, so the selector targets links under that pat",
+  "learned": "2026-12-20"
+ },
+ "stile-education": {
+  "name": "Stile Education",
+  "careers_url": "https://stileeducation.com/careers",
+  "jobs_url": "https://stileeducation.com/au/who-we-are/join-the-team/",
+  "link_selector": "a[href*=\"/who-we-are/apply/\"]",
+  "note": "The open roles (Senior IT Systems Engineer, Instructional Coach, Builder) are listed on the join-the-team page itself. Each job links to /who-we-are/apply/<id>/, which the selector matches. The page s",
+  "learned": "2026-12-20"
  },
  "suncorp": {
   "name": "Suncorp",
@@ -727,6 +2639,30 @@
   "note": "The provided URL is an iCIMS intro page; use the iCIMS job search list.",
   "learned": ""
  },
+ "sustainrecruit": {
+  "name": "SustainRecruit",
+  "careers_url": "https://sustainrecruit.com/about-us/join-us/",
+  "jobs_url": "https://sustainrecruit.com/find-a-job/",
+  "link_selector": "a[href*=\"/job-details/australia/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "swarmfarm-robotics": {
+  "name": "SwarmFarm Robotics",
+  "careers_url": "https://www.swarmfarm.com/about/careers",
+  "jobs_url": "https://www.swarmfarm.com/about/careers",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "swyftx": {
+  "name": "Swyftx",
+  "careers_url": "https://swyftx.com/careers",
+  "jobs_url": "https://swyftx.careers.hibob.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page links to open roles hosted on HiBob (swyftx.careers.hibob.com/jobs) via the 'View open roles' link. Individual job links on that list are assumed to contain /jobs/ and should be verif",
+  "learned": "2026-12-20"
+ },
  "sydney-trains": {
   "name": "Sydney Trains",
   "careers_url": "https://iworkfor.nsw.gov.au/",
@@ -734,6 +2670,118 @@
   "link_selector": "a[href*=\"/job/\"]",
   "note": "The page is the NSW Government jobs portal; the provided links do not expose a Sydney Trains job-list URL, so the selector is a best-effort pattern.",
   "learned": ""
+ },
+ "symbotic": {
+  "name": "Symbotic",
+  "careers_url": "https://www.symbotic.com/careers/",
+  "jobs_url": "https://www.symbotic.com/careers/jobs/",
+  "link_selector": "a[href*=\"/careers/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "synopsys": {
+  "name": "Synopsys",
+  "careers_url": "https://careers.synopsys.com/",
+  "jobs_url": "https://careers.synopsys.com/",
+  "link_selector": "a[href*=\"/job/sunnyvale/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "tabby": {
+  "name": "Tabby",
+  "careers_url": "https://tabby.ai/careers",
+  "jobs_url": "https://tabby.ai/en-AE/careers",
+  "link_selector": "a[href*=\"/en/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "tanda": {
+  "name": "Tanda",
+  "careers_url": "https://www.tanda.co/careers",
+  "jobs_url": "https://my.tanda.co/ats/apply/resume/5dcb7063-4047-4625-a1e9-d2e3f89a9446",
+  "link_selector": "a[href*=\"/ats/apply/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "tap-payments": {
+  "name": "Tap Payments",
+  "careers_url": "https://careers.tap.company/",
+  "jobs_url": "https://careers.tap.company/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "teachers-mutual-bank": {
+  "name": "Teachers Mutual Bank",
+  "careers_url": "https://tmbank.com.au/about/careers",
+  "jobs_url": "https://www.linkedin.com/company/tmbl/jobs/",
+  "link_selector": "a[href*=\"/jobs/view/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "teamwork": {
+  "name": "Teamwork",
+  "careers_url": "https://www.teamwork.com/careers",
+  "jobs_url": "https://www.teamwork.com/careers/",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "teletrac-navman": {
+  "name": "Teletrac Navman",
+  "careers_url": "https://careers.vontier.com/us/en/teletrac-navman",
+  "jobs_url": "https://careers.vontier.com/us/en/search-results",
+  "link_selector": "a[href*=\"/us/en/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "tier-iv": {
+  "name": "Tier IV",
+  "careers_url": "https://careers.tier4.jp/",
+  "jobs_url": "https://herp.careers/v1/tier4",
+  "link_selector": "a[href*=\"/v1/tier4/\"]:not([href*=\"requisition-groups\"]):not([href$=\"/-ZLzb5ZwQO7t\"])",
+  "note": "The careers page links to Herp (herp.careers/v1/tier4) as the open-positions list. Individual job URLs weren't in the provided links, so the selector is inferred: it matches tier4 links on the Herp li",
+  "learned": "2026-12-20"
+ },
+ "till-payments": {
+  "name": "Till Payments",
+  "careers_url": "https://www.nuvei.com/careers",
+  "jobs_url": "https://www.nuvei.com/careers",
+  "link_selector": "a[href*=\"/j/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "toggl": {
+  "name": "Toggl",
+  "careers_url": "https://toggl.com/jobs/",
+  "jobs_url": "https://toggl.com/jobs#positions",
+  "link_selector": "a[href*=\"hire.toggl.com\"]",
+  "note": "The 'See job openings' and 'Find your role' links point to the #positions section of the jobs page, so that's the listing. The provided links contain no individual job postings, so the selector is a g",
+  "learned": "2026-12-20"
+ },
+ "toyota-finance-australia": {
+  "name": "Toyota Finance Australia",
+  "careers_url": "https://tfacareers.com.au/",
+  "jobs_url": "https://toyotaau.wd3.myworkdayjobs.com/Careers",
+  "link_selector": "a[href*=\"myworkdayjobs.com\"][href*=\"/job/\"]",
+  "note": "Jobs are hosted on Workday (toyotaau.wd3.myworkdayjobs.com). SEARCH JOBS links point to /Careers and /Jobs; /Careers is used as the list page. The job-link selector is inferred from standard Workday U",
+  "learned": "2026-12-20"
+ },
+ "tpg-telecom": {
+  "name": "TPG Telecom",
+  "careers_url": "https://www.tpgtelecom.com.au/careers",
+  "jobs_url": "https://fa-ewlx-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Jobs are hosted on Oracle Cloud HCM (Candidate Experience site CX_1), linked from the 'Join Us' and 'See opportunities' buttons. The Vodafone Retail roles use a second site, CX_2 (https://fa-ewlx-saas",
+  "learned": "2026-12-20"
+ },
+ "trading-technologies": {
+  "name": "Trading Technologies",
+  "careers_url": "https://www.tradingtechnologies.com/careers",
+  "jobs_url": "https://tradingtechnologies.com/about-us/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
  },
  "transport-for-nsw": {
   "name": "Transport for NSW",
@@ -743,6 +2791,46 @@
   "note": "The page links to the employer's job search page; individual job links use the /job/ path.",
   "learned": ""
  },
+ "transurban": {
+  "name": "Transurban",
+  "careers_url": "https://careers.transurban.com",
+  "jobs_url": "https://transurban.wd3.myworkdayjobs.com/TU_AU/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "Open roles are hosted on Workday. The Australia board (TU_AU) is linked from the page as 'Search current job openings'. The US board is https://transurban.wd3.myworkdayjobs.com/TU_US/. Workday renders",
+  "learned": "2026-12-20"
+ },
+ "trimble": {
+  "name": "Trimble",
+  "careers_url": "https://www.trimble.com/en/careers",
+  "jobs_url": "https://trimblecareers.trimble.com/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The careers page links to a 'Search jobs' page at trimblecareers.trimble.com/jobs. Individual job links weren't visible in the provided links, so the selector is a guess based on the /jobs/ path and s",
+  "learned": "2026-12-20"
+ },
+ "tritium": {
+  "name": "Tritium",
+  "careers_url": "https://www.tritiumpower.com/careers/",
+  "jobs_url": "https://www.tritiumpower.com/careers/#roles",
+  "link_selector": "a[href*=\"jobs.employmenthero.com/jobs/\"]",
+  "note": "Open roles are listed on the careers page under the #roles section; each job links to an Employment Hero posting (jobs.employmenthero.com/jobs/<id>). The selector matches those individual job links on",
+  "learned": "2026-12-20"
+ },
+ "tuple": {
+  "name": "Tuple",
+  "careers_url": "https://tuple.app/jobs",
+  "jobs_url": "https://tuple.app/jobs/",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The given page is the jobs list page. Individual job links are under tuple.app/jobs/; the 'tbd' links (tell us why we should hire you, [Your job here]) are placeholders, not real postings, and the nav",
+  "learned": "2026-12-20"
+ },
+ "two-sigma": {
+  "name": "Two Sigma",
+  "careers_url": "https://www.twosigma.com/careers",
+  "jobs_url": "https://careers.twosigma.com/",
+  "link_selector": "a[href*=\"/careers/jobdetail/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
  "tyro-payments": {
   "name": "Tyro Payments",
   "careers_url": "https://www.tyro.com/careers/",
@@ -751,6 +2839,174 @@
   "note": "The careers site links to its jobs listing at /jobs; individual job links are expected under /jobs/.",
   "learned": ""
  },
+ "ubisoft": {
+  "name": "Ubisoft",
+  "careers_url": "https://www.ubisoft.com/en-us/company/careers",
+  "jobs_url": "https://www.ubisoft.com/en-us/company/careers",
+  "link_selector": "a[href*=\"/en-us/company/careers/search/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "university-of-new-south-wales": {
+  "name": "University of New South Wales",
+  "careers_url": "https://jobs.unsw.edu.au/",
+  "jobs_url": "https://external-careers.jobs.unsw.edu.au/jobs/search",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "unleash-live": {
+  "name": "Unleash live",
+  "careers_url": "https://unleashlive.com/careers",
+  "jobs_url": "https://unleashlive.com/company/careers/",
+  "link_selector": "a[href*=\"/company/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "upstash": {
+  "name": "Upstash",
+  "careers_url": "https://upstash.com/careers",
+  "jobs_url": "https://upstash.com/careers",
+  "link_selector": "a[href*=\"/careers/software-engineer-\"]",
+  "note": "Upstash lists its openings directly on the careers page. Four engineering roles are linked there, and some are marked 'Not actively hiring'. The selector matches only the individual job links under /c",
+  "learned": "2026-12-20"
+ },
+ "valeo": {
+  "name": "Valeo",
+  "careers_url": "https://valeo.com/careers",
+  "jobs_url": "https://valeo.wd3.myworkdayjobs.com/en-EN/valeo_jobs",
+  "link_selector": "a[href*=\"/valeo_jobs/job/\"]",
+  "note": "Jobs are hosted on Valeo's Workday system (valeo_jobs). The careers page links to it via 'JOIN US' and 'Our job offers'. Individual Workday job links typically follow the /en-EN/valeo_jobs/job/ patter",
+  "learned": "2026-12-20"
+ },
+ "valve": {
+  "name": "Valve",
+  "careers_url": "https://www.valvesoftware.com/jobs",
+  "jobs_url": "https://www.valvesoftware.com/en/",
+  "link_selector": "a[href*=\"job_id=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "varian": {
+  "name": "Varian",
+  "careers_url": "https://cancercare.siemens-healthineers.com/about-varian/careers",
+  "jobs_url": "https://onehealthineers.wd3.myworkdayjobs.com/SHSJB",
+  "link_selector": "a[href*=\"myworkdayjobs.com\"][href*=\"/job/\"]",
+  "note": "Careers page links to the Workday job board (SHSJB) via 'View current opportunities' and 'Search Opportunities'. Individual job links on Workday typically contain '/job/'; the selector is unverified a",
+  "learned": "2026-12-20"
+ },
+ "vault-cloud": {
+  "name": "Vault Cloud",
+  "careers_url": "https://vaultcloud.com.au/careers/",
+  "jobs_url": "https://jobs.employmenthero.com/jobs/organisations/6a21ae3c-ea88-4549-bc56-94c3560ab93f",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "Careers page links to an Employment Hero job board (\"Available Positions\"). Selector targets job-detail links on that board; verify the pattern against the live list page, since the board's per-job UR",
+  "learned": "2026-12-20"
+ },
+ "vaxxas": {
+  "name": "Vaxxas",
+  "careers_url": "https://www.vaxxas.com/careers",
+  "jobs_url": "https://au.seek.com/vaxxas-jobs",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page has no job listings itself. Its 'READ MORE' link points to Vaxxas's SEEK job page, which is treated as the jobs list. The selector is an assumption based on SEEK's usual /job/ URL pat",
+  "learned": "2026-12-20"
+ },
+ "ventia": {
+  "name": "Ventia",
+  "careers_url": "https://jobs.ventia.com",
+  "jobs_url": "https://jobs.ventia.com/global/en/search-results",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The 'Search & Apply' link points to the search-results page, which lists all open jobs. The selector assumes individual job links contain '/job/', which is typical for this site's platform. None of th",
+  "learned": "2026-12-20"
+ },
+ "vimeo": {
+  "name": "Vimeo",
+  "careers_url": "https://vimeo.com/jobs",
+  "jobs_url": "https://bendingspoons.pinpointhq.com/en/postings/370422f1-c871-4883-9b23-0b9493e5b030",
+  "link_selector": "a[href*=\"pinpointhq.com/en/postings/\"]",
+  "note": "Vimeo's careers page has no visible jobs list; the only job link is a single Business Development Manager posting hosted on Pinpoint (bendingspoons.pinpointhq.com), which is the company's job system. ",
+  "learned": "2026-12-19"
+ },
+ "vocus": {
+  "name": "Vocus",
+  "careers_url": "https://www.vocus.com.au/careers/opportunities",
+  "jobs_url": "https://jobs.dayforcehcm.com/en-AU/vocus/CANDIDATEPORTAL",
+  "link_selector": "a[href*=\"/en-au/vocus/candidateportal/jobs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "volopay": {
+  "name": "Volopay",
+  "careers_url": "https://volopay.com/about/careers",
+  "jobs_url": "https://jobs.dover.com/dover/careers/ebed3959-fa8a-4719-b143-0730e1223ec8?src=app",
+  "link_selector": "a[href*=\"/volopay/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "volvo-group-australia": {
+  "name": "Volvo Group Australia",
+  "careers_url": "https://www.volvogroup.com/en/about-us/organization/our-global-presence/volvo-group-australia/job-opportunities-in-australia.html",
+  "jobs_url": "https://jobs.volvogroup.com/?locale=en_US",
+  "link_selector": "a[href*=\"jobs.volvogroup.com\"][href*=\"/job/\"]",
+  "note": "The given page is the Volvo Group job board, so it is the list page. The supplied links include no individual job postings, so the selector is an unverified guess based on the common /job/ path patter",
+  "learned": "2026-12-20"
+ },
+ "w-t-fx": {
+  "name": "W\u0113t\u0101 FX",
+  "careers_url": "https://careers.wetafx.co.nz/",
+  "jobs_url": "https://careers.wetafx.co.nz/jobs",
+  "link_selector": "a[href*=\"/jobs/\"]",
+  "note": "The 'JOBS' nav link and 'view all' link both point to https://careers.wetafx.co.nz/jobs, which is the job listing page. Individual job links follow the /jobs/{id} pattern (e.g. /jobs/1647). The select",
+  "learned": "2026-12-20"
+ },
+ "wargaming-sydney": {
+  "name": "Wargaming Sydney",
+  "careers_url": "https://wargaming.com/en/careers/",
+  "jobs_url": "https://wargaming.com/en/careers/",
+  "link_selector": "a[href*=\"/en/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "weebit-nano": {
+  "name": "Weebit Nano",
+  "careers_url": "https://www.weebit-nano.com/company/careers/",
+  "jobs_url": "https://www.weebit-nano.com/company/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "weka-io": {
+  "name": "Weka IO",
+  "careers_url": "https://www.weka.io/company/careers",
+  "jobs_url": "https://www.weka.io/careers",
+  "link_selector": "a[href*=\"/careers/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "wenco-international": {
+  "name": "Wenco International",
+  "careers_url": "https://wencomine.com/careers",
+  "jobs_url": "https://www.wencomine.com/careers",
+  "link_selector": "a[href*=\"/job-postings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "wise": {
+  "name": "Wise",
+  "careers_url": "https://wise.jobs/",
+  "jobs_url": "https://wise.jobs/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "wisk-aero": {
+  "name": "Wisk Aero",
+  "careers_url": "https://wisk.aero/careers",
+  "jobs_url": "https://wisk.wd108.myworkdayjobs.com/Wisk_Careers",
+  "link_selector": "a[href*=\"myworkdayjobs.com/Wisk_Careers/job/\"]",
+  "note": "Jobs are hosted on Workday (Wisk_Careers). Individual job links are assumed to follow the standard Workday /job/ path; the selector was not verified against the live list page.",
+  "learned": "2026-12-20"
+ },
  "wix": {
   "name": "Wix",
   "careers_url": "https://www.wix.com/jobs",
@@ -758,5 +3014,85 @@
   "link_selector": "a[href*=\"/positions/\"]",
   "note": "Wix lists open positions on its own careers site.",
   "learned": ""
+ },
+ "wiz": {
+  "name": "Wiz",
+  "careers_url": "https://www.wiz.io/careers",
+  "jobs_url": "https://www.wiz.io/careers",
+  "link_selector": "a[href*=\"gh_jid=\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "wolverine-trading": {
+  "name": "Wolverine Trading",
+  "careers_url": "https://www.wolve.com/careers",
+  "jobs_url": "https://www.wolve.com/open-positions",
+  "link_selector": "a[href*=\"/en/postings/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "woolworths-group": {
+  "name": "Woolworths Group",
+  "careers_url": "https://careers.woolworthsgroup.com.au/",
+  "jobs_url": "https://careers.woolworthsgroup.com.au/en_GB/apply/search-jobs",
+  "link_selector": "a[href*=\"/en_gb/apply/jobdetail/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "workday": {
+  "name": "Workday",
+  "careers_url": "https://www.workday.com/en-us/company/careers/overview.html",
+  "jobs_url": "https://www.workday.com/en-us/company/careers/overview.html",
+  "link_selector": "a[href*=\"/en-us/ai-agents/hr/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "worldline": {
+  "name": "Worldline",
+  "careers_url": "https://jobs.worldline.com/",
+  "jobs_url": "https://jobs.worldline.com/search/?q=&locationsearch=&searchResultView=LIST",
+  "link_selector": "a[href*=\"/default/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "worleyparsons": {
+  "name": "WorleyParsons",
+  "careers_url": "https://www.worley.com/en/careers",
+  "jobs_url": "https://www.worley.com/en/careers",
+  "link_selector": "a[href*=\"/en/careers/our-programs/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "zephyr-project-foundation": {
+  "name": "Zephyr Project Foundation",
+  "careers_url": "https://zephyrproject.org/careers/",
+  "jobs_url": "https://zephyrproject.org/careers/",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "The careers page itself appears to list jobs (it has a 'Load more listings' control and a job feed), so jobs_url is the page itself. No individual job links appear in the supplied link list, so the se",
+  "learned": "2026-12-20"
+ },
+ "zipmoney-payments-pty-ltd": {
+  "name": "ZipMoney Payments Pty Ltd",
+  "careers_url": "https://zip.co/careers/",
+  "jobs_url": "https://zip.co/careers/roles",
+  "link_selector": "a[href*=\"/careers/roles/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "zoom": {
+  "name": "Zoom",
+  "careers_url": "https://careers.zoom.us/",
+  "jobs_url": "https://www.careers.zoom.us/job-results#/",
+  "link_selector": "a[href*=\"/job-details/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
+ },
+ "zurich-australia": {
+  "name": "Zurich Australia",
+  "careers_url": "https://www.zurich.com.au/careers.html",
+  "jobs_url": "https://www.careers.zurich.com/search/?q=&locationsearch=AU",
+  "link_selector": "a[href*=\"/job/\"]",
+  "note": "found by code from the shape of the links",
+  "learned": "2026-12-20"
  }
 }
