@@ -8,6 +8,7 @@ import { currentFiles } from './jobFiles.ts'
 // rules); it sends what it found through POST /api/jobs/batch and /api/jobs/companies/batch, as the member.
 import { defaultLimits, validLimits } from '../../frontend/src/jobs/letterLimits.ts'
 import type { Env } from './index'
+import { dropLeetcode } from './leetcode.ts'
 import { currentResume, dropTailored, loadTailored, moveTailored, pruneTailored } from './tailor.ts' // with its extension: the tests load jobs.ts in Node
 
 export const KEEP_DAYS = 14 // a scanned role leaves the list this many days after it was posted (or found, when undated)
@@ -383,6 +384,7 @@ export async function jobsRoute(sub: string, request: Request, env: Env, userId:
       .bind(userId,Number(jid)).first<{id:number;in_search:number}>()
     if (saved?.in_search) {
       await env.DB.prepare('DELETE FROM midsentence_job_files WHERE user_id=? AND application_id=?').bind(userId,saved.id).run()
+      await dropLeetcode(env.DB,userId,saved.id).run()
       await dropTailored(env,userId,`app:${saved.id}`)
       await env.DB.prepare('DELETE FROM midsentence_applications WHERE user_id=? AND id=? AND in_search=1').bind(userId,saved.id).run()
     }
@@ -598,6 +600,7 @@ export async function applicationsRoute(sub: string, request: Request, env: Env,
     if ((await activeApp(env, userId)) === Number(id)) await practise(env, userId, 0)
     await env.DB.prepare('DELETE FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(Number(id), userId).run()
     await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(Number(id), userId).run()
+    await dropLeetcode(env.DB, userId, Number(id)).run()
     await dropTailored(env, userId, `app:${id}`)
     return json({ applications: await listApps(env, userId), active: await activeApp(env, userId) })
   }
@@ -665,6 +668,7 @@ async function undoApply(env: Env, userId: number, appId: number): Promise<boole
   else await dropTailored(env, userId, `app:${appId}`)
   await env.DB.prepare('DELETE FROM midsentence_applications WHERE id = ? AND user_id = ?').bind(appId, userId).run()
   await env.DB.prepare('DELETE FROM midsentence_job_files WHERE application_id = ? AND user_id = ?').bind(appId, userId).run()
+  await dropLeetcode(env.DB, userId, appId).run()
   return true
 }
 

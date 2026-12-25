@@ -1,18 +1,18 @@
 // LeetCode problems (user, 2026-12-25): what is kept with a job, how a statement becomes tests, when the interviewer cuts in.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { leetcodeInfo, leetcodeSet } from '../src/leetcode.ts'
+import { dropLeetcode, leetcodeInfo, leetcodeSet } from '../src/leetcode.ts'
 import { interviewInstructions } from '../src/technical.ts'
 import { callOf, challengeOf, outputsOf, same, textOf } from '../../frontend/src/practice/technical/leetcode.ts'
 import { Watch } from '../../frontend/src/practice/technical/mistakes.ts'
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:')
-  db.exec(`CREATE TABLE midsentence_applications (id INTEGER PRIMARY KEY, user_id INTEGER);
-    INSERT INTO midsentence_applications VALUES (1, 7), (2, 8);
-    CREATE TABLE midsentence_job_files (user_id, application_id, kind, name, type, data_b64, created_at, PRIMARY KEY(user_id, application_id, kind));
-    CREATE TABLE midsentence_job_file_parts (user_id, application_id, kind, seq, data_b64)`)
+  // The real tables: a copy written here by hand once hid a rule of theirs that refused every save (2026-12-26)
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'))
+  db.exec('PRAGMA foreign_keys = off; INSERT INTO midsentence_applications (id, user_id, company, title, applied_at, updated_at) VALUES (1, 7, \'A\', \'T\', \'\', \'\'), (2, 8, \'A\', \'T\', \'\', \'\')')
   const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), all: async () => ({ results: db.prepare(sql).all(...args) }), first: async () => db.prepare(sql).get(...args) ?? null })
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.all() } }
 }
@@ -26,9 +26,16 @@ test('the problems are kept with the job, whole, and only for its member', async
   assert.equal((await leetcodeSet(db, 7, 1, put(bytes))).status, 200)
   assert.equal((await leetcodeInfo(db, 7, 1)).name, 'Example, 2 problems')
   assert.deepEqual(new Uint8Array(await (await leetcodeSet(db, 7, 1, new Request('https://x/api'))).arrayBuffer()), bytes)
+  assert.equal((await leetcodeSet(db, 7, 1, put(bytes.slice(0, 900), 'Example, 1 problem'))).status, 200) // collected again: nothing of the longer one is left
+  assert.equal((await (await leetcodeSet(db, 7, 1, new Request('https://x/api'))).arrayBuffer()).byteLength, 900)
   assert.equal((await leetcodeSet(db, 8, 1, new Request('https://x/api'))).status, 404)
   assert.equal((await leetcodeSet(db, 8, 1, put(bytes))).status, 404)
   assert.equal((await leetcodeSet(db, 7, 1, put('plain words'))).status, 422)
+  await dropLeetcode(db, 7, 12).all() // another job's number that starts the same
+  assert.ok(await leetcodeInfo(db, 7, 1))
+  await dropLeetcode(db, 7, 1).all()
+  assert.equal(await leetcodeInfo(db, 7, 1), null)
+  assert.equal((await leetcodeSet(db, 7, 1, new Request('https://x/api'))).status, 404)
 })
 
 const statement = '<p>Return the <em>indices</em>, <code>1 &lt;= n &lt;= 10<sup>4</sup></code>. The answer may come in any order.</p>\n<p><strong>Example 1:</strong></p>\n<pre>\n<strong>Input:</strong> nums = [2,7], target = 9\n<strong>Output:</strong> [0,1]\n<strong>Explanation:</strong> Because.\n</pre>\n<p><strong>Example 2:</strong></p><p><strong>Input:</strong> <code>nums = [3,3], target = 6</code></p><p><strong>Output:</strong> <code>[0,1]</code></p><p><strong>Constraints:</strong></p>'
