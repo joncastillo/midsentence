@@ -119,3 +119,10 @@ small, ViTMatte, MediaPipe face landmarker, VGG16 / LPIPS) and her base splat.
 | --- | --- | --- |
 | ffmpeg static build (johnvansickle.com, amd64) | GPL-3.0 (its `GPLv3.txt` is in the pack beside the binaries) | Joins the clips and reads frames on the rented machine. Run as a separate program, not linked. |
 | Mesa / libglvnd EGL and GLES libraries from Ubuntu 22.04 (`libgles2`, `libegl1`, `libglvnd0`, `libgl1`, `libglx0`, `libopengl0`) | MIT-style (Mesa, libglvnd) | MediaPipe's face landmarker needs them to load |
+
+## Coding room (2026-12-25)
+
+| What | Licence | Notes |
+| --- | --- | --- |
+| `pyodide` 314.0.8 | MPL-2.0 (as its npm package states); CPython's standard library is PSF-2.0 | Runs Python in the page, served unmodified. Replaced MicroPython. |
+| LeetCode problem statements | LeetCode's own, all rights reserved | Not in the repository. Each member's own account brings them, and they are kept privately with that member's job. |

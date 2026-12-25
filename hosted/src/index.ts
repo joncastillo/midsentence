@@ -4,6 +4,7 @@ import { guarded, moveBack } from './failover.ts'
 import { REPORTED_FREE, reportedFor, reportedSection, researchExcerpt } from './reported.ts'
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
+import { leetcodeSet, leetcodeInfo } from './leetcode.ts'
 import { practiceRounds, criteria, interviewInstructions, interviewSchema } from './technical'
 import { applicationChat } from './applicationChat'
 import { chat } from './coach'
@@ -418,7 +419,7 @@ async function roundContext(env:Env,userId:number) {
     .bind(userId,id).first<{title:string;company:string;job_description:string;context:string}>():null
   const app=saved??{title:'Software engineering',company:'General practice',job_description:(await loadProfile(env,userId)).job_description,context:''}
   const rounds=practiceRounds(app.context||"",!!saved)
-  return {id,company:app.company,title:app.title,rounds,signature:await sha256(JSON.stringify([id,app.job_description,app.context])),description:app.job_description}
+  return {id,company:app.company,title:app.title,rounds,leetcode:saved?await leetcodeInfo(env.DB,userId,id):null,signature:await sha256(JSON.stringify([id,app.job_description,app.context])),description:app.job_description}
 }
 
 async function technicalInterview(request:Request,env:Env,user:User){
@@ -430,8 +431,11 @@ async function technicalInterview(request:Request,env:Env,user:User){
   const review=body.review===true
   const coaching=body.coaching===true&&!review // turn by turn: a written note with each reply
   // The live voice with interjections on: pressure in every reply, and `nudge` when the interviewer cuts in unasked.
-  const live=review||body.pressure!==true?'':body.nudge===true?'nudge':'reply'
+  // In either mode it may also cut in over mistakes made while typing, or look over code the page cannot run.
+  const cut=!review&&kind==='coding'&&(body.cut==='mistake'||body.cut==='watch')?body.cut:''
+  const live=review?'':cut||(body.pressure!==true?'':body.cut==='nudge'||body.nudge===true?'nudge':'reply')
   const seconds=(v:unknown)=>Math.max(0,Math.min(7200,Math.round(Number(v)||0)))
+  const stuck=kind==='coding'&&!review&&body.stuck&&typeof body.stuck==='object'?body.stuck as Record<string,unknown>:null
   const image=typeof body.image==='string'?body.image:''
   if(image && (kind!=='design'||image.length>2400000||!image.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(image)))return fail(422,'Use the design whiteboard for the image.')
   const selection=typeof body.model==='string'?body.model:''
@@ -439,6 +443,8 @@ async function technicalInterview(request:Request,env:Env,user:User){
   const prompt=JSON.stringify({role:job.title,company:job.company,requirements:job.description.slice(0,8500),
     format:offer.evidence,minutes:offer.minutes,brief:body.brief,phase:body.phase,remainingSeconds:body.remaining,
     language:body.language,work:body.work,tests:body.tests,conversation:body.history,
+    ...(typeof body.mistake==='string'&&!review?{mistake:body.mistake.slice(0,800)}:{}),
+    ...(stuck?{stuck:{minutesWithoutProgress:seconds(stuck.minutes),failedChecks:seconds(stuck.failed),cluesAskedFor:seconds(stuck.asked)}}:{}),
     ...(live==='nudge'?{quietSeconds:seconds(body.quiet),unchangedSeconds:seconds(body.unchanged)}:{})})
   if(prompt.length>78000)return fail(413,'The working file is too large. Shorten it and try again.')
   const own=await companionCoach(env,asking(user),selection,review?120000:60000,!!selection).catch(()=>null)
@@ -447,11 +453,12 @@ async function technicalInterview(request:Request,env:Env,user:User){
   if(!own && image)return fail(409,visionError)
   try {
     const runner=image && own ? {run:(name:string,input:Record<string,unknown>)=>own.run(name,{...input,image:{data:image,type:'image/jpeg'}})} : own ?? await freeModel(env)
-    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image,coaching,live),prompt,review?.2:.4,review?1700:coaching?420:260,interviewSchema(review,coaching))
+    const {data,neurons}=await chat(runner,interviewInstructions(kind,review,!!image,coaching&&!cut,live,stuck?Math.min(3,seconds(stuck.level)):-1),prompt,review?.2:.4,review?1700:coaching?420:260,interviewSchema(review,coaching&&!cut))
     await spend(env,neurons)
     const writer=own?.by || 'Llama'
+    if(cut==='watch' && !(typeof data.speech==='string' && data.speech.trim()))return json({speech:'',advance:false,writer,visual:false})
     if(!review && typeof data.speech==='string' && data.speech.trim())
-      return json({speech:data.speech.trim().slice(0,700),advance:data.advance===true,...(coaching&&typeof data.coach==='string'?{coach:data.coach.trim().slice(0,400)}:{}),writer,visual:!!image})
+      return json({speech:data.speech.trim().slice(0,700),advance:!cut&&data.advance===true,...(coaching&&!cut&&typeof data.coach==='string'?{coach:data.coach.trim().slice(0,400)}:{}),writer,visual:!!image})
     const {scores,notes,summary,next}=data
     if(review && Array.isArray(scores) && Array.isArray(notes) && scores.length===5 && notes.length===5 &&
        scores.every(n=>Number.isInteger(n)&&n>=0&&n<=4) && notes.every(n=>typeof n==='string'&&n.trim()) &&
@@ -2042,6 +2049,8 @@ export default {
           await spend(env,result.neurons)
           return result.data
         })
+        const leet = /^\/api\/applications\/(\d+)\/leetcode$/.exec(path)
+        if (leet) return await leetcodeSet(env.DB, user.id, Number(leet[1]), request)
         const news = /^\/api\/applications\/(\d+)\/research-updates$/.exec(path)
         if (news) return await researchUpdates(env.DB, user.id, Number(news[1]), request)
         const conversation=/^\/api\/applications\/(\d+)\/chat$/.exec(path)

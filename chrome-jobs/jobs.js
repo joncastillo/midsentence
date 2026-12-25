@@ -1,3 +1,5 @@
+importScripts('leetcode.js')
+
 const paths = {
   'www.linkedin.com': [/^\/jobs\/search(?:-results)?\/?$/, /^\/jobs\/view\/[^/]+\/?$/],
   'www.seek.com.au': [/^\/[^/]+-jobs\/in-[^/]+$/, /^\/job\/\d+\/?$/],

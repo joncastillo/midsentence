@@ -2,7 +2,8 @@ import {wavOf} from '../../assist/capture'
 import {practiceApi} from '../practiceApi'
 import {openDuplex,type DuplexEvents,type DuplexSession} from '../duplexSession'
 import {openTurns} from './turns'
-import {phases,type Offer,type Challenge,type Turn,type TechnicalJob,type Reply,type Review} from './exercises'
+import {Watch,type Check} from './mistakes'
+import {phases,runs,type Offer,type Challenge,type Turn,type TechnicalJob,type Reply,type Review} from './exercises'
 
 type State={status:string;history:Turn[];error:string;live:boolean;busy:boolean;phase:number;writer:string;review?:Review;visual:boolean;ended:boolean;clock:number;muted:boolean}
 export const initial:State={status:'Ready',history:[],error:'',live:false,busy:false,phase:0,writer:'',visual:false,ended:false,clock:0,muted:false}
@@ -12,8 +13,12 @@ export type Mode='live'|'turns'
 export type Replies='pause'|'ask'
 const PAUSE_MS={live:1500,turns:4000}
 type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string;
-  /** Live voice: seconds of quiet after which the interviewer cuts in unasked with a suggestion, a hint or pressure; 0 = never. */
+  /** How readily the interviewer cuts in unasked: 40 often, 90 sometimes, 0 never. In both modes for mistakes seen while
+   *  typing (user, 2026-12-25); with the live voice also after that many seconds of quiet, with a suggestion or pressure. */
   pressure?:number}
+/** Why the interviewer cuts in: a stretch of quiet, mistakes the examples showed, or a look over code that cannot be run here. */
+type Cut=''|'nudge'|'mistake'|'watch'
+const LOOK_MS={still:6000,apart:45000} // that look: once the typing rests, and at most this often
 type Work={code:string;tests:string;notes:string;image:()=>string}
 type Patch=(state:State)=>void
 
@@ -33,6 +38,9 @@ export class RoundSession {
   private lastActivity=0
   private seen='' // the work as last looked at, and when it last changed: a nudge is told how long it has stood still
   private changed=0
+  private watch=new Watch(Date.now())
+  private mistake='' // what to cut in with, waiting for a moment nobody speaks
+  private looked={at:0,work:''}
   private state={...initial}
   private options:Options
   private work:Work
@@ -54,9 +62,16 @@ export class RoundSession {
     await this.live.say(text)
     if(this.live&&!this.speaking&&!this.state.busy)this.set({status:'Listening'})
   }
+  /** The examples were run on the work as typed. */
+  check(check:Check){
+    const pressure=this.options.pressure??0
+    const due=this.watch.note(check,pressure&&(pressure>40?5:3),Date.now())
+    if(due)this.mistake=due
+    else if(!check.kind)this.mistake='' // put right before anything was said
+  }
   async start(){
     const {offer,challenge,mode,replies}=this.options
-    const pressure=mode==='live'?(this.options.pressure??0):0
+    const pressure=this.options.pressure??0
     this.set({status:mode==='live'?'Connecting live audio...':'Preparing the interviewer...',busy:true,error:''})
     try{
       const events:DuplexEvents={
@@ -100,6 +115,8 @@ export class RoundSession {
         :await openTurns(events,this.connection.signal)
       if(this.stopped){this.live.close();return}
       this.started=Date.now()
+      this.watch=new Watch(this.started)
+      this.looked={at:this.started,work:this.work.code}
       this.deadline=this.started+offer.minutes*60000
       this.set({busy:false,live:true,clock:offer.minutes*60})
       this.timer=window.setInterval(()=>{
@@ -109,10 +126,22 @@ export class RoundSession {
         if(!clock){void this.finish();return}
         const work=offer.kind==='coding'?this.work.code:this.work.notes
         if(work!==this.seen){this.seen=work;this.changed=Date.now()}
-        if(this.speaking||this.state.busy||this.state.muted||this.state.error||(mode==='turns'&&replies==='ask'))return
+        if(this.speaking||this.state.busy||this.state.muted||this.state.error)return
+        const talking=this.state.status==='Interviewer speaking'
+        if(this.mistake&&!talking){
+          void this.submit('',false,false,false,false,'mistake')
+          return
+        }
+        if(pressure&&!talking&&offer.kind==='coding'&&!(runs(this.options.language)&&challenge.tests?.length)&&work.trim()!==this.looked.work.trim()&&
+          Date.now()-this.changed>LOOK_MS.still&&Date.now()-this.looked.at>LOOK_MS.apart){
+          this.looked={at:Date.now(),work}
+          void this.submit('',false,false,false,false,'watch')
+          return
+        }
+        if(mode==='turns'&&replies==='ask')return
         // Live voice (user, 2026-12-21): after a stretch of quiet the interviewer cuts in by itself, from the work as it stands.
-        if(pressure&&Date.now()-this.lastActivity>pressure*1000){
-          void this.submit('',false,false,false,false,true)
+        if(mode==='live'&&pressure&&Date.now()-this.lastActivity>pressure*1000){
+          void this.submit('',false,false,false,false,'nudge')
           return
         }
         if(Date.now()-this.lastActivity>180000){
@@ -120,7 +149,7 @@ export class RoundSession {
           void this.say('How is it going? Walk me through the decision you are working on.')
         }
       },1000)
-      await this.say('Hi, thanks for joining. We have '+offer.minutes+' minutes. '+challenge.prompt+' What would you like to clarify before we begin?')
+      await this.say('Hi, thanks for joining. We have '+offer.minutes+' minutes. '+(challenge.spoken??challenge.prompt)+' What would you like to clarify before we begin?')
     }catch(e){this.set({status:'Unable to start',busy:false,error:(e as Error).message})}
   }
   mute(){
@@ -157,9 +186,13 @@ export class RoundSession {
     const {text}=await practiceApi.transcribe(wavOf(this.heard.slice(0,frames)),signal)
     if(signal.aborted)return
     this.heard.splice(0,frames)
-    if(text.trim())this.add('candidate',text.trim())
+    if(text.trim())this.told(text.trim())
   }
-  async submit(typed='',share=false,review=false,withoutImage=false,auto=false,nudge=false){
+  private told(text:string){
+    this.watch.heard(text)
+    this.add('candidate',text)
+  }
+  async submit(typed='',share=false,review=false,withoutImage=false,auto=false,cut:Cut=''){
     if(this.stopped || (!review && (!this.live||this.state.busy||this.state.ended)))return
     const {offer,job,challenge,model,vision,language,mode}=this.options
     clearTimeout(this.silence)
@@ -171,9 +204,9 @@ export class RoundSession {
     const {signal}=request
     this.sharing=share
     const quiet=Math.round((Date.now()-this.lastActivity)/1000)
-    if(nudge)this.lastActivity=Date.now() // also when it fails: the next one waits its turn
-    this.set(nudge?{busy:true}:{busy:true,error:'',status:'Reviewing...'})
-    if(typed.trim())this.add('candidate',typed.trim())
+    if(cut)this.lastActivity=Date.now() // also when it fails: the next one waits its turn
+    this.set(cut?{busy:true}:{busy:true,error:'',status:'Reviewing...'})
+    if(typed.trim())this.told(typed.trim())
     try{
       await this.transcribe(signal)
       if(signal.aborted)return
@@ -186,12 +219,15 @@ export class RoundSession {
       if(share)this.add('candidate',image?'[Shared my whiteboard for review]':'[Shared my current implementation and test results]')
       const stages=phases[offer.kind]
       const index=this.state.phase
-      if(!nudge)this.set({status:review?'Preparing assessment...':image?'Reading the diagram...':'Interviewer thinking...'})
+      const mistake=this.mistake
+      this.mistake=''
+      if(!cut)this.set({status:review?'Preparing assessment...':image?'Reading the diagram...':'Interviewer thinking...'})
       const history=this.state.history.filter(t=>t.role!=='coach')
       const response=await fetch('/api/practice/technical',{method:'POST',signal,headers:{'Content-Type':'application/json'},
         body:JSON.stringify({signature:job.signature,kind:offer.kind,review,coaching:mode==='turns',model:image?vision:model,image,
-          pressure:mode==='live'&&!!this.options.pressure,nudge,quiet,unchanged:Math.round((Date.now()-(this.changed||this.started))/1000),
-          brief:{...challenge,tests:undefined},language,phase:{current:stages[index],next:stages[index+1]||'Wrap up, invite one candidate question',stages},
+          pressure:mode==='live'&&!!this.options.pressure,cut,quiet,...(mistake&&{mistake:mistake.slice(0,800)}),
+          ...(offer.kind==='coding'&&!review&&{stuck:this.watch.stuck(Date.now())}),unchanged:Math.round((Date.now()-(this.changed||this.started))/1000),
+          brief:{name:challenge.name,prompt:challenge.prompt,example:challenge.example,follow:challenge.follow,scale:challenge.scale,...(challenge.hints?.length&&{privateHints:challenge.hints})},language,phase:{current:stages[index],next:stages[index+1]||'Wrap up, invite one candidate question',stages},
           remaining:this.state.clock,work:offer.kind==='coding'?this.work.code:this.work.notes,tests:this.work.tests,
           history:history.length>32?[...history.slice(0,2),...history.slice(-30)]:history})})
       const result=await response.json()
@@ -204,12 +240,13 @@ export class RoundSession {
       }
       const r=result as Reply
       this.set({writer:r.writer,visual:r.visual||this.state.visual,phase:Math.min(stages.length-1,index+Number(r.advance)),busy:false})
-      if(r.coach)this.add('coach',r.coach)
       this.sharing=false
+      if(!r.speech.trim())return // looked, and there was nothing to say
+      if(r.coach)this.add('coach',r.coach)
       await this.say(r.speech)
     }catch(e){
       if(signal.aborted)return
-      if(nudge)this.set({busy:false}) // an interjection that could not be written is simply not made
+      if(cut)this.set({busy:false}) // an interjection that could not be written is simply not made
       else this.set({busy:false,error:(e as Error).message,status:review?'Review paused':'Waiting'})
     }finally{if(this.pending===request)this.sharing=false}
   }

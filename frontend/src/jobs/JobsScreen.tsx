@@ -17,6 +17,8 @@ import { researchPdf } from './documents'
 import { ResearchPdf } from './ResearchPdf'
 import { ResearchUpdates } from './ResearchUpdates'
 import { isEmpty, updatesTitle, withUpdates } from './updates'
+import { LeetCodeCollect } from './LeetCodeCollect'
+import { collectLeetCode, useLeetCode } from './leetcode'
 import { WriterPill } from '../WriterPill'
 import { Icon, type IconName } from '../Icons'
 import { Replacement } from './Replacement'
@@ -1044,8 +1046,10 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
   const searching = found?.status === 'running'
   const updates = found?.status === 'done' ? found.updates : undefined
   const report = found?.status === 'done' && !updates ? found.text : null
+  const leetcode = useLeetCode(a.id).kept
   const search = (checking = false) => {
     setNote(null)
+    if (!checking && leetcode === null) collectLeetCode(a.id, a.company, { quiet: true }) // beside it, when nothing is kept yet
     void startSearch(a.id, research.model(), checking)
   }
   // Since when "Check updates" looks: asked again when the research changes and when a check ends or is put away
@@ -1110,6 +1114,10 @@ function Research({ a, full, busy, run, reload }: { a: Application; full: Applic
         <label className="upload-button">Upload research<input className="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md" onChange={(e) => (upload('context', e.target.files?.[0]), (e.target.value = ''))} disabled={busy} /></label>
       </div>
       <p className="muted small-text">Codex or Claude Code searches the web in the background for public interview reports on Glassdoor, Reddit, LinkedIn, Blind and employer pages, using only the company and role, and collects every interview question it can find for Bespoke Questions. It takes about 15 minutes. No browser tabs open. The search continues if the page is left, and its PDF waits here to be saved.</p>
+      <details open>
+        <summary>LeetCode problems</summary>
+        <LeetCodeCollect key={a.id} id={a.id} company={a.company} />
+      </details>
       <details>
         <summary>How to make the research PDF</summary>
         <p className="muted">Paste this into a web-enabled assistant with your browser signed in to Glassdoor and Reddit, then upload the PDF it saves.</p>

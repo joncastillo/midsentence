@@ -1,0 +1,172 @@
+"""LeetCode problems from a signed-in tab to the coding room (user, 2026-12-25): the real extension and the built page, with
+made-up answers in place of LeetCode, the site and the writer. Python and JavaScript really run."""
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+from test_technical_turns import VOICE
+
+ROOT = Path(__file__).resolve().parents[2]
+HTML = ("<p>Return the <em>sum</em> of the two.</p><script>window.hacked=1</script><img src='https://elsewhere.example/x.png' onerror='window.hacked=1'>"
+        "<p><strong>Example 1:</strong></p><pre><strong>Input:</strong> a = 1, b = 2\n<strong>Output:</strong> 3\n</pre>"
+        "<p><strong>Example 2:</strong></p><pre><strong>Input:</strong> a = 5, b = 5\n<strong>Output:</strong> 10\n</pre><p><strong>Constraints:</strong></p>")
+META = json.dumps(dict(name="add", params=[dict(name="a", type="integer"), dict(name="b", type="integer")], **{"return": dict(type="integer")}))
+CODE = [dict(langSlug="python3", code="class Solution:\n    def add(self, a: int, b: int) -> int:\n        "),
+        dict(langSlug="javascript", code="var add = function(a, b) {\n    \n};"), dict(langSlug="cpp", code="class Solution {\npublic:\n    int add(int a, int b) {\n    }\n};")]
+
+
+def test_from_leetcode_to_the_coding_room(tmp_path):
+    pw = pytest.importorskip("playwright.sync_api")
+    dist = ROOT / "frontend" / "dist"
+    if not (dist / "index.html").exists():
+        pytest.skip("Build the frontend before running this browser test")
+    account = dict(isSignedIn=False, isPremium=False)
+    asked: list[dict] = []
+    kept: dict = {}
+    job = dict(id=1, title="Python Engineer", company="Example Pty Ltd", applied_at="", job_description="Python required", context="", notes="",
+               resume="", cover_letter="", documents_json="[]", url="https://jobs.example/1", updated_at="2026-12-25T00:00:00Z")
+
+    def leetcode(r):
+        if r.request.method != "POST":
+            return r.fulfill(content_type="text/html", body="<title>Problems</title>")
+        b = r.request.post_data_json
+        q, v = b["query"], b["variables"]
+        if "userStatus" in q:
+            return r.fulfill(json=dict(data=dict(userStatus=account)))
+        if "companyTags" in q:
+            return r.fulfill(json=dict(data=dict(companyTags=[dict(name="Example Labs", slug="example-labs", questionCount=9), dict(name="Example", slug="example", questionCount=2)])))
+        if "favoriteQuestionList" in q:
+            row = lambda n, slug, f: dict(questionFrontendId=str(n), title=f"Problem {n}", titleSlug=slug, difficulty="EASY", paidOnly=False, frequency=f, topicTags=[dict(name="Math")])  # noqa: E731
+            rows = [row(1, "one", 90.0), row(2, "two", 10.0)] if v["s"] == "example-all" else [row(2, "two", 10.0)] if v["s"] in ("example-six-months", "example-three-months") else []
+            return r.fulfill(json=dict(data=dict(favoriteQuestionList=dict(questions=rows, hasMore=False))))
+        return r.fulfill(json=dict(data={f"q{i}": dict(content=HTML, exampleTestcaseList=["1\n2", "5\n5"], metaData=META, hints=["Use plus."], codeSnippets=CODE) for i in range(len(v))}))
+
+    def route(r):
+        req, u = r.request, urlsplit(r.request.url)
+        if u.hostname == "leetcode.com":
+            return leetcode(r)
+        if u.scheme not in ("http", "https"):
+            return r.continue_()
+        if u.hostname != "midsentence.joncastillo.dev":
+            return r.abort()
+        if u.path == "/api/applications/1/leetcode":
+            if req.method == "PUT":
+                kept.update(name=u.query, body=req.post_data_buffer)
+                return r.fulfill(json=dict(ok=True))
+            if "info" in u.query:
+                return r.fulfill(json=dict(name="Example, 2 problems", at="2026-12-25T00:00:00Z") if kept else None)
+            return r.fulfill(body=kept["body"], content_type="application/octet-stream")
+        if u.path == "/api/practice/course":
+            return r.fulfill(json=dict(course=dict(pass_average=4, max_attempts=3, sections=[]), progress={}, stale=[], profile=dict(resume="", resume_name="", job_description="x", job_description_name=""),
+                                       technical=dict(id=1, signature="s", company="Example Pty Ltd", title="Python Engineer", description="Python required", leetcode=dict(name="Example, 2 problems", at="") if kept else None,
+                                                      rounds=[dict(kind="coding", label="Coding", minutes=45, evidence="Not confirmed.", general=True)])))
+        if u.path == "/api/practice/technical":
+            b = req.post_data_json
+            asked.append(b)
+            return r.fulfill(json=dict(speech="Do you think that line adds them?" if b["cut"] else "Hmm, what have you tried?", advance=False, writer="Claude Code", visual=False))
+        if u.path.startswith("/api/") and not u.path.startswith(("/api/jobs", "/api/applications", "/api/auth/me", "/api/health")):
+            return r.fulfill(status=503, json=dict(detail="Unavailable in fixture"))
+        if u.path.startswith("/api/"):
+            return r.fulfill(json=dict(id=1, name="Demo", hosted=True, applications=[job], application=job, jobs=[], companies=[], active=0, read={}, settings={}, versions=[], entries=[], writers=[], order=[], models=[], tailored=None, scan=None, runs=[]))
+        f = dist / (u.path.strip("/") or "index.html")
+        return r.fulfill(path=f) if f.is_file() and f.resolve().is_relative_to(dist.resolve()) else r.abort()
+
+    with pw.sync_playwright() as p:
+        exe = Path(p.chromium.executable_path)
+        if not exe.exists():
+            exe = next(exe.parents[2].glob("chromium-*/chrome-win64/chrome.exe"), exe)
+        if not exe.exists():
+            pytest.skip("Chromium not installed")
+        extension = ROOT / "chrome-jobs"
+        ctx = p.chromium.launch_persistent_context(tmp_path / "profile", executable_path=exe, channel="chromium", headless=True, viewport={"width": 1600, "height": 950},
+            args=["--host-resolver-rules=MAP * ~NOTFOUND", f"--disable-extensions-except={extension}", f"--load-extension={extension}",
+                  "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+        ctx.set_default_timeout(25000)
+        ctx.route("**/*", route)
+        page = ctx.new_page()
+        page.add_init_script(VOICE)
+        page.on("dialog", lambda d: d.accept())
+        page.goto("https://midsentence.joncastillo.dev/")
+        page.locator('button[aria-label="Shortlisted"]:visible').first.click()
+        page.get_by_role("button", name="Research", exact=True).first.click()
+        collect = page.get_by_role("button", name="Get LeetCode problems")
+        collect.click()
+        page.get_by_text("LeetCode is not signed in.").wait_for()
+        account["isSignedIn"] = True
+        page.bring_to_front()
+        collect.click()
+        page.get_by_role("button", name="Collect again").wait_for()
+        assert kept["name"] == "name=Example%2C%202%20problems"
+        page.screenshot(path=str(tmp_path / "research.png"))
+
+        page.locator('button[aria-label="Bespoke Questions"]:visible').first.click()
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(tmp_path / "bespoke.png"))
+        page.get_by_role("button", name="LeetCode problems").click()
+        rows = page.locator(".leet-list button")
+        rows.first.wait_for()
+        assert rows.first.locator(".q-text").text_content() == "2. Problem 2"  # asked lately comes first
+        page.get_by_label("Asked").select_option("30 days")
+        assert rows.count() == 0
+        page.get_by_label("Asked").select_option("")
+        page.wait_for_timeout(1000)
+        page.screenshot(path=str(tmp_path / "list.png"))
+        rows.nth(1).click()
+        page.get_by_role("button", name="Turn by turn").click()
+        page.get_by_label("Interviewer replies").select_option("ask")
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(tmp_path / "lobby.png"))
+        page.get_by_role("button", name="Start interview").click()
+        page.get_by_role("log").get_by_text("Today's problem is Problem 1.").wait_for()
+        assert page.locator(".tech-statement em").inner_text() == "sum"
+        assert page.locator(".tech-statement img, .tech-statement script").count() == 0 and page.evaluate("window.hacked") is None
+
+        # Three wrong versions at three pauses in the typing, in real Python: the interviewer cuts in by itself
+        editor, report = page.get_by_label("Solution editor"), page.locator(".tech-editor pre")
+        editor.click()
+        page.keyboard.press("Control+End")
+        for body in ("return a - b", " - 1", " - 2"):
+            page.keyboard.type(body)
+            report.get_by_text("0 / 2 examples passed").wait_for(timeout=60000)
+        page.get_by_role("log").get_by_text("Do you think that line adds them?").wait_for()
+        cut = asked[-1]
+        assert cut["cut"] == "mistake" and "Expected 3, received -4" in cut["mistake"] and cut["stuck"]["failed"] == 3
+        assert cut["brief"]["privateHints"] == ["Use plus."] and "tests" not in cut["brief"]
+        page.screenshot(path=str(tmp_path / "room.png"))
+        # A clue asked for: how much of one is earned goes with it
+        page.get_by_label("Type a clarification").fill("Can you give me a clue?")
+        page.get_by_role("button", name="Send").click()
+        page.get_by_role("log").get_by_text("Hmm, what have you tried?").wait_for()
+        assert asked[-1]["cut"] == ""
+        assert {k: asked[-1]["stuck"][k] for k in ("level", "failed", "asked")} == dict(level=0, failed=3, asked=1)
+        editor.click()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("class Solution:\ndef add(self, a, b):\nreturn sum(Counter([a, b]).elements())")
+        report.get_by_text("2 / 2 examples passed").wait_for()
+        # A loop without an end is stopped, and Python starts again for the next run
+        page.keyboard.press("Control+a")
+        page.keyboard.type("class Solution:\ndef add(self, a, b):\nwhile True: pass")
+        report.get_by_text("it may never end").wait_for()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("class Solution:\ndef add(self, a, b):\nreturn a + b")
+        report.get_by_text("2 / 2 examples passed").wait_for()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(tmp_path / "phone.png"))
+        page.set_viewport_size({"width": 1600, "height": 950})
+        page.get_by_role("button", name="Leave interview").click()
+
+        # JavaScript
+        rows.nth(1).click()
+        page.get_by_label("Language").select_option("JavaScript")
+        page.get_by_role("button", name="Start interview").click()
+        page.get_by_role("log").get_by_text("Today's problem is Problem 1.").wait_for()
+        editor.click()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("const add = (a, b) => a + b")
+        report.get_by_text("2 / 2 examples passed").wait_for()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("const add = (a, b) => a + c")
+        report.get_by_text("is not defined").wait_for()
+        ctx.close()

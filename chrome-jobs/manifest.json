@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MidSentence Jobs",
-  "version": "1.6.3",
-  "description": "Scan job listings and fill reviewed applications in Chrome.",
+  "version": "1.7.0",
+  "description": "Scan job listings, collect a company's LeetCode problems and fill reviewed applications in Chrome.",
   "permissions": [
     "scripting",
     "activeTab",
@@ -13,7 +13,8 @@
     "https://www.linkedin.com/*",
     "https://www.seek.com.au/*",
     "https://au.seek.com/*",
-    "https://www.glassdoor.com.au/*"
+    "https://www.glassdoor.com.au/*",
+    "https://leetcode.com/*"
   ],
   "background": {
     "service_worker": "jobs.js"

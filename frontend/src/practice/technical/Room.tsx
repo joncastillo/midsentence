@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useCompanion,duplexText} from '../../interview/companion'
 import {liveVia,useFishFirst,useFishKey} from '../../liveVoice'
@@ -8,6 +8,9 @@ import {extra,exercise,phases,preferredLanguage,starters,type Challenge,type Tec
 import {initial,RoundSession,type Mode,type Replies} from './session'
 import {Board} from './Board'
 import {Editor} from './Editor'
+import {Statement} from './Statement'
+import {challengeOf,type LeetProblem} from './leetcode'
+import type {Check} from './mistakes'
 import './room.css'
 
 function Brief({task}:{task:Challenge}){
@@ -51,20 +54,25 @@ function Report({review:r,history,task}:{review:Review;history:Turn[];task:strin
 }
 
 const MODE='ms.technical.mode'
-const PRESSURE='ms.technical.pressure' // live voice: seconds of quiet before the interviewer cuts in (0 = never)
+const PRESSURE='ms.technical.pressure' // how readily the interviewer cuts in (40, 90; 0 = never)
 const modes:{id:Mode;name:string;what:string}[]=[
-  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. The interviewer watches the work and cuts in with suggestions, hints and time pressure. Needs a companion running Live voice, usually a rented GPU, or a Fish Audio key stored in Companion settings.'},
-  {id:'turns',name:'Turn by turn, with coaching',what:'The interviewer replies after each answer, with a short written coaching note. Runs on the normal companion.'},
+  {id:'live',name:'Live voice',what:'Both sides can talk at once and interrupt. The interviewer also fills a long quiet with suggestions, hints and time pressure. Needs a companion running Live voice, usually a rented GPU, or a Fish Audio key stored in Companion settings.'},
+  {id:'turns',name:'Turn by turn, with coaching',what:'The interviewer replies after each answer, with a short written coaching note. Runs on the normal companion, or with the voice of this device.'},
 ]
 
-export default function Room({job,offer,description,close}:{job:TechnicalJob;offer:Offer;description:string;close:()=>void}){
+export default function Room({job,offer,description,problem,close}:{job:TechnicalJob;offer:Offer;description:string;problem?:LeetProblem;close:()=>void}){
   const link=useCompanion()
   const design=offer.kind==='design'
-  const [language,setLanguage]=useState<Language>(preferredLanguage(job.title+'\n'+description))
+  const leet=useMemo(()=>problem&&challengeOf(problem),[problem])
+  const starting:Partial<Record<Language,string>>=leet?.starters&&Object.keys(leet.starters).length?leet.starters:starters
+  const [language,setLanguage]=useState<Language>(()=>{
+    const wanted=preferredLanguage(job.title+'\n'+description)
+    return wanted in starting?wanted:Object.keys(starting)[0] as Language
+  })
   const [model,setModel]=useState('')
   const [vision,setVision]=useState('')
   const [variant,setVariant]=useState(0)
-  const task=exercise(offer.kind,job.title+' '+description,variant)
+  const task=leet??exercise(offer.kind,job.title+' '+description,variant)
   const [state,set]=useState(initial)
   const [typed,setTyped]=useState('')
   const [dirty,setDirty]=useState(false)
@@ -83,6 +91,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   const room=useRef<RoundSession|null>(null)
   const work=useRef({code:'',tests:'',notes:'',image:():string=>''})
   const snapshot=useCallback((f:()=>string)=>{work.current.image=f},[])
+  const onCheck=useCallback((check:Check)=>room.current?.check(check),[])
   const onWork=useCallback((code:string,tests:string)=>{Object.assign(work.current,{code,tests})},[])
   useEffect(()=>{
     const dialog=ref.current!
@@ -100,7 +109,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
   }
   async function start(){
     room.current?.dispose()
-    if(!started)work.current.code=starters[language]
+    if(!started)work.current.code=starting[language]??''
     const session=new RoundSession({job,offer,challenge:task,language:design?'':language,model,vision,mode,replies,liveUrl:liveWay?.url,pressure},work.current,set)
     room.current=session
     await session.start()
@@ -123,14 +132,15 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
       <small>{offer.minutes} MINUTES</small>
       <h2>{design?'Design a production system':'Solve a programming challenge'}</h2>
       <p>{design?'Clarify requirements, sketch an architecture and defend it through a failure scenario.':'Talk through a solution, implement it, test edge cases and defend language and framework decisions.'}</p>
-      <blockquote><strong>{offer.general?'General practice':'From the interview research'}</strong><br/>{offer.evidence}</blockquote>
-      {!offer.general && <p>This is an original simulation. The research describes the format, not a guaranteed question.</p>}
+      {problem?<blockquote><strong>LeetCode {problem.id}. {problem.title}</strong><br/>{problem.difficulty}, tagged with this company on LeetCode{problem.recent&&', asked in the last '+problem.recent}.{!leet?.tests&&' Its examples cannot be run here, so the interviewer reviews the code.'}</blockquote>:
+        <blockquote><strong>{offer.general?'General practice':'From the interview research'}</strong><br/>{offer.evidence}</blockquote>}
+      {!offer.general && !problem && <p>This is an original simulation. The research describes the format, not a guaranteed question.</p>}
       <div className="tech-modes" role="group" aria-label="Conversation">{modes.map(m=><button key={m.id} aria-pressed={mode===m.id} disabled={state.busy} onClick={()=>{localStorage.setItem(MODE,m.id);setChosen(m.id)}}><strong>{m.name}</strong><span>{m.what}</span></button>)}</div>
       <div className="tech-config">
-        {!design && <label className="job-model">Language<select value={language} onChange={e=>setLanguage(e.target.value as Language)}>{Object.keys(starters).map(l=><option key={l}>{l}</option>)}</select></label>}
-        <label className="job-model">Practice set<select value={variant} onChange={e=>setVariant(Number(e.target.value))}><option value={0}>Role match</option>{[1,2,3].map(n=><option key={n} value={n}>Alternative {n}</option>)}{!design&&extra.map((e,i)=><option key={e.name} value={4+i}>{e.name}</option>)}</select></label>
+        {!design && <label className="job-model">Language<select value={language} onChange={e=>setLanguage(e.target.value as Language)}>{Object.keys(starting).map(l=><option key={l}>{l}</option>)}</select></label>}
+        {!problem && <label className="job-model">Practice set<select value={variant} onChange={e=>setVariant(Number(e.target.value))}><option value={0}>Role match</option>{[1,2,3].map(n=><option key={n} value={n}>Alternative {n}</option>)}{!design&&extra.map((e,i)=><option key={e.name} value={4+i}>{e.name}</option>)}</select></label>}
         {turns && <label className="job-model">Interviewer replies<select value={replies} onChange={e=>setReplies(e.target.value as Replies)}><option value="pause">After a 4 second pause</option><option value="ask">When Reply is pressed</option></select></label>}
-        {!turns && <label className="job-model" title="While nobody speaks, the interviewer reads the work as it stands and cuts in: a suggestion, a hint, an edge case, or the time left. Each one is a request to the writer.">Interviewer cuts in<select value={pressure} onChange={e=>{const n=Number(e.target.value);localStorage.setItem(PRESSURE,String(n));setPressure(n)}}><option value={40}>Often: after 40 seconds of quiet</option><option value={90}>Sometimes: after 90 seconds of quiet</option><option value={0}>Only when spoken to</option></select></label>}
+        {(!turns||!design) && <label className="job-model" title={(design?'':'The examples run at each pause in the typing. When mistakes pile up, the interviewer cuts in with a question about them. Code that cannot be run here is read by the interviewer instead, at most every 45 seconds. ')+(turns?'':'With the live voice a long quiet also brings a suggestion, an edge case or the time left. ')+'Each one is a request to the writer.'}>Interviewer cuts in<select value={pressure} onChange={e=>{const n=Number(e.target.value);localStorage.setItem(PRESSURE,String(n));setPressure(n)}}><option value={40}>Often: {[!design&&'after 3 mistakes',!turns&&'after 40 seconds of quiet'].filter(Boolean).join(', or ')}</option><option value={90}>Sometimes: {[!design&&'after 5 mistakes',!turns&&'after 90 seconds of quiet'].filter(Boolean).join(', or ')}</option><option value={0}>Only when spoken to</option></select></label>}
         <TaskModel task="Interviewer" value={model} onChange={setModel} disabled={state.busy}/>
         {design && <TaskModel task="Vision" value={vision} onChange={setVision} disabled={state.busy}/>}
       </div>
@@ -145,12 +155,13 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
       </nav>
       <div className="tech-mobile"><button aria-pressed={pane==='work'} onClick={()=>setPane('work')}>Workspace</button><button aria-pressed={pane==='talk'} onClick={()=>setPane('talk')}>Conversation</button></div>
       <div className="tech-stage" data-pane={pane}>
-        <section className="tech-work">
-          <Brief task={task}/>
+        <section className={'tech-work'+(problem?' tech-split':'')}>
+          {problem?<Statement problem={problem}/>:<Brief task={task}/>}
           {design?<><Board snapshot={snapshot} changed={()=>setDirty(true)}/>
             <textarea aria-label="Design notes" rows={3} value={notes} placeholder="Capacity estimates, contracts and assumptions..." onChange={e=>{work.current.notes=e.target.value;setNotes(e.target.value)}}/></>:
-            <Editor language={language} tests={task.tests!} initial={starters[language]} onWork={onWork}/>}
-          {state.live && <button disabled={disabled} onClick={share}>{design?(dirty?'Share updated whiteboard':'Share whiteboard'):'Discuss my code'}</button>}
+            <div><Editor language={language} tests={task.tests??[]} call={task.call} initial={starting[language]??''} onWork={onWork} onCheck={onCheck}/>
+              {state.live && <button disabled={disabled} onClick={share}>Discuss my code</button>}</div>}
+          {design && state.live && <button disabled={disabled} onClick={share}>{dirty?'Share updated whiteboard':'Share whiteboard'}</button>}
         </section>
         <aside className="tech-conversation">
           {link.face && state.live && <div className="tech-face"><NeuralInterviewer feed={link.face.feed} autoStart/></div>}
@@ -158,7 +169,7 @@ export default function Room({job,offer,description,close}:{job:TechnicalJob;off
           <div role="log" ref={log}>{state.history.map((turn,i)=><div key={i} className={turn.role}><small>{turn.role==='candidate'?'Candidate':turn.role==='coach'?'Coaching':'Interviewer'}</small><p>{turn.text}</p></div>)}</div>
           {state.writer && <small>{state.writer}{state.visual?' · Diagram reviewed':''}</small>}
           {state.live && <form onSubmit={e=>{e.preventDefault();if(typed.trim()&&!disabled){void room.current?.submit(typed);setTyped('')}}}>
-            <input value={typed} aria-label="Type a clarification" onChange={e=>setTyped(e.target.value)} maxLength={1800} placeholder="Or type a clarification..."/>
+            <input value={typed} aria-label="Type a clarification" onChange={e=>setTyped(e.target.value)} maxLength={1800} placeholder={design?'Or type a clarification...':'Or type a question, or ask for a clue...'}/>
             <button disabled={disabled||!typed.trim()}>Send</button>
           </form>}
         </aside>

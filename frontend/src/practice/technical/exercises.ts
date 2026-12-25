@@ -1,11 +1,16 @@
 export type Kind='coding'|'design'
 export type Offer={general?:boolean;kind:Kind;minutes:number;label:string;evidence:string}
-export type TechnicalJob={description:string;id:number;signature:string;company:string;title:string;rounds:Offer[]}
+export type TechnicalJob={leetcode?:{name:string;at:string}|null;description:string;id:number;signature:string;company:string;title:string;rounds:Offer[]}
 export type Turn={role:'interviewer'|'candidate'|'coach';text:string}
 export type Review={criteria:string[];scores:number[];notes:string[];summary:string;next:string;writer:string;visual:boolean}
 export type Reply={coach?:string;speech:string;advance:boolean;writer:string;visual:boolean}
-export type Sample={args:number[][];expected:number[]}
-export type Challenge={name:string;prompt:string;example:string;follow:string;scale:string;tests?:Sample[]}
+export type Sample={args:unknown[];expected:unknown}
+/** The function (or, with design, the class) a solution defines. out: the argument changed in place when it returns nothing.
+ *  anyOrder: the answer's items may come in any order. loose: other answers than the printed one may be right too. */
+export type Call={name:string;params:string[];returns:string;out?:number;design?:boolean;anyOrder?:boolean;loose?:boolean}
+export const plainCall:Call={name:'solve',params:['integer[]','integer[]'],returns:'integer[]'}
+/** spoken: said at the start in place of a long prompt. hints: for the interviewer only. */
+export type Challenge={name:string;prompt:string;example:string;follow:string;scale:string;tests?:Sample[];call?:Call;spoken?:string;hints?:string[];starters?:Partial<Record<Language,string>>}
 const sample=(input:number[],expected:number[],extra?:number[]):Sample=>({args:extra?[input,extra]:[input],expected})
 
 const coding:Challenge[]=[
@@ -93,6 +98,8 @@ export const starters={
   Other:''
 }
 export type Language=keyof typeof starters
+/** The languages whose examples run in the page. */
+export const runs=(language:string)=>language==='Python'||language==='JavaScript'
 export function preferredLanguage(jd:string):Language{
   const found:Array<{language:Language;rank:number}>=[]
   let heading=0

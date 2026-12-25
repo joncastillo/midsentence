@@ -6,9 +6,11 @@ import { api, type AvatarStatus } from '../api'
 import { Icon } from '../Icons'
 import { Drill } from './Drill'
 import { Marquee } from '../Marquee'
+import { LeetCodeProblems } from './LeetCodeProblems'
 import { key, practiceApi, type CourseResponse, type Group, type RegenState, type Section } from './practiceApi'
 import { onPractise, takeWanted, type Wanted } from './practiseAgain'
 
+const LEETCODE = 'leetcode' // not a section of the course: the problems LeetCode tags with the job's company
 type Where = { section: string; group?: string; question?: string }
 
 /** Generic Questions (the fixed sections) or Bespoke Questions (the sections written from the person's profile). */
@@ -211,6 +213,8 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
       </>
     )
   }
+
+  if (where?.section === LEETCODE && data.technical?.id) return <LeetCodeProblems job={data.technical} onBack={() => { setWhere(null); void load() }} />
 
   // The groups to write: those whose questions do not match the job description and notes as they are now.
   // (The PC app does not say, so there every group counts.)
@@ -424,6 +428,17 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
             </button>
           )
         })}
+        {kind === 'generated' && !!data.technical?.id && (
+          <button className="panel section-card" onClick={() => setWhere({ section: LEETCODE })}>
+            <span className="section-top" aria-hidden="true">
+              <span className="section-step">{course.sections.length + 1}</span>
+              <Icon name="chevron" />
+            </span>
+            <h3>LeetCode problems</h3>
+            <p className="muted">Problems LeetCode tags with {data.technical.company}, solved in the coding room with the interviewer.</p>
+            <p className="tally">{data.technical.leetcode?.name ?? 'Not collected yet'}</p>
+          </button>
+        )}
       </div>
     </div>
   )

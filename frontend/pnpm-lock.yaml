@@ -62,9 +62,6 @@ importers:
       '@mediapipe/tasks-vision':
         specifier: ^1.3.0
         version: 1.3.0
-      '@micropython/micropython-webassembly-pyscript':
-        specifier: 1.29.0-6
-        version: 1.29.0-6
       '@myned-ai/gsplat-flame-avatar-renderer':
         specifier: ^1.4.0
         version: 1.4.0(three@0.187.0)
@@ -95,6 +92,9 @@ importers:
       onnxruntime-web:
         specifier: 1.29.0
         version: 1.29.0
+      pyodide:
+        specifier: 314.0.8
+        version: 314.0.8
       quickjs-emscripten-core:
         specifier: ^0.32.0
         version: 0.32.0
@@ -429,9 +429,6 @@ packages:
 
   '@mediapipe/tasks-vision@1.3.0':
     resolution: {integrity: sha512-o6WLaHNBATRfbPJxK/gtsE8qpl4FWyyXNnDBERwRWymZ7Ep+/IcDdvj9hq0OYxotTgW1g8c2HCPRJwkFRVD1qA==}
-
-  '@micropython/micropython-webassembly-pyscript@1.29.0-6':
-    resolution: {integrity: sha512-kLwGPJFsLY/2aUPmzZxpvauFSmKc0SlJWVvvEttULR0poVQ6W9HV//1fUJyxrGWAxCVDw9aYqJ0LAog0ZLjYVA==}
 
   '@myned-ai/gsplat-flame-avatar-renderer@1.4.0':
     resolution: {integrity: sha512-Zn7vHrS8DLAqTDflfd6snPXTREF3dwDfxsVT+cyh/LIPfTORqGsD+XR+71wFKt/QhPFPmLRDRzPNcEKQl3CCXw==}
@@ -772,6 +769,9 @@ packages:
 
   '@tweenjs/tween.js@23.1.3':
     resolution: {integrity: sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==}
+
+  '@types/emscripten@1.41.6':
+    resolution: {integrity: sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -1277,6 +1277,10 @@ packages:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
 
+  pyodide@314.0.8:
+    resolution: {integrity: sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==}
+    engines: {node: '>=18.0.0'}
+
   quickjs-emscripten-core@0.32.0:
     resolution: {integrity: sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg==}
 
@@ -1447,6 +1451,18 @@ packages:
 
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
+
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   yallist@5.0.0:
     resolution: {integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==}
@@ -1778,8 +1794,6 @@ snapshots:
 
   '@mediapipe/tasks-vision@1.3.0': {}
 
-  '@micropython/micropython-webassembly-pyscript@1.29.0-6': {}
-
   '@myned-ai/gsplat-flame-avatar-renderer@1.4.0(three@0.187.0)':
     dependencies:
       jszip: 3.10.2
@@ -1985,6 +1999,8 @@ snapshots:
       vite: 8.4.2(@types/node@26.6.11)(jiti@2.7.0)
 
   '@tweenjs/tween.js@23.1.3': {}
+
+  '@types/emscripten@1.41.6': {}
 
   '@types/node@26.6.11':
     dependencies:
@@ -2429,6 +2445,14 @@ snapshots:
       '@types/node': 26.6.11
       long: 5.3.2
 
+  pyodide@314.0.8:
+    dependencies:
+      '@types/emscripten': 1.41.6
+      ws: 8.23.4
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   quickjs-emscripten-core@0.32.0:
     dependencies:
       '@jitl/quickjs-ffi-types': 0.32.0
@@ -2629,6 +2653,8 @@ snapshots:
       napi-windows-process-start-time: 0.1.0
 
   w3c-keyname@2.2.8: {}
+
+  ws@8.23.4: {}
 
   yallist@5.0.0: {}
 
