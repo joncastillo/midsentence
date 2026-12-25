@@ -430,6 +430,9 @@ export function PracticeScreen({ onProfile, kind }: { onProfile: () => void; kin
         })}
         {kind === 'generated' && !!data.technical?.id && (
           <button className="panel section-card" onClick={() => setWhere({ section: LEETCODE })}>
+            <span className="section-art" aria-hidden="true">
+              <Art ids={[LEETCODE]} />
+            </span>
             <span className="section-top" aria-hidden="true">
               <span className="section-step">{course.sections.length + 1}</span>
               <Icon name="chevron" />

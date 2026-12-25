@@ -1,6 +1,8 @@
 """Paints the practice pictures with Krea 2 in the owner's ComfyUI: one per section, group and question.
 
-    uv run --project backend python scripts/paint_art.py [--only id,id] [--redo] [--limit N] [--dark]
+    python scripts/paint_art.py [--only id,id] [--redo] [--limit N] [--dark] [--h3]      (a Python with Pillow and PyYAML)
+
+--h3 paints with P-H3-Image, also in that ComfyUI, instead of Krea 2 (user, 2026-12-26).
 
 Each picture is a modern digital illustration of the situation the question is about, with no words and no recognisable people. Saved as
 frontend/public/art/<id>.jpg (sections by id, groups as g_<id>, questions by id); the list of what exists is written to
@@ -42,18 +44,49 @@ STYLE_DARK = ("Modern professional digital illustration for a business product i
               "simple features. ")
 
 
+# Places on the site that are not in the curriculum, each with its own scene.
+EXTRA = {
+    "leetcode": "a programmer seen from behind at a desk, thinking about a coding puzzle: on the wide screen a few abstract blocks of code "
+                "drawn as plain blue and grey bars, and one small tidy binary tree of seven round nodes in three rows, beside it an interviewer sitting and listening",
+}
+
+
 def scene(kind: str, title: str, dark: bool = False) -> str:
     """What the picture shows is the situation itself, so it says at a glance what the practice is about."""
+    if kind == "extra":
+        return f"{STYLE_DARK if dark else STYLE}The scene shows {EXTRA[title]}"
     about = {"section": f"a job interview practice session on the theme '{title}': a candidate speaking with an interviewer across a table",
              "group": f"a workplace moment that plainly shows '{title}'",
              "question": f"the workplace situation a candidate would describe when answering this interview question: {title}"}[kind]
     return f"{STYLE_DARK if dark else STYLE}The scene shows {about}"
 
 
-def paint(text: str) -> Image.Image:
-    flow = portrait._workflow(text, secrets.randbelow(2**31))
-    flow["5"]["inputs"].update(width=W, height=H)
-    flow["29"]["inputs"]["filename_prefix"] = "midsentence_art"
+def h3_flow(text: str, seed: int) -> dict:
+    """P-H3-Image, text to picture: the model's own eight steps."""
+    node = lambda kind, **inputs: {"class_type": kind, "inputs": inputs}  # noqa: E731
+    return {
+        "model": node("UNETLoader", unet_name="p-h3-image_w4a8.safetensors", weight_dtype="default"),
+        "clip": node("CLIPLoader", clip_name="p-h3-image_text_encoder_w4a8.safetensors", type="minimax", device="default"),
+        "vae": node("VAELoader", vae_name="p-h3-image_vae_int8_convrot.safetensors"),
+        "words": node("PH3ImageConditioning", clip=["clip", 0], vae=["vae", 0], width=W, height=H, prompt=text),
+        "shift": node("MiniMaxH3SigmaShift", model=["model", 0], shift_video=1, shift_audio=1),
+        "guider": node("BasicGuider", model=["shift", 0], conditioning=["words", 0]),
+        "sampler": node("KSamplerSelect", sampler_name="euler"),
+        "noise": node("RandomNoise", noise_seed=seed),
+        "sigmas": node("ManualSigmas", sigmas="1.0, 0.984753, 0.967905, 0.951688, 0.925372, 0.881923, 0.810083, 0.528718, 0.0"),
+        "sample": node("SamplerCustomAdvanced", noise=["noise", 0], guider=["guider", 0], sampler=["sampler", 0], sigmas=["sigmas", 0], latent_image=["words", 1]),
+        "decode": node("VAEDecode", samples=["sample", 0], vae=["vae", 0]),
+        "save": node("SaveImage", images=["decode", 0], filename_prefix="midsentence_art"),
+    }
+
+
+def paint(text: str, h3: bool = False) -> Image.Image:
+    if h3:
+        flow = h3_flow(text, secrets.randbelow(2**31))
+    else:
+        flow = portrait._workflow(text, secrets.randbelow(2**31))
+        flow["5"]["inputs"].update(width=W, height=H)
+        flow["29"]["inputs"]["filename_prefix"] = "midsentence_art"
     req = urllib.request.Request(portrait.COMFY + "/prompt", data=json.dumps({"prompt": flow}).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         job = json.load(r)["prompt_id"]
@@ -78,9 +111,10 @@ def main() -> None:
     ap.add_argument("--redo", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--dark", action="store_true", help="paint the dark theme's set into art/dark/")
+    ap.add_argument("--h3", action="store_true", help="paint with P-H3-Image instead of Krea 2")
     a = ap.parse_args()
     course = yaml.safe_load((ROOT / "config" / "curriculum.yaml").read_text(encoding="utf-8"))
-    jobs: list[tuple[str, str, str]] = []
+    jobs: list[tuple[str, str, str]] = [(name, "extra", name) for name in EXTRA]
     for s in course["sections"]:
         jobs.append((s["id"], "section", s["title"]))
         for g in s["groups"]:
@@ -97,7 +131,7 @@ def main() -> None:
         if a.limit and made >= a.limit:
             break
         started = time.time()
-        paint(scene(kind, title, a.dark)).resize((960, 606), Image.LANCZOS).save(file, "JPEG", quality=80, optimize=True, progressive=True)
+        paint(scene(kind, title, a.dark), a.h3).resize((960, 606), Image.LANCZOS).save(file, "JPEG", quality=80, optimize=True, progressive=True)
         made += 1
         print(f"{name}: {time.time() - started:.0f} s, {file.stat().st_size // 1024} KB", flush=True)
     have = sorted(p.stem for p in OUT.glob("*.jpg"))
