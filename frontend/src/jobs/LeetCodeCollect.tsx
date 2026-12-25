@@ -17,7 +17,7 @@ export function LeetCodeCollect({ id, company }: { id: number; company: string }
       {note && <p className="muted small-text" role="status">{note}</p>}
       <p className="muted small-text">
         {kept && <><strong>{kept.name}</strong>, collected {new Date(kept.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}. They are in Bespoke Questions under LeetCode problems. </>}
-        Read through a LeetCode account signed in to this Chrome. LeetCode shows company lists to Premium accounts.
+        Read through a LeetCode account signed in to this Chrome. LeetCode shows company lists to Premium accounts. A company's problems are collected once and shared by everyone here for three months.
       </p>
     </div>
   )

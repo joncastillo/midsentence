@@ -3,7 +3,8 @@ import {practiceApi} from '../practiceApi'
 import {openDuplex,type DuplexEvents,type DuplexSession} from '../duplexSession'
 import {openTurns} from './turns'
 import {Watch,type Check} from './mistakes'
-import {phases,runs,type Offer,type Challenge,type Turn,type TechnicalJob,type Reply,type Review} from './exercises'
+import {canRun} from './drivers'
+import {phases,plainCall,type Offer,type Challenge,type Turn,type Language,type TechnicalJob,type Reply,type Review} from './exercises'
 
 type State={status:string;history:Turn[];error:string;live:boolean;busy:boolean;phase:number;writer:string;review?:Review;visual:boolean;ended:boolean;clock:number;muted:boolean}
 export const initial:State={status:'Ready',history:[],error:'',live:false,busy:false,phase:0,writer:'',visual:false,ended:false,clock:0,muted:false}
@@ -12,7 +13,7 @@ export type Mode='live'|'turns'
 /** Turn by turn, what brings the interviewer's reply: a pause after speaking, or the Reply button. */
 export type Replies='pause'|'ask'
 const PAUSE_MS={live:1500,turns:4000}
-type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:string;model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string;
+type Options={job:TechnicalJob;offer:Offer;challenge:Challenge;language:Language|'';model:string;vision:string;mode:Mode;replies:Replies;liveUrl?:string;
   /** How readily the interviewer cuts in unasked: 40 often, 90 sometimes, 0 never. In both modes for mistakes seen while
    *  typing (user, 2026-12-25); with the live voice also after that many seconds of quiet, with a suggestion or pressure. */
   pressure?:number}
@@ -63,6 +64,12 @@ export class RoundSession {
     if(this.live&&!this.speaking&&!this.state.busy)this.set({status:'Listening'})
   }
   /** The examples were run on the work as typed. */
+  private runs(){
+    const {language,challenge}=this.options
+    return !!language&&canRun(language,challenge.call??plainCall,challenge.tests,challenge.starters?.[language])
+  }
+  /** Another language was chosen: what passed in the one before says nothing about this one. */
+  speak(language:Language){this.options={...this.options,language};this.watch.restart()}
   check(check:Check){
     const pressure=this.options.pressure??0
     const due=this.watch.note(check,pressure&&(pressure>40?5:3),Date.now())
@@ -132,7 +139,7 @@ export class RoundSession {
           void this.submit('',false,false,false,false,'mistake')
           return
         }
-        if(pressure&&!talking&&offer.kind==='coding'&&!(runs(this.options.language)&&challenge.tests?.length)&&work.trim()!==this.looked.work.trim()&&
+        if(pressure&&!talking&&offer.kind==='coding'&&!this.runs()&&work.trim()!==this.looked.work.trim()&&
           Date.now()-this.changed>LOOK_MS.still&&Date.now()-this.looked.at>LOOK_MS.apart){
           this.looked={at:Date.now(),work}
           void this.submit('',false,false,false,false,'watch')

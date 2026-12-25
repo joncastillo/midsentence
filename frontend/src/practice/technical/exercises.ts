@@ -6,9 +6,10 @@ export type Review={criteria:string[];scores:number[];notes:string[];summary:str
 export type Reply={coach?:string;speech:string;advance:boolean;writer:string;visual:boolean}
 export type Sample={args:unknown[];expected:unknown}
 /** The function (or, with design, the class) a solution defines. out: the argument changed in place when it returns nothing.
+ *  names: the arguments' names, for the starting code. With design, params are the constructor's and methods the rest.
  *  anyOrder: the answer's items may come in any order. loose: other answers than the printed one may be right too. */
-export type Call={name:string;params:string[];returns:string;out?:number;design?:boolean;anyOrder?:boolean;loose?:boolean}
-export const plainCall:Call={name:'solve',params:['integer[]','integer[]'],returns:'integer[]'}
+export type Call={name:string;params:string[];returns:string;names?:string[];methods?:{name:string;params:string[];returns:string}[];out?:number;design?:boolean;anyOrder?:boolean;loose?:boolean}
+export const plainCall:Call={name:'solve',names:['a','b'],params:['integer[]','integer[]'],returns:'integer[]'}
 /** spoken: said at the start in place of a long prompt. hints: for the interviewer only. */
 export type Challenge={name:string;prompt:string;example:string;follow:string;scale:string;tests?:Sample[];call?:Call;spoken?:string;hints?:string[];starters?:Partial<Record<Language,string>>}
 const sample=(input:number[],expected:number[],extra?:number[]):Sample=>({args:extra?[input,extra]:[input],expected})
@@ -81,25 +82,10 @@ export const phases={
   coding:['Clarify the contract','Choose a data structure and algorithm','Implement and explain','Test and analyse complexity','Language and framework integration'],
   design:['Define scope and success metrics','Estimate load and storage','Draw APIs, data and request paths','Stress the design with a failure','Defend trade-offs and operating cost']
 }
-export const starters={
-  Python:'def solve(a, b):\n    pass\n',
-  JavaScript:'function solve(a, b) {\n  \n}\n',
-  'C++':'#include <vector>\nusing namespace std;\n\nvector<int> solve(const vector<int>& a, const vector<int>& b) {\n    \n}\n',
-  Java:'class Solution {\n    int[] solve(int[] a, int[] b) {\n        \n    }\n}\n',
-  Go:'func solve(a, b []int) []int {\n    \n}\n',
-  Rust:'fn solve(a: Vec<i32>, b: Vec<i32>) -> Vec<i32> {\n    \n}\n',
-  'C#':'int[] Solve(int[] a, int[] b) {\n    \n}\n',
-  TypeScript:'function solve(a: number[], b: number[]): number[] {\n    \n}\n',
-  Kotlin:'fun solve(a: IntArray, b: IntArray): IntArray {\n    \n}\n',
-  Swift:'func solve(_ a: [Int], _ b: [Int]) -> [Int] {\n    \n}\n',
-  Ruby:'def solve(a, b)\n  \nend\n',
-  PHP:'<?php\nfunction solve(array $a, array $b): array {\n    \n}\n',
-  C:'// Set *outSize to the number of elements returned.\nint *solve(const int *a, int n, const int *b, int m, int *outSize) {\n    \n}\n',
-  Other:''
-}
-export type Language=keyof typeof starters
-/** The languages whose examples run in the page. */
-export const runs=(language:string)=>language==='Python'||language==='JavaScript'
+export const languages=['Python','JavaScript','TypeScript','C++','C','Java','C#','Go','Rust','Kotlin','Swift','Ruby','PHP','Dart','Scala','Other'] as const
+export type Language=typeof languages[number]
+/** The languages this page runs itself. */
+export const local=(language:string)=>language==='Python'||language==='JavaScript'||language==='TypeScript'
 export function preferredLanguage(jd:string):Language{
   const found:Array<{language:Language;rank:number}>=[]
   let heading=0
@@ -108,10 +94,10 @@ export function preferredLanguage(jd:string):Language{
     if(/^(?:optional|bonus|nice.to.have|preferred qualifications)/i.test(line))heading=-3
     const rank=/\b(optional|nice.to.have|bonus|not required|preferred|a plus)\b/i.test(line)?-4:
       /\b(must|required|essential|mandatory|proficien\w*|primary language|coding in|strong experience)\b/i.test(line)?5:heading
-    for(const m of line.matchAll(/\b(?:C\+\+|C#|Golang|JavaScript|TypeScript|Java|Kotlin|Swift|Python|Rust|PHP|Ruby|C|Go)(?![\w+#])/gi)){
+    for(const m of line.matchAll(/\b(?:C\+\+|C#|Golang|JavaScript|TypeScript|Java|Kotlin|Swift|Python|Rust|PHP|Ruby|Scala|C|Go)(?![\w+#])/gi)){
       if(m[0].toLowerCase()==='go' && (m[0]==='go'||/^(?:-to| live| beyond| to | further)/i.test(line.slice(m.index+2))))continue
       if(/^c$/i.test(m[0]) && (m[0]==='c'||line[m.index+1]==='-'))continue
-      const language=Object.keys(starters).find(k=>k.toLowerCase()===m[0].toLowerCase()) as Language|undefined
+      const language=languages.find(k=>k.toLowerCase()===m[0].toLowerCase()) as Language|undefined
       found.push({language:language??'Go',rank})
     }
   }

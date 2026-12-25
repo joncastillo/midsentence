@@ -3,6 +3,16 @@ import variant from '@jitl/quickjs-wasmfile-release-sync'
 import wasm from '@jitl/quickjs-wasmfile-release-sync/wasm?url'
 import harness from './harness.js?raw'
 
+// TypeScript is run with its types taken off: a wrong type is not reported. The lines keep their numbers.
+async function plain(code:string){
+  const {transform}=await import('sucrase')
+  try{return transform(code,{transforms:['typescript'],disableESTransforms:true}).code}
+  catch(e){
+    const m=/^(?:Error transforming [^:]*: )?(.*?) \((\d+):\d+\)$/.exec((e as Error).message)
+    throw Object.assign(new Error('SyntaxError: '+(m?.[1]??(e as Error).message)),{line:m?Number(m[2]):null,kind:'syntax'})
+  }
+}
+
 // No host bindings are exposed in the guest context. Killing the worker is a second time limit.
 self.onmessage=async({data})=>{
   try{
@@ -24,7 +34,7 @@ self.onmessage=async({data})=>{
     }
     run(harness,'harness.js')
     try{
-      run(data.code,'solution.js')
+      run(data.typed?await plain(data.code):data.code,'solution.js')
       const {name}=data.call as {name:string}
       if(!/^[A-Za-z_$][\w$]*$/.test(name))throw new Error('Unknown function name.')
       self.postMessage({result:run('__run('+JSON.stringify(data.call)+','+JSON.stringify(data.cases)+',typeof '+name+'==="undefined"?undefined:'+name+')','harness.js')})

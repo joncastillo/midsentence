@@ -1,4 +1,5 @@
-import {plainCall,type Call,type Sample} from './exercises'
+import {local,plainCall,type Call,type Language,type Sample} from './exercises'
+import {runRemote,type Raw} from './remote'
 import {same} from './leetcode'
 import type {Check} from './mistakes'
 import harness from './harness.py?raw'
@@ -25,7 +26,6 @@ const start=async d=>{
 }
 onmessage=async({data})=>{try{if(data.worker){await start(data);postMessage({ready:true})}else postMessage({result:run(data.job)})}catch(e){postMessage({fatal:String(e).slice(0,400)})}}`
 
-type Raw={error?:string;line?:number|null;kind?:Check['kind'];printed?:string;cases?:{value?:unknown;error?:string;line?:number|null;kind?:Check['kind']}[]}
 type Answer={ready?:boolean;result?:string;fatal?:string}
 const RUN_MS=6000
 const START_MS=60000
@@ -96,22 +96,25 @@ async function runJavaScript(data:object):Promise<Answer>{
 const show=(v:unknown)=>{const s=JSON.stringify(v)??'nothing';return s.length>180?s.slice(0,180)+'...':s}
 let last:Promise<unknown>=Promise.resolve()
 /** Runs the examples, one run at a time. A run that could not be made (no runtime, a missing library) is `setup`, never a mistake. */
-export function runSamples(language:string,code:string,tests:Sample[],call:Call=plainCall):Promise<Check>{
-  const mine=last.then(()=>runOnce(language,code,tests,call))
+export function runSamples(language:Language,code:string,tests:Sample[],call:Call=plainCall,starter=''):Promise<Check>{
+  const mine=last.then(()=>runOnce(language,code,tests,call,starter))
   last=mine.catch(()=>null)
   return mine
 }
-async function runOnce(language:string,code:string,tests:Sample[],call:Call):Promise<Check>{
+async function runOnce(language:Language,code:string,tests:Sample[],call:Call,starter:string):Promise<Check>{
   const total=tests.length
   const fail=(kind:Check['kind'],text:string,passed=0,more:Partial<Check>={}):Check=>({kind,text,passed,total,...more})
-  let a:Answer
+  let raw:Raw
   try{
-    const job={code,call,cases:tests.map(t=>t.args)}
-    a=await (language==='Python'?runPython(JSON.stringify(job)):runJavaScript(job))
+    if(!local(language))raw=await runRemote(language,code,call,tests,starter)
+    else{
+      const job={code,call,cases:tests.map(t=>t.args),typed:language==='TypeScript'}
+      const a=await (language==='Python'?runPython(JSON.stringify(job)):runJavaScript(job))
+      if(a.fatal)return fail('setup',a.fatal)
+      if(!a.result)return fail('timeout','The code ran for more than '+RUN_MS/1000+' seconds and was stopped: it may never end.')
+      raw=JSON.parse(a.result) as Raw
+    }
   }catch(e){return fail('setup',(e as Error).message)}
-  if(a.fatal)return fail('setup',a.fatal)
-  if(!a.result)return fail('timeout','The code ran for more than '+RUN_MS/1000+' seconds and was stopped: it may never end.')
-  const raw=JSON.parse(a.result) as Raw
   const at=(line?:number|null)=>line?' (line '+line+')':''
   if(raw.error||!raw.cases)return fail(raw.kind||'runtime',(raw.error||'The code could not be run.')+at(raw.line))
   const good=raw.cases.map((c,i)=>!c.error&&same(c.value,tests[i].expected,call))

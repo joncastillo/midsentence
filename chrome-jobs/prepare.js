@@ -28,13 +28,13 @@ document.addEventListener('ms-read-posting', async event => {
 // A company's LeetCode problems (leetcode.js); the answer is JSON text, so the page gets a copy and no live object
 document.addEventListener('ms-leetcode', async event => {
   if (!navigator.userActivation.isActive || window !== window.top) return
-  const { id, company, slug, quiet } = JSON.parse(event.detail)
+  const { id, company, slug, quiet, here } = JSON.parse(event.detail)
   if (!/^ms-leetcode-[a-f0-9-]{36}$/.test(id) || typeof company !== 'string') return
   let result
   try {
     if (!chrome.runtime.id) return
     event.preventDefault()
-    result = await chrome.runtime.sendMessage({ leetcode: { company, slug: slug || '', quiet: !!quiet }, key: id })
+    result = await chrome.runtime.sendMessage({ leetcode: { company, slug: slug || '', quiet: !!quiet, here: Array.isArray(here) ? here : [] }, key: id })
   } catch { /* the extension was reloaded meanwhile */ }
   document.dispatchEvent(new CustomEvent(id, { detail: JSON.stringify(result || { error: 'refused' }) }))
 })

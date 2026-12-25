@@ -6,6 +6,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { dropLeetcode, leetcodeInfo, leetcodeSet } from '../src/leetcode.ts'
 import { interviewInstructions } from '../src/technical.ts'
 import { callOf, challengeOf, outputsOf, same, textOf } from '../../frontend/src/practice/technical/leetcode.ts'
+import { languages, plainCall } from '../../frontend/src/practice/technical/exercises.ts'
+import { canRun, template } from '../../frontend/src/practice/technical/drivers.ts'
+import { readRun } from '../../frontend/src/practice/technical/remote.ts'
 import { Watch } from '../../frontend/src/practice/technical/mistakes.ts'
 
 function fakeD1() {
@@ -16,26 +19,67 @@ function fakeD1() {
   const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), all: async () => ({ results: db.prepare(sql).all(...args) }), first: async () => db.prepare(sql).get(...args) ?? null })
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.all() } }
 }
-const put = (body, name = 'Example, 2 problems') => new Request('https://x/api?name=' + encodeURIComponent(name), { method: 'PUT', body })
+const url = (q = '') => 'https://x/api?' + q
+const put = (body, name = 'Example, 2 problems', company = 'example') => new Request(url(new URLSearchParams({ name, company })), { method: 'PUT', body })
+const take = (company) => new Request(url('company=' + company), { method: 'POST' })
+const info = async (db, user, id) => (await leetcodeSet(db, user, id, new Request(url('info=1')))).json()
+const bytesOf = async (db, user, id) => new Uint8Array(await (await leetcodeSet(db, user, id, new Request(url()))).arrayBuffer())
 
-test('the problems are kept with the job, whole, and only for its member', async () => {
+test('a company is collected once and serves every member, whole, for three months', async () => {
   const db = fakeD1()
   const bytes = new Uint8Array(1_500_000).map((_, i) => (i * 7919) >> 3)
   bytes.set([0x1f, 0x8b])
-  assert.equal(await (await leetcodeSet(db, 7, 1, new Request('https://x/api?info=1'))).json(), null)
+  assert.deepEqual(await info(db, 7, 1), { kept: null, here: [] })
+  assert.equal((await leetcodeSet(db, 7, 1, take('example'))).status, 409)
   assert.equal((await leetcodeSet(db, 7, 1, put(bytes))).status, 200)
-  assert.equal((await leetcodeInfo(db, 7, 1)).name, 'Example, 2 problems')
-  assert.deepEqual(new Uint8Array(await (await leetcodeSet(db, 7, 1, new Request('https://x/api'))).arrayBuffer()), bytes)
-  assert.equal((await leetcodeSet(db, 7, 1, put(bytes.slice(0, 900), 'Example, 1 problem'))).status, 200) // collected again: nothing of the longer one is left
-  assert.equal((await (await leetcodeSet(db, 7, 1, new Request('https://x/api'))).arrayBuffer()).byteLength, 900)
-  assert.equal((await leetcodeSet(db, 8, 1, new Request('https://x/api'))).status, 404)
-  assert.equal((await leetcodeSet(db, 8, 1, put(bytes))).status, 404)
+  assert.deepEqual(await bytesOf(db, 7, 1), bytes)
+  // Another member: the copy is there to take, and nothing says who brought it
+  const other = await info(db, 8, 2)
+  assert.deepEqual(other, { kept: null, here: ['example'] })
+  assert.equal((await leetcodeSet(db, 8, 2, take('example'))).status, 200)
+  assert.deepEqual(await bytesOf(db, 8, 2), bytes)
+  assert.deepEqual(Object.keys((await info(db, 8, 2)).kept), ['name', 'at'])
+  // While it is fresh nobody replaces it
+  const small = bytes.slice(0, 900)
+  assert.equal((await leetcodeSet(db, 8, 2, put(small, 'Example, 1 problem'))).status, 200)
+  assert.equal((await bytesOf(db, 8, 2)).length, bytes.length)
+  // After three months it is no longer offered, still practised from, and the next list collected replaces it for everyone
+  const row = await db.prepare("SELECT value FROM midsentence_settings WHERE key = 'leetset:example'").first()
+  const old = (days) => db.prepare("UPDATE midsentence_settings SET value = ? WHERE key = 'leetset:example'").bind(JSON.stringify({ ...JSON.parse(row.value), at: new Date(Date.now() - days * 864e5).toISOString() })).all()
+  await old(89)
+  assert.deepEqual((await info(db, 8, 2)).here, ['example'])
+  await old(91)
+  assert.deepEqual((await info(db, 8, 2)).here, [])
+  assert.equal((await leetcodeSet(db, 8, 2, take('example'))).status, 409)
+  assert.equal((await bytesOf(db, 7, 1)).length, bytes.length)
+  assert.equal((await leetcodeSet(db, 8, 2, put(small, 'Example, 1 problem'))).status, 200)
+  assert.deepEqual([(await bytesOf(db, 7, 1)).length, (await info(db, 7, 1)).kept.name], [900, 'Example, 1 problem'])
+})
+test('a list LeetCode cut short is shared for a day only', async () => {
+  const db = fakeD1()
+  await leetcodeSet(db, 7, 1, new Request(url('company=example&name=x&partial=1'), { method: 'PUT', body: new Uint8Array([0x1f, 0x8b]) }))
+  assert.deepEqual((await info(db, 8, 2)).here, ['example'])
+  await db.prepare("UPDATE midsentence_settings SET value = json_set(value, '$.at', ?) WHERE key = 'leetset:example'").bind(new Date(Date.now() - 2 * 864e5).toISOString()).all()
+  assert.deepEqual((await info(db, 8, 2)).here, [])
+})
+test('a job only its member can touch, and what is not a list of problems is refused', async () => {
+  const db = fakeD1(), list = new Uint8Array([0x1f, 0x8b, 1])
   assert.equal((await leetcodeSet(db, 7, 1, put('plain words'))).status, 422)
+  assert.equal((await leetcodeSet(db, 7, 1, put(list, 'x', 'a:b'))).status, 422)
+  assert.equal((await leetcodeSet(db, 8, 1, put(list))).status, 404)
+  await leetcodeSet(db, 7, 1, put(list))
+  await leetcodeSet(db, 7, 1, put(list, 'x', 'example-two')) // a name that starts the same is another company
   await dropLeetcode(db, 7, 12).all() // another job's number that starts the same
-  assert.ok(await leetcodeInfo(db, 7, 1))
+  assert.equal((await leetcodeInfo(db, 7, 1)).name, 'x')
   await dropLeetcode(db, 7, 1).all()
-  assert.equal(await leetcodeInfo(db, 7, 1), null)
-  assert.equal((await leetcodeSet(db, 7, 1, new Request('https://x/api'))).status, 404)
+  assert.deepEqual(await info(db, 7, 1), { kept: null, here: ['example', 'example-two'] })
+  assert.equal((await leetcodeSet(db, 7, 1, new Request(url()))).status, 404)
+})
+test('a list kept with its job on the first day still opens', async () => {
+  const db = fakeD1()
+  await db.prepare("INSERT INTO midsentence_settings (key, value) VALUES ('leetcode:7:1', ?), ('leetcode:7:1:0', ?)").bind(JSON.stringify({ name: 'Old, 3 problems', at: '2026-12-26' }), btoa('abc')).all()
+  assert.equal((await info(db, 7, 1)).kept.name, 'Old, 3 problems')
+  assert.equal((await bytesOf(db, 7, 1)).length, 3)
 })
 
 const statement = '<p>Return the <em>indices</em>, <code>1 &lt;= n &lt;= 10<sup>4</sup></code>. The answer may come in any order.</p>\n<p><strong>Example 1:</strong></p>\n<pre>\n<strong>Input:</strong> nums = [2,7], target = 9\n<strong>Output:</strong> [0,1]\n<strong>Explanation:</strong> Because.\n</pre>\n<p><strong>Example 2:</strong></p><p><strong>Input:</strong> <code>nums = [3,3], target = 6</code></p><p><strong>Output:</strong> <code>[0,1]</code></p><p><strong>Constraints:</strong></p>'
@@ -46,7 +90,9 @@ test('a statement becomes a challenge with its examples as tests', () => {
   assert.deepEqual(outputsOf(statement), ['[0,1]', '[0,1]'])
   const c = challengeOf(problem)
   assert.deepEqual(c.tests, [{ args: [[2, 7], 9], expected: [0, 1] }, { args: [[3, 3], 6], expected: [0, 1] }])
-  assert.deepEqual([c.call.anyOrder, c.call.loose, c.starters, c.hints], [true, false, { Python: 'class Solution:' }, ['Try a map.']])
+  assert.deepEqual([c.call.anyOrder, c.call.loose, c.starters.Python, c.hints], [true, false, 'class Solution:', ['Try a map.']])
+  // Every other language has starting code too, made from the signature
+  for (const l of languages.filter((x) => x !== 'Other')) assert.ok(c.starters[l].includes(l === 'Python' ? 'Solution' : /^(C#)$/.test(l) ? 'Two' : 'two'), l)
   assert.equal(challengeOf({ ...problem, inputs: ['[2,7]\n9'] }).tests, undefined) // examples that do not pair up are not guessed at
 })
 test('what needs the judge of LeetCode itself is not run', () => {
@@ -60,6 +106,28 @@ test('what needs the judge of LeetCode itself is not run', () => {
   assert.equal(callOf(problem.meta, 'Return any of them.').loose, true)
   assert.equal(callOf(problem.meta, 'Answers within 10-5 of the actual answer will be accepted.').loose, false)
   assert.equal(callOf(problem.meta, 'Notice that the order of the output and the order of the triplets does not matter.').anyOrder, true)
+})
+test('what a compiled language prints comes back as answers, mistakes with the solution\'s own line, or a stop', () => {
+  const ran = (x) => ({ built: true, build: '', out: '', err: '', code: 0, slow: false, ...x })
+  const code = 'class Solution {\n  int f() { return nope; }\n}'
+  assert.deepEqual(readRun(ran({ out: 'looking\n@@ms 0 [1,2]\n\n@@ms 1! 12 IndexError: too far\n' }), 10, code, 2), { cases: [{ value: [1, 2] }, { error: 'IndexError: too far', line: 2, kind: 'runtime' }], printed: 'looking' })
+  const wrong = readRun(ran({ built: false, build: '<source>:12: error: cannot find symbol\n  symbol:   variable nope\n' }), 10, code, 2)
+  assert.deepEqual([wrong.kind, wrong.line, wrong.error], ['syntax', 2, 'error: cannot find symbol (symbol:   variable nope)'])
+  // An error in the tests themselves means the template's name or types were changed
+  assert.match(readRun(ran({ built: false, build: '<source>:40: error: cannot find symbol' }), 10, code, 2).error, /must keep the name/)
+  const stopped = readRun(ran({ out: '@@ms 0 1', code: 124 }), 0, code, 3).cases
+  assert.deepEqual(stopped.map((c) => c.kind), [undefined, 'timeout', 'runtime'])
+})
+test('every language has starting code and can run a problem, or says it cannot', () => {
+  const call = { name: 'pickOne', names: ['nums', 'k'], params: ['integer[]', 'integer'], returns: 'list<integer>' }
+  const tests = [{ args: [[1, 2], 1], expected: [1] }]
+  for (const l of languages.filter((x) => x !== 'Other')) {
+    assert.match(template(l, call), /pick_?one/i, l)
+    assert.ok(canRun(l, call, tests), l)
+    assert.match(template(l, plainCall), /solve/i, l)
+  }
+  assert.equal(canRun('Other', call, tests), false)
+  assert.equal(canRun('Go', call, undefined), false)
 })
 test('answers are compared as LeetCode does', () => {
   const call = (returns, more = {}) => ({ name: 'f', params: [], returns, ...more })

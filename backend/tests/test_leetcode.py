@@ -1,6 +1,8 @@
 """LeetCode problems from a signed-in tab to the coding room (user, 2026-12-25): the real extension and the built page, with
-made-up answers in place of LeetCode, the site and the writer. Python and JavaScript really run."""
+made-up answers in place of LeetCode, the site, the writer and the compiler service. Python, JavaScript and TypeScript
+really run."""
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,6 +26,9 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
     account = dict(isSignedIn=False, isPremium=False)
     asked: list[dict] = []
     kept: dict = {}
+    here: list[str] = []
+    asked_leetcode: list[str] = []
+    compiled: list[dict] = []
     job = dict(id=1, title="Python Engineer", company="Example Pty Ltd", applied_at="", job_description="Python required", context="", notes="",
                resume="", cover_letter="", documents_json="[]", url="https://jobs.example/1", updated_at="2026-12-25T00:00:00Z")
 
@@ -32,6 +37,7 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
             return r.fulfill(content_type="text/html", body="<title>Problems</title>")
         b = r.request.post_data_json
         q, v = b["query"], b["variables"]
+        asked_leetcode.append(q)
         if "userStatus" in q:
             return r.fulfill(json=dict(data=dict(userStatus=account)))
         if "companyTags" in q:
@@ -48,14 +54,28 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
             return leetcode(r)
         if u.scheme not in ("http", "https"):
             return r.continue_()
+        if u.hostname == "godbolt.org":
+            if req.method != "POST":
+                return r.fulfill(status=204, headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*"})
+            compiled.append(dict(path=u.path, headers=req.headers, **req.post_data_json))
+            source, cors = compiled[-1]["source"], {"Access-Control-Allow-Origin": "*"}
+            if "nope" in source:
+                said = [dict(text="\x1b[1msolution.cpp:4:16: \x1b[31merror: \x1b[0m'nope' was not declared in this scope")]
+                return r.fulfill(headers=cors, json=dict(code=-1, didExecute=False, stdout=[], stderr=[dict(text="Build failed")], buildResult=dict(code=1, stdout=[], stderr=said)))
+            out = ["", "@@ms 0 3", "", "@@ms 1 10" if "a + b" in source else "@@ms 1 0"]
+            return r.fulfill(headers=cors, json=dict(code=0, didExecute=True, stdout=[dict(text=t) for t in out], stderr=[], buildResult=dict(code=0, stdout=[], stderr=[])))
         if u.hostname != "midsentence.joncastillo.dev":
             return r.abort()
         if u.path == "/api/applications/1/leetcode":
             if req.method == "PUT":
                 kept.update(name=u.query, body=req.post_data_buffer)
+                here.append("example")
+                return r.fulfill(json=dict(ok=True))
+            if req.method == "POST":
+                kept.update(taken=u.query)
                 return r.fulfill(json=dict(ok=True))
             if "info" in u.query:
-                return r.fulfill(json=dict(name="Example, 2 problems", at="2026-12-25T00:00:00Z") if kept else None)
+                return r.fulfill(json=dict(kept=dict(name="Example, 2 problems", at="2026-12-25T00:00:00Z") if kept else None, here=here))
             return r.fulfill(body=kept["body"], content_type="application/octet-stream")
         if u.path == "/api/practice/course":
             return r.fulfill(json=dict(course=dict(pass_average=4, max_attempts=3, sections=[]), progress={}, stale=[], profile=dict(resume="", resume_name="", job_description="x", job_description_name=""),
@@ -97,7 +117,18 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
         page.bring_to_front()
         collect.click()
         page.get_by_role("button", name="Collect again").wait_for()
-        assert kept["name"] == "name=Example%2C%202%20problems"
+        assert kept["name"] == "company=example&name=Example%2C%202%20problems"
+        # The site has this company's problems now: asked again, LeetCode only says whether the account may see them
+        asked_leetcode.clear()
+        page.wait_for_timeout(500)
+        page.get_by_role("button", name="Collect again").click()
+        page.wait_for_function("() => !document.body.innerText.includes('already collected')")
+        page.get_by_role("button", name="Collect again").wait_for()
+        for _ in range(40):
+            if "taken" in kept:
+                break
+            page.wait_for_timeout(250)
+        assert kept["taken"] == "company=example" and len(asked_leetcode) == 3
         page.screenshot(path=str(tmp_path / "research.png"))
 
         page.locator('button[aria-label="Bespoke Questions"]:visible').first.click()
@@ -169,4 +200,37 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
         page.keyboard.press("Control+a")
         page.keyboard.type("const add = (a, b) => a + c")
         report.get_by_text("is not defined").wait_for()
+
+        # TypeScript in the same room: its own starting code, its types taken off
+        language = page.get_by_label("Programming language")
+        language.select_option("TypeScript")
+        assert "function add(a: number, b: number): number" in editor.inner_text()
+        editor.click()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("const add = (a: number, b: number): number => a + b")
+        report.get_by_text("2 / 2 examples passed").wait_for()
+
+        # C++: sent to the compiler service with the examples, and only when asked or after a longer rest
+        language.select_option("C++")
+        page.get_by_text("Compiled and run by Compiler Explorer (godbolt.org), which receives this code.").wait_for()
+        assert "int add(int a, int b)" in editor.inner_text() and not compiled
+        run = page.get_by_role("button", name="Compile and run")
+        for body, says in (("return nope;", "'nope' was not declared in this scope (line 4)"), ("return a * b + 1;", "Expected 10, received 0"), ("return a + b;", "2 / 2 examples passed")):
+            editor.click()
+            page.keyboard.press("Control+a")
+            page.keyboard.insert_text("class Solution {\npublic:\n    int add(int a, int b) {\n        " + body + "\n    }\n};")
+            run.click()
+            report.get_by_text(says).wait_for()
+        page.screenshot(path=str(tmp_path / "cpp.png"))
+        assert len(compiled) == 3 and compiled[0]["path"] == "/api/compiler/g162/compile" and compiled[0]["allowStoreCodeDebug"] is False
+        assert "referer" not in compiled[0]["headers"] and "cookie" not in compiled[0]["headers"]
+        assert "Example" not in compiled[0]["source"]
+        # Back to TypeScript: what was written there is still there
+        language.select_option("TypeScript")
+        assert "=> a + b" in editor.inner_text()
+        # Every language has starting code
+        for name in language.locator("option").all_inner_texts():
+            language.select_option(name)
+            assert name == "Other" or re.search("add", editor.inner_text(), re.I), name
+        assert len(compiled) == 3
         ctx.close()

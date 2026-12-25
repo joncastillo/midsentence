@@ -4,7 +4,7 @@
 // signature and starting code come from "question". Only what this account may see is read; nothing is submitted.
 const LEET = 'https://leetcode.com'
 const LEET_MOST = 1000 // problems of one company, the most asked first
-const LEET_CODE = ['cpp', 'java', 'python3', 'javascript', 'typescript', 'csharp', 'c', 'golang', 'kotlin', 'swift', 'rust', 'ruby', 'php']
+const LEET_CODE = ['cpp', 'java', 'python3', 'javascript', 'typescript', 'csharp', 'c', 'golang', 'kotlin', 'swift', 'rust', 'ruby', 'php', 'dart', 'scala']
 const leetPause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 const leetName = s => s.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/&/g, ' and ')
@@ -28,7 +28,7 @@ async function leetRequest(query, variables) {
   return data ? { data } : { error: 'refused' }
 }
 
-async function readLeetCode({ company, slug, quiet }, say) {
+async function readLeetCode({ company, slug, quiet, here }, say) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false })
   await leetPause(150)
   await chrome.tabs.update(tab.id, { url: LEET + '/problemset/' })
@@ -57,6 +57,13 @@ async function readLeetCode({ company, slug, quiet }, say) {
     if (!tags?.length) return { error: 'refused' }
     const { found, choices } = leetCompany(tags, company, slug)
     if (!found) return { error: 'company', choices }
+
+    // MidSentence already has this company's problems: one small request says whether this account may see them, and no more
+    if (here?.includes(found.slug)) {
+      const { data } = await ask('query($s:String!){favoriteQuestionList(favoriteSlug:$s,limit:1,skip:0){questions{titleSlug}}}', { s: found.slug + '-all' })
+      if (data?.favoriteQuestionList?.questions?.length) return { here: { name: found.name, slug: found.slug } }
+      return { error: who.data.userStatus.isPremium ? 'empty' : 'premium', name: found.name, count: found.questionCount }
+    }
 
     const list = async favorite => {
       const out = []

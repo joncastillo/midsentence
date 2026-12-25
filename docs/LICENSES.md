@@ -125,4 +125,7 @@ small, ViTMatte, MediaPipe face landmarker, VGG16 / LPIPS) and her base splat.
 | What | Licence | Notes |
 | --- | --- | --- |
 | `pyodide` 314.0.8 | MPL-2.0 (as its npm package states); CPython's standard library is PSF-2.0 | Runs Python in the page, served unmodified. Replaced MicroPython. |
-| LeetCode problem statements | LeetCode's own, all rights reserved | Not in the repository. Each member's own account brings them, and they are kept privately with that member's job. |
+| LeetCode problem statements | LeetCode's own, all rights reserved | Not in the repository. A member's own account brings them; one copy a company is kept in the site's database for signed-in members for three months. |
+| `sucrase` 3.35 | MIT | Takes the types off TypeScript in the page. |
+| `@codemirror/legacy-modes`, `@codemirror/lang-php`, `@codemirror/language` | MIT | Editor colours. |
+| Compiler Explorer (godbolt.org), Wandbox (wandbox.org) | Outside services | Not in the repository. Compile and run the coding room's code when a compiled language is chosen. |

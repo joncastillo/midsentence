@@ -18,6 +18,8 @@ export class Watch{
   private since:number
   constructor(now:number){this.since=now}
   private progress(now:number){this.since=now;this.failed=0;this.asked=0}
+  /** Starts over in another language: only clues asked for and the time carry on. */
+  restart(){this.best=0;this.last=null;this.score=0;this.failed=0}
   /** Takes one check; returns what to interrupt with once `limit` mistakes have piled up (0: never), else ''. */
   note(check:Check,limit:number,now:number):string{
     const before=this.last

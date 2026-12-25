@@ -8,8 +8,9 @@ import type { LeetSet } from '../practice/technical/leetcode'
 export type Choice = { name: string; slug: string; questionCount: number }
 type Fetching = { step: string; error: string; note: string; choices: Choice[] }
 type Kept = { name: string; at: string } | null
-type Answer = { set?: LeetSet; error?: string; name?: string; count?: number; choices?: Choice[] }
+type Answer = { set?: LeetSet; here?: { name: string; slug: string }; error?: string; name?: string; count?: number; choices?: Choice[] }
 let state: Record<number, Fetching> = {}
+let here: string[] = [] // the companies whose problems the site already has, no older than three months
 const seen = new Set<() => void>()
 const put = (id: number, f: Partial<Fetching>) => { state = { ...state, [id]: { step: '', error: '', note: '', choices: [], ...f } }; seen.forEach((g) => g()) }
 const path = (id: number) => `/api/applications/${id}/leetcode`
@@ -22,7 +23,7 @@ export function useLeetCode(id: number) {
   useEffect(() => {
     if (running) return
     let active = true
-    fetch(path(id) + '?info=1').then((r) => (r.ok ? (r.json() as Promise<Kept>) : null)).then((k) => { if (active) setKept(k) }).catch(() => { if (active) setKept(null) })
+    fetch(path(id) + '?info=1').then((r) => (r.ok ? (r.json() as Promise<{ kept: Kept; here: string[] }>) : null)).then((k) => { if (k) here = k.here; if (active) setKept(k?.kept ?? null) }).catch(() => { if (active) setKept(null) })
     return () => { active = false }
   }, [id, running])
   return { ...(now ?? { step: '', error: '', note: '', choices: [] }), kept }
@@ -48,7 +49,7 @@ async function keep(id: number, set: LeetSet): Promise<number> {
   for (let problems = set.problems; ; problems = problems.slice(0, Math.floor(problems.length * 0.8))) {
     const body = gzipSync(strToU8(JSON.stringify({ ...set, problems })))
     if (body.length > 3_900_000 && problems.length > 1) continue
-    const r = await fetch(`${path(id)}?name=${encodeURIComponent(`${set.company.name}, ${problems.length} problem${problems.length === 1 ? '' : 's'}`)}`, { method: 'PUT', headers: { 'Content-Type': 'application/gzip' }, body: new Uint8Array(body) })
+    const r = await fetch(`${path(id)}?company=${encodeURIComponent(set.company.slug)}${set.stopped ? '&partial=1' : ''}&name=${encodeURIComponent(`${set.company.name}, ${problems.length} problem${problems.length === 1 ? '' : 's'}`)}`, { method: 'PUT', headers: { 'Content-Type': 'application/gzip' }, body: new Uint8Array(body) })
     if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'The problems could not be saved.')
     return problems.length
   }
@@ -62,12 +63,21 @@ export function collectLeetCode(id: number, company: string, { slug = '', quiet 
   document.addEventListener(key, (e) => {
     document.removeEventListener(key + '-status', status)
     const a = JSON.parse((e as CustomEvent<string>).detail) as Answer
+    if (a.here) {
+      put(id, { step: 'Taking the problems already collected' })
+      fetch(`${path(id)}?company=${encodeURIComponent(a.here.slug)}`, { method: 'POST' }).then(async (r) => {
+        if (r.ok) return put(id, {})
+        here = here.filter((s) => s !== a.here!.slug) // out of date since the page opened: the next press collects them
+        put(id, { error: ((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'The problems could not be loaded.' })
+      }, () => put(id, { error: 'The site did not answer. Try again.' }))
+      return
+    }
     if (!a.set) return put(id, { [quiet && a.error !== 'company' ? 'note' : 'error']: why(a), choices: a.choices ?? [] })
     const set = a.set
     put(id, { step: 'Saving the problems' })
     keep(id, set).then((n) => put(id, { note: n < set.total ? `${n} of ${set.total} problems were kept, the most asked first.${set.stopped ? ' LeetCode stopped answering before the end.' : ''}` : '' }), (x: Error) => put(id, { error: x.message }))
   }, { once: true })
-  const unheard = document.dispatchEvent(new CustomEvent('ms-leetcode', { cancelable: true, detail: JSON.stringify({ id: key, company, slug, quiet }) }))
+  const unheard = document.dispatchEvent(new CustomEvent('ms-leetcode', { cancelable: true, detail: JSON.stringify({ id: key, company, slug, quiet, here }) }))
   if (unheard) {
     document.removeEventListener(key + '-status', status)
     put(id, { [quiet ? 'note' : 'error']: EXTENSION })
