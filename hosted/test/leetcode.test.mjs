@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { dropLeetcode, leetcodeInfo, leetcodeSet } from '../src/leetcode.ts'
+import { codingHistory } from '../src/codinghistory.ts'
 import { interviewInstructions } from '../src/technical.ts'
 import { callOf, challengeOf, outputsOf, same, textOf } from '../../frontend/src/practice/technical/leetcode.ts'
 import { languages, plainCall } from '../../frontend/src/practice/technical/exercises.ts'
@@ -16,7 +17,7 @@ function fakeD1() {
   // The real tables: a copy written here by hand once hid a rule of theirs that refused every save (2026-12-26)
   db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'))
   db.exec('PRAGMA foreign_keys = off; INSERT INTO midsentence_applications (id, user_id, company, title, applied_at, updated_at) VALUES (1, 7, \'A\', \'T\', \'\', \'\'), (2, 8, \'A\', \'T\', \'\', \'\')')
-  const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), all: async () => ({ results: db.prepare(sql).all(...args) }), first: async () => db.prepare(sql).get(...args) ?? null })
+  const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), all: async () => ({ results: db.prepare(sql).all(...args) }), run: async () => db.prepare(sql).run(...args), first: async () => db.prepare(sql).get(...args) ?? null })
   return { prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.all() } }
 }
 const url = (q = '') => 'https://x/api?' + q
@@ -85,6 +86,39 @@ test('a list kept with its job on the first day still opens', async () => {
 const statement = '<p>Return the <em>indices</em>, <code>1 &lt;= n &lt;= 10<sup>4</sup></code>. The answer may come in any order.</p>\n<p><strong>Example 1:</strong></p>\n<pre>\n<strong>Input:</strong> nums = [2,7], target = 9\n<strong>Output:</strong> [0,1]\n<strong>Explanation:</strong> Because.\n</pre>\n<p><strong>Example 2:</strong></p><p><strong>Input:</strong> <code>nums = [3,3], target = 6</code></p><p><strong>Output:</strong> <code>[0,1]</code></p><p><strong>Constraints:</strong></p>'
 const problem = { id: '1', title: 'Two', slug: 'two', difficulty: 'Easy', frequency: 1, recent: '', topics: [], hints: ['Try a <code>map</code>.'], html: statement,
   inputs: ['[2,7]\n9', '[3,3]\n6'], meta: JSON.stringify({ name: 'two', params: [{ type: 'integer[]' }, { type: 'integer' }], return: { type: 'integer[]' } }), code: { python3: 'class Solution:', mysql: 'x' } }
+test('coding submissions are kept a problem, only for the member who made them', async () => {
+  const db = fakeD1()
+  const send = async (user, body) => { const r = await codingHistory(db, user, new Request('https://x/api', { method: 'POST', body: JSON.stringify({ problem: 'two-sum', name: '1. Two Sum', language: 'Go', company: 'A', ...body }) })); return { status: r.status, ...(await r.json()) } }
+  const get = async (user, q = '') => (await codingHistory(db, user, new Request('https://x/api' + q))).json()
+  await send(7, { code: 'a', passed: 1, total: 3, kind: 'wrong', text: '1 / 3 examples passed' })
+  await send(7, { code: 'b', passed: 3, total: 3, kind: '', text: 'ok' })
+  // The round ends with the same code, assessed: one entry, which keeps its result
+  const { items } = await send(7, { code: 'b', passed: 0, total: 0, kind: '', review: { score: 14, summary: 'Good', next: 'More tests' } })
+  assert.deepEqual(items.map((i) => [i.code, i.passed, i.total, i.review?.score]), [['b', 3, 3, 14], ['a', 1, 3, undefined]])
+  // Run once more: the assessment stays with it
+  assert.equal((await send(7, { code: 'b', passed: 3, total: 3, kind: '' })).items[0].review.score, 14)
+  assert.deepEqual(await get(7), { problems: { 'two-sum': { tries: 2, solved: true } } })
+  // Taken back from further down the list: moved to the front with its result, not added again
+  assert.deepEqual((await send(7, { code: 'a' })).items.map((i) => [i.code, i.passed, i.total]), [['a', 1, 3], ['b', 3, 3]])
+  await send(7, { code: 'b' })
+  // Nobody else sees, changes or deletes them; member 70 starts with the same digit
+  assert.deepEqual([await get(8), await get(70), await get(8, '?problem=two-sum')], [{ problems: {} }, { problems: {} }, { items: [] }])
+  await codingHistory(db, 8, new Request('https://x/api?problem=two-sum&at=' + encodeURIComponent(items[0].at), { method: 'DELETE' }))
+  assert.equal((await get(7, '?problem=two-sum')).items.length, 2)
+  // They stay when the job goes
+  await dropLeetcode(db, 7, 1).run()
+  assert.equal((await get(7, '?problem=two-sum')).items.length, 2)
+  const del = async (at) => (await codingHistory(db, 7, new Request('https://x/api?problem=two-sum&at=' + encodeURIComponent(at), { method: 'DELETE' }))).json()
+  await del((await get(7, '?problem=two-sum')).items[0].at)
+  assert.deepEqual(await get(7), { problems: { 'two-sum': { tries: 1, solved: false } } })
+  await del((await get(7, '?problem=two-sum')).items[0].at)
+  assert.deepEqual(await get(7), { problems: {} })
+  // Thirty at most, the newest, each with a time of its own; no code, a huge one or a strange name is refused
+  for (let i = 0; i < 35; i++) await send(7, { code: 'v' + i, passed: 0, total: 3, kind: 'wrong' })
+  const many = (await get(7, '?problem=two-sum')).items
+  assert.deepEqual([many.length, many[0].code, new Set(many.map((i) => i.at)).size], [30, 'v34', 30])
+  assert.deepEqual([(await send(7, { code: ' ' })).status, (await send(7, { code: 'x'.repeat(50_001) })).status, (await send(7, { code: 'x', problem: 'a:b' })).status], [422, 413, 422])
+})
 test('a statement becomes a challenge with its examples as tests', () => {
   assert.match(textOf(statement), /1 <= n <= 10\^4/)
   assert.deepEqual(outputsOf(statement), ['[0,1]', '[0,1]'])

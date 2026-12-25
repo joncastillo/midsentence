@@ -4,6 +4,7 @@ import { LeetCodeCollect } from '../jobs/LeetCodeCollect'
 import { loadLeetCode, useLeetCode } from '../jobs/leetcode'
 import type { TechnicalJob } from './technical/exercises'
 import type { LeetProblem, LeetSet } from './technical/leetcode'
+import { triedProblems, type Tried } from './technical/Submissions'
 
 const Room = lazy(() => import('./technical/Room'))
 const RECENT = ['30 days', '3 months', '6 months'] // each also holds the ones before it
@@ -14,6 +15,13 @@ export function LeetCodeProblems({ job, onBack }: { job: TechnicalJob; onBack: (
   const [set, setSet] = useState<LeetSet | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<LeetProblem | null>(null)
+  const [tried, setTried] = useState<Tried>({})
+  useEffect(() => {
+    if (open) return
+    let active = true
+    triedProblems().then((t) => { if (active) setTried(t) }).catch(() => {})
+    return () => { active = false }
+  }, [open])
   const [find, setFind] = useState('')
   const [level, setLevel] = useState('')
   const [recent, setRecent] = useState('')
@@ -50,6 +58,7 @@ export function LeetCodeProblems({ job, onBack }: { job: TechnicalJob; onBack: (
               {shown.map((p) => <li key={p.slug}>
                 <button className="question" disabled={!p.html || !round} title={p.html ? undefined : 'LeetCode did not show this statement to the account'} onClick={() => setOpen(p)}>
                   <span className="q-text">{p.id}. {p.title}</span>
+                  {tried[p.slug] && <span className="badge">{tried[p.slug].solved ? 'Solved' : 'Tried'}</span>}
                   {p.recent && <span className="badge new">Last {p.recent}</span>}
                   <span className="badge">{p.html ? p.difficulty : 'Not available'}</span>
                 </button>

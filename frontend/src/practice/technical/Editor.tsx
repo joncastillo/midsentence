@@ -25,7 +25,7 @@ const TYPING_MS=2500,SENT_MS=6000,APART_MS=15000
 const modes={Python:python,JavaScript:javascript,'C++':cpp,Java:java,Go:go,Rust:rust,'C#':()=>StreamLanguage.define(csharp),C:cpp,TypeScript:()=>javascript({typescript:true}),Kotlin:()=>StreamLanguage.define(kotlin),Scala:()=>StreamLanguage.define(scala),Dart:()=>StreamLanguage.define(dart),
   Swift:()=>StreamLanguage.define(swift),PHP:()=>php({plain:true}),Ruby:()=>StreamLanguage.define(ruby),Other:()=>[]}
 /** initial: the starting code. draft: what was written in this language before another was chosen. */
-export function Editor({language,change,tests,call,initial,draft,onWork,onCheck}:{language:Language;change:(language:Language)=>void;draft?:string;tests:Sample[];call?:Call;initial:string;onWork:(code:string,results:string)=>void;onCheck:(check:Check)=>void}){
+export function Editor({language,change,tests,call,initial,draft,onWork,onCheck,onSubmit}:{language:Language;change:(language:Language)=>void;draft?:string;tests:Sample[];call?:Call;initial:string;onWork:(code:string,results:string)=>void;onCheck:(check:Check)=>void;onSubmit:(code:string,check:Check)=>void}){
   const target=useRef<HTMLDivElement>(null)
   const code=useRef(draft??initial)
   const timer=useRef<number>(undefined)
@@ -33,6 +33,7 @@ export function Editor({language,change,tests,call,initial,draft,onWork,onCheck}
   const [busy,setBusy]=useState(false)
   const [report,setReport]=useState('')
   const sent=useRef({code:'',at:0})
+  const passing=useRef(false)
   const by=service(language)
   const runnable=canRun(language,call??plainCall,tests,initial)
   useEffect(()=>{
@@ -68,6 +69,11 @@ export function Editor({language,change,tests,call,initial,draft,onWork,onCheck}
       setReport(check.blank&&!asked?'':check.text)
       onWork(source,check.blank?'':check.text)
       onCheck(check)
+      // A submission: a run asked for, or the first version that passes at a pause (not each edit after it)
+      if(check.kind!=='setup'){
+        if(source.trim()!==initial.trim()&&(asked||(!check.kind&&!passing.current)))onSubmit(source,check)
+        passing.current=!check.kind
+      }
     }catch(e){setReport((e as Error).message)}
     finally{setBusy(false)}
   }

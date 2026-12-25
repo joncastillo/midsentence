@@ -47,6 +47,13 @@ dialog.tech-room[open]{display:flex;flex-direction:column;position:fixed;inset:0
 .tech-statement img{background:white;border-radius:8px}
 .tech-statement a{color:#8de6cf}
 .tech-editor pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.tech-history{margin:.7rem 0}
+.tech-history ol{list-style:none;margin:.4rem 0;padding:0}
+.tech-history li{border-top:1px solid #2b4356;padding:.45rem 0}
+.tech-history summary{cursor:pointer}
+.tech-history .passed{color:#8de6cf}
+.tech-history pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0;font-size:.85rem}
+.tech-history pre.code{background:#192e3e;padding:.7rem .9rem;border-radius:10px;max-height:20rem;overflow:auto;white-space:pre}
 .tech-conversation{display:flex;flex-direction:column;gap:.65rem;background:#132432}
 .tech-face{height:8rem;position:relative;overflow:hidden}
 .tech-conversation [role=log]{flex:1;overflow:auto;overflow-wrap:anywhere}

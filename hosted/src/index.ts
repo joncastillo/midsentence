@@ -5,6 +5,7 @@ import { REPORTED_FREE, reportedFor, reportedSection, researchExcerpt } from './
 import researchGuide from '../../config/interview-research.txt'
 import { resumeTemplate } from './resumeTemplate.ts'
 import { leetcodeSet, leetcodeInfo } from './leetcode.ts'
+import { codingHistory } from './codinghistory.ts'
 import { practiceRounds, criteria, interviewInstructions, interviewSchema } from './technical'
 import { applicationChat } from './applicationChat'
 import { chat } from './coach'
@@ -470,6 +471,7 @@ async function technicalInterview(request:Request,env:Env,user:User){
 
 async function practice(path: string, request: Request, env: Env, user: User): Promise<Response> {
   if(path==='technical' && request.method==='POST')return technicalInterview(request,env,user)
+  if(path==='coding')return codingHistory(env.DB,user.id,request)
   if (path === 'course' && request.method === 'GET') {
     const profile = await loadProfile(env, user.id)
     const generated = JSON.parse(profile.generated_json) as Generated

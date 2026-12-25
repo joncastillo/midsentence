@@ -29,6 +29,8 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
     here: list[str] = []
     asked_leetcode: list[str] = []
     compiled: list[dict] = []
+    saved: list[dict] = []  # submissions, newest first
+    stamps: list[int] = []
     job = dict(id=1, title="Python Engineer", company="Example Pty Ltd", applied_at="", job_description="Python required", context="", notes="",
                resume="", cover_letter="", documents_json="[]", url="https://jobs.example/1", updated_at="2026-12-25T00:00:00Z")
 
@@ -81,9 +83,23 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
             return r.fulfill(json=dict(course=dict(pass_average=4, max_attempts=3, sections=[]), progress={}, stale=[], profile=dict(resume="", resume_name="", job_description="x", job_description_name=""),
                                        technical=dict(id=1, signature="s", company="Example Pty Ltd", title="Python Engineer", description="Python required", leetcode=dict(name="Example, 2 problems", at="") if kept else None,
                                                       rounds=[dict(kind="coding", label="Coding", minutes=45, evidence="Not confirmed.", general=True)])))
+        if u.path == "/api/practice/coding":
+            if req.method == "POST":
+                b = req.post_data_json
+                assert b["problem"] == "one"
+                same = next((i for i, s in enumerate(saved) if (s["code"], s["language"]) == (b["code"], b["language"])), None)
+                if same is not None:
+                    b = {**saved.pop(same), **{k: v for k, v in b.items() if k == "review" or b["total"]}}
+                stamps.append(1)
+                saved.insert(0, dict(b, at=f"2026-12-26T00:00:{len(stamps):02}.000Z"))
+            if req.method == "GET" and "problem=" not in u.query:
+                return r.fulfill(json=dict(problems=dict(one=dict(tries=len(saved), solved=any(s["total"] and s["passed"] == s["total"] for s in saved))) if saved else {}))
+            return r.fulfill(json=dict(items=saved if "problem=one" in u.query or req.method == "POST" else []))
         if u.path == "/api/practice/technical":
             b = req.post_data_json
             asked.append(b)
+            if b["review"]:
+                return r.fulfill(json=dict(scores=[3, 3, 3, 3, 2], notes=["Seen."] * 5, summary="Clear reasoning.", next="Name the edge cases.", criteria=["A", "B", "C", "D", "E"], writer="Claude Code", visual=False))
             return r.fulfill(json=dict(speech="Do you think that line adds them?" if b["cut"] else "Hmm, what have you tried?", advance=False, writer="Claude Code", visual=False))
         if u.path.startswith("/api/") and not u.path.startswith(("/api/jobs", "/api/applications", "/api/auth/me", "/api/health")):
             return r.fulfill(status=503, json=dict(detail="Unavailable in fixture"))
@@ -221,7 +237,16 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
             page.keyboard.insert_text("class Solution {\npublic:\n    int add(int a, int b) {\n        " + body + "\n    }\n};")
             run.click()
             report.get_by_text(says).wait_for()
+        # Every run asked for is a submission, and an older one goes back into the editor
+        page.get_by_text(re.compile(r"Submissions \(\d+\)")).click()
+        entries = page.locator(".tech-history li")
+        page.wait_for_function("() => document.querySelector('.tech-history li summary').innerText.includes('Passed')")
+        assert [(s["language"], s["passed"]) for s in saved[:3]] == [("C++", 2), ("C++", 1), ("C++", 0)] and saved[2]["kind"] == "syntax"
+        assert all(s["code"].strip() and s["company"] == "Example Pty Ltd" for s in saved)
+        entries.nth(1).locator("summary").click()
         page.screenshot(path=str(tmp_path / "cpp.png"))
+        entries.nth(1).get_by_role("button", name="Use this code").click()
+        assert "return a * b + 1;" in editor.inner_text()
         assert len(compiled) == 3 and compiled[0]["path"] == "/api/compiler/g162/compile" and compiled[0]["allowStoreCodeDebug"] is False
         assert "referer" not in compiled[0]["headers"] and "cookie" not in compiled[0]["headers"]
         assert "Example" not in compiled[0]["source"]
@@ -233,4 +258,22 @@ def test_from_leetcode_to_the_coding_room(tmp_path):
             language.select_option(name)
             assert name == "Other" or re.search("add", editor.inner_text(), re.I), name
         assert len(compiled) == 3
+        # The end of the round is kept with its assessment, and the list says the problem is solved
+        language.select_option("TypeScript")
+        before = len(saved)
+        page.get_by_role("button", name="Finish").click()
+        page.locator(".tech-results").get_by_text("Clear reasoning.").first.wait_for()
+        page.wait_for_timeout(500)
+        assert saved[0]["language"] == "TypeScript" and saved[0]["review"] == dict(score=14, summary="Clear reasoning.", next="Name the edge cases.") and len(saved) == before and saved[0]["passed"] == 2
+        page.get_by_role("button", name="Leave interview").click()
+        rows.nth(1).get_by_text("Solved").wait_for()
+        # Another round can start from it
+        rows.nth(1).click()
+        page.get_by_text(re.compile(r"Submissions \(\d+\)")).click()
+        entries.first.locator("summary").click()
+        entries.first.get_by_role("button", name="Use this code").click()
+        page.screenshot(path=str(tmp_path / "again.png"))
+        page.get_by_role("button", name="Start interview").click()
+        page.get_by_role("log").get_by_text("Today's problem is Problem 1.").wait_for()
+        assert "=> a + b" in editor.inner_text()
         ctx.close()
