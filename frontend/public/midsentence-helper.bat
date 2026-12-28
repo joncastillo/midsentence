@@ -8,6 +8,11 @@ if not exist "%HELPER%" (
 )
 where py >nul 2>nul
 if errorlevel 1 (
+    where python >nul 2>nul
+    if errorlevel 1 (
+        echo Install Python 3 to run the MidSentence helper.
+        goto failed
+    )
     python "%HELPER%" %*
 ) else (
     py -3 "%HELPER%" %*
@@ -16,6 +21,6 @@ if errorlevel 1 goto failed
 exit /b 0
 
 :failed
-echo MidSentence could not start. Check the message above and make sure Python 3 is installed.
+echo MidSentence could not start. Check the message above.
 pause
 exit /b 1

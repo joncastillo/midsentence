@@ -16,6 +16,7 @@ import venv
 import zipfile
 
 SITE = "https://midsentence.joncastillo.dev"
+USER_AGENT = "midsentence-companion"
 SOURCE = f"{SITE}/midsentence-companion.zip"
 CLOUDFLARED = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
 SOL = "codex:gpt-6.2-sol"
@@ -36,7 +37,7 @@ def choose(prompt, options, *, default=None):
 def validate_key(key):
     request = urllib.request.Request(
         f"{SITE}/api/companion/key/connect", method="HEAD",
-        headers={"Authorization": f"Bearer {key}"},
+        headers={"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT},
     )
     try:
         with urllib.request.urlopen(request, timeout=15):
@@ -44,6 +45,8 @@ def validate_key(key):
     except urllib.error.HTTPError as error:
         if error.code == 401:
             raise ValueError("The companion key was refused. Generate a key in MidSentence and try again.") from None
+        if error.code == 403:
+            raise OSError("The site blocked the helper connection before it could check the key.") from None
         raise
 
 
@@ -78,7 +81,8 @@ def select_writer():
 
 
 def download(url, destination):
-    with urllib.request.urlopen(url, timeout=90) as response, destination.open("wb") as output:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=90) as response, destination.open("wb") as output:
         shutil.copyfileobj(response, output)
 
 
