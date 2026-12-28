@@ -175,7 +175,7 @@ function IgnoredCompanies({ ignored, onUnignore }: { ignored: Ignored[]; onUnign
 
 function ScanPanel({ connection, lastBoard, next, boardsNext, waiting, lookups, settings, setSettings, jobs, onDone }: { connection: ReturnType<typeof useJobsConnection>; lastBoard: number; next: number; boardsNext: boolean; waiting: number; lookups: number; settings: Settings; setSettings: (s: Settings) => void; jobs: Job[]; onDone: (m: string) => void }) {
   const writers = useWriters()
-  const writer = writers?.order.find(p => (p === 'codex' || p === 'claude_code') && !writers.off.includes(p))
+  const writer = writers?.order.find(p => (p === 'codex' || p === 'claude_code') && !writers.off.includes(p) && writers.providers[p].ready)
   const codex = writer === 'codex'
   const personalChrome = !!writer && !!settings.my_chrome
   const [profiles, setProfiles] = useState<string[] | null>(null)

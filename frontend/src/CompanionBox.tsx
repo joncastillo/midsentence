@@ -10,7 +10,7 @@ import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
-function KeyCompanionSetup({ onChange }: { onChange: () => void }) {
+function KeyCompanionSetup({ onChange }: { onChange: (issued: boolean) => void }) {
   const [issued, setIssued] = useState(false)
   const [key, setKey] = useState('')
   const [note, setNote] = useState('')
@@ -32,7 +32,7 @@ function KeyCompanionSetup({ onChange }: { onChange: () => void }) {
       setIssued(data.issued)
       setKey(data.key || '')
       if (!data.issued) setNote('Companion key revoked.')
-      onChange()
+      onChange(data.issued)
     } catch {
       setNote('Could not update the companion key. Try again.')
     } finally {
@@ -72,6 +72,7 @@ function KeyCompanionSetup({ onChange }: { onChange: () => void }) {
  */
 export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   const link = useCompanion()
+  const off = companionOff()
   const rented = useRented()
   // A rented machine is running that this device does not use yet: Connect takes it, even with a Claude-Code-only
   // companion found (user, 2026-12-12: "how do i connect if the companion is code mode?").
@@ -133,7 +134,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
       // No face of its own (none, or Claude Code only), and machines are rented on the site: use one nobody is using, or
       // ask before evicting (user, 2026-12-12: anyone may use any rented machine, one person at a time). The Claude Code
       // companion goes on writing the lines beside it.
-      if ((!found || !companionLink().hasFace) && rented === 'none' && rentalPool().machines.some((m) => m.running)) {
+      if (!off && (!found || !companionLink().hasFace) && rented === 'none' && rentalPool().machines.some((m) => m.running)) {
         if (await takeRentedMachine().catch(() => false)) found = await findCompanion(8000)
         else return
       }
@@ -208,7 +209,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
   // the browser would still have to ask for local network access, and never after Disconnect.
   const teamOnline = !!team?.companions.some((c) => c.online)
   useEffect(() => {
-    if (link.found) return
+    if (link.found || looking) return
     let stop = false
     const found = () =>
       findCompanion(4000).then((ok) => {
@@ -232,7 +233,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
       clearInterval(t)
       document.removeEventListener('visibilitychange', back)
     }
-  }, [link.found, teamOnline])
+  }, [link.found, teamOnline, off, looking])
   const [nowS, setNowS] = useState(() => Date.now() / 1000)
   useEffect(() => {
     const t = setInterval(() => setNowS(Date.now() / 1000), 15000) // the rented pill's clock and cost
@@ -502,8 +503,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           <span className="btn-icon" aria-hidden="true"><Icon name="power" /></span>
         </button>
       )}
-      {!on && !busy && link.hasFace && !chips && ( // with pills the connections are shown there and a held GPU loads its face by itself (user, 2026-12-13)
-        <button className="rental-rent companion-connect" disabled={rented === 'setting-up'} title={rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
+      {!busy && (off || (!on && link.hasFace && !chips)) && (
+        <button className="rental-rent companion-connect" disabled={!off && rented === 'setting-up'} title={off ? 'Use the companion on this device again' : rented === 'setting-up' ? 'The rented machine is still setting up. Connect when it is ready.' : rented === 'ready' ? 'Connects to the rented machine: the voice and face come from there.' : undefined} onClick={() => void connect()} aria-label="Connect companion">
           <span className="btn-text">Connect companion</span>
           <span className="btn-icon" aria-hidden="true"><Icon name="plug" /></span>
         </button>
@@ -529,7 +530,11 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
               Close
             </button>
           </div>
-          {adding && <KeyCompanionSetup onChange={() => { void askTeam(); void refreshWriters() }} />}
+          {adding && <KeyCompanionSetup onChange={(issued) => {
+            if (issued) reconnectCompanion()
+            void askTeam()
+            void refreshWriters()
+          }} />}
           {team?.pc_off && (
             <button type="button" onClick={() => void addWith(async () => (await fetch('/api/companion/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc: true }) })).ok)}>
               Use this PC again

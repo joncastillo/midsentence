@@ -3166,7 +3166,6 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
   .app-header .companion-bar + .account { flex: none; margin-left: 0.25rem; }
 }
 @media (max-width: 34em) {
-  .companion-box.has-chips .companion-connect { display: none; }
   .app-header .companion-bar .companion-box { min-width: 0; flex-wrap: nowrap; }
   .chip-caption { letter-spacing: 0.06em; }
 }

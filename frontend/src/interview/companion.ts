@@ -245,6 +245,7 @@ export async function findCompanion(waitMs: number): Promise<boolean> {
   }
   try {
     const d = await bridgeHealth(waitMs)
+    if (companionOff()) return false
     // A companion that writes no replies (a rented machine, or one started with --replies none) offers no models.
     const speaksOnly = d.replies === 'site'
     set({ found: true, model: speaksOnly ? null : (d.model ?? 'sonnet'), models: speaksOnly ? [] : d.models?.length ? d.models : [d.model ?? 'sonnet'], hasFace: !!d.face, where: d.where ?? 'pc', note: null, duplex: d.duplex ?? null, voice: d.voice ?? null })
@@ -343,7 +344,11 @@ export function disconnectCompanion() {
   set({ found: false, model: null, models: [], hasFace: false, note: null })
 }
 /** Connect was pressed: the companion may be used again. */
-export const reconnectCompanion = () => localStorage.removeItem(OFF)
+export function reconnectCompanion() {
+  if (!companionOff()) return
+  localStorage.removeItem(OFF)
+  set({})
+}
 
 export function sleepFace() {
   localStorage.removeItem(STAY)
