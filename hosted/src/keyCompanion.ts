@@ -3,6 +3,7 @@ import { sealRentalKey, unseal } from './live'
 import { ADDRESS } from './rentals'
 
 const endpoint = '/api/companion/key'
+const FRESH_S = 150
 const setting = (id: number) => `companion-key:${id}`
 const now = () => Math.floor(Date.now() / 1000)
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -41,10 +42,14 @@ export async function announceKeyCompanion(request: Request, env: Env): Promise<
   if (!match) return json({ detail: 'Invalid companion key.' }, 401)
   const name = setting(Number(match[2]))
   const digest = await hash(match[1])
-  const active = await env.DB.prepare("SELECT 1 FROM midsentence_settings WHERE key = ? AND json_extract(value, '$.hash') = ?")
-    .bind(name, digest).first()
-  if (!active) return json({ detail: 'The companion key is invalid or was revoked.' }, 401)
-  if (request.method === 'HEAD') return new Response(null, { headers: { 'Cache-Control': 'no-store' } })
+  const issued = await env.DB.prepare("SELECT json_extract(value, '$.connection.at') AS connected_at FROM midsentence_settings WHERE key = ? AND json_extract(value, '$.hash') = ?")
+    .bind(name, digest).first<{ connected_at: number | null }>()
+  if (!issued) return json({ detail: 'The companion key is invalid or was revoked.' }, 401)
+  if (request.method === 'HEAD') {
+    const headers = new Headers({ 'Cache-Control': 'no-store' })
+    if (issued.connected_at !== null && now() - issued.connected_at < FRESH_S) headers.set('X-MidSentence-Companion', 'active')
+    return new Response(null, { headers })
+  }
 
   if (request.method !== 'PUT' && request.method !== 'DELETE') return json({ detail: 'Method not allowed.' }, 405)
   const b = await request.json<{ url?: unknown; token?: unknown; model?: unknown; passthrough?: unknown; run?: unknown }>().catch(() => null)
@@ -62,7 +67,7 @@ export async function announceKeyCompanion(request: Request, env: Env): Promise<
   const connection: Connection = { url: b.url, sealed: await sealRentalKey(env, b.token), run: b.run, model: b.model, passthrough: b.passthrough, at: now() }
   const saved = await env.DB.prepare(
     "UPDATE midsentence_settings SET value = json_set(value, '$.connection', json(?)) WHERE key = ? AND json_extract(value, '$.hash') = ? AND (json_extract(value, '$.connection.run') IS NULL OR json_extract(value, '$.connection.run') = ? OR json_extract(value, '$.connection.at') <= ?)",
-  ).bind(JSON.stringify(connection), name, digest, b.run, now() - 150).run()
+  ).bind(JSON.stringify(connection), name, digest, b.run, now() - FRESH_S).run()
   if (saved.meta.changes) return json({ ok: true })
   const current = await entry(env, Number(match[2]))
   return current?.hash === digest
@@ -72,7 +77,7 @@ export async function announceKeyCompanion(request: Request, env: Env): Promise<
 
 export async function activeKeyCompanion(env: Env, userId: number) {
   const c = (await entry(env, userId))?.connection
-  if (!c || now() - c.at >= 150 || !ADDRESS.test(c.url)) return null
+  if (!c || now() - c.at >= FRESH_S || !ADDRESS.test(c.url)) return null
   const token = await unseal(env, c.sealed)
   if (!token) return null
   return {

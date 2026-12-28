@@ -1,11 +1,13 @@
 """Connect this computer's MidSentence companion to a site account."""
 
 import argparse
+import errno
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import platform
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -39,8 +41,8 @@ def validate_key(key):
         headers={"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT},
     )
     try:
-        with urllib.request.urlopen(request, timeout=15):
-            return
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return response.headers.get("X-MidSentence-Companion") == "active"
     except urllib.error.HTTPError as error:
         if error.code == 401:
             raise ValueError("The companion key was refused. Generate a key in MidSentence and try again.") from None
@@ -145,19 +147,38 @@ def cloudflared_path(root):
     return os.pathsep.join([str(binaries), os.environ["PATH"]])
 
 
+def choose_ports(requested_port, requested_tunnel_port):
+    # Hold the first socket while choosing the second so the ports are always distinct.
+    with socket.socket() as app_socket, socket.socket() as tunnel_socket:
+        for sock, requested in ((app_socket, requested_port), (tunnel_socket, requested_tunnel_port)):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                sock.bind(("127.0.0.1", requested))
+            except OSError as error:
+                if error.errno not in (errno.EADDRINUSE, errno.EACCES, 10048, 10013):
+                    raise
+                sock.bind(("127.0.0.1", 0))
+        return app_socket.getsockname()[1], tunnel_socket.getsockname()[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Connect a MidSentence companion to your account.")
     parser.add_argument("--mode", choices=("companion", "passthrough"))
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--tunnel-port", type=int, default=8001)
     args = parser.parse_args()
+    if not all(0 <= port <= 65535 for port in (args.port, args.tunnel_port)):
+        parser.error("Ports must be between 0 and 65535.")
     # Keep TLS session keys out of optional debug logs, including in child processes.
     os.environ.pop("SSLKEYLOGFILE", None)
     print(f"MidSentence companion\nGenerate a key at {SITE} under Add a companion.")
     while True:
         key = input("Paste your companion key: ").strip()
         try:
-            validate_key(key)
+            if validate_key(key):
+                print("This key already has a connected companion. Use it in MidSentence, or stop its console before changing its writer or mode.")
+                return 0
             break
         except ValueError as error:
             print(error)
@@ -178,8 +199,13 @@ def main():
     path = cloudflared_path(root)
     env = {**os.environ, "PATH": path, "MS_COMPANION_KEY": key}
     model = "sonnet" if writer == "claude" else SOL
+    port, tunnel_port = choose_ports(args.port, args.tunnel_port)
+    if (port, tunnel_port) != (args.port, args.tunnel_port):
+        print(f"Using available local ports {port} (app) and {tunnel_port} (tunnel).", flush=True)
+    if port != 8766:
+        print("Job Search can use a MidSentence browser profile. The extension for your own Chrome profile needs port 8766.", flush=True)
     command = [uv, "run", "--project", "backend", "--no-dev", "python", "-m", "midsentence.companion",
-               "--writer", writer, "--model", model, "--port", str(args.port), "--tunnel-port", str(args.tunnel_port)]
+               "--writer", writer, "--model", model, "--port", str(port), "--tunnel-port", str(tunnel_port)]
     if mode == "passthrough":
         command.append("--passthrough")
     print(f"Starting {'Companion' if mode == 'companion' else 'PassThrough'} with {model} at medium effort.", flush=True)
