@@ -16,6 +16,7 @@ import urllib.request
 import venv
 import zipfile
 
+VERSION = "1.1.0"
 SITE = "https://midsentence.joncastillo.dev"
 USER_AGENT = "midsentence-companion"
 SOURCE = f"{SITE}/midsentence-companion.zip"
@@ -164,6 +165,7 @@ def choose_ports(requested_port, requested_tunnel_port):
 
 def main():
     parser = argparse.ArgumentParser(description="Connect a MidSentence companion to your account.")
+    parser.add_argument("--version", action="version", version=f"MidSentence companion v{VERSION}")
     parser.add_argument("--mode", choices=("companion", "passthrough"))
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--tunnel-port", type=int, default=8001)
@@ -172,7 +174,7 @@ def main():
         parser.error("Ports must be between 0 and 65535.")
     # Keep TLS session keys out of optional debug logs, including in child processes.
     os.environ.pop("SSLKEYLOGFILE", None)
-    print(f"MidSentence companion\nGenerate a key at {SITE} under Add a companion.")
+    print(f"MidSentence companion v{VERSION}\nGenerate a key at {SITE} under Add a companion.")
     while True:
         key = input("Paste your companion key: ").strip()
         try:

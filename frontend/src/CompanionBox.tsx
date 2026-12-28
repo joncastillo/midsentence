@@ -10,6 +10,9 @@ import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
+// Match VERSION in public/midsentence-helper.py so saved downloads show which helper they contain.
+const COMPANION_HELPER_VERSION = '1.1.0'
+
 function KeyCompanionSetup({ onChange }: { onChange: (issued: boolean) => void }) {
   const [issued, setIssued] = useState(false)
   const [key, setKey] = useState('')
@@ -42,10 +45,10 @@ function KeyCompanionSetup({ onChange }: { onChange: (issued: boolean) => void }
   return (
     <section className="install-line" aria-label="Companion key">
       <strong>Connect with a key</strong>
-      <p className="muted">On the computer that will run the companion, download and run the helper. Use Python 3 with Claude Code or Codex signed in. On macOS or Linux, run <code>python3 midsentence-helper.py</code>.</p>
+      <p className="muted">On the computer that will run the companion, download and run the helper. Use Python 3 with Claude Code or Codex signed in. On macOS or Linux, run <code>python3 midsentence-helper-v{COMPANION_HELPER_VERSION}.py</code>.</p>
       <div className="install-os">
-        <a href="/midsentence-helper.bat" download="MidSentence-Connect.bat">Download Windows helper</a>
-        <a href="/midsentence-helper.py" download>Download Python helper</a>
+        <a href="/midsentence-helper.bat" download={`MidSentence-Connect-v${COMPANION_HELPER_VERSION}.bat`}>Download Windows helper</a>
+        <a href="/midsentence-helper.py" download={`midsentence-helper-v${COMPANION_HELPER_VERSION}.py`}>Download Python helper</a>
       </div>
       <p className="muted">Paste the key into the helper. Press Enter for Companion, or choose PassThrough to use the writer only.</p>
       <div className="install-os">
