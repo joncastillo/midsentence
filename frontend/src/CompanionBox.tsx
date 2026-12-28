@@ -44,7 +44,7 @@ function KeyCompanionSetup({ onChange }: { onChange: (issued: boolean) => void }
       <strong>Connect with a key</strong>
       <p className="muted">On the computer that will run the companion, download and run the helper. Use Python 3 with Claude Code or Codex signed in. On macOS or Linux, run <code>python3 midsentence-helper.py</code>.</p>
       <div className="install-os">
-        <a href="/midsentence-helper.bat" download>Download Windows helper</a>
+        <a href="/midsentence-helper.bat" download="MidSentence-Connect.bat">Download Windows helper</a>
         <a href="/midsentence-helper.py" download>Download Python helper</a>
       </div>
       <p className="muted">Paste the key into the helper. Press Enter for Companion, or choose PassThrough to use the writer only.</p>
