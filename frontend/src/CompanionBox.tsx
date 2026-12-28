@@ -10,28 +10,57 @@ import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
 import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
-/** The one line that installs and starts a companion on a computer (user, 2026-12-13), for that computer's system. */
-function InstallLine() {
-  const windows = /Windows/i.test(navigator.userAgent)
-  const [os, setOs] = useState<'win' | 'unix'>(windows ? 'win' : 'unix')
-  const [copied, setCopied] = useState(false)
-  const base = location.origin
-  const line = os === 'win' ? `powershell -ExecutionPolicy Bypass -c "irm ${base}/install/companion.ps1 | iex"` : `curl -fsSL ${base}/install/companion.sh | sh`
+function KeyCompanionSetup({ onChange }: { onChange: () => void }) {
+  const [issued, setIssued] = useState(false)
+  const [key, setKey] = useState('')
+  const [note, setNote] = useState('')
+  const [working, setWorking] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/api/companion/key', { signal: controller.signal })
+      .then(async r => { if (r.ok) setIssued((await r.json()).issued) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+  const change = async (method: 'POST' | 'DELETE') => {
+    setWorking(true)
+    setNote('')
+    try {
+      const r = await fetch('/api/companion/key', { method })
+      if (!r.ok) throw new Error()
+      const data = await r.json() as { issued: boolean; key?: string }
+      setIssued(data.issued)
+      setKey(data.key || '')
+      if (!data.issued) setNote('Companion key revoked.')
+      onChange()
+    } catch {
+      setNote('Could not update the companion key. Try again.')
+    } finally {
+      setWorking(false)
+    }
+  }
   return (
-    <div className="install-line">
-      <div className="install-os" role="tablist" aria-label="System">
-        <button type="button" role="tab" aria-selected={os === 'win'} className={os === 'win' ? 'on' : ''} onClick={() => setOs('win')}>Windows</button>
-        <button type="button" role="tab" aria-selected={os === 'unix'} className={os === 'unix' ? 'on' : ''} onClick={() => setOs('unix')}>Mac or Linux</button>
+    <section className="install-line" aria-label="Companion key">
+      <strong>Connect with a key</strong>
+      <p className="muted">On the computer that will run the companion, download and run the helper. Use Python 3 with Claude Code or Codex signed in. On macOS or Linux, run <code>python3 midsentence-helper.py</code>.</p>
+      <div className="install-os">
+        <a href="/midsentence-helper.bat" download>Download Windows helper</a>
+        <a href="/midsentence-helper.py" download>Download Python helper</a>
       </div>
-      <code className="install-command">{line}</code>
-      <button type="button" onClick={() => void navigator.clipboard.writeText(line).then(() => (setCopied(true), setTimeout(() => setCopied(false), 2000)))}>
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-      <p className="muted">
-        Paste into {os === 'win' ? 'PowerShell' : 'a terminal'} on that computer. It downloads what it needs into a MidSentence folder and starts with a pairing code; this site
-        open on that computer connects by itself. Codex or Claude Code can write there. Hearing and voice run on the processor. The face needs a rented GPU.
-      </p>
-    </div>
+      <p className="muted">Paste the key into the helper. Press Enter for Companion, or choose PassThrough to use the writer only.</p>
+      <div className="install-os">
+        <button type="button" disabled={working} onClick={() => void change('POST')}>{issued ? 'Replace key' : 'Generate key'}</button>
+        {issued && <button type="button" disabled={working} onClick={() => void change('DELETE')}>Revoke key</button>}
+      </div>
+      {issued && <p className="muted">Replacing or revoking the key disconnects the current helper.</p>}
+      {key && (
+        <div>
+          <input type="text" value={key} aria-label="Generated companion key" readOnly onFocus={e => e.target.select()} />
+          <button type="button" onClick={() => void navigator.clipboard.writeText(key).then(() => setNote('Key copied.'), () => setNote('Select and copy the key above.'))}>Copy key</button>
+        </div>
+      )}
+      {note && <p role="status">{note}</p>}
+    </section>
   )
 }
 
@@ -156,9 +185,10 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
     const t = setInterval(() => document.visibilityState === 'visible' && void askTeam(), 30000)
     return () => clearInterval(t)
   }, [on, link.where, link.found])
+  const activeWriter = team?.companions.find(c => c.id === team.jobs.write)
   useEffect(() => {
-    if (team?.jobs.write) void refreshWriters()
-  }, [team?.jobs.write, link.found])
+    if (activeWriter) void refreshWriters()
+  }, [activeWriter?.id, activeWriter?.model, activeWriter?.online, link.found])
   const chips = (team?.companions.length ?? 0) >= 1
   // A rented machine with a face that came online after the page looked (user, 2026-12-13: Practice read "Live voice: off
   // (needs a rented GPU)" with one ready, since the PC had answered first): look again, so the page talks to it, and load
@@ -264,6 +294,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
     if (c.kind === 'rented') {
       if (link.where === 'vast') sleepFace()
       await api.releaseRental().catch(() => {})
+    } else if (c.kind === 'keyed') {
+      await fetch('/api/companion/key', { method: 'DELETE' })
     } else if (c.kind === 'paired') {
       await fetch('/api/pair/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ only: 'pair', id: c.id.slice(5) }) })
     } else {
@@ -289,7 +321,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
               {/* Hover (a tap on a phone) shows this companion's own details only; settings stay behind the gear (user, 2026-12-13). */}
               <button type="button" className="chip-main" aria-expanded={peek === c.id} aria-label={`${c.name}: details`} onClick={() => (close(), setAdding(false), setPeek(peek === c.id ? null : c.id))}>
                 {/* Its kind as an icon, green while it answers, grey when not, amber while the live voice loads. */}
-                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'This PC' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
+                <span className={`chip-kind ${!c.online ? 'off' : c.kind === 'rented' && duplexLoading ? 'working' : 'on'}`} role="img" aria-label={`${shortName(c)}${c.online ? '' : ', not answering'}`} title={`${c.kind === 'rented' ? 'Rented GPU in the cloud' : c.kind === 'pc' ? 'This PC' : c.kind === 'keyed' ? 'Account key companion' : 'A companion paired by code'}: ${!c.online ? 'not answering' : c.kind === 'rented' && duplexLoading ? 'live voice still loading' : 'connected'}`}>
                   <Icon name={c.kind === 'rented' ? 'cloud' : c.kind === 'pc' ? 'pc' : 'link'} />
                 </span>
                 {/* Text: Claude Code only, no face or voice (make text); Full: face and voice too (user, 2026-12-13). */}
@@ -435,8 +467,8 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
                     pill landed on its Disconnect beside it). The whole pill opens this. */}
                 <span className="chip-actions">
                   <button type="button" className="chip-act" onClick={() => (setPeek(null), void removeCompanion(c))}
-                    title={c.kind === 'rented' ? 'Let go of the rented machine so someone else may use it (it keeps running and billing)' : c.kind === 'pc' ? 'Stop using this PC for these jobs' : 'Let go of the paired companion'}>
-                    <Icon name="power" /> Disconnect
+                    title={c.kind === 'rented' ? 'Let go of the rented machine so someone else may use it (it keeps running and billing)' : c.kind === 'pc' ? 'Stop using this PC for these jobs' : c.kind === 'keyed' ? 'Revoke the companion key' : 'Let go of the paired companion'}>
+                    <Icon name="power" /> {c.kind === 'keyed' ? 'Revoke key' : 'Disconnect'}
                   </button>
                   {m?.can_destroy && (
                     <button type="button" className="chip-act danger" onClick={() => (setPeek(null), destroy(c.name, m.id))} title={`Stops billing (${usd(r?.dph)}/h); the machine is gone for good`}>
@@ -487,7 +519,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
           className={`companion-add ${!link.found && !spare ? 'rental-rent' : ''}`}
           aria-label="Add a companion"
           aria-expanded={adding}
-          title="Add a companion: this PC, a rented GPU, or one with a pairing code"
+          title="Add a companion with an account key or connect to a rented GPU"
           onClick={() => (setAdding(!adding), setOpen(false), setAddNote(null))}
         >
           <span className="add-plus" aria-hidden="true">+</span>
@@ -502,20 +534,11 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
               Close
             </button>
           </div>
-          <strong>This PC</strong>
-          {team?.pc_off ? (
+          {adding && <KeyCompanionSetup onChange={() => { void askTeam(); void refreshWriters() }} />}
+          {team?.pc_off && (
             <button type="button" onClick={() => void addWith(async () => (await fetch('/api/companion/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc: true }) })).ok)}>
               Use this PC again
             </button>
-          ) : team?.companions.some((c) => c.kind === 'pc' && c.online) || (link.found && link.where === 'pc') ? (
-            <p className="muted">Connected: it is in the header.</p>
-          ) : (
-            <>
-              <p className="muted">Not answering. Start <code>make companion</code> or <code>make text</code> there; it shows up here by itself.</p>
-              <button type="button" onClick={() => void addWith(async () => (launchCompanion(), await new Promise((r) => setTimeout(r, 6000)), true))}>
-                Start it on this computer
-              </button>
-            </>
           )}
           <strong>Rented GPUs</strong>
           {pool.machines.filter((m) => m.running).length ? (
@@ -547,10 +570,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
               <Icon name="server" /> Rent a GPU for splat training
             </button>
           </span>
-          <strong>This PC or another computer</strong>
-          <p className="muted install-note">Paste into a terminal there. It checks the memory, the graphics card and whether Claude Code or Codex is signed in (asking which to use when both are), then installs and starts a companion that connects by itself.</p>
-          <InstallLine />
-          <strong>With a pairing code</strong>
+          <strong>Legacy pairing code</strong>
           <form
             className="pair-enter"
             onSubmit={(e) => {
@@ -678,7 +698,7 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
 
 type JobName = 'write' | 'hear' | 'face' | 'splat'
 type TeamMember = {
-  id: string; kind: 'pc' | 'paired' | 'rented'; name: string; short?: string; via?: string | null; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
+  id: string; kind: 'pc' | 'paired' | 'rented' | 'keyed'; passthrough?: boolean; name: string; short?: string; via?: string | null; online: boolean; face: boolean | null; writes: boolean | null; model: string | null
   duplex?: { chosen?: string; running?: boolean; stage?: string } | null // its own live voice (the site asks each one)
   voice?: { name?: string; cloned?: boolean } | null
   splat?: { running?: boolean; gpu?: string; busy?: [string, string] | null; waiting?: unknown } | null // can train splats (Splat Studio there)
@@ -699,7 +719,7 @@ const JOB_ROWS: [JobName, string][] = [
 /** Why a companion cannot take a job, for the dash's hover text. */
 const whyNot = (c: TeamMember, job: JobName) =>
   !c.online ? 'Not answering' : job === 'hear' && studio(c) ? 'Set to splat training: no hearing there' : job === 'splat' ? 'Splat Studio is not set up there' : job === 'write' ? (c.kind === 'rented' ? 'Writing runs on a home computer' : 'No writer is running there') : 'This companion has no face'
-const NAMES: Record<TeamMember['kind'], string> = { pc: 'The PC', paired: 'The paired companion', rented: 'The rented GPU' }
+const NAMES: Record<TeamMember['kind'], string> = { pc: 'The PC', paired: 'The paired companion', rented: 'The rented GPU', keyed: 'The keyed companion' }
 /** One plain sentence: who does each job, e.g. "The PC writes the lines and transcribes. The rented GPU gives the face and voice." */
 function sentence(t: Team): string {
   const by = (job: JobName) => t.companions.find((c) => c.id === t.jobs[job])
@@ -716,7 +736,7 @@ function sentence(t: Team): string {
 /** Whether this companion can take the job: lines need Claude Code (never a rented machine), the face needs a face. */
 // A machine set to splat training (Studio) hears nothing (user, 2026-12-13: its Hears showed as possible).
 const studio = (c: TeamMember) => (c as { purpose?: { purpose?: string } | null }).purpose?.purpose === 'studio'
-const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : job === 'splat' ? !!c.splat : job === 'hear' ? !studio(c) : true)
+const can = (c: TeamMember, job: JobName) => c.online && (job === 'write' ? c.kind !== 'rented' && !!c.writes : job === 'face' ? !!c.face : job === 'splat' ? !!c.splat : job === 'hear' ? !studio(c) && !c.passthrough : true)
 const shortName = (c: TeamMember) => c.short || (c.kind === 'rented' ? 'GPU' : c.kind === 'pc' ? 'PC' : c.name.replace('Paired companion', 'Paired'))
 const jobsOf = (t: Team, c: TeamMember, writerName: string) =>
   [t.jobs.write === c.id && c.writes ? writerName : '', t.jobs.hear === c.id ? 'hearing' : '', t.jobs.face === c.id && c.face ? (c.kind === 'rented' ? 'face, voice, live voice' : 'face, voice') : '', t.jobs.splat === c.id && c.splat ? 'splats' : '']

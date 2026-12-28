@@ -22,7 +22,7 @@ After checks pass, always commit and push MidSentence changes to main, deploy th
 | --- | --- |
 | Install | `make install` |
 | PC app | `make dev` (backend 8765, Vite 5173). Restart it after backend edits: reload misses them. |
-| Companion | `make companion` (options in `ARGS`: `make companion ARGS=--no-tunnel`); `make pair` = with a pairing code; `make text` = Codex only |
+| Companion | Download the Windows or Python helper under Add a companion and generate an account key there. In a checkout, `make companion` opens the same helper and `make passthrough` preselects PassThrough. `make pair` and `make text` remain legacy commands. |
 | Tests | `make test`; backend only: `uv run --project backend pytest backend/tests -q` |
 | Hosted checks | `pnpm --dir hosted run check` and `pnpm --dir hosted run test` |
 | Deploy the site | `pnpm --dir frontend run build` then `pnpm --dir hosted run deploy` |

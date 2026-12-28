@@ -11,9 +11,9 @@ test:
 	uv run --project backend pytest backend/tests -q
 	pnpm --dir frontend run build
 
-# Options go in ARGS: make companion ARGS=--pair   (or: make pair)
+# Connect with a key generated under Add a companion on the hosted site.
 companion:
-	uv run --project backend python -m midsentence.companion $(ARGS)
+	python frontend/public/midsentence-helper.py $(ARGS)
 
 # Claude Code only, for written answers: no face, no voice, the graphics card is not used.
 text:
@@ -21,7 +21,7 @@ text:
 
 # Claude Code and Codex only, handed straight through: no model runs here at all, not on the processor either.
 passthrough:
-	uv run --project backend python -m midsentence.companion --passthrough $(ARGS)
+	python frontend/public/midsentence-helper.py --mode passthrough $(ARGS)
 
 # The companion with a pairing code and a throwaway tunnel, for use from another device without the administrator's sign-in.
 pair:

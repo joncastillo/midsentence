@@ -264,7 +264,8 @@ def new_pair_code() -> str:
 
 
 def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_port: int, code: str,
-              rented_key: str = "", told: dict | None = None) -> None:
+              rented_key: str = "", told: dict | None = None, *, member_key: str = "",
+              passthrough: bool = False) -> None:
     """A member's own companion, used from their phone (user, 2026-12-11): a throwaway Cloudflare tunnel of its own
     (`cloudflared tunnel --url`, no account) and a pairing code. The site is told the code, the tunnel's address and this
     run's token every minute (PUT /api/pair); whoever enters the code on the site is relayed here, nobody else.
@@ -276,7 +277,11 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
     if not exe:
         print("Phone access: off (install cloudflared to use this companion from a phone).", flush=True)
         return
-    logfile = REPO_ROOT / "data" / "logs" / "companion_pair.log"
+    run = secrets.token_hex(16)
+    member_headers = {"Authorization": f"Bearer {member_key}"} if member_key else {}
+    member_route = "/api/companion/key/connect"
+    logname = f"companion_{tunnel_port}.log" if member_key else "companion_pair.log"
+    logfile = REPO_ROOT / "data" / "logs" / logname
     logfile.parent.mkdir(parents=True, exist_ok=True)
     proc: subprocess.Popen | None = None
     out = None
@@ -398,6 +403,14 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
                                 except ValueError:
                                     pass
                             note("on. Members of the site can connect to this machine." if r.is_success else f"off, the site answered {r.status_code}.")
+                        elif member_key:
+                            r = http.put(member_route, headers=member_headers, json={
+                                "url": url, "token": token, "model": model, "run": run, "passthrough": passthrough,
+                            })
+                            if r.status_code in (401, 409):
+                                note(r.json().get("detail", "The companion key was refused."))
+                                break
+                            note("connected to your MidSentence account." if r.is_success else f"off, the site answered {r.status_code}.")
                         else:
                             r = http.put("/api/pair", json={"code": code, "url": url, "token": token, "model": model})
                             if r.is_success:
@@ -414,7 +427,9 @@ def pair_loop(site: str, model: str, token: str, stop: threading.Event, tunnel_p
             elif out:
                 out.close()
             try:
-                if not rented_key:
+                if member_key:
+                    http.request("DELETE", member_route, headers=member_headers, json={"run": run})
+                elif not rented_key:
                     http.request("DELETE", "/api/pair", json={"code": code, "token": token})
             except httpx.HTTPError:
                 pass
@@ -441,7 +456,8 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, site: str = "", replies: str = "claude",
                rented: bool = False, stage_file: Path | None = None, duplex: str = "auto", pair: bool = False,
-               text_only: bool = False, writer: str = "auto", passthrough: bool = False) -> FastAPI:
+               text_only: bool = False, writer: str = "auto", passthrough: bool = False,
+               member_key: str = "") -> FastAPI:
     """`replies`: who writes her lines here. "claude" = Claude Code signed in on this computer; "none" = nobody (the site
     writes them with its own models and this companion only gives her a voice and a face). `rented`: this is a machine the
     site rented: it reports through that rental's key, loads her face at once and writes its progress to `stage_file`."""
@@ -461,7 +477,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     # with --pair, a throwaway one with a pairing code (pair_loop).
     keys = REPO_ROOT / "data" / "keys"
     pairing = not rented and (pair or not ((keys / "gpu_tunnel_token.txt").exists() and (keys / "hosted_runtime_key.txt").exists()))
-    pair_code = new_pair_code() if pairing and tunnel_port is not None else ""
+    pair_code = new_pair_code() if pairing and tunnel_port is not None and not member_key else ""
 
     # Full-duplex voice (duplex_live.py): only on a rented machine, the size chosen once the site has said its ceiling.
     live = duplex_live.DuplexRunner(REPO_ROOT / "remote" / "duplex.sh", "none", card_gb)
@@ -522,18 +538,22 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
     codex_ok = bridge.codex_ready(codex)
     names = bridge.model_names(codex_ok) if claude else ([bridge.CODEX, *(f"{bridge.CODEX}:{m}" for m in bridge.codex_models())] if codex_ok else [])
     if not claude and codex_ok:
-        model = bridge.CODEX   # Codex alone writes here
+        model = model if bridge.is_codex(model) else bridge.CODEX
+    if codex_ok and model != bridge.CODEX and bridge.is_codex(model) and model not in names:
+        names.append(model)
+    if member_key and not (claude or codex_ok):
+        raise SystemExit("The selected writer is unavailable. Sign in to the writer and run the helper again.")
     writes = bool(claude) or codex_ok
 
     def pick(wanted: str | None) -> tuple[str, str]:
         """(the name the page uses, what the command line is given). An unknown name is refused."""
-        chosen = wanted or model
+        chosen = model if member_key and (not wanted or wanted == bridge.CODEX) else wanted or model
         if chosen not in names and chosen != model:
             raise HTTPException(422, detail="That model is not offered by this companion.")
         return chosen, bridge.MODELS.get(chosen, chosen)
 
     def may_use(headers: Any) -> bool:
-        if headers.get("origin") in bridge.ALLOWED:
+        if not member_key and headers.get("origin") in bridge.ALLOWED:
             return True
         return tunnel_port is not None and secrets.compare_digest(headers.get("authorization", "").encode(), f"Bearer {token}".encode())
 
@@ -551,6 +571,7 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
             # the machine kept the face it started with): checked every minute, the face reloaded when it changes.
             threading.Thread(target=follow_face, daemon=True).start()
         stop, door = threading.Event(), None
+        member_thread = None
         if tunnel_port is not None:
             async def through(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
                 # The tunnel's end on this computer: the same server, asked through a second door.
@@ -566,6 +587,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
                     # this rental's key (MS_REPORT_KEY, from the site's start-up script). The PC's tunnel keys are never
                     # on a rented machine.
                     threading.Thread(target=pair_loop, args=(site, "", token, stop, tunnel_port, "", os.environ.get("MS_REPORT_KEY", ""), told), daemon=True).start()
+                elif member_key:
+                    member_thread = threading.Thread(target=pair_loop, args=(site, model, token, stop, tunnel_port, ""),
+                                                     kwargs={"member_key": member_key, "passthrough": passthrough}, daemon=True)
+                    member_thread.start()
                 elif pairing:
                     threading.Thread(target=pair_loop, args=(site, model if claude else "", token, stop, tunnel_port, pair_code), daemon=True).start()
                 else:
@@ -667,7 +692,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         stop.set()
         if door:
             door.close()
-        await asyncio.sleep(0.5 if door else 0)   # time for the thread to tell the site and stop cloudflared
+        if member_thread:
+            await asyncio.to_thread(member_thread.join, 5)
+        elif door:
+            await asyncio.sleep(0.5)   # time for the thread to tell the site and stop cloudflared
         await app.state.neural.close()   # also stops the face worker if this process started it
         await asyncio.to_thread(portrait.close, True)   # only a ComfyUI this process started
         if studio is not None:
@@ -718,6 +746,10 @@ def create_app(model: str, port: int = 8766, tunnel_port: int | None = None, sit
         engines = bridge.engines(model, codex_ok) if writes else None
         if engines is not None and not claude:
             engines["claude_code"] = None
+        if engines is not None and member_key and codex_ok:
+            engines["codex"]["default"] = model
+            if not any(item["id"] == model for item in engines["codex"]["models"]):
+                engines["codex"]["models"].insert(0, {"id": model, "label": "OpenAI Sol"})
         return {"ok": True, "model": model if writes else None, "models": names if writes else [],
                 "engines": engines, "codex_job_search": codex_ok, "interview_research": 3 if writes else 0, "company_discovery": writes, "shared_profile_scan": writes and port == 8766 and not rented,
                 # None also on a rented machine whose face is off or which trains splats: the site takes the face elsewhere.
@@ -1843,13 +1875,18 @@ def main() -> None:
     p.add_argument("--rented", action="store_true", help="on a machine the site rented: report with that rental's key, load the face at once")
     p.add_argument("--stage-file", type=Path, default=None, help="with --rented: where progress is written for the set-up script")
     a = p.parse_args()
+    member_key = os.environ.pop("MS_COMPANION_KEY", "")
+    if member_key:
+        if a.rented or a.pair or a.no_tunnel or a.site != "https://midsentence.joncastillo.dev":
+            p.error("An account key requires the hosted site and the helper’s own tunnel.")
+        bridge.REASONING_EFFORT = "medium"
     if (a.text or a.passthrough) and (a.replies != "claude" or a.rented):
         p.error("--text and --passthrough cannot go with --replies none or --rented")
     who = {"auto": "available writers in site order", "codex": "Codex", "claude": f"Claude Code {a.model}"}[a.writer]
     if a.replies == "none":
         who = "written by the site"
     print(f"MidSentence companion on http://127.0.0.1:{a.port} (replies: {who}; face: {'none, passthrough: no models run here' if a.passthrough else 'none, text only' if a.text else 'SoulX-FlashHead'}). Ctrl+C stops it.", flush=True)
-    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer, a.passthrough)
+    app = create_app(a.model, a.port, None if a.no_tunnel else a.tunnel_port, a.site, a.replies, a.rented, a.stage_file, a.duplex, a.pair, a.text, a.writer, a.passthrough, member_key)
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

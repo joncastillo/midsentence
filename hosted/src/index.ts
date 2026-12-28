@@ -29,6 +29,7 @@ import { wantsRepeat } from './repeat'
 import { API_DEFAULT, apiKey, cleanPrefs, listApiModels, loadPrefs, savePrefs, storeApiKey } from './writers'
 import { companionDuplex, companionHealth, companionWriter, companionCoach, companionHear, companionWouldHear, companionFace, companionRegister, companionRoute, companionVoiceSample, type Who } from './companion'
 import { holderFor, pairAnnounce, pairRoute } from './pair'
+import { announceKeyCompanion, keyCompanionConnectPath, keyCompanionPath, memberCompanionKey } from './keyCompanion'
 import { isOperator, publicStatus } from './live'
 import { purposeRoute } from './machinepurpose'
 import { finishRoute, finishTrainings, pcXfer, sweepTransfers, transferRoute } from './splatxfer'
@@ -1849,6 +1850,7 @@ export default {
     try {
       if (path.startsWith('/api/auth/')) return await auth(path.slice(10), request, env)
       if (path.startsWith('/api/machine/')) return await machineRoute(path.slice(13), request, env)
+      if (path === keyCompanionConnectPath) return await announceKeyCompanion(request, env)
       if (path === '/api/companion') return await companionRegister(request, env)
       // The PC companion carrying a splat project to or from a rented machine (operator key; splatxfer.ts).
       if (path.startsWith('/api/splatxfer/')) return await pcXfer(path.slice(15), request, env)
@@ -1877,6 +1879,7 @@ export default {
       const user = await sessionUser(request, env)
       if (path === '/api/health') return json(user ? { ok: true, version: 'hosted', hosted: true } : { ok: true })
       if (!user) return fail(401, 'Sign in first')
+      if (path === keyCompanionPath) return await memberCompanionKey(request, env, user.id)
       if (path.startsWith('/api/practice/')) return await practice(path.slice(14), request, env, user)
       if (path === '/api/avatar/status') return json({ engine: 'neural', hosted: true, voice: 'browser', neural: { connected: false, worker_running: false, error: null } })
       if (path.startsWith('/api/avatar/')) return fail(503, NEEDS_SESSION)

@@ -9,6 +9,7 @@ import { applyBoardCooldown, isSearchLink, lastBoardScan, legacyQueue } from './
 import type { Env } from './index'
 import { isOperator } from './live'
 import { heldPairings } from './pair'
+import { activeKeyCompanion } from './keyCompanion'
 import { jobSteps } from './jobModels'
 import { extractPosting } from './extractPosting.ts'
 import { updatesBasis } from './researchUpdates.ts'
@@ -71,6 +72,8 @@ async function heldAll(env: Env, who: Who): Promise<Held[]> {
     const card = d.gpu ?? 'GPU'
     out.push({ ...atRental(env, rental), id: `rental:${rental.id}`, kind: 'rented', name: `${card}${place ? `, ${place}` : ''} (${tag})`, short: `${/\d{3,5}\w*/.exec(card)?.[0] ?? card} ${tag}`, via, purpose: purposeOf(d) })
   }
+  const keyed = who.userId == null ? null : await activeKeyCompanion(env, who.userId)
+  if (keyed) out.push({ ...keyed, rented: false, id: 'keyed', kind: 'keyed', name: 'Keyed companion', via: 'Account key and this computer’s temporary tunnel' })
   ;(await heldPairings(env, who.holder)).forEach((p, i, all) =>
     out.push({ rented: false, model: p.model, fetch: (path, init) => fetch(p.url + path, auth(p.token, init)), id: `pair:${p.id}`, kind: 'paired', name: `Paired #${p.id.slice(0, 4)}`, short: `Paired #${p.id.slice(0, 4)}`, via: `temporary tunnel ${hostOf(p.url)}, opened by that computer` }),
   )
@@ -97,9 +100,9 @@ const pcLetGo = async (env: Env, holder: string) => !!holder && !!(await env.DB.
  */
 type Job = import('./purpose').Job
 const JOBS: Job[] = ['write', 'hear', 'face', 'splat']
-type Kind = 'pc' | 'paired' | 'rented'
+type Kind = 'pc' | 'paired' | 'rented' | 'keyed'
 /** `via`: how the site reaches it, for its details (user, 2026-12-13: say when a tunnel is shared). */
-type Held = Target & { id: string; kind: Kind; name: string; short?: string; via?: string; purpose?: Purpose }
+type Held = Target & { id: string; kind: Kind; name: string; short?: string; via?: string; purpose?: Purpose; passthrough?: boolean }
 
 /**
  * Each companion's name (user, 2026-12-13): a rented machine by its card, place and instance; a computer by its host name
@@ -138,17 +141,18 @@ async function target(env: Env, who: Who, job: Job = 'face', all?: Held[]): Prom
   all ??= await heldAll(env, who)
   const want = (await chosenJobs(env, who.holder))[job]
   const chosen = all.find((c) => c.id === want)
-  if (chosen && fits(chosen, job)) return chosen
+  const eligible = all.filter(c => !c.passthrough || job === 'write')
+  if (chosen && eligible.includes(chosen) && fits(chosen, job)) return chosen
   if (job === 'write') return all.find((c) => !c.rented) ?? null
   // Hearing: a rented GPU first when one is held (user, 2026-12-13: "listening back takes a long time": a text companion
   // hears on the PC's processor, a whole answer again at every pause); else the PC. A choice made in the companion box
   // wins; when the machine fails, the site's own Whisper hears it.
-  if (job === 'hear') return all.find((c) => c.rented && fits(c, 'hear')) ?? all.find((c) => !c.rented) ?? null
+  if (job === 'hear') return eligible.find((c) => c.rented && fits(c, 'hear')) ?? eligible.find((c) => !c.rented) ?? null
   // Splat training (user, 2026-12-13: "borrow a companion and assign it to splat training"; "id like to rent one for
   // training splat"): the one chosen for it, else a rented machine set to Studio, else the PC.
-  if (job === 'splat') return all.find((c) => c.rented && fits(c, 'splat')) ?? all.find((c) => c.kind === 'pc') ?? all.find((c) => !c.rented) ?? null
+  if (job === 'splat') return eligible.find((c) => c.rented && fits(c, 'splat')) ?? eligible.find((c) => c.kind === 'pc') ?? eligible.find((c) => !c.rented) ?? null
   // The face: a rented machine only while it gives one (Interview with the face on), else the next companion.
-  return all.find((c) => fits(c, 'face')) ?? null
+  return eligible.find((c) => fits(c, 'face')) ?? null
 }
 
 const jobsKey = (holder: string) => `jobs:${holder}`
@@ -188,6 +192,7 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
     const job = JOBS.find((j) => j === b?.job)
     const to = all.find((c) => c.id === b?.id)
     if (!job || !to) return json({ detail: 'Unknown job or companion.' }, 422)
+    if (to.passthrough && job !== 'write') return json({ detail: 'PassThrough only provides a writer.' }, 409)
     if (job === 'write' && to.rented) return json({ detail: 'A rented machine does not write the lines.' }, 409)
     if (job === 'splat' && to.rented && !fits(to, 'splat')) return json({ detail: 'That rented GPU is used for interviews. Switch it to Studio in its details first.' }, 409)
     if (to.rented && !fits(to, job)) return json({ detail: 'That rented GPU is used for splat training, or that part of it is switched off.' }, 409)
@@ -212,7 +217,7 @@ async function jobsRoute(request: Request, env: Env, who: Who): Promise<Response
       const hp = (h as { purpose?: Record<string, unknown> } | null)?.purpose
       const purpose = c.purpose ? { ...(hp ?? {}), ...c.purpose, reported: !!hp } : null
       const n = named(c, (h as { host?: string } | null)?.host ?? null, names, who.holder)
-      return { id: c.id, kind: c.kind, name: n.name, short: n.short, custom: n.custom, via: c.kind === 'pc' && c.via ? c.via.replace('one for this PC', `one for ${n.name}`) : c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null, splat: h?.splat ?? null, purpose }
+      return { id: c.id, kind: c.kind, name: n.name, short: n.short, custom: n.custom, passthrough: !!c.passthrough, via: c.kind === 'pc' && c.via ? c.via.replace('one for this PC', `one for ${n.name}`) : c.via ?? null, online: !!h, face: h ? h.face !== null && h.face !== undefined : null, writes: h ? h.replies === 'claude' && !!h.model : null, model: h?.model ?? null, duplex: h?.duplex ?? null, voice: h?.voice ?? null, splat: h?.splat ?? null, purpose }
     }),
   )
   const doing: Record<string, string | null> = {}
@@ -270,11 +275,13 @@ export async function companionRoute(sub: string, request: Request, env: Env, wh
   const isHealth = sub === 'health'
   const reads = READS.has(sub) || DESCRIBED.test(sub)
   if (request.method !== (reads ? 'GET' : 'POST')) return json({ detail: 'Method not allowed' }, 405)
-  const writing = sub === 'reply' || sub === 'ask' || sub === 'describe' || DESCRIBED.test(sub)
+  const writing = sub === 'warm' || sub === 'reply' || sub === 'ask' || sub === 'describe' || DESCRIBED.test(sub)
   // Choosing the voice (the Fish library) needs the Fish key, which only the PC (or a paired companion) has: never the
   // rented machine, even while it gives the face (user, 2026-12-13: the Voice tab answered with the rented machine's 409).
   const voicing = sub === 'voice' || sub.startsWith('voice/')
-  const reg = await target(env, who, writing || voicing ? 'write' : 'face')
+  const candidates = voicing ? (await heldAll(env, who)).filter(c => !c.passthrough) : undefined
+  const reg = (await target(env, who, writing || voicing ? 'write' : 'face', candidates))
+    ?? (isHealth ? await target(env, who, 'write') : null)
   if (!reg) return isHealth ? json({ ok: false }) : json({ detail: 'No companion is connected to this device. Start one, or enter its pairing code.' }, 503)
   if (reg.rented && !RENTED_PATHS.has(sub)) return json({ detail: "The rented machine only gives the interviewer a voice and a face: the lines are written by the site's models." }, 409)
   if (reg.rented && sub === 'face/start') await touch(env, reg) // loading her face is use: the idle rule counts from here
@@ -392,19 +399,20 @@ async function jobSearchRelay(sub: string, request: Request, env: Env, who: Who)
     }
     const requested = typeof scan.model === 'string' ? scan.model : ''
     const prefs = await loadPrefs(env, who.userId)
-    const preferred = prefs.order.find(p => (p === 'codex' || p === 'claude_code') && !prefs.off.includes(p))
+    const keyedWriter = reg.kind === 'keyed' ? (reg.model.startsWith('codex:') ? 'codex' : 'claude_code') : null
+    const preferred = prefs.order.find(p => (p === 'codex' || p === 'claude_code') && (!keyedWriter || p === keyedWriter) && !prefs.off.includes(p))
     if (!preferred) return json({ detail: 'Enable a companion writer in Companion settings to scan.' }, 409)
     // Older pages send the interview's Claude model even after the writer changes.
-    if (preferred === 'codex' || /^codex(:|$)/.test(requested)) {
+    if (preferred === 'codex' || (!keyedWriter && /^codex(:|$)/.test(requested))) {
       if (prefs.off.includes('codex')) return json({ detail: 'Codex is disabled. Refresh your writer selection.' }, 409)
       if (sub === 'jobsearch/find') {
         const h = await reg.fetch('/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json<{ codex_job_search?: boolean }>()).catch(() => null)
         if (!h?.codex_job_search) return json({ detail: 'Restart your updated PC companion to find careers pages with Codex.' }, 409)
       }
-      const chosen = prefs.model.codex || requested
+      const chosen = prefs.model.codex || (keyedWriter ? reg.model : requested)
       scan.model = /^codex(:[\w.-]+)?$/.test(chosen) ? chosen : 'codex'
     } else {
-      scan.model = prefs.model.claude_code || requested || 'sonnet'
+      scan.model = prefs.model.claude_code || (keyedWriter ? reg.model : requested) || 'sonnet'
     }
     if (sub === 'jobsearch/scan') {
       if (who.userId == null) return json({ detail: 'Sign in to scan jobs.' }, 401)
@@ -514,13 +522,14 @@ async function writerSteps(env: Env, who: Who, model: string): Promise<{ steps: 
   ])
   const pc = reg && !reg.rented && reg.model ? reg : null // a rented machine writes nothing
   // The page's own choice (the interview's chooser, older pages) when the member has not picked one here.
+  const keyed = pc?.kind === 'keyed' ? pc.model : ''
   const pageCode = /^(sonnet|opus|fable|haiku|claude-[\w.-]+)$/.test(model) ? model : ''
   const pageCodex = /^codex(:[\w.-]+)?$/.test(model) ? model : ''
   const steps = prefs.order
     .filter((p) => !prefs.off.includes(p))
     .flatMap((p): Step[] => {
-      if (p === 'codex') return pc ? [{ p, model: prefs.model.codex || pageCodex || 'codex' }] : []
-      if (p === 'claude_code') return pc ? [{ p, model: prefs.model.claude_code || pageCode }] : []
+      if (p === 'codex') return pc && (!keyed || keyed.startsWith('codex:')) ? [{ p, model: prefs.model.codex || keyed || pageCodex || 'codex' }] : []
+      if (p === 'claude_code') return pc && (!keyed || keyed === 'sonnet') ? [{ p, model: prefs.model.claude_code || keyed || pageCode }] : []
       if (p === 'api_claude') return claude ? [{ p, model: prefs.model.api_claude || API_DEFAULT.api_claude! }] : []
       return openai ? [{ p, model: prefs.model.api_openai || API_DEFAULT.api_openai! }] : []
     })

@@ -51,6 +51,7 @@ CLAUDE_MODELS = [("claude-fable-5-2", "Claude Fable 5.2"), ("claude-opus-5-5", "
                  ("claude-opus-4-8", "Claude Opus 4.8")]
 MODELS.update({m: m for m, _ in CLAUDE_MODELS})
 SHORT = {"sonnet": "Claude Sonnet (newest)", "opus": "Claude Opus (newest)", "fable": "Claude Fable 5.2", "haiku": "Claude Haiku (newest)"}
+REASONING_EFFORT = "low"
 CODEX = "codex"  # OpenAI's Codex command-line tool, signed in with the owner's ChatGPT account (`codex login`); "codex:<model>" picks its model
 
 
@@ -124,7 +125,7 @@ def codex_answer(codex: str, instructions: str, prompt: str, name: str = CODEX, 
     try:
         done = subprocess.run(
             [codex, *(["--search"] if search else []), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", str(workdir), "--color", "never",
-             "-c", 'model_reasoning_effort="low"', *(["-m", name.split(":", 1)[1]] if ":" in name else []), "-o", str(out), "-"],
+             "-c", f'model_reasoning_effort="{REASONING_EFFORT}"', *(["-m", name.split(":", 1)[1]] if ":" in name else []), "-o", str(out), "-"],
             input=f"{instructions}\n\n{prompt}", capture_output=True, text=True, encoding="utf-8", timeout=1800 if search else 120, cwd=workdir)
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(str(e)[:300]) from None
@@ -144,7 +145,7 @@ def spawn(claude: str, model: str, instructions: str, rule: str = RULE) -> subpr
     system = workdir / f"system_{hashlib.sha256((instructions + rule).encode()).hexdigest()[:16]}.txt"
     system.write_text(instructions + rule, encoding="utf-8")
     return subprocess.Popen(
-        [claude, "-p", "--model", model, "--effort", "low", "--system-prompt-file", str(system), "--tools", "",
+        [claude, "-p", "--model", model, "--effort", REASONING_EFFORT, "--system-prompt-file", str(system), "--tools", "",
          "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
          "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=workdir,
