@@ -2,7 +2,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from getpass import getpass
 import os
 from pathlib import Path
 import platform
@@ -152,9 +151,11 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--tunnel-port", type=int, default=8001)
     args = parser.parse_args()
+    # Keep TLS session keys out of optional debug logs, including in child processes.
+    os.environ.pop("SSLKEYLOGFILE", None)
     print(f"MidSentence companion\nGenerate a key at {SITE} under Add a companion.")
     while True:
-        key = getpass("Paste your companion key: ").strip()
+        key = input("Paste your companion key: ").strip()
         try:
             validate_key(key)
             break
