@@ -8,7 +8,7 @@ import { usePresence } from './Modal'
 import { PairBox } from './PairBox'
 import { api, clock, usd } from './api'
 import { machineName, rentalPool, takeRentedMachine, useRentalPool, useRented } from './RentalHud'
-import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, launchCompanion, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
+import { companionLink, companionOff, duplexText, companionWanted, disconnectCompanion, reconnectCompanion, DEFAULT_HERE, findCompanion, HERE, saveCompanionAddress, sleepFace, useCompanion, wakeFace } from './interview/companion'
 
 function KeyCompanionSetup({ onChange }: { onChange: () => void }) {
   const [issued, setIssued] = useState(false)
@@ -138,14 +138,9 @@ export function CompanionBox({ gpu }: { gpu?: React.ReactNode } = {}) {
         else return
       }
       if (!found && rented === 'none') {
-        // Not running: ask Windows to start it (works where the midsentence:// link is registered), then keep looking.
-        launchCompanion()
-        for (let i = 0; i < 20 && !found; i++) {
-          await new Promise((r) => setTimeout(r, 1500))
-          found = await findCompanion(1500)
-        }
+        setAdding(true)
+        return
       }
-      // A last, long look: the browser may still be asking whether this site may reach the computer. This one explains a failure.
       if (!found) found = await findCompanion(15000)
       if (found && companionLink().hasFace && !companionLink().face) await wakeFace().catch(() => {})
     } finally {

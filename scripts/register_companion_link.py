@@ -3,16 +3,12 @@
     python scripts/register_companion_link.py            # register (no administrator rights needed)
     python scripts/register_companion_link.py --remove   # take it away again
 
-After that, pressing "Connect companion" on the site while nothing is running opens midsentence://start; the browser
-asks whether to open MidSentence, and on yes Windows runs this script with --start, which opens the companion in a
-window of its own. The link carries nothing: whatever follows midsentence:// is ignored, so a page can at most cause
-the companion to start, and the companion still answers only the MidSentence pages.
+Opening midsentence://start launches the account-key helper in a console. The link carries no arguments or key.
 """
 
 from __future__ import annotations
 
 import argparse
-import shutil
 import socket
 import subprocess
 import sys
@@ -28,12 +24,9 @@ def start() -> None:
         s.settimeout(0.5)
         if s.connect_ex(("127.0.0.1", PORT)) == 0:
             return  # already running
-    uv = shutil.which("uv")
-    if not uv:
-        sys.exit("uv was not found, so the companion cannot be started from the link.")
-    # A console of its own: its lines stay readable and closing the window stops it. Nothing from the link is passed on.
-    subprocess.Popen([uv, "run", "--project", "backend", "python", "-m", "midsentence.companion"], cwd=REPO,
-                     creationflags=subprocess.CREATE_NEW_CONSOLE)
+    # Nothing from the link is passed on. The helper prompts for the member's own key.
+    helper = REPO / "frontend/public/midsentence-helper.py"
+    subprocess.Popen([sys.executable, str(helper)], cwd=REPO, creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def main() -> None:
@@ -60,7 +53,7 @@ def main() -> None:
         winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\shell\open\command") as k:
         winreg.SetValueEx(k, None, 0, winreg.REG_SZ, command)
-    print("Registered. \"Connect companion\" on the site can now start the companion on this computer.")
+    print("Registered. Opening midsentence://start launches the helper on this computer.")
     print(f"It runs: {command}")
 
 

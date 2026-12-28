@@ -1,11 +1,9 @@
-import { useState } from 'react'
 import { Icon } from './Icons'
 import { InfoTip } from './InfoTip'
 
 /**
  * What companions are and how to start one (user, 2026-12-13: the instructions moved out of Companion settings into an (i)
- * beside the panel's caption, "graphical and fun"): three kinds as picture cards, then three numbered steps with commands
- * that copy on a tap.
+ * beside the panel's caption).
  */
 export function CompanionGuide() {
   return (
@@ -23,38 +21,31 @@ export function CompanionGuide() {
             Rented by the hour from the (+) button; destroyed when idle.
           </Kind>
           <Kind icon="link" title="Another computer" gives={['Writes', 'Hears']}>
-            Joins with an 8-letter pairing code, from any device.
+            Run the helper on that computer and connect it with an account key.
           </Kind>
         </div>
         <ol className="guide-steps">
           <li>
             <span className="guide-num">1</span>
             <span>
-              <b>Get it</b>
-              <Cmd text="git clone https://github.com/joncastillo/midsentence.git" />
-              <Cmd text="make install" />
+              <b>Download the helper</b> from Add a companion on the computer that will run it.
             </span>
           </li>
           <li>
             <span className="guide-num">2</span>
             <span>
-              <b>Start it</b> and leave it open
-              <Cmd text="make companion" note="face, voice and writing" />
-              <Cmd text="make text" note="writing only, no graphics card" />
-              <Cmd text="make pair" note="prints a pairing code for another device" />
+              <b>Generate a key</b> in Add a companion and paste it into the helper.
             </span>
           </li>
           <li>
             <span className="guide-num">3</span>
             <span>
-              <b>Connect</b> <Icon name="plug" /> in this bar. The face loads in about twenty seconds; Disconnect frees the memory. On another computer, the (+)
-              button has a one-line installer instead.
+              <b>Choose a mode</b> and leave the helper open. Enter starts Companion. PassThrough uses Claude Code or Codex for writing only.
             </span>
           </li>
         </ol>
         <p className="guide-foot">
-          Options go in <code>ARGS</code>: <code>--no-tunnel</code> (this computer only), <code>--port 8767</code>, <code>--replies none</code> (the site writes).
-          Who writes, and in which order, is under the gear.
+          The helper appears in the header on devices signed in to the same account.
         </p>
       </div>
     </InfoTip>
@@ -75,27 +66,5 @@ function Kind({ icon, title, gives, children }: { icon: 'pc' | 'cloud' | 'link';
       </span>
       <span className="guide-note">{children}</span>
     </div>
-  )
-}
-
-function Cmd({ text, note }: { text: string; note?: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <span className="guide-cmd">
-      <button
-        type="button"
-        title="Copy"
-        onClick={() =>
-          void navigator.clipboard?.writeText(text).then(
-            () => (setCopied(true), setTimeout(() => setCopied(false), 1200)),
-            () => {},
-          )
-        }
-      >
-        <code>{text}</code>
-        <span className="guide-copy">{copied ? 'copied' : 'copy'}</span>
-      </button>
-      {note && <span className="guide-note">{note}</span>}
-    </span>
   )
 }

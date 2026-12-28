@@ -262,27 +262,10 @@ export async function findCompanion(waitMs: number): Promise<boolean> {
       note:
         state === 'denied'
           ? 'This browser is blocking the site from reaching this computer. Click the icon at the left of the address bar, open Site settings, set "Local network access" to Allow, then reload.'
-          : 'No companion answered. Start it on the PC (make companion) and, if the browser asks, allow the site to reach this computer.',
+          : 'No companion answered. Use Add a companion to download the helper and generate an account key.',
     })
     return false
   }
-}
-
-/**
- * Asks Windows to start the companion through the midsentence:// link (scripts/register_companion_link.py registers it).
- * Where the link is not registered nothing happens. Never on a phone: there is no companion to start there.
- */
-export function launchCompanion() {
-  if (/iPhone|iPad|Android/i.test(navigator.userAgent)) return
-  if (/Chrome\//.test(navigator.userAgent)) {
-    location.href = 'midsentence://start' // Chromium stays on the page and shows its own "Open MidSentence?" question
-    return
-  }
-  const frame = document.createElement('iframe') // other browsers would leave the page for an error
-  frame.style.display = 'none'
-  frame.src = 'midsentence://start'
-  document.body.appendChild(frame)
-  setTimeout(() => frame.remove(), 3000)
 }
 
 /** Set while this browser is connected to her (user, 2026-12-11): a reload connects again by itself; Disconnect clears it. */
