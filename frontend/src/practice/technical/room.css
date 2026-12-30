@@ -42,8 +42,9 @@ dialog.tech-room[open]{display:flex;flex-direction:column;position:fixed;inset:0
 .tech-editor .cm-editor{min-height:16rem;height:38dvh;font-size:15px}
 .tech-editor .cm-scroller{overflow:auto}
 .tech-editor{margin-bottom:.7rem}
+.tech-statement{min-width:0;overflow-wrap:anywhere}
 .tech-statement :is(pre,img){max-width:100%}
-.tech-statement pre{white-space:pre-wrap;background:#192e3e;padding:.7rem .9rem;border-radius:10px}
+.tech-statement pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#192e3e;padding:.7rem .9rem;border-radius:10px}
 .tech-statement img{background:white;border-radius:8px}
 .tech-statement a{color:#8de6cf}
 .tech-editor pre{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -65,7 +66,7 @@ dialog.tech-room[open]{display:flex;flex-direction:column;position:fixed;inset:0
 .tech-room:has(.tech-results) :is(.tech-stage,.tech-mobile,.tech-phases){display:none}
 .tech-report progress{display:block;width:100%;accent-color:#83ddc7}
 @media(min-width:1200px){
- .tech-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:1.25rem;overflow:hidden}
+ .tech-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:minmax(0,1fr);gap:1.25rem;overflow:hidden}
  .tech-split>*{min-height:0;overflow:auto}
  .tech-split .cm-editor{height:52dvh}
 }

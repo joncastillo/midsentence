@@ -2936,6 +2936,7 @@ button.has-advice { border-color: var(--good); color: var(--good); background: c
 .marquee.marquee-on { width: 100%; max-width: 100%; }
 .questions li, .questions .question { min-width: 0; max-width: 100%; }
 .questions .question .marquee.marquee-on { flex: 1 1 0; }
+.leet-list .question .q-text { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: anywhere; }
 .pane-tabs button .marquee.marquee-on { max-width: 14rem; }
 
 /* The question hidden: the interviewer takes the room it leaves (user, 2026-12-12). */
